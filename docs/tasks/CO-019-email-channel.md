@@ -22,7 +22,7 @@ Channels are how the bot reaches people. This task defines the small interfaces 
 ## Change
 1. **`channel.go`.** The types and interfaces under `// channel` in architecture §3.1, exactly.
 2. **Read current documentation first** for the IMAP and SMTP libraries you choose and for Gmail's IMAP and SMTP settings (ports, TLS, app passwords, the name of the sent-mail folder). Name what you read, and the date, in the PR.
-3. **`email.New(cfg Config) *Channel`** with `Config{Address, Login, AppPassword, IMAPAddr, SMTPAddr, OwnerName string; IsBotThread func(ctx context.Context, messageIDs []string) bool}`. `Name()` is `email`. With an empty `Address`, `Login` or `AppPassword`, `Health` reports `disabled` and `Send` and `Fetch` return an error without connecting.
+3. **`email.New(cfg Config) *Channel`** with `Config{Address, Login, AppPassword, IMAPAddr, SMTPAddr, OwnerName string; IsBotThread func(ctx context.Context, messageIDs []string) bool; RootCAs *x509.CertPool}`. `RootCAs` nil means the system roots; only tests set it, to trust `emailtest`'s loopback certificate (PM decision, 2026-11-16; never `InsecureSkipVerify`). `Name()` is `email`. With an empty `Address`, `Login` or `AppPassword`, `Health` reports `disabled` and `Send` and `Fetch` return an error without connecting.
 4. **`Send`.**
    - Builds a plain-text message: `From` as `OwnerName <Address>`, one `To`, `Subject`, `Date`, a generated `Message-ID` at the address's domain, `MIME-Version`, `Content-Type: text/plain; charset=utf-8`, and `List-Unsubscribe: <mailto:Address?subject=unsubscribe>`. For a reply, `In-Reply-To` and `References`.
    - Rejects a header value containing a line break, an empty body, or more than one recipient.
@@ -36,7 +36,7 @@ Channels are how the bot reaches people. This task defines the small interfaces 
    - Skip messages whose `Message-ID` the bot itself generated (those are the bot's own sends).
 6. **Parsing an inbound message.** `Body` is the plain-text part (falling back to the HTML part with tags removed), cut at 20,000 characters. `Bounce` is true for a delivery-status report or a sender of `mailer-daemon` or `postmaster`; when the report names the failed message id, put it in `InReplyTo`. `AutoReply` is true when `Auto-Submitted` is not `no`, or `Precedence` is `auto_reply` or `bulk`, or an `X-Autoreply` header is present.
 7. **`Health`.** Connects and logs in over IMAP without sending anything: `ok`, or `stopped` with a short reason that contains no credentials.
-8. **`emailtest`.** `NewServers(t) *Servers` starts in-process SMTP and IMAP servers on loopback and returns a ready `email.Config`; helpers `Sent() []RawMessage`, `Deliver(raw string)` (puts a message in the inbox), `DeliverToSent(raw string)`, `DropAfterData()` (the next send loses its connection after the data), `RejectLogin()`.
+8. **`emailtest`.** `NewServers(t) *Servers` starts in-process SMTP and IMAP servers on loopback and returns a ready `email.Config`; helpers `Sent() []RawMessage`, `Deliver(raw string)` (puts a message in the inbox), `DeliverToSent(raw string)`, `DropAfterData()` (the next send loses its connection after the data), `RejectLogin()`, `RejectRecipient()` (the next send's RCPT gets 550), `NoTLS()` (SMTP stops offering STARTTLS).
 
 ## Interfaces
 - **Consumes:** nothing from other packages beyond the standard library and the mail libraries. (The caller passes secrets from `config.Secrets`.)
