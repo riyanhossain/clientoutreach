@@ -54,6 +54,28 @@ func TestPostWithMatchingOriginOrRefererIsAllowed(t *testing.T) {
 	}
 }
 
+// A page on another domain that re-resolves to 127.0.0.1 (DNS rebinding)
+// reaches the server with its own name as Host; it must not read any page.
+func TestRequestForNonLoopbackHostIsForbidden(t *testing.T) {
+	f := newFixture(t)
+	port := mustURL(t, f.srv.URL).Port()
+	for _, path := range []string{"/system", "/costs", "/static/app.css"} {
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, f.srv.URL+path, nil)
+		if err != nil {
+			t.Fatalf("building GET %s: %v", path, err)
+		}
+		req.Host = "rebind.example:" + port
+		resp, err := f.srv.Client().Do(req)
+		if err != nil {
+			t.Fatalf("GET %s: %v", path, err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusForbidden {
+			t.Errorf("GET %s with Host rebind.example = %d, want %d", path, resp.StatusCode, http.StatusForbidden)
+		}
+	}
+}
+
 func mustURL(t *testing.T, raw string) *url.URL {
 	t.Helper()
 	u, err := url.Parse(raw)

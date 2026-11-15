@@ -6,11 +6,18 @@ import (
 	"net/url"
 )
 
-// checkOrigin refuses a POST unless the browser says it came from a page of
-// this dashboard, so another site open in the browser cannot trigger an
-// action (architecture §8).
+// checkOrigin guards every request. The Host must be a loopback name, so a
+// page on another domain that re-resolves to 127.0.0.1 (DNS rebinding) can
+// neither read the dashboard nor match itself as the origin. A POST must also
+// come from a page of this dashboard, so another site open in the browser
+// cannot trigger an action (architecture §8).
 func checkOrigin(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		host, _, err := net.SplitHostPort(r.Host)
+		if err != nil || !isLoopback(host) {
+			http.Error(w, "Forbidden: the dashboard answers only on its loopback address.", http.StatusForbidden)
+			return
+		}
 		if r.Method == http.MethodPost && !sameOrigin(r) {
 			http.Error(w, "Forbidden: this request did not come from the dashboard.", http.StatusForbidden)
 			return
@@ -20,18 +27,12 @@ func checkOrigin(next http.Handler) http.Handler {
 }
 
 // sameOrigin reports whether the Origin header, or the Referer when Origin is
-// absent, names this server's host and port. The Host must also be a loopback
-// name: a page on another domain that re-resolves to 127.0.0.1 would
-// otherwise match itself.
+// absent, names this server's host and port.
 func sameOrigin(r *http.Request) bool {
 	source := r.Header.Get("Origin")
 	if source == "" {
 		source = r.Referer()
 	}
 	u, err := url.Parse(source)
-	if err != nil || u.Host != r.Host {
-		return false
-	}
-	host, _, err := net.SplitHostPort(r.Host)
-	return err == nil && isLoopback(host)
+	return err == nil && u.Host == r.Host
 }
