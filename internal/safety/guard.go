@@ -1,0 +1,229 @@
+// Package safety is the one gate every outbound message passes through. It
+// keeps the do-not-contact list, the daily caps and pacing, the channel
+// states and the send ledger, so that nobody who opted out is contacted, no
+// message goes out twice, and no channel sends more than its cap or outside
+// the owner's working hours.
+package safety
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"math/rand/v2"
+	"strings"
+	"time"
+
+	"github.com/riyanhossain/clientoutreach/internal/actionlog"
+	"github.com/riyanhossain/clientoutreach/internal/clock"
+	"github.com/riyanhossain/clientoutreach/internal/leads"
+	"github.com/riyanhossain/clientoutreach/internal/notify"
+	"github.com/riyanhossain/clientoutreach/internal/settings"
+)
+
+// Reasons Authorize refuses a send for, in the order it checks them.
+const (
+	reasonPaused             = "paused"
+	reasonChannelStopped     = "channel_stopped"
+	reasonSuppressed         = "suppressed"
+	reasonSuppressedPossible = "suppressed_possible"
+	reasonCountryUnknown     = "country_unknown"
+	reasonCountryMode        = "country_mode"
+	reasonCapReached         = "cap_reached"
+	reasonOutsideHours       = "outside_hours"
+)
+
+// Send is a message about to go out: To is the address or handle on Channel,
+// and Action is first_contact, follow_up or reply.
+type Send struct {
+	Channel, Action   string
+	LeadID, MessageID int64
+	To                string
+}
+
+// Decision is Authorize's answer. A refusal carries its Reason, and a RetryAt
+// when time alone lifts it: the start of the next working window.
+type Decision struct {
+	Allowed bool
+	Reason  string
+	RetryAt time.Time
+}
+
+// Guard decides whether each send may go out and keeps the ledger of sends.
+// It has no method to remove a suppression or to skip a check.
+type Guard struct {
+	db       *sql.DB
+	settings *settings.Store
+	log      *actionlog.Log
+	notify   *notify.Notifier
+	clock    clock.Clock
+	random   func() float64 // in [0, 1), for NextSlot's gap factor
+}
+
+// Option changes how a Guard is built.
+type Option func(*Guard)
+
+// WithRand makes NextSlot draw its random gap factor from r, so tests can
+// seed it. A *rand.Rand is not safe for concurrent use, so a Guard built with
+// one must not run NextSlot from two goroutines at once.
+func WithRand(r *rand.Rand) Option {
+	return func(g *Guard) { g.random = r.Float64 }
+}
+
+// New returns a Guard over db. Without WithRand it draws from math/rand/v2's
+// shared source, which is safe for concurrent use.
+func New(db *sql.DB, s *settings.Store, l *actionlog.Log, n *notify.Notifier, c clock.Clock, opts ...Option) *Guard {
+	g := &Guard{db: db, settings: s, log: l, notify: n, clock: c, random: rand.Float64}
+	for _, opt := range opts {
+		opt(g)
+	}
+	return g
+}
+
+// Authorize decides whether s may go out now. It checks, in order: the global
+// pause; the channel's state; the do-not-contact list; for email, the lead's
+// country and that country's email mode; today's cap; and working hours. The
+// first check that fails refuses the send and records send.blocked with its
+// reason; a possible do-not-contact match also raises a needs_review alert.
+// An error means the checks did not finish, and the send must not go out.
+func (g *Guard) Authorize(ctx context.Context, s Send) (Decision, error) {
+	reason, retryAt, err := g.check(ctx, s)
+	if err != nil {
+		return Decision{}, fmt.Errorf("authorizing message %d: %w", s.MessageID, err)
+	}
+	if reason == "" {
+		return Decision{Allowed: true}, nil
+	}
+	_, err = g.log.Record(ctx, actionlog.Entry{
+		Type: actionlog.SendBlocked, Channel: s.Channel, LeadID: s.LeadID,
+		Result: actionlog.ResultSkipped, Reason: reason,
+		Detail: map[string]any{"message_id": s.MessageID, "action": s.Action},
+	})
+	if err != nil {
+		return Decision{}, fmt.Errorf("authorizing message %d: %w", s.MessageID, err)
+	}
+	return Decision{Reason: reason, RetryAt: retryAt}, nil
+}
+
+// check runs Authorize's checks in order and returns the first failure's
+// reason and retry time, or "" when every check passes.
+func (g *Guard) check(ctx context.Context, s Send) (string, time.Time, error) {
+	paused, err := g.settings.Paused(ctx)
+	if err != nil {
+		return "", time.Time{}, err
+	}
+	if paused {
+		return reasonPaused, time.Time{}, nil
+	}
+	state, err := g.ChannelState(ctx, s.Channel)
+	if err != nil {
+		return "", time.Time{}, err
+	}
+	if state.Status != statusOK {
+		return reasonChannelStopped, time.Time{}, nil
+	}
+	l, err := g.lead(ctx, s.LeadID)
+	if err != nil {
+		return "", time.Time{}, err
+	}
+	reason, err := g.suppressionReason(ctx, l, s.To)
+	if err != nil || reason != "" {
+		return reason, time.Time{}, err
+	}
+	if s.Channel == "email" {
+		reason, err = g.countryReason(ctx, l, s.To)
+		if err != nil || reason != "" {
+			return reason, time.Time{}, err
+		}
+	}
+	return g.limitReason(ctx, s)
+}
+
+// leadInfo is what the checks need to know about a lead.
+type leadInfo struct {
+	id                                 int64
+	kind, name, domain, country, stage string
+}
+
+func (g *Guard) lead(ctx context.Context, id int64) (leadInfo, error) {
+	l := leadInfo{id: id}
+	err := g.db.QueryRowContext(ctx, `SELECT kind, name, domain, country, stage FROM leads WHERE id = ?`, id).
+		Scan(&l.kind, &l.name, &l.domain, &l.country, &l.stage)
+	if err != nil {
+		return leadInfo{}, fmt.Errorf("reading lead %d: %w", id, err)
+	}
+	return l, nil
+}
+
+// suppressionReason checks the do-not-contact list for a send to the address
+// to for lead l, and raises a needs_review alert on a possible match.
+func (g *Guard) suppressionReason(ctx context.Context, l leadInfo, to string) (string, error) {
+	m, err := g.suppressed(ctx, l, to)
+	if err != nil {
+		return "", err
+	}
+	switch m {
+	case MatchExact:
+		return reasonSuppressed, nil
+	case MatchPossible:
+		err := g.notify.Alert(ctx, notify.KindNeedsReview, "Possible do-not-contact match",
+			"A send to this lead was blocked: it may be the same person or business as someone on the "+
+				"do-not-contact list. Check the lead before contacting it.", l.id)
+		return reasonSuppressedPossible, err
+	}
+	return "", nil
+}
+
+// countryReason applies the email rule of lead l's country to an email to the
+// address to, and returns "" when the rule allows it.
+func (g *Guard) countryReason(ctx context.Context, l leadInfo, to string) (string, error) {
+	c, ok, err := g.settings.Country(ctx, l.country)
+	if err != nil {
+		return "", err
+	}
+	if !ok {
+		return reasonCountryUnknown, nil
+	}
+	switch c.EmailMode {
+	case "on":
+		return "", nil
+	case "published_only":
+		published, err := g.published(ctx, l.id, to)
+		if err != nil || published {
+			return "", err
+		}
+	case "companies_only":
+		if companyAddress(l, to) {
+			return "", nil
+		}
+	}
+	return reasonCountryMode, nil
+}
+
+// published reports whether to is one of the lead's email addresses that the
+// lead published itself.
+func (g *Guard) published(ctx context.Context, leadID int64, to string) (bool, error) {
+	var published bool
+	err := g.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM lead_identities
+		WHERE lead_id = ? AND kind = 'email' AND normalized = ? AND published = 1)`,
+		leadID, leads.NormalizeEmail(to)).Scan(&published)
+	if err != nil {
+		return false, fmt.Errorf("reading the addresses of lead %d: %w", leadID, err)
+	}
+	return published, nil
+}
+
+// companyAddress reports whether to is a role address, such as info@, at a
+// business lead's own domain, which companies_only countries allow.
+func companyAddress(l leadInfo, to string) bool {
+	local, domain, _ := strings.Cut(leads.NormalizeEmail(to), "@")
+	return l.kind == "business" && domain == l.domain && !leads.IsFreeMail(domain) && roleAddress(local)
+}
+
+// roleAddress reports whether local names a role rather than a person.
+func roleAddress(local string) bool {
+	switch local {
+	case "info", "contact", "hello", "office", "sales", "admin", "support", "enquiries", "inquiries", "mail", "team":
+		return true
+	}
+	return false
+}
