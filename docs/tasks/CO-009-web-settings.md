@@ -31,6 +31,7 @@ The owner sets caps, working hours, the model budget, a model per task, their pr
 - **Produces:** the routes in architecture §8 under Settings.
 
 ## Constraints
+- **Match the approved design:** `settings.html`, `settings-profile.html` and `settings-countries.html` in `design/out/` ([design README](../../design/README.md)). Layout, wording, the sequence strip and the tokens come from there. Where the design and this task's Acceptance differ, Acceptance wins; say so in the PR.
 - A model id is free text; do not validate it against a list.
 - Never echo secrets: this screen has no field for API keys or passwords, and says where they live (`secrets.env`).
 - Every `POST` passes the origin check.
@@ -46,7 +47,7 @@ May edit the paths in `owns` and the shared registry files.
 - [ ] `TestProfileActionDoesNotContainProfileContents`.
 - [ ] `TestCountryModeChangeRequiresNote`; `TestCountryModeChangeSetsVerifiedAt`.
 - [ ] `TestProfileTextIsEscaped`: a service named `<b>x</b>` renders escaped.
-- [ ] Screenshots of the three screens, light and dark, in the PR.
+- [ ] Screenshots of the three screens, light and dark, in the PR, each beside its design file.
 
 ## References
 [architecture §7, §8](../architecture.md#7-settings-keys-and-defaults) · [PRD §5.7](../PRD.md#57-what-the-bot-may-say)

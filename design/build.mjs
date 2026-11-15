@@ -1,0 +1,610 @@
+#!/usr/bin/env node
+// Builds the static dashboard mockups into design/out/*.html (one self-contained file per screen).
+// Run: node design/build.mjs
+// Every figure on a screen is computed from the sample data below; the asserts keep the copies in agreement.
+import assert from 'node:assert/strict';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const DIR = dirname(fileURLToPath(import.meta.url));
+const OUT = join(DIR, 'out');
+const css = readFileSync(join(DIR, 'styles.css'), 'utf8');
+const FIGMA = join(OUT, 'figma');
+const cssDesktop = css.slice(0, css.indexOf('/* ---------- tablet and phone'));
+mkdirSync(FIGMA, { recursive: true });
+
+// ------------------------------------------------------------------ sample data
+const NOW = '11:42';
+const TODAY = 'Thu 3 Dec';
+const OWNER = { name: 'Sam Rivera', business: 'Northlane Studio', address: '418 Cedar Street, Austin, TX 78701', alias: 'hello@northlane.example', booking: 'northlane.example/call' };
+
+const funnel = [
+  { stage: 'Found', n: 412 }, { stage: 'Qualified', n: 131 }, { stage: 'Contacted', n: 96 },
+  { stage: 'Replied', n: 11 }, { stage: 'Positive', n: 4 }, { stage: 'Call booked', n: 2 },
+];
+const campaigns = [
+  { name: 'Austin clinics', where: 'US, email on', enrolled: 58, contacted: 44, replied: 6, positive: 3, waiting: 3 },
+  { name: 'Austin home services', where: 'US, email on', enrolled: 47, contacted: 38, replied: 4, positive: 1, waiting: 2 },
+  { name: 'Toronto clinics', where: 'Canada, published addresses only', enrolled: 19, contacted: 14, replied: 1, positive: 0, waiting: 1 },
+];
+const sum = (rows, k) => rows.reduce((a, r) => a + r[k], 0);
+const approvals = { sequences: 6, replies: 2 };
+const waiting = approvals.sequences + approvals.replies;
+
+// Ramp: 5 a day rising to 20 over 21 days, weekdays only. Day index 0 is Fri 20 Nov; today is index 13.
+const cap = (d) => (d >= 21 ? 20 : Math.round(5 + (15 * d) / 21));
+const rampDays = Array.from({ length: 21 }, (_, d) => ({ d, weekend: [1, 2, 8, 9, 15, 16].includes(d), cap: cap(d) }));
+const sentByDay = { 0: 5, 3: 7, 4: 8, 5: 9, 6: 9, 7: 10, 10: 12, 11: 13, 12: 14, 13: 9 };
+const TODAY_IDX = 13;
+const sentToday = sentByDay[TODAY_IDX];
+const capToday = cap(TODAY_IDX);
+const followUpsToday = 6;
+
+// Model spend in cents per day, 4 Nov to 3 Dec (30 days). The bot first ran on 17 Nov.
+const spend = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 11, 14, 18, 0, 0, 29, 31, 34, 33, 37, 1, 0, 50, 52, 58, 14];
+const spendTasks = [
+  { task: 'Drafting sequences', calls: 143, cents: 283 }, { task: 'Scoring leads', calls: 281, cents: 92 },
+  { task: 'Drafting replies', calls: 7, cents: 9 }, { task: 'Classifying replies', calls: 9, cents: 2 },
+];
+const spendModels = [
+  { model: 'anthropic/claude-haiku-5.5', use: 'Drafting sequences and replies', cents: 283 + 9 },
+  { model: 'deepseek/deepseek-chat', use: 'Scoring and classifying', cents: 92 + 2 },
+];
+const BUDGET = 100;
+const spend30 = spend.reduce((a, b) => a + b, 0);
+const spendToday = spend.at(-1);
+
+const replyClasses = [['Interested', 4], ['Question', 1], ['Not now', 2], ['Not interested', 2], ['Stop', 2]];
+
+// The figures that must agree.
+assert.equal(sum(campaigns, 'contacted'), funnel[2].n);
+assert.equal(sum(campaigns, 'replied'), funnel[3].n);
+assert.equal(sum(campaigns, 'positive'), funnel[4].n);
+assert.equal(sum(campaigns, 'waiting'), approvals.sequences);
+assert.ok(sum(campaigns, 'enrolled') <= funnel[1].n);
+assert.equal(Object.values(sentByDay).reduce((a, b) => a + b, 0), funnel[2].n);
+assert.equal(capToday, 14);
+assert.equal(spend.length, 30);
+assert.equal(spend30, 386);
+assert.equal(sum(spendTasks, 'cents'), spend30);
+assert.equal(sum(spendModels, 'cents'), spend30);
+assert.equal(replyClasses.reduce((a, [, n]) => a + n, 0), funnel[3].n);
+assert.equal(replyClasses[0][1], funnel[4].n);
+
+// ------------------------------------------------------------------ helpers
+const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const money = (cents) => `$${(Math.round(cents) / 100).toFixed(2)}`;
+const n = (v) => v.toLocaleString('en-US');
+const paras = (t) => esc(t).split('\n\n').map((x) => `<p>${x.replace(/\n/g, '<br>')}</p>`).join('');
+const pct = (a, b) => `${Math.round((a / b) * 100)}%`;
+
+const ICONS = {
+  overview: '<rect x="2.5" y="2.5" width="4.5" height="4.5" rx="1"/><rect x="9" y="2.5" width="4.5" height="4.5" rx="1"/><rect x="2.5" y="9" width="4.5" height="4.5" rx="1"/><rect x="9" y="9" width="4.5" height="4.5" rx="1"/>',
+  approvals: '<rect x="2.5" y="2.5" width="11" height="11" rx="2"/><path d="M5.5 8.2l1.8 1.8 3.4-3.6"/>',
+  inbox: '<path d="M2.5 9.5l1.6-5.2a1 1 0 0 1 1-.8h5.8a1 1 0 0 1 1 .8l1.6 5.2v2.5a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1z"/><path d="M2.5 9.5h3l.8 1.5h3.4l.8-1.5h3"/>',
+  leads: '<circle cx="6" cy="5.5" r="2.3"/><path d="M2 13c.4-2.2 2-3.5 4-3.5s3.6 1.3 4 3.5"/><path d="M10.5 3.6a2.3 2.3 0 0 1 0 3.9M11.8 9.8c1.2.5 2 1.6 2.2 3.2"/>',
+  campaigns: '<path d="M3.5 14V2.5"/><path d="M3.5 3h8l-1.6 2.8 1.6 2.7h-8"/>',
+  channels: '<rect x="2" y="3.5" width="12" height="9" rx="1.5"/><path d="M2.5 4.5l5.5 4 5.5-4"/>',
+  costs: '<path d="M3.5 13V8.5M8 13V3M12.5 13V6"/>',
+  system: '<path d="M1.5 8h3l1.7-4.5 3 9L11 8h3.5"/>',
+  settings: '<path d="M2.5 5h5M11.5 5h2M2.5 11h2M8.5 11h5"/><circle cx="9.5" cy="5" r="1.7"/><circle cx="6.5" cy="11" r="1.7"/>',
+  search: '<circle cx="7" cy="7" r="4.2"/><path d="M10.2 10.2l3.3 3.3"/>',
+  chevron: '<path d="M4.5 6.5L8 10l3.5-3.5"/>',
+  menu: '<path d="M2.5 4.5h11M2.5 8h11M2.5 11.5h11"/>',
+};
+const icon = (name, size = 16) =>
+  `<svg width="${size}" height="${size}" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name]}</svg>`;
+// The product's mark: a ring that opens where a stroke leaves it. Outbound.
+const mark = (size = 20) =>
+  `<svg width="${size}" height="${size}" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3a7 7 0 1 0 7 7"/><path d="M10.5 9.5L17 3M12.5 3H17v4.5"/></svg>`;
+
+const pill = (text, cls = '') => `<span class="pill ${cls}">${esc(text)}</span>`;
+const STAGE_PILL = { Found: '', Qualified: '', Contacted: '', Replied: 'data', Positive: 'pos', 'Call booked': 'pos', Disqualified: '', 'Do not contact': 'neg', Lost: '' };
+const stagePill = (s) => pill(s, STAGE_PILL[s] ?? '');
+const CLASS_PILL = { Interested: 'pos', Question: 'data', 'Not now': '', 'Not interested': '', Stop: 'neg', Bounce: 'neg' };
+
+// Sequence strip: the product's own element. A 10-day line with a mark for each step.
+const MARK = {
+  sent: (x, y) => `<circle cx="${x}" cy="${y}" r="4.5" style="fill:var(--text)"/>`,
+  planned: (x, y) => `<circle cx="${x}" cy="${y}" r="3.75" style="fill:var(--surface);stroke:var(--text);stroke-width:1.5"/>`,
+  cancelled: (x, y) => `<path d="M${x - 3} ${y - 3}l6 6M${x + 3} ${y - 3}l-6 6" style="stroke:var(--faint);stroke-width:1.5;stroke-linecap:round"/>`,
+  reply: (x, y) => `<rect x="${x - 4}" y="${y - 4}" width="8" height="8" rx="1.5" transform="rotate(45 ${x} ${y})" style="fill:var(--data)"/>`,
+};
+const MARK_LABEL = { sent: 'Sent', planned: 'Planned', reply: 'Reply', cancelled: 'Cancelled' };
+function strip(marks, width = 168) {
+  const x = (day) => 8 + (day * (width - 16)) / 10;
+  return `<svg width="${width}" height="20" viewBox="0 0 ${width} 20" role="img" aria-label="${esc(marks.map((m) => `${MARK_LABEL[m.kind]} day ${m.day}`).join(', '))}">
+    <path d="M${x(0)} 10H${x(10)}" style="stroke:var(--grid);stroke-width:2;stroke-linecap:round"/>${marks.map((m) => MARK[m.kind](x(m.day), 10)).join('')}</svg>`;
+}
+const stripLegend = (kinds) =>
+  `<div class="legend">${kinds.map((k) => `<span><svg width="12" height="12" viewBox="0 0 12 12">${MARK[k](6, 6)}</svg>${MARK_LABEL[k]}</span>`).join('')}</div>`;
+
+const kpis = (cells) =>
+  `<div class="kpis" style="grid-template-columns:repeat(${cells.length},minmax(0,1fr))">${cells
+    .map((c) => `<div class="kpi ${c.lead ? 'lead' : ''}"><div class="k">${c.k}</div><div class="v ${c.money ? 'money' : ''}">${c.v}</div><div class="c">${c.c}</div></div>`)
+    .join('')}</div>`;
+
+const card = (title, body, { right = '', flush = false } = {}) =>
+  `<section class="card"><div class="card-h"><h2>${title}</h2>${right}</div><div class="card-b ${flush ? 'flush' : ''}">${body}</div></section>`;
+
+const table = (head, rows, { foot = '' } = {}) =>
+  `<table><thead><tr>${head.map((h) => `<th class="${h.cls ?? ''}">${h.t}</th>`).join('')}</tr></thead><tbody>${rows
+    .map((r) => `<tr class="${r.cls ?? ''}">${r.cells.map((c, i) => `<td class="${head[i].cls ?? ''} ${i === 0 ? 'id' : ''}">${c}</td>`).join('')}</tr>`)
+    .join('')}${foot}</tbody></table>`;
+
+const NAV = [
+  ['overview', 'Overview', 'overview.html'],
+  ['approvals', 'Approvals', 'approvals.html', waiting],
+  ['inbox', 'Inbox', 'inbox.html', approvals.replies],
+  ['leads', 'Leads', 'leads.html'],
+  ['campaigns', 'Campaigns', 'campaign.html'],
+];
+const NAV_BOT = [['channels', 'Channels', 'channels.html'], ['costs', 'Costs', 'costs.html'], ['system', 'System', 'system.html']];
+const navLink = (current) => ([id, label, href, count]) =>
+  `<a href="${href}" ${id === current ? 'aria-current="page"' : ''}>${icon(id)}<span>${label}</span>${count ? `<span class="count">${count}</span>` : ''}</a>`;
+
+function page(file, { nav, title, body, theme = 'light' }) {
+  const html = `<!doctype html>
+<html lang="en" data-theme="${theme}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${esc(title)} | Outreach</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;700&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>${css}</style>
+</head>
+<body>
+<div class="app">
+  <aside class="side">
+    <a class="brand" href="overview.html">${mark()}<b>Outreach</b></a>
+    <p class="scope small muted">${esc(OWNER.business)}</p>
+    <nav class="nav" aria-label="Main">${NAV.map(navLink(nav)).join('')}</nav>
+    <p class="nav-label">The bot</p>
+    <nav class="nav" aria-label="The bot">${NAV_BOT.map(navLink(nav)).join('')}</nav>
+    <div class="side-foot">
+      <nav class="nav" aria-label="Settings">${navLink(nav)(['settings', 'Settings', 'settings.html'])}</nav>
+      <p class="status-row small muted"><span class="dot"></span>Running since 08:02</p>
+    </div>
+  </aside>
+  <div>
+    <header class="topbar"><a class="brand" href="overview.html">${mark()}<b>Outreach</b></a><button class="btn text" aria-label="Open menu">${icon('menu', 20)}</button></header>
+    <main class="canvas">${body}</main>
+  </div>
+</div>
+</body>
+</html>`;
+  writeFileSync(join(OUT, file), html);
+  // Figma import: the same screen fixed at desktop width, without the tablet and phone rules.
+  writeFileSync(join(FIGMA, file), html.replace(css, `${cssDesktop}\nhtml, body { width: 1440px; }\n.side, .queue { position: static; height: auto; }`));
+}
+
+const titleRow = (h1, sub, actions = '') =>
+  `<div class="title-row"><div><h1>${h1}</h1><p class="sub">${sub}</p></div>${actions ? `<div class="actions">${actions}</div>` : ''}</div>`;
+const seg = (items, on) => `<div class="seg" role="group">${items.map((t) => `<span aria-pressed="${t === on}">${t}</span>`).join('')}</div>`;
+const select = (label) => `<span class="select">${esc(label)}${icon('chevron')}</span>`;
+const field = (label, value, { area = false, mono = false } = {}) =>
+  `<div class="field"><label>${label}</label><span class="${area ? 'area' : 'input'} ${mono ? 'mono' : ''}">${esc(value)}</span></div>`;
+
+// ------------------------------------------------------------------ Overview
+function overviewBody() {
+  const rows = funnel
+    .map((f, i) => {
+      const prev = funnel[i - 1];
+      let conv = 'across 3 campaigns';
+      if (prev) conv = prev.n >= 20 ? `${pct(f.n, prev.n)} of ${prev.stage.toLowerCase()}` : `${f.n} of ${prev.n}, too few to say`;
+      return `<span>${f.stage}</span><span><i class="bar" style="width:${Math.max((f.n / funnel[0].n) * 100, 0.6)}%"></i></span><span class="n">${n(f.n)}</span><span class="conv">${conv}</span>`;
+    })
+    .join('');
+  const camp = table(
+    [{ t: 'Campaign' }, { t: 'Enrolled', cls: 'num opt' }, { t: 'Contacted', cls: 'num' }, { t: 'Replied', cls: 'num' }, { t: 'Positive', cls: 'num opt' }, { t: 'To approve', cls: 'num opt' }],
+    campaigns.map((c) => ({
+      cells: [`${c.name}<span class="two">${c.where}</span><span class="m-sub">${c.enrolled} enrolled, ${c.positive} positive, ${c.waiting} to approve</span>`, c.enrolled, c.contacted, c.replied, c.positive, c.waiting],
+    })),
+    {
+      foot: `<tr><td class="muted">All campaigns</td><td class="num opt">${sum(campaigns, 'enrolled')}</td><td class="num">${sum(campaigns, 'contacted')}</td><td class="num">${sum(campaigns, 'replied')}</td><td class="num opt">${sum(campaigns, 'positive')}</td><td class="num opt">${sum(campaigns, 'waiting')}</td></tr>`,
+    },
+  );
+  const flights = [
+    ['Harbour Dental Studio', [{ day: 0, kind: 'sent' }, { day: 3, kind: 'reply' }, { day: 4, kind: 'cancelled' }, { day: 10, kind: 'cancelled' }]],
+    ['Tidewater Auto Repair', [{ day: 0, kind: 'sent' }, { day: 4, kind: 'sent' }, { day: 10, kind: 'planned' }]],
+    ['Juniper Yoga Loft', [{ day: 0, kind: 'sent' }, { day: 4, kind: 'planned' }, { day: 10, kind: 'planned' }]],
+    ['Oak & Ember Barbers', [{ day: 0, kind: 'sent' }, { day: 4, kind: 'planned' }, { day: 10, kind: 'planned' }]],
+    ['Lakeshore Veterinary Clinic', [{ day: 0, kind: 'sent' }, { day: 4, kind: 'sent' }, { day: 10, kind: 'sent' }]],
+  ];
+  return `
+${titleRow('Overview', `<b>${approvals.replies} replies are waiting on you.</b> Harbour Dental Studio asked for a call 38 minutes ago.`, `<a class="btn secondary" href="#">Pause sending</a><a class="btn primary" href="approvals.html">Review ${approvals.sequences} drafts</a>`)}
+<div class="scope-row">${seg(['7 days', '30 days'], '30 days')}<span class="stamp">Updated ${NOW}</span></div>
+<!-- grid: 1440 - 240 sidebar - 2 x 32 gutter = 1136 = 740 + 12 + 384 -->
+<div class="cols" style="grid-template-columns:minmax(0,1fr) 384px">
+  <div class="stack">
+    ${kpis([
+      { lead: true, k: 'Waiting on you', v: waiting, c: `${approvals.sequences} sequences, ${approvals.replies} replies` },
+      { k: 'First contacts today', v: `${sentToday}<small>of ${capToday}</small>`, c: 'ramp day 14 of 21' },
+      { k: 'Replies, 30 days', v: funnel[3].n, c: `${pct(funnel[3].n, funnel[2].n)} of ${funnel[2].n} contacted` },
+      { money: true, k: 'Model spend today', v: `${money(spendToday)}<small>of ${money(BUDGET)}</small>`, c: `${money(spend30)} in 30 days` },
+    ])}
+    ${card('Pipeline, last 30 days', `<div class="funnel">${rows}</div>`, { right: '<span class="small muted">Leads that reached each stage</span>' })}
+    ${card('Campaigns', camp, { flush: true, right: '<a class="btn text sm" href="campaign.html">View all</a>' })}
+  </div>
+  <div class="stack">
+    <section class="card"><div class="card-h"><h2>Needs you</h2></div><div class="card-b flush"><div class="rows">
+      <a href="approvals.html"><span><b style="font-weight:500">${approvals.sequences} sequences to approve</b><br><span class="small muted">Oldest has waited 3 h 10 m</span></span><span class="end btn outline sm">Review</span></a>
+      <a href="inbox.html"><span><b style="font-weight:500">${approvals.replies} replies to answer</b><br><span class="small muted">1 asks for a call, 1 asks about price</span></span><span class="end btn outline sm">Open</span></a>
+      <a href="channels.html"><span><b style="font-weight:500">1 send to check</b><br><span class="small muted">It may or may not have gone out</span></span><span class="end btn outline sm">Check</span></a>
+    </div></div></section>
+    ${card(
+      'Sending today',
+      `<div class="track"><i style="width:${(sentToday / capToday) * 100}%"></i></div><div class="ends"><span>${sentToday} first contacts sent</span><span>Cap ${capToday}</span></div>
+       <dl class="kv" style="margin-top:16px"><dt>Next send</dt><dd class="num">11:58</dd><dt>Follow-ups sent</dt><dd class="num">${followUpsToday}</dd><dt>Working hours</dt><dd class="num">09:00 to 17:00</dd><dt>Email</dt><dd>${pill('Working', 'pos')} <span class="small muted">last send 11:31</span></dd></dl>`,
+    )}
+    ${card('Sequences in flight', `<div style="padding:0 var(--card-pad) 8px">${stripLegend(['sent', 'planned', 'reply', 'cancelled'])}</div><div class="rows">${flights.map(([name, m]) => `<div style="border-top:1px solid var(--rule)"><span class="clip">${esc(name)}</span><span class="end" style="flex:none">${strip(m)}</span></div>`).join('')}</div>`, { flush: true, right: '<span class="small muted">10 days each</span>' })}
+  </div>
+</div>`;
+}
+
+// ------------------------------------------------------------------ Approvals
+const DRAFT = [
+  {
+    step: 'Step 1', when: `Today, ${TODAY}`, subject: 'Your booking page on phones',
+    body: `Hi,\n\nI looked at brightsidephysio.example on a phone this morning. The page has no mobile layout, so the booking button sits off the right edge of the screen and visitors have to pinch and scroll sideways to reach it.\n\nMost people looking for a physio are on their phone. I build small-business sites that fix exactly this, usually in about two weeks.\n\nWould it help if I sent a two-minute screen recording of what I saw?`,
+  },
+  {
+    step: 'Step 2', when: 'Day 4, Mon 7 Dec', subject: 'Re: Your booking page on phones',
+    body: `One more thing I noticed: the site loads over plain http, so Chrome shows visitors a "Not secure" warning before they see your name.\n\nThat is a quick fix on its own. Happy to do just that part if a full rebuild is more than you need right now.`,
+  },
+  {
+    step: 'Step 3', when: 'Day 10, Mon 14 Dec', subject: 'Re: Your booking page on phones',
+    body: `I won't keep writing after this. If the phone layout or the security warning becomes worth fixing later, a reply to this email reaches me directly.`,
+  },
+];
+const FOOTER = `${OWNER.name}\n${OWNER.business}\n${OWNER.address}\n\nIf you'd rather not hear from me, reply with "stop" and I won't contact you again.`;
+const words = (s) => s.trim().split(/\s+/).length;
+assert.ok(words(DRAFT[0].body) <= 90, `step 1 is ${words(DRAFT[0].body)} words`);
+
+function approvalsBody() {
+  const queue = [
+    ['Harbour Dental Studio', 'Reply: proposes a call on Friday morning', '11:06', 'Urgent'],
+    ['Mesa Verde Landscaping', 'Reply: answers a question about price', '10:41', 'Urgent'],
+    ['Brightside Physio', '3 emails, first one goes today', '08:32', '', true],
+    ['Kestrel Accounting', '3 emails, first one goes today', '08:32'],
+    ['Pinecrest Plumbing', '3 emails, first one goes today', '08:33'],
+    ['Calloway & Finch Bakery', '3 emails, first one goes tomorrow', '08:34'],
+    ['Northgate Chiropractic', '3 emails, first one goes tomorrow', '08:35'],
+    ['Elm Street Optometry', '3 emails, first one goes tomorrow', '08:35'],
+  ];
+  assert.equal(queue.length, waiting);
+  return `
+${titleRow('Approvals', `<b>${waiting} items to decide.</b> The oldest has waited 3 h 10 m.`)}
+<div class="scope-row">${seg([`All ${waiting}`, `Sequences ${approvals.sequences}`, `Replies ${approvals.replies}`], `All ${waiting}`)}<span class="stamp">Nothing is sent until you approve it</span></div>
+<!-- 1136 = 360 + 12 + 764 -->
+<div class="panes">
+  <nav class="card queue" aria-label="Waiting for a decision">${queue
+    .map(([name, line, at, urgent, on]) => `<a href="#" ${on ? 'aria-current="true"' : ''}><span class="l1"><b>${esc(name)}</b>${urgent ? pill(urgent, 'warn') : ''}<span class="when num">${at}</span></span><span class="l2">${esc(line)}</span></a>`)
+    .join('')}</nav>
+  <section class="card">
+    <div class="card-h" style="align-items:flex-start"><div><h2>Brightside Physio</h2><p class="muted">brightsidephysio.example, Austin, US</p></div><div class="actions"><button class="btn text danger">Reject</button><button class="btn outline">Snooze</button><button class="btn outline">Edit</button><button class="btn primary">Approve sequence</button></div></div>
+    <div class="card-b">
+      <dl class="kv">
+        <dt>To</dt><dd>hello@brightsidephysio.example <span class="small muted">published on their contact page</span></dd>
+        <dt>What the bot found</dt><dd><span class="chips">${pill('Not usable on a phone')}${pill('No HTTPS')}${pill('jQuery 1.x')}</span></dd>
+        <dt>Score</dt><dd><span class="num">74</span> <span class="muted">Takes bookings online, and two fixable problems are costing it visitors.</span></dd>
+        <dt>Campaign</dt><dd>Austin clinics <span class="muted">with the angle "Lead with the phone layout"</span></dd>
+        <dt>Planned</dt><dd style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">${strip([{ day: 0, kind: 'planned' }, { day: 4, kind: 'planned' }, { day: 10, kind: 'planned' }])}<span class="muted">Today, then Mon 7 Dec and Mon 14 Dec</span></dd>
+      </dl>
+    </div>
+    <div style="border-top:1px solid var(--border)">${DRAFT.map(
+      (d, i) => `<article class="msg"><div class="msg-h"><h3>${d.step} <span class="muted" style="font-weight:400">${d.when}</span></h3><span class="small muted num">${words(d.body)} words</span></div>
+        <p style="font-weight:500;margin-bottom:8px">${esc(d.subject)}</p><div class="msg-body">${paras(d.body)}</div>
+        ${i === 0 ? `<div class="msg-foot">${paras(FOOTER)}</div>` : '<p class="small muted" style="margin-top:10px">Ends with the same name, address and opt-out line.</p>'}</article>`,
+    ).join('')}</div>
+  </section>
+</div>`;
+}
+
+// ------------------------------------------------------------------ Inbox
+function inboxBody() {
+  const list = [
+    ['Harbour Dental Studio', 'Interested', 'Asks for a call on Friday morning', '11:04', true],
+    ['Mesa Verde Landscaping', 'Question', 'Asks what a rebuild would cost', '10:22'],
+    ['Tidewater Auto Repair', 'Not now', 'Busy until the new year', 'Wed'],
+    ['Bluebonnet Family Dental', 'Interested', 'Wants to see past work', 'Tue'],
+    ['Copperfield Roofing', 'Stop', 'Asked to be removed', 'Tue'],
+    ['Lone Star Pediatric Dentistry', 'Not interested', 'Has an agency already', 'Mon'],
+    ['Cedar Park Animal Hospital', 'Interested', 'Forwarded to the owner, who replied', 'Mon'],
+    ['Hilltop Electric', 'Not now', 'Asked to hear back in spring', '27 Nov'],
+  ];
+  return `
+${titleRow('Inbox', `<b>${funnel[3].n} replies in 30 days.</b> ${approvals.replies} are waiting for your answer.`)}
+<div class="scope-row">${seg([`All ${funnel[3].n}`, ...replyClasses.map(([c, k]) => `${c} ${k}`)], `All ${funnel[3].n}`)}<span class="stamp">Mailbox read at 11:40</span></div>
+<div class="panes">
+  <nav class="card queue" aria-label="Replies">${list
+    .map(([name, cls, line, at, on]) => `<a href="#" ${on ? 'aria-current="true"' : ''}><span class="l1"><b>${esc(name)}</b>${pill(cls, CLASS_PILL[cls])}<span class="when num">${at}</span></span><span class="l2">${esc(line)}</span></a>`)
+    .join('')}<a href="#" class="muted">Show 3 older replies</a></nav>
+  <div class="stack">
+    <section class="card">
+      <div class="card-h"><div><h2>Harbour Dental Studio</h2><p class="muted">harbourdental.example, Austin, US</p></div><a class="btn outline sm" href="lead.html">Open lead</a></div>
+      <div class="card-b" style="padding:12px 0 0">
+        <article class="msg"><div class="msg-h"><h3>You, step 1 <span class="muted" style="font-weight:400">Mon 30 Nov, 10:14</span></h3><span class="small muted">to info@harbourdental.example</span></div>
+          <p class="msg-body muted">Hi, I tried to book a check-up on harbourdental.example from my phone on Friday. The booking form is wider than the screen, so the "Confirm" button can't be reached without zooming out…</p></article>
+        <article class="msg"><div class="msg-h"><h3>Dana Whitlock <span class="muted" style="font-weight:400">Today, 11:04</span></h3>${pill('Interested', 'pos')}</div>
+          <div class="msg-body">${paras(`Hi Sam,\n\nThanks for flagging this. We've had two patients mention the booking page this month, so the timing is good.\n\nCould you do a call Friday morning?\n\nDana Whitlock\nPractice Manager`)}</div>
+          <p class="small muted" style="margin-top:12px">Replied from a different address than the one emailed. Matched by the email thread.</p></article>
+      </div>
+    </section>
+    <section class="card">
+      <div class="card-h"><h2>Drafted answer</h2>${pill('Waiting for you', 'warn')}</div>
+      <div class="card-b"><div class="msg-body">${paras(`Friday morning works. My calendar is at ${OWNER.booking}: pick any slot before noon and I'll have a short recording of the booking problem ready to walk through.\n\n${OWNER.name}\n${OWNER.business}`)}</div></div>
+      <div class="bar-actions"><span class="small muted">The 3-email sequence stopped at 11:05. Steps 2 and 3 were cancelled.</span><span class="spacer"></span><a class="btn outline" href="approvals.html">Edit</a><a class="btn primary" href="approvals.html">Approve and send</a></div>
+    </section>
+  </div>
+</div>`;
+}
+
+// ------------------------------------------------------------------ Leads
+const LEADS = [
+  ['Harbour Dental Studio', 'harbourdental.example', 'US', 'Positive', 82, 'Not usable on a phone, slow, footer says 2019', '11:05'],
+  ['Mesa Verde Landscaping', 'mesaverdelandscaping.example', 'US', 'Replied', 71, 'No HTTPS, broken images', '10:22'],
+  ['Brightside Physio', 'brightsidephysio.example', 'US', 'Qualified', 74, 'Not usable on a phone, no HTTPS, jQuery 1.x', '08:32'],
+  ['Oak & Ember Barbers', 'oakandember.example', 'US', 'Contacted', 66, 'Slow, footer says 2020', '09:12'],
+  ['Tidewater Auto Repair', 'tidewaterauto.example', 'US', 'Replied', 69, 'Not usable on a phone', 'Wed'],
+  ['Juniper Yoga Loft', 'juniperyoga.example', 'US', 'Contacted', 58, 'Broken images', 'Wed'],
+  ['Northgate Chiropractic', 'northgatechiro.example', 'CA', 'Qualified', 77, 'Not usable on a phone, slow', '08:35'],
+  ['Copperfield Roofing', 'copperfieldroofing.example', 'US', 'Do not contact', 63, 'No HTTPS', 'Tue'],
+  ['Lakeshore Veterinary Clinic', 'lakeshorevet.example', 'US', 'Contacted', 61, 'Footer says 2018', 'Tue'],
+  ['Pinecrest Plumbing', 'pinecrestplumbing.example', 'US', 'Qualified', 55, 'Slow, frames layout', '08:33'],
+  ['Sunrise Bagel Co.', 'sunrisebagel.example', 'US', 'Disqualified', null, 'No problems found', 'Mon'],
+  ['Kestrel Accounting', 'kestrelaccounting.example', 'US', 'Qualified', 80, 'Not usable on a phone, no HTTPS', '08:32'],
+];
+function leadsBody() {
+  return `
+${titleRow('Leads', `<b>${n(funnel[0].n)} leads.</b> ${funnel[1].n} qualified, ${funnel[2].n} contacted, ${funnel[3].n} replied.`, '<a class="btn outline" href="#">Import CSV</a><a class="btn secondary" href="#">Add lead</a>')}
+<div class="scope-row"><div style="display:flex;gap:8px;flex-wrap:wrap"><span class="search">${icon('search')}Search name or website</span><span style="width:150px">${select('Any stage')}</span><span style="width:150px">${select('Any country')}</span><span style="width:150px">${select('Any campaign')}</span></div><span class="stamp num">1 to ${LEADS.length} of ${n(funnel[0].n)}</span></div>
+<section class="card">${table(
+    [{ t: 'Lead' }, { t: 'Country', cls: 'opt' }, { t: 'Stage' }, { t: 'Score', cls: 'num' }, { t: 'What the bot found', cls: 'opt' }, { t: 'Updated', cls: 'num opt' }],
+    LEADS.map(([name, site, country, stage, score, found, at], i) => ({
+      cls: i === 0 ? 'sel' : '',
+      cells: [`${esc(name)}<span class="two">${site}</span><span class="m-sub">${esc(found)}</span>`, country, stagePill(stage), score ?? '<span class="muted">–</span>', `<span class="muted">${esc(found)}</span>`, at],
+    })),
+  )}<div class="bar-actions"><span class="small muted">Sorted by last update</span><span class="spacer"></span><button class="btn outline sm">Load 50 more</button></div></section>`;
+}
+
+// ------------------------------------------------------------------ Lead detail
+function leadBody() {
+  const dot = (kind) => `<svg width="12" height="12" viewBox="0 0 12 12">${MARK[kind](6, 6)}</svg>`;
+  const tl = [
+    ['Today 11:06', 'sent', '<b>Answer drafted</b>', 'Waiting for your approval.'],
+    ['Today 11:05', 'sent', '<b>You were alerted</b>', 'Desktop notification: a lead asked for a call.'],
+    ['Today 11:05', 'sent', '<b>Classified as interested</b>', 'The reply asks for a call on Friday morning.'],
+    ['Today 11:05', 'cancelled', '<b>Sequence stopped</b>', 'Steps 2 and 3 cancelled because the lead replied.'],
+    ['Today 11:04', 'reply', '<b>Reply received</b>', 'From dana@harbourdental.example. Matched by the email thread.'],
+    ['Mon 30 Nov 10:14', 'sent', '<b>Step 1 sent</b>', 'To info@harbourdental.example.'],
+    ['Mon 30 Nov 08:40', 'planned', '<b>You approved the sequence</b>', 'After editing step 1.'],
+    ['Fri 27 Nov 16:12', 'sent', '<b>Sequence drafted</b>', '3 emails, cost $0.02.'],
+    ['Fri 27 Nov 16:10', 'sent', '<b>Enrolled in Austin clinics</b>', 'Angle: "Lead with the phone layout".'],
+    ['Fri 27 Nov 15:58', 'sent', '<b>Scored 82 and qualified</b>', 'Cost $0.003.'],
+    ['Fri 27 Nov 15:57', 'sent', '<b>Site checked</b>', '3 problems found, 1 address published.'],
+    ['Fri 27 Nov 15:41', 'sent', '<b>Found in map data</b>', 'Dentists in Austin, Texas.'],
+  ];
+  return `
+<p class="small muted" style="margin-bottom:8px"><a href="leads.html">Leads</a> / Harbour Dental Studio</p>
+${titleRow('Harbour Dental Studio', `<b>Asked for a call 38 minutes ago.</b> harbourdental.example, Austin, US.`, `<span style="width:170px">${select('Stage: Positive')}</span><a class="btn primary" href="inbox.html">Answer reply</a>`)}
+<div class="cols" style="grid-template-columns:minmax(0,1fr) 384px;margin-top:20px">
+  ${card('Everything that happened', `<div class="tl">${tl.map(([when, kind, what, note]) => `<span class="when">${when}</span><span class="mk">${dot(kind)}</span><span class="what">${what} <span class="muted">${note}</span></span>`).join('')}</div>`, { right: stripLegend(['sent', 'planned', 'reply', 'cancelled']).replace('Sent', 'Bot').replace('Planned', 'You') })}
+  <div class="stack">
+    ${card('Sequence', `${strip([{ day: 0, kind: 'sent' }, { day: 3, kind: 'reply' }, { day: 4, kind: 'cancelled' }, { day: 10, kind: 'cancelled' }], 344)}<div class="ends"><span>Day 0, Mon 30 Nov</span><span>Day 10</span></div><dl class="kv" style="grid-template-columns:132px minmax(0,1fr);margin-top:16px"><dt>Emailed</dt><dd>info@harbourdental.example<br><span class="small muted">published on their site</span></dd><dt>Replied from</dt><dd>dana@harbourdental.example</dd></dl>`)}
+    ${card('Why it qualified', `<p><span class="num" style="font-size:24px;letter-spacing:-0.02em">82</span> <span class="muted">out of 100</span></p><p class="muted" style="margin-top:6px">A clinic that takes bookings online, with a booking page that does not work on a phone.</p>`)}
+    ${card('Site check, 27 Nov', `<dl class="kv" style="grid-template-columns:132px minmax(0,1fr)"><dt>Phone layout</dt><dd>No viewport tag; the page is 980 px wide on a phone</dd><dt>Speed</dt><dd>The page took 5.2 s to arrive</dd><dt>Freshness</dt><dd>Footer says © 2019</dd><dt>HTTPS</dt><dd class="muted">Fine</dd></dl>`)}
+  </div>
+</div>`;
+}
+
+// ------------------------------------------------------------------ Campaign setup
+function campaignBody() {
+  const c = campaigns[0];
+  const steps = [
+    ['Day 0', 'One specific problem found on their site, why it costs them customers, and a one-line offer. Under 90 words.'],
+    ['Day 4', 'One more useful finding, or one relevant piece of past work.'],
+    ['Day 10', 'A short closing note. No further contact unless they reply.'],
+  ];
+  const variants = [['Lead with the phone layout', 'Open with what the site looks like on a phone.', 31, 24, 4, true], ['Lead with page speed', 'Open with how long the page takes to load.', 27, 20, 2, true]];
+  assert.equal(variants[0][2] + variants[1][2], c.enrolled);
+  assert.equal(variants[0][3] + variants[1][3], c.contacted);
+  assert.equal(variants[0][4] + variants[1][4], c.replied);
+  return `
+<p class="small muted" style="margin-bottom:8px"><a href="#">Campaigns</a> / ${c.name}</p>
+${titleRow(c.name, `<b>Active.</b> ${c.enrolled} enrolled, ${c.contacted} contacted, ${c.replied} replied, ${c.waiting} waiting for approval.`, '<button class="btn secondary">Pause campaign</button><button class="btn primary">Save changes</button>')}
+<div style="margin-top:16px">
+  <section class="set"><div><h2>Who to contact</h2><p class="desc">Small businesses whose website has a problem the bot can point to. Only leads scoring at or above the minimum are enrolled.</p></div>
+    <div class="panel"><div class="grid3">${field('Name', c.name)}<div class="field"><label>Segment</label>${select('A. Weak website')}</div><div class="field"><label>Channel</label>${select('Email')}</div></div>
+      <div class="grid3">${field('New leads a day', '5')}${field('Minimum score', '50')}<div class="field"><label>Status</label>${select('Active')}</div></div></div></section>
+  <section class="set"><div><h2>Where to hunt</h2><p class="desc">The bot looks in open map data for businesses in these places and categories that list a website. It hunts once a day.</p></div>
+    <div class="panel"><div class="field"><label>Places</label><span class="chips"><span class="chip">Austin, Texas, US</span><span class="chip">Round Rock, Texas, US</span></span></div>
+      <div style="display:flex;gap:8px"><span class="input" style="color:var(--faint)">Add a town or city</span><button class="btn outline">Find</button></div>
+      <div class="field"><label>Categories</label><span class="chips"><span class="chip">Dentists</span><span class="chip">Physiotherapists</span><span class="chip">Vets</span><span class="chip">Chiropractors</span><span class="chip">Opticians</span></span></div></div></section>
+  <section class="set"><div><h2>Countries</h2><p class="desc">Email goes only where the country's rule allows it. Change a country's rule in Settings.</p></div>
+    <div class="panel"><div class="rows" style="margin:-8px calc(-1 * var(--card-pad))"><div><span>United States</span><span class="end">${pill('Email on', 'pos')}</span></div><div><span>Canada</span><span class="end">${pill('Published addresses only')}</span></div><div><span class="muted">United Kingdom</span><span class="end small muted">No email is sent here until its rule is checked</span></div></div></div></section>
+  <section class="set"><div><h2>The sequence</h2><p class="desc">Three emails over ten days. You write the brief; the bot writes each email from it, the site check and your profile. Any reply stops the sequence.</p><p style="margin-top:16px">${strip([{ day: 0, kind: 'planned' }, { day: 4, kind: 'planned' }, { day: 10, kind: 'planned' }], 220)}</p></div>
+    <div class="panel">${steps.map(([day, brief]) => `<div style="display:grid;grid-template-columns:72px minmax(0,1fr);gap:16px;align-items:start"><span class="lbl" style="padding-top:9px">${day}</span><span class="area">${brief}</span></div>`).join('')}</div></section>
+  <section class="set"><div><h2>Angles</h2><p class="desc">Each lead gets one angle at random, so you can see which opening gets more replies. The counts are too small to compare yet.</p></div>
+    <div class="panel" style="padding:0;gap:0">${table(
+      [{ t: 'Angle' }, { t: 'Enrolled', cls: 'num' }, { t: 'Sent', cls: 'num' }, { t: 'Replied', cls: 'num' }, { t: 'In use', cls: 'num' }],
+      variants.map(([name, brief, e, s, r, on]) => ({ cells: [`${name}<span class="two">${brief}</span>`, e, s, r, `<span class="toggle ${on ? 'on' : ''}" style="display:inline-block;vertical-align:middle"></span>`] })),
+    )}</div></section>
+</div>`;
+}
+
+// ------------------------------------------------------------------ Channels
+function rampChart() {
+  const W = 700, H = 220, L = 36, R = 12, T = 16, B = 28;
+  const x = (d) => L + ((d + 0.5) * (W - L - R)) / 21;
+  const y = (v) => T + (H - T - B) * (1 - v / 20);
+  const bw = 18;
+  const grid = [0, 5, 10, 15, 20].map((v) => `<path d="M${L} ${y(v)}H${W - R}" style="stroke:var(--grid);stroke-width:1"/><text x="${L - 8}" y="${y(v) + 4}" text-anchor="end" style="fill:var(--faint);font-size:12px">${v}</text>`).join('');
+  const bars = Object.entries(sentByDay).map(([d, v]) => `<rect x="${x(+d) - bw / 2}" y="${y(v)}" width="${bw}" height="${y(0) - y(v)}" style="fill:var(--data)"/>`).join('');
+  const capLine = rampDays.filter((r) => !r.weekend).map((r, i) => `${i ? 'L' : 'M'}${x(r.d)} ${y(r.cap)}`).join(' ');
+  const labels = [[0, '20 Nov'], [7, '27 Nov'], [13, 'Today'], [20, '10 Dec']].map(([d, t]) => `<text x="${x(d)}" y="${H - 8}" text-anchor="middle" style="fill:${d === TODAY_IDX ? 'var(--text)' : 'var(--faint)'};font-size:12px">${t}</text>`).join('');
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="First contacts sent per day against the daily cap">${grid}${bars}<path d="${capLine}" style="fill:none;stroke:var(--text);stroke-width:1.5;stroke-dasharray:4 3"/><text x="${x(20)}" y="${y(19) - 10}" text-anchor="end" style="fill:var(--text);font-size:12px">Cap reaches 20 on 11 Dec</text>${labels}</svg>`;
+}
+function channelsBody() {
+  const days = ['20', '21', '22', '23', '24', '25', '26', '27', '28', '29', '30', '1', '2', '3'];
+  const bounces = [0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0];
+  const stops = [0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0];
+  assert.equal(stops.reduce((a, b) => a + b, 0), replyClasses[4][1]);
+  const cell = (v) => `<td class="num" style="padding:0 6px;height:36px">${v ? v : '<span class="muted">0</span>'}</td>`;
+  const later = [['LinkedIn', 'Release 2'], ['X', 'Release 2'], ['Reddit', 'Release 3'], ['Facebook', 'Release 3'], ['Instagram', 'Release 3']];
+  return `
+${titleRow('Channels', `<b>Email is working.</b> ${sentToday} of ${capToday} first contacts sent today, the last at 11:31.`, '<button class="btn outline">Test connection</button>')}
+<div class="notice" style="margin:20px 0 12px"><span><b style="font-weight:500">1 send may or may not have gone out.</b> Step 1 to Pinecrest Plumbing lost its connection at 10:47. Check your Sent folder, then say which.</span><span style="display:flex;gap:8px;flex:none"><button class="btn outline sm">It was sent</button><button class="btn outline sm">It was not sent</button></span></div>
+<div class="cols" style="grid-template-columns:minmax(0,1fr) 384px">
+  <div class="stack">
+    ${card('First contacts a day during ramp-up', rampChart(), { right: `<div class="legend"><span><svg width="10" height="10"><rect width="10" height="10" style="fill:var(--data)"/></svg>Sent</span><span><svg width="16" height="10"><path d="M0 5h16" style="stroke:var(--text);stroke-width:1.5;stroke-dasharray:4 3"/></svg>Daily cap</span></div>` })}
+    ${card(
+      'Bounces and stop requests, last 14 days',
+      `<table><thead><tr><th></th>${days.map((d) => `<th class="num" style="padding:0 6px">${d}</th>`).join('')}<th class="num">Total</th></tr></thead><tbody>
+        <tr><td class="id">Bounces</td>${bounces.map(cell).join('')}<td class="num">${bounces.reduce((a, b) => a + b, 0)}</td></tr>
+        <tr><td class="id">Stop requests</td>${stops.map(cell).join('')}<td class="num">${stops.reduce((a, b) => a + b, 0)}</td></tr></tbody></table>`,
+      { flush: true, right: '<span class="small muted">These are the only early warnings the mailbox gives</span>' },
+    )}
+  </div>
+  <div class="stack">
+    ${card(
+      'Email',
+      `<dl class="kv" style="grid-template-columns:132px minmax(0,1fr)"><dt>Status</dt><dd>${pill('Working', 'pos')}</dd><dt>Sends from</dt><dd>${OWNER.alias}</dd><dt>Last send</dt><dd class="num">Today 11:31</dd><dt>Mailbox read</dt><dd class="num">Today 11:40</dd><dt>Today's cap</dt><dd class="num">${capToday} <span class="muted">ramp day 14 of 21</span></dd><dt>Working hours</dt><dd class="num">09:00 to 17:00, Mon to Fri</dd></dl>
+       <p class="small muted" style="margin-top:14px">The password lives in secrets.env on this Mac. It is never shown here.</p>`,
+    )}
+    ${card('Coming later', `<div class="rows">${later.map(([name, rel]) => `<div><span class="muted">${name}</span><span class="end small muted">${rel}</span></div>`).join('')}</div>`, { flush: true })}
+  </div>
+</div>`;
+}
+
+// ------------------------------------------------------------------ Costs
+function spendChart() {
+  const W = 1096, H = 220, L = 48, R = 8, T = 12, B = 28, MAX = 60;
+  const x = (i) => L + ((i + 0.5) * (W - L - R)) / 30;
+  const y = (v) => T + (H - T - B) * (1 - v / MAX);
+  const grid = [0, 20, 40, 60].map((v) => `<path d="M${L} ${y(v)}H${W - R}" style="stroke:var(--grid);stroke-width:1"/><text x="${L - 8}" y="${y(v) + 4}" text-anchor="end" style="fill:var(--faint);font-size:12px">${money(v)}</text>`).join('');
+  const bars = spend.map((v, i) => (v ? `<rect x="${x(i) - 11}" y="${y(v)}" width="22" height="${y(0) - y(v)}" style="fill:var(--data)"/>` : '')).join('');
+  const labels = [[0, '4 Nov'], [6, '10 Nov'], [13, '17 Nov'], [20, '24 Nov'], [29, 'Today']].map(([i, t]) => `<text x="${x(i)}" y="${H - 8}" text-anchor="middle" style="fill:${i === 29 ? 'var(--text)' : 'var(--faint)'};font-size:12px">${t}</text>`).join('');
+  const first = `<path d="M${x(13)} ${T}V${y(0)}" style="stroke:var(--faint);stroke-width:1"/><text x="${x(13) - 6}" y="${T + 10}" text-anchor="end" style="fill:var(--muted);font-size:12px">Bot first ran</text>`;
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Model spend per day for 30 days">${grid}${first}${bars}${labels}</svg>`;
+}
+function costsBody() {
+  const peak = Math.max(...spend);
+  return `
+${titleRow('Costs', `<b>${money(spendToday)} spent today</b> of a ${money(BUDGET)} daily budget. Drafting stops for the day when the budget is reached.`)}
+<div style="margin-top:20px" class="stack">
+  ${kpis([
+    { lead: true, money: true, k: 'Today', v: `${money(spendToday)}<small>of ${money(BUDGET)}</small>`, c: `${Math.round((spendToday / BUDGET) * 100)}% of the daily budget` },
+    { money: true, k: 'Last 30 days', v: money(spend30), c: 'the bot first ran on 17 Nov' },
+    { money: true, k: 'Per qualified lead', v: money(spend30 / funnel[1].n), c: `${money(spend30)} over ${funnel[1].n} qualified leads` },
+    { money: true, k: 'Per positive reply', v: money(Math.round(spend30 / funnel[4].n + 0.001)), c: `${money(spend30)} over ${funnel[4].n} positive replies` },
+  ])}
+  ${card('Spend per day', spendChart(), { right: `<span class="small muted">Highest day ${money(peak)}, on Wed 2 Dec</span>` })}
+  <div class="cols" style="grid-template-columns:1fr 1fr">
+    ${card('By job', table([{ t: 'Job' }, { t: 'Calls', cls: 'num' }, { t: 'Cost', cls: 'num' }], spendTasks.map((t) => ({ cells: [t.task, n(t.calls), money(t.cents)] })), { foot: `<tr><td class="muted">Total</td><td class="num">${n(sum(spendTasks, 'calls'))}</td><td class="num money">${money(spend30)}</td></tr>` }), { flush: true })}
+    ${card('By model', table([{ t: 'Model' }, { t: 'Cost', cls: 'num' }], spendModels.map((m) => ({ cells: [`<span class="mono">${m.model}</span><span class="two">${m.use}</span>`, money(m.cents)] })), { foot: `<tr><td class="muted">Total</td><td class="num money">${money(spend30)}</td></tr><tr><td class="muted">Daily budget</td><td class="num">${money(BUDGET)}</td></tr><tr><td class="muted">Left today</td><td class="num">${money(BUDGET - spendToday)}</td></tr>` }), { flush: true })}
+  </div>
+</div>`;
+}
+
+// ------------------------------------------------------------------ System
+function systemBody() {
+  const sched = [['Heartbeat', 'Every minute', '11:42', '11:43'], ['Send approved emails', 'Every 5 minutes', '11:40', '11:45'], ['Read the mailbox', 'Every 5 minutes', '11:40', '11:45'], ['Enrol qualified leads', 'Every hour', '11:00', '12:00'], ['Hunt for new leads', 'Every day', '08:05', 'Tomorrow 08:05']];
+  const fails = [['Wed 2 Dec 14:12', 'Check a site', 'pinecrestplumbing.example did not answer within 15 s', 'Done on retry'], ['Tue 1 Dec 09:31', 'Hunt for new leads', 'The map data service was busy', 'Done on retry']];
+  // Running spans per day as [start hour, end hour]; the last row is today so far.
+  const up = [['Fri 20', [[8.1, 18.4]]], ['Sat 21', [[10.2, 12.5]]], ['Sun 22', []], ['Mon 23', [[8.0, 18.6]]], ['Tue 24', [[8.2, 12.9], [13.6, 18.1]]], ['Wed 25', [[7.9, 18.5]]], ['Thu 26', [[8.1, 17.8]]], ['Fri 27', [[8.0, 18.2]]], ['Sat 28', []], ['Sun 29', []], ['Mon 30', [[8.0, 18.7]]], ['Tue 1', [[8.3, 18.4]]], ['Wed 2', [[8.1, 19.0]]], ['Today', [[8.03, 11.7]]]];
+  const W = 250;
+  const row = ([d, spans]) => `<div style="min-height:29px;padding-block:0;border-top:0"><span class="num ${d === 'Today' ? '' : 'muted'}" style="width:52px;flex:none">${d}</span><svg width="${W}" height="8" viewBox="0 0 ${W} 8" style="flex:none"><rect width="${W}" height="8" rx="2" style="fill:var(--raised)"/>${spans.map(([a, b]) => `<rect x="${(a / 24) * W}" width="${((b - a) / 24) * W}" height="8" rx="2" style="fill:var(--data)"/>`).join('')}</svg></div>`;
+  return `
+${titleRow('System', `<b>Running since 08:02 today.</b> Every job that was due has run. The Mac slept through last weekend.`)}
+<div style="margin-top:20px" class="stack">
+  ${kpis([{ k: 'Waiting to run', v: 3, c: 'oldest queued 40 s ago' }, { k: 'Running now', v: 1, c: 'reading the mailbox' }, { k: 'Finished, 7 days', v: n(2418), c: 'jobs done' }, { k: 'Failed, then retried', v: 2, c: 'both finished on the retry' }, { k: 'Given up', v: 0, c: 'none in 7 days' }])}
+  <div class="cols" style="grid-template-columns:minmax(0,1fr) 384px">
+    <div class="stack">
+      ${card('What runs, and when', table([{ t: 'Job' }, { t: 'How often', cls: 'opt' }, { t: 'Last ran', cls: 'num' }, { t: 'Runs next', cls: 'num' }], sched.map((s) => ({ cells: [`${s[0]}<span class="m-sub">${s[1]}</span>`, `<span class="muted">${s[1]}</span>`, s[2], s[3]] }))), { flush: true })}
+      ${card('Failures, last 7 days', table([{ t: 'When', cls: 'opt' }, { t: 'Job' }, { t: 'What went wrong', cls: 'opt' }, { t: 'Outcome' }], fails.map((f) => ({ cells: [`<span class="num muted" style="font-weight:400">${f[0]}</span>`, `${f[1]}<span class="m-sub">${f[0]}. ${f[2]}</span>`, `<span class="muted">${f[2]}</span>`, f[3]] }))), { flush: true })}
+    </div>
+    ${card('When the bot was running', `<div class="rows" style="margin:0 calc(-1 * var(--card-pad))">${up.map(row).join('')}</div><div class="ends" style="padding-left:64px"><span>00:00</span><span>12:00</span><span>24:00</span></div>`, { right: '<span class="small muted">14 days</span>' })}
+  </div>
+</div>`;
+}
+
+// ------------------------------------------------------------------ Settings
+const settingsTabs = (on) => `<nav class="tabs" aria-label="Settings areas">${[['Sending', 'settings.html'], ['Your profile', 'settings-profile.html'], ['Countries', 'settings-countries.html']].map(([t, h]) => `<a href="${h}" ${t === on ? 'aria-current="page"' : ''}>${t}</a>`).join('')}</nav>`;
+const saveRow = '<div style="display:flex;justify-content:flex-end"><button class="btn outline">Save</button></div>';
+function settingsBody() {
+  const dayChips = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((d, i) => `<span class="chip ${i < 5 ? 'on' : ''}">${d}</span>`).join('');
+  return `
+${titleRow('Sending', `<b>Up to ${capToday} first contacts today,</b> between 09:00 and 17:00, with every draft approved by you first.`)}
+${settingsTabs('Sending')}
+<section class="set"><div><h2>Working hours</h2><p class="desc">The bot only sends inside these hours, spread through the day with uneven gaps. Hunting, checking and drafting run at any time.</p></div>
+  <div class="panel"><div class="grid3"><div class="field"><label>Timezone</label>${select('America/Chicago')}</div>${field('From', '09:00')}${field('Until', '17:00')}</div><div class="field"><label>Days</label><span class="chips">${dayChips}</span></div>${saveRow}</div></section>
+<section class="set"><div><h2>Daily caps</h2><p class="desc">New contacts start low and rise slowly, so the mailbox keeps a good reputation.</p><p class="desc"><b style="color:var(--text);font-weight:500">Today is ramp day 14 of 21, so the cap is ${capToday}.</b> It reaches 20 on 11 Dec.</p></div>
+  <div class="panel"><div class="grid3">${field('First contacts a day', '20')}${field('Follow-ups a day', '40')}${field('Replies a day', '40')}</div><div class="grid3">${field('Ramp starts at', '5')}${field('Ramp ends at', '20')}${field('Over this many days', '21')}</div>${saveRow}</div></section>
+<section class="set"><div><h2>The model</h2><p class="desc">A cheap model sorts and scores; a stronger one writes anything a lead will read. When the daily budget is spent, drafting waits until tomorrow.</p></div>
+  <div class="panel"><div class="grid2">${field('Daily budget', '$1.00')}${field('After "not now", remind me in', '60 days')}</div><div class="grid2">${field('Scoring leads', 'deepseek/deepseek-chat', { mono: true })}${field('Classifying replies', 'deepseek/deepseek-chat', { mono: true })}</div><div class="grid2">${field('Drafting sequences', 'anthropic/claude-haiku-5.5', { mono: true })}${field('Drafting replies', 'anthropic/claude-haiku-5.5', { mono: true })}</div>${saveRow}</div></section>
+<section class="set"><div><h2>Approval</h2><p class="desc">Everything the bot sends waits for your approval. Sending without approval arrives in a later release, one kind of message at a time.</p></div>
+  <div class="panel" style="gap:0;padding:4px var(--card-pad)"><div class="rows" style="margin:0 calc(-1 * var(--card-pad))">${['First emails', 'Follow-ups', 'Replies'].map((t) => `<div><span>${t}</span><span class="end small muted">Needs approval</span><span class="toggle"></span></div>`).join('')}</div></div></section>`;
+}
+function profileBody() {
+  return `
+${titleRow('Your profile', `<b>The bot may only state facts from this page</b> and from what it saw on a lead's own site. Anything else, it asks you.`)}
+${settingsTabs('Your profile')}
+<section class="set"><div><h2>Who you are</h2><p class="desc">This is added to the end of every email, followed by the opt-out line:</p><div class="msg-foot" style="margin-top:12px">${paras(FOOTER)}</div></div>
+  <div class="panel"><div class="grid2">${field('Your name', OWNER.name)}${field('Business name', OWNER.business)}</div>${field('Business address', OWNER.address)}${field('Booking link', OWNER.booking)}${saveRow}</div></section>
+<section class="set"><div><h2>What you do</h2><p class="desc">The bot picks from these when it describes how you can help.</p></div>
+  <div class="panel"><div class="field"><label>Services</label><span class="chips"><span class="chip">Website rebuilds</span><span class="chip">Mobile layouts</span><span class="chip">Booking and contact forms</span><span class="chip">Speed fixes</span><span class="chip">Mobile apps</span></span></div><div class="field"><label>Technologies</label><span class="chips"><span class="chip">Next.js</span><span class="chip">React Native</span><span class="chip">WordPress</span><span class="chip">Cloudflare</span></span></div>${field('Availability', 'Two new projects a month, starting January')}${saveRow}</div></section>
+<section class="set"><div><h2>Past work and prices</h2><p class="desc">Drafts may link only to these projects and quote only these prices.</p></div>
+  <div class="panel" style="padding:0;gap:0">${table([{ t: 'Project' }, { t: 'Link', cls: 'opt' }], [['Bluebird Dental, booking rebuild', 'northlane.example/work/bluebird'], ['Garza Plumbing, new site in 9 days', 'northlane.example/work/garza']].map(([a, b]) => ({ cells: [a, `<span class="muted">${b}</span>`] })))}
+    ${table([{ t: 'Service' }, { t: 'From', cls: 'num' }, { t: 'To', cls: 'num' }], [['Website rebuild', '$1,500', '$4,000'], ['Phone layout fix', '$400', '$900']].map((r) => ({ cells: r })))}</div></section>`;
+}
+const COUNTRIES = {
+  'Tier 1, start here': [['United States', 'On', 'Opt-out rules apply', 'pos'], ['Canada', 'Published addresses only', 'A published business address counts as consent', ''], ['Australia', 'Published addresses only', 'A published business address counts as consent', ''], ['New Zealand', 'Published addresses only', 'A published business address counts as consent', ''], ['United Kingdom', 'Off', 'Not checked yet', 'off'], ['Ireland', 'Off', 'Not checked yet', 'off'], ['Netherlands', 'Off', 'Not checked yet', 'off'], ['Sweden', 'Off', 'Not checked yet', 'off'], ['Denmark', 'Off', 'Not checked yet', 'off'], ['Norway', 'Off', 'Not checked yet', 'off'], ['Finland', 'Off', 'Not checked yet', 'off'], ['Switzerland', 'Off', 'Not checked yet', 'off']],
+  'Tier 2, large and non-English': ['Germany', 'France', 'Italy', 'Spain', 'Belgium', 'Austria', 'Poland', 'Portugal', 'Luxembourg'].map((c) => [c, 'Off', 'Not checked yet', 'off']),
+};
+function countriesBody() {
+  const total = 35, on = 4;
+  const rows = Object.entries(COUNTRIES).flatMap(([tier, list]) => [
+    { cells: [`<span class="muted" style="font-weight:400">${tier}</span>`, '', '', ''] },
+    ...list.map(([c, mode, note, k]) => ({ cells: [c, `<span style="display:inline-block;width:230px">${select(mode)}</span>`, `<span class="muted">${note}</span>`, k === 'off' ? '<span class="muted">–</span>' : '15 Nov'] })),
+  ]);
+  return `
+${titleRow('Countries', `<b>Cold email is on in ${on} of ${total} countries.</b> The other ${total - on} stay off until their rule has been checked against an official source.`)}
+${settingsTabs('Countries')}
+<section class="card">${table([{ t: 'Country' }, { t: 'Cold email' }, { t: 'Why', cls: 'opt' }, { t: 'Checked', cls: 'num opt' }], rows)}
+<div class="bar-actions"><span class="small muted">Tier 3 holds 14 smaller markets, all off</span><span class="spacer"></span><button class="btn outline sm">Show tier 3</button></div></section>
+<p class="small muted" style="margin-top:12px;max-width:720px">Social outreach runs in all ${total} countries, because it answers people's own posts. Turning email on for a country needs a note naming the official source.</p>`;
+}
+
+// ------------------------------------------------------------------ Foundations
+function foundationsBody() {
+  const sw = [['Ground', '--ground', '#f2f4f7'], ['Surface', '--surface', '#ffffff'], ['Raised', '--raised', '#eceef2'], ['Border', '--border', '#e1e4ea'], ['Text', '--text', '#0a0a0a'], ['Muted text', '--muted', '#5b6370'], ['Data', '--data', '#1d5fbf'], ['Data, soft', '--data-soft', '#dfe9f8'], ['Primary', '--primary', '#141414'], ['Positive', '--positive', '#2e7d32'], ['Negative', '--negative', '#c4242a'], ['Notice', '--pill-warning-bg', '#fffbeb']];
+  return `
+${titleRow('Foundations', `<b>Achromatic ledger.</b> The chrome holds no colour; one ledger-ink blue marks the main data on each screen; status colours appear only on status.`)}
+<div style="margin-top:20px" class="stack">
+  ${card('Colour', `<div class="swatches">${sw.map(([name, v, hex]) => `<div class="sw"><i style="background:var(${v})"></i><b>${name}</b><span class="small muted mono">${hex}</span></div>`).join('')}</div>`)}
+  <div class="cols" style="grid-template-columns:1fr 1fr">
+    ${card('Type, Geist', `<p style="font-size:24px;line-height:32px;font-weight:500;letter-spacing:-0.02em">Page title, 24 medium</p><p style="font-size:30px;line-height:36px;font-weight:500;letter-spacing:-0.02em" class="num">412 <span class="muted" style="font-size:14px;letter-spacing:0">lead figure, 30</span></p><p style="font-size:16px;line-height:24px;font-weight:500;margin-top:6px">Section heading, 16 medium</p><p style="margin-top:6px">Body and table cells, 14 regular</p><p class="small muted" style="margin-top:6px">Labels and notes, 12 regular</p><p class="money num" style="margin-top:6px">$3.86 <span class="muted" style="font-weight:400">bold is for money only</span></p>`)}
+    ${card('Controls and status', `<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn primary">Approve sequence</button><button class="btn secondary">Pause sending</button><button class="btn outline">Snooze</button><button class="btn text danger">Reject</button></div><div class="chips" style="margin-top:16px">${pill('Working', 'pos')}${pill('Replied', 'data')}${pill('Urgent', 'warn')}${pill('Stop', 'neg')}${pill('Qualified')}</div><div style="margin-top:16px;display:flex;align-items:center;gap:16px">${strip([{ day: 0, kind: 'sent' }, { day: 3, kind: 'reply' }, { day: 4, kind: 'cancelled' }, { day: 10, kind: 'planned' }])}${stripLegend(['sent', 'planned', 'reply', 'cancelled'])}</div><p class="small muted" style="margin-top:8px">The sequence strip: one line for ten days, one mark per step.</p><div style="margin-top:16px;display:flex;gap:12px;align-items:center"><span style="width:200px">${select('Any stage')}</span><span class="toggle on"></span><span class="toggle"></span></div>`)}
+  </div>
+</div>`;
+}
+
+// ------------------------------------------------------------------ write
+page('overview.html', { nav: 'overview', title: 'Overview', body: overviewBody() });
+page('overview-dark.html', { nav: 'overview', title: 'Overview', body: overviewBody(), theme: 'dark' });
+page('approvals.html', { nav: 'approvals', title: 'Approvals', body: approvalsBody() });
+page('inbox.html', { nav: 'inbox', title: 'Inbox', body: inboxBody() });
+page('leads.html', { nav: 'leads', title: 'Leads', body: leadsBody() });
+page('lead.html', { nav: 'leads', title: 'Harbour Dental Studio', body: leadBody() });
+page('campaign.html', { nav: 'campaigns', title: 'Austin clinics', body: campaignBody() });
+page('channels.html', { nav: 'channels', title: 'Channels', body: channelsBody() });
+page('costs.html', { nav: 'costs', title: 'Costs', body: costsBody() });
+page('system.html', { nav: 'system', title: 'System', body: systemBody() });
+page('settings.html', { nav: 'settings', title: 'Sending', body: settingsBody() });
+page('settings-profile.html', { nav: 'settings', title: 'Your profile', body: profileBody() });
+page('settings-countries.html', { nav: 'settings', title: 'Countries', body: countriesBody() });
+page('foundations.html', { nav: '', title: 'Foundations', body: foundationsBody() });
+console.log(`Built 14 screens into ${OUT}`);

@@ -42,6 +42,7 @@ The owner sets up a campaign (where to hunt, who to contact, what to say) and ch
 - **Produces:** the campaign and channel routes in architecture §8.
 
 ## Constraints
+- **Match the approved design:** `campaign.html` and `channels.html` in `design/out/` ([design README](../../design/README.md)). Layout, wording, the sequence strip and the tokens come from there. Where the design and this task's Acceptance differ, Acceptance wins; say so in the PR.
 - The channel screen never shows or accepts credentials; it says they live in `secrets.env`.
 - "Test connection" must not send mail under any circumstances.
 - Campaign names, briefs and place names are escaped.
@@ -60,7 +61,7 @@ May edit the paths in `owns` and the shared registry files.
 - [ ] `TestTestConnectionCallsHealthAndSendsNothing`: the fake SMTP server receives no message.
 - [ ] `TestResolveUnresolvedAsSentAndAsNotSent`.
 - [ ] `TestResumeChannel`.
-- [ ] Screenshots of the campaign form and the channel screen, light and dark, in the PR.
+- [ ] Screenshots of the campaign form and the channel screen, light and dark, in the PR, each beside its design file.
 
 ## References
 [PRD §5.1, §6.4, §7.2](../PRD.md#51-who-to-target) · [architecture §8](../architecture.md#8-web)

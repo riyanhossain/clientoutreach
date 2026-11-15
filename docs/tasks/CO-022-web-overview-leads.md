@@ -36,6 +36,7 @@ The Overview answers "anything I need to do?" at a glance; the Leads screen answ
 - **Produces:** the Overview and Leads routes in architecture §8.
 
 ## Constraints
+- **Match the approved design:** `overview.html`, `leads.html` and `lead.html` in `design/out/` ([design README](../../design/README.md)). Layout, wording, the sequence strip and the tokens come from there. Where the design and this task's Acceptance differ, Acceptance wins; say so in the PR.
 - Lead names, site findings, reasons and message bodies are untrusted text and are always escaped.
 - No percentage without its counts beside it ([PRD §7.4](../PRD.md#74-the-improvement-loop)).
 - Read-only SQL is allowed for the dashboard queries; every change goes through a package.
@@ -53,7 +54,7 @@ May edit the paths in `owns` and the shared registry files. Replacing the `GET /
 - [ ] `TestManualStageMoveRecordsCause`; `TestLeavingDoNotContactShowsError`.
 - [ ] `TestAddLeadByHand`; `TestCSVImportShowsSkippedRows`; `TestCSVImportRejectsOversizeUpload`.
 - [ ] `TestLeadTextIsEscaped`: a lead named `<img src=x onerror=alert(1)>`.
-- [ ] Screenshots of Overview, Leads and one lead's detail, light and dark, in the PR.
+- [ ] Screenshots of Overview, Leads and one lead's detail, light and dark, in the PR, each beside its design file.
 
 ## References
 [PRD §7.2–§7.4](../PRD.md#72-screens) · [architecture §8](../architecture.md#8-web)

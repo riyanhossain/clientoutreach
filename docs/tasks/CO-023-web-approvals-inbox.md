@@ -38,6 +38,7 @@ These are the two screens the owner uses every day: approve, edit or reject what
 - **Produces:** the Approvals and Inbox routes in architecture §8.
 
 ## Constraints
+- **Match the approved design:** `approvals.html` and `inbox.html` in `design/out/` ([design README](../../design/README.md)). Layout, wording, the sequence strip and the tokens come from there. Where the design and this task's Acceptance differ, Acceptance wins; say so in the PR.
 - Message bodies, replies and summaries are untrusted and always escaped; a reply must never be able to inject markup or script into the page.
 - No action here sends anything. Approving only changes status; the sequence runner sends.
 - The page works without JavaScript for reading; actions may require htmx.

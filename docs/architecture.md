@@ -393,6 +393,8 @@ Channel names: `email` (R1); `linkedin`, `x`, `reddit`, `facebook`, `instagram` 
 
 ## 8. Web
 
+The look is fixed by the approved design in [`design/`](../design/README.md): one HTML file per screen and the tokens in `design/styles.css`.
+
 Server-rendered HTML from `html/template`, with [htmx](https://htmx.org) for partial updates, both embedded in the binary with `embed`. Charts are inline SVG rendered on the server. No JavaScript build step and no runtime besides the binary.
 
 | Route | Screen | Release |

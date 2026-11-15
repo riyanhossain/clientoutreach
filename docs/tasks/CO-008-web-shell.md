@@ -29,7 +29,7 @@ The dashboard is a web page served on the owner's own computer. This task builds
 7. **`GET /costs`.** Spend today against the daily budget; spend per day for 30 days as an inline SVG bar chart; spend by task and by model for the last 30 days; cost per qualified lead and per positive reply (30-day spend divided by the count of `lead.stage_changed` actions to `qualified` and to `positive`; show "—" when the count is zero).
 8. **`POST /pause`, `POST /resume`.** Set `paused`, record `settings.changed` with key `paused`, redirect back.
 9. **`GET /`** redirects to `/system` until CO-022 replaces it.
-10. Use the `frontend-design:frontend-design` skill for the look. It should read as a calm operations console: dense, legible, no decoration.
+10. **Match the approved design** in [`design/`](../../design/README.md). Start `static/app.css` from `design/styles.css` (tokens, light and dark, and every component). The page frame is the shell in every design file; System is `design/out/system.html` and Costs is `design/out/costs.html`. Vendor the Geist font files (SIL Open Font License) into `static/` and record them in `static/VERSIONS.md`; the design files load Geist from the network only for convenience.
 
 ## Interfaces
 - **Consumes:** `settings.Store`, `jobs.Queue.Stats`, `llm.SpendSince`, `actionlog.Log`, read-only SQL on `llm_calls`, `uptime_spans`, `actions`.
@@ -51,7 +51,7 @@ May edit `internal/web/**`. After this task, `routes.go` and `nav.go` are shared
 - [ ] `TestJobErrorTextIsEscaped`: a `last_error` of `<script>alert(1)</script>` appears escaped.
 - [ ] `TestListenRefusesNonLoopback`.
 - [ ] `TestTemplatesReferenceNoExternalURLs`: scan embedded templates and static files for `http://` and `https://` outside comments.
-- [ ] Screenshots of System and Costs, light and dark, in the PR.
+- [ ] Screenshots of System and Costs, light and dark, in the PR, each beside its design file.
 
 ## References
-[architecture §8](../architecture.md#8-web) · [PRD §7.2](../PRD.md#72-screens)
+[architecture §8](../architecture.md#8-web) · [PRD §7.2](../PRD.md#72-screens) · [design](../../design/README.md)

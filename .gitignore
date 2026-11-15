@@ -14,3 +14,7 @@ coverage.out
 
 # macOS
 .DS_Store
+
+# Design tooling scratch (screenshots, direction sheet)
+.taste-skill/
+design/out/figma/

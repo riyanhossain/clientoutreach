@@ -10,6 +10,7 @@ A personal outreach bot for a solo web and mobile developer. One Go program runs
 | [docs/architecture.md](docs/architecture.md) | **Authoritative names**: packages, exported functions, tables, job kinds, action types, settings keys, routes, invariants |
 | [docs/engineering/coding-standards.md](docs/engineering/coding-standards.md) | **How code must be written**, and the self-check before opening a PR |
 | [docs/tasks/README.md](docs/tasks/README.md) | The plan: task index, global constraints, review focus, conflict rules |
+| [design/README.md](design/README.md) | **The approved dashboard design**: one HTML file per screen, the tokens, and the Figma link |
 | [docs/agents/](docs/agents/) | Routing, the PM playbook, brief templates |
 | `docs/tasks/CO-xxx-*.md` | **Your task spec**: Target, Change, Interfaces, Constraints, Ownership, Acceptance |
 
