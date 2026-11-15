@@ -6,14 +6,68 @@ package app
 
 import (
 	"context"
+	"database/sql"
+	"fmt"
+	"time"
 
+	"github.com/riyanhossain/clientoutreach/internal/actionlog"
+	"github.com/riyanhossain/clientoutreach/internal/clock"
 	"github.com/riyanhossain/clientoutreach/internal/config"
+	"github.com/riyanhossain/clientoutreach/internal/jobs"
+	"github.com/riyanhossain/clientoutreach/internal/llm"
+	"github.com/riyanhossain/clientoutreach/internal/notify"
+	"github.com/riyanhossain/clientoutreach/internal/settings"
+	"github.com/riyanhossain/clientoutreach/internal/store"
+	"github.com/riyanhossain/clientoutreach/internal/web"
 )
 
 // App holds every constructed package that serve runs.
-type App struct{}
+type App struct {
+	addr   string
+	clock  clock.Clock
+	db     *sql.DB
+	spanID int64 // this run's uptime span, set by start
 
-func build(ctx context.Context, cfg config.Config) (*App, error) {
-	a := &App{}
+	log      *actionlog.Log
+	settings *settings.Store
+	jobs     *jobs.Queue
+	llm      llm.Client
+	notify   *notify.Notifier
+	web      *web.Server
+}
+
+// build opens the database and constructs every package. On error the
+// database is closed again.
+func build(ctx context.Context, cfg config.Config, c clock.Clock, notifyOpts ...notify.Option) (a *App, err error) {
+	secrets, err := config.LoadSecrets(cfg.SecretsPath)
+	if err != nil {
+		return nil, err
+	}
+	db, err := store.Open(ctx, cfg.DBPath)
+	if err != nil {
+		return nil, fmt.Errorf("opening database: %w", err)
+	}
+	defer func() {
+		if err != nil {
+			db.Close()
+		}
+	}()
+	a = &App{addr: cfg.Addr, clock: c, db: db}
+
+	a.log = actionlog.New(db, c)
+	a.settings = settings.New(db)
+	if err := a.settings.SeedCountries(ctx); err != nil {
+		return nil, fmt.Errorf("seeding countries: %w", err)
+	}
+	a.jobs = jobs.New(db, c, a.log)
+	// An empty key is allowed: only a model call fails, and none is made
+	// until the owner adds the key.
+	a.llm = llm.NewOpenRouter(secrets.OpenRouterAPIKey, db, a.settings, c, a.log)
+	a.notify = notify.New(db, c, notifyOpts...)
+	a.web = web.New(web.Deps{DB: db, Settings: a.settings, Log: a.log, Jobs: a.jobs, Clock: c})
+
+	a.jobs.Register("system.heartbeat", a.heartbeat)
+
+	a.jobs.Schedule("system.heartbeat", "system.heartbeat", time.Minute)
 	return a, nil
 }
