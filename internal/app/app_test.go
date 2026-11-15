@@ -142,11 +142,31 @@ func TestServeRunsHeartbeatAndShowsItOnSystemPage(t *testing.T) {
 	cfg := testConfig(t)
 	r := startApp(t, cfg)
 
-	// The queue's first pass runs the new heartbeat schedule at once, and the
-	// fake clock never makes it due again, so exactly one job finishes.
-	body := r.waitFor(t, "/system", `<div class="k">Finished</div><div class="v">1</div>`)
-	if !strings.Contains(body, `<td class="id">Heartbeat</td><td class="opt"><span class="muted">Every minute</span></td>`) {
-		t.Error("system page does not list the heartbeat schedule")
+	// The queue's first pass runs the new heartbeat schedule at once. Other
+	// packages' schedules run then too, so this waits for the heartbeat job
+	// itself rather than a count of finished jobs.
+	db := openDB(t, cfg)
+	deadline := time.After(5 * time.Second)
+	for {
+		var done bool
+		err := db.QueryRow(`SELECT EXISTS (SELECT 1 FROM jobs WHERE kind = 'system.heartbeat' AND status = 'done')`).Scan(&done)
+		if err != nil {
+			t.Fatalf("reading heartbeat job: %v", err)
+		}
+		if done {
+			break
+		}
+		select {
+		case <-r.done:
+			t.Fatalf("app stopped before system.heartbeat was done: %v", r.err)
+		case <-deadline:
+			t.Fatal("system.heartbeat was not done within 5 s")
+		case <-time.After(10 * time.Millisecond):
+		}
+	}
+	row := `<td class="id">Heartbeat</td><td class="opt"><span class="muted">Every minute</span></td><td class="num">`
+	if body := r.waitFor(t, "/system", row); strings.Contains(body, row+"Never<") {
+		t.Error("system page shows the heartbeat schedule as never run")
 	}
 	if err := r.stop(t); err != nil {
 		t.Fatalf("run returned %v, want nil", err)

@@ -11,12 +11,14 @@ import (
 	"time"
 
 	"github.com/riyanhossain/clientoutreach/internal/actionlog"
+	"github.com/riyanhossain/clientoutreach/internal/campaign"
 	"github.com/riyanhossain/clientoutreach/internal/clock"
 	"github.com/riyanhossain/clientoutreach/internal/config"
 	"github.com/riyanhossain/clientoutreach/internal/jobs"
 	"github.com/riyanhossain/clientoutreach/internal/leads"
 	"github.com/riyanhossain/clientoutreach/internal/llm"
 	"github.com/riyanhossain/clientoutreach/internal/notify"
+	"github.com/riyanhossain/clientoutreach/internal/safety"
 	"github.com/riyanhossain/clientoutreach/internal/scoring"
 	"github.com/riyanhossain/clientoutreach/internal/settings"
 	"github.com/riyanhossain/clientoutreach/internal/sitecheck"
@@ -72,12 +74,18 @@ func build(ctx context.Context, cfg config.Config, c clock.Clock, notifyOpts ...
 	a.web = web.New(web.Deps{DB: db, Settings: a.settings, Log: a.log, Jobs: a.jobs, Clock: c})
 	osmSource := osm.New(leads.New(db, a.log, c), a.jobs, c)
 	a.leads = leads.New(db, a.log, c)
+	guard := safety.New(db, a.settings, a.log, a.notify, c)
+	campaigns := campaign.New(db, a.settings, a.leads, guard, a.log, c)
 
 	a.jobs.Register("system.heartbeat", a.heartbeat)
 	a.jobs.Register("source.osm.fetch", osmSource.HandleFetch)
 	a.jobs.Register("sitecheck.run", sitecheck.NewHandler(db, sitecheck.New(sitecheck.NewSafeClient()), a.leads, a.jobs, a.log, c))
 	a.jobs.Register("lead.score", scoring.New(db, a.llm, a.leads).HandleScore)
+	a.jobs.Register("campaign.source", campaigns.HandleSource)
+	a.jobs.Register("campaign.enroll", campaigns.HandleEnroll)
 
 	a.jobs.Schedule("system.heartbeat", "system.heartbeat", time.Minute)
+	a.jobs.Schedule("campaign.source", "campaign.source", 24*time.Hour)
+	a.jobs.Schedule("campaign.enroll", "campaign.enroll", time.Hour)
 	return a, nil
 }

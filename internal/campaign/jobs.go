@@ -1,0 +1,242 @@
+package campaign
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"slices"
+	"time"
+
+	"github.com/riyanhossain/clientoutreach/internal/jobs"
+	"github.com/riyanhossain/clientoutreach/internal/leads"
+	"github.com/riyanhossain/clientoutreach/internal/safety"
+	"github.com/riyanhossain/clientoutreach/internal/settings"
+	"github.com/riyanhossain/clientoutreach/internal/sources/osm"
+	"github.com/riyanhossain/clientoutreach/internal/store"
+)
+
+// stuckAfter is how long an enrolment may stay drafting before its
+// draft.sequence job is enqueued again.
+const stuckAfter = time.Hour
+
+// sourceConfig is an osm campaign's source_config_json.
+type sourceConfig struct {
+	Areas      []osm.Area `json:"areas"`
+	Categories []string   `json:"categories"`
+}
+
+// fetchPayload is the source.osm.fetch payload.
+type fetchPayload struct {
+	CampaignID int64    `json:"campaign_id"`
+	Country    string   `json:"country"`
+	Area       osm.Area `json:"area"`
+	Categories []string `json:"categories"`
+}
+
+// HandleSource is the campaign.source job handler. It enqueues one
+// source.osm.fetch per area of each active osm campaign; the dedupe key keeps
+// it to one per area while a fetch is unfinished.
+func (s *Service) HandleSource(ctx context.Context, _ json.RawMessage) error {
+	campaigns, err := s.listCampaigns(ctx, "active", 0)
+	if err != nil {
+		return err
+	}
+	for _, c := range campaigns {
+		if c.Source != "osm" {
+			continue
+		}
+		var cfg sourceConfig
+		if err := json.Unmarshal(c.SourceConfig, &cfg); err != nil {
+			return fmt.Errorf("decoding source config of campaign %d: %w", c.ID, err)
+		}
+		for _, a := range cfg.Areas {
+			p := fetchPayload{CampaignID: c.ID, Country: a.Country, Area: a, Categories: cfg.Categories}
+			_, err := s.jobs.Enqueue(ctx, "source.osm.fetch", p, jobs.DedupeKey(fmt.Sprintf("osm:%d:%d", c.ID, a.OSMAreaID)))
+			if err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+type enrollPayload struct {
+	CampaignID int64 `json:"campaign_id"`
+}
+
+// HandleEnroll is the campaign.enroll job handler. It enqueues draft.sequence
+// again for enrolments drafting for more than an hour, then enrols eligible
+// leads in each active campaign, or only in the payload's campaign_id when
+// one is given.
+func (s *Service) HandleEnroll(ctx context.Context, payload json.RawMessage) error {
+	var p enrollPayload
+	if err := json.Unmarshal(payload, &p); err != nil {
+		return jobs.Permanent(fmt.Errorf("decoding campaign.enroll payload: %w", err))
+	}
+	if err := s.requeueStuckDrafts(ctx); err != nil {
+		return err
+	}
+	campaigns, err := s.listCampaigns(ctx, "active", p.CampaignID)
+	if err != nil {
+		return err
+	}
+	for _, c := range campaigns {
+		if err := s.enrollFor(ctx, c); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *Service) requeueStuckDrafts(ctx context.Context) error {
+	rows, err := s.db.QueryContext(ctx, `SELECT id FROM enrollments WHERE status = 'drafting' AND updated_at < ?`,
+		store.Ms(s.clock.Now().Add(-stuckAfter)))
+	if err != nil {
+		return fmt.Errorf("finding stuck drafts: %w", err)
+	}
+	var ids []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
+			return fmt.Errorf("finding stuck drafts: %w", err)
+		}
+		ids = append(ids, id)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("finding stuck drafts: %w", err)
+	}
+	for _, id := range ids {
+		_, err := s.jobs.Enqueue(ctx, "draft.sequence", map[string]int64{"enrollment_id": id}, jobs.DedupeKey(draftKey(id)))
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// enrollFor enrols c's eligible leads, highest score first, up to its daily
+// cap of new enrolments per local day, and only while fewer than twice the
+// cap are drafting or awaiting approval, so the approval queue does not
+// flood while the owner is away.
+func (s *Service) enrollFor(ctx context.Context, c Campaign) error {
+	dayStart, err := s.localDayStart(ctx)
+	if err != nil {
+		return err
+	}
+	var today, backlog int
+	err = s.db.QueryRowContext(ctx, `SELECT COALESCE(SUM(created_at >= ?), 0),
+		COALESCE(SUM(status IN ('drafting', 'pending_approval')), 0) FROM enrollments WHERE campaign_id = ?`,
+		store.Ms(dayStart), c.ID).Scan(&today, &backlog)
+	if err != nil {
+		return fmt.Errorf("counting enrolments of campaign %d: %w", c.ID, err)
+	}
+	room := min(c.DailyCap-today, 2*c.DailyCap-backlog)
+	if room <= 0 {
+		return nil
+	}
+
+	candidates, err := s.candidates(ctx, c)
+	if err != nil {
+		return err
+	}
+	for _, l := range candidates {
+		if room == 0 {
+			break
+		}
+		ok, err := s.eligible(ctx, l)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			continue
+		}
+		if _, err := s.Enroll(ctx, l.ID, c.ID); err != nil {
+			return err
+		}
+		room--
+	}
+	return nil
+}
+
+func (s *Service) localDayStart(ctx context.Context) (time.Time, error) {
+	wh, err := s.settings.WorkingHours(ctx)
+	if err != nil {
+		return time.Time{}, err
+	}
+	loc, err := time.LoadLocation(wh.Timezone)
+	if err != nil {
+		return time.Time{}, fmt.Errorf("loading time zone %q: %w", wh.Timezone, err)
+	}
+	y, m, d := s.clock.Now().In(loc).Date()
+	return time.Date(y, m, d, 0, 0, 0, 0, loc), nil
+}
+
+// listPage is the most leads.List returns at once.
+const listPage = 500
+
+// candidates returns c's qualified leads of its segment with at least its
+// minimum score, in its countries whose email mode is not off, highest score
+// first.
+func (s *Service) candidates(ctx context.Context, c Campaign) ([]leads.Lead, error) {
+	var out []leads.Lead
+	for _, code := range c.Countries {
+		country, ok, err := s.settings.Country(ctx, code)
+		if err != nil {
+			return nil, err
+		}
+		if !ok || country.EmailMode == settings.EmailMode("off") {
+			continue
+		}
+		for offset := 0; ; offset += listPage {
+			page, err := s.leads.List(ctx, leads.Filter{Stages: []leads.Stage{leads.StageQualified},
+				Segment: c.Segment, Country: code, Limit: listPage, Offset: offset})
+			if err != nil {
+				return nil, err
+			}
+			for _, l := range page {
+				if l.Score >= c.MinScore {
+					out = append(out, l)
+				}
+			}
+			if len(page) < listPage {
+				break
+			}
+		}
+	}
+	slices.SortStableFunc(out, func(a, b leads.Lead) int {
+		if a.Score != b.Score {
+			return b.Score - a.Score
+		}
+		return int(a.ID - b.ID)
+	})
+	return out, nil
+}
+
+// eligible reports whether l has no enrolment in any campaign, has an email
+// identity, and none of its addresses is on the do-not-contact list, even
+// possibly.
+func (s *Service) eligible(ctx context.Context, l leads.Lead) (bool, error) {
+	var enrolled bool
+	err := s.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM enrollments WHERE lead_id = ?)`, l.ID).Scan(&enrolled)
+	if err != nil || enrolled {
+		return false, err
+	}
+	ids, err := s.leads.Identities(ctx, l.ID)
+	if err != nil {
+		return false, err
+	}
+	hasEmail := false
+	for _, id := range ids {
+		if id.Kind != "email" {
+			continue
+		}
+		hasEmail = true
+		m, err := s.guard.Suppressed(ctx, l.ID, id.Value)
+		if err != nil || m != safety.MatchNone {
+			return false, err
+		}
+	}
+	return hasEmail, nil
+}
