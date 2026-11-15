@@ -75,7 +75,7 @@ Everything is under `internal/`. A package may import packages listed above it i
 | `service` | launchd install, uninstall, status |
 | `app` | Builds every package and starts them (`wire.go`) |
 
-**Shared registry files.** Any task may append to these, and only append: `go.mod`, `go.sum`, `internal/app/wire.go` (constructing a package and registering its job handlers and schedules), `internal/web/routes.go` (the `Deps` struct and the route table), `internal/web/nav.go` (navigation entries).
+**Shared registry files.** Any task may append to these, and only append: `go.mod`, `go.sum`, `internal/app/wire.go` (constructing a package and registering its job handlers and schedules), `internal/web/routes.go` (the `Deps` struct and the route table), `internal/web/nav.go` (navigation entries). In `wire.go`, the `web.New` line is the last line of `build`; append new constructors above it (moved there once by CO-022, PM decision 2026-11-16).
 
 ### 3.1 Exported interfaces
 
@@ -205,6 +205,7 @@ type Identity struct{ ID, LeadID int64; Channel, Kind /* "email"|"handle"|"url" 
 type NewLead struct{ Kind, Name, Website, Country, City, Segment, Source, SourceRef string; Identities []Identity }
 func New(db *sql.DB, l *actionlog.Log, c clock.Clock) *Service
 func (s *Service) Upsert(ctx, n NewLead) (Lead, bool, error) // bool: created
+func SourceRef(email, website string) string // normalised email, else website (host plus path on a shared platform); used by ImportCSV and the manual add
 func (s *Service) Get(ctx, id int64) (Lead, error)
 func (s *Service) List(ctx, f Filter) ([]Lead, error)
 func (s *Service) Identities(ctx, leadID int64) ([]Identity, error)

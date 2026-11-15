@@ -10,7 +10,7 @@ difficulty: D2
 profile: claude-high
 reviewers: []
 depends_on: [CO-008, CO-011, CO-012, CO-013, CO-017]
-owns: [internal/web/overview*.go, internal/web/leads*.go, internal/web/templates/overview/**, internal/web/templates/leads/**]
+owns: [internal/web/overview*.go, internal/web/leads*.go, internal/web/templates/overview/**, internal/web/templates/leads/**, internal/web/server_test.go, internal/leads/csv.go, internal/leads/csv_test.go, internal/leads/sourceref_test.go]
 ---
 
 ## Context
@@ -28,7 +28,7 @@ The Overview answers "anything I need to do?" at a glance; the Leads screen answ
 2. **`GET /leads`.** A table (name, country, segment, stage, score, source, updated) with filters for stage, segment, country and a search box, 50 per page.
 3. **`GET /leads/{id}`.** The lead's fields, identities (marking published ones), score with its reason, the latest site check's findings, and a **timeline**: every action for the lead and every message, newest first, each with time, type, result and reason. Message bodies are shown in full, escaped, in a collapsed block.
 4. **`POST /leads/{id}/stage`.** Moves the lead with cause `manual: <note>`. Show the service's error (for example leaving `do_not_contact`) next to the control.
-5. **`POST /leads`** adds one lead by hand (name required; website, email, country, city, segment) through `leads.Upsert` with source `manual`. `SourceRef` is chosen the way `ImportCSV` chooses it (the normalised email, else the normalised website, using host plus path on a shared platform), falling back to the lower-cased, trimmed name, because `(source, source_ref)` is unique and `Upsert` requires both. **`POST /leads/import`** uploads a CSV (maximum 5 MB) and shows created, merged and skipped counts with the line and message for each skipped row.
+5. **`POST /leads`** adds one lead by hand (name required; website, email, country, city, segment) through `leads.Upsert` with source `manual`. `SourceRef` comes from `leads.SourceRef`, as in `ImportCSV` (the normalised email, else the normalised website, using host plus path on a shared platform), falling back to the lower-cased, trimmed name, because `(source, source_ref)` is unique and `Upsert` requires both. **`POST /leads/import`** uploads a CSV (maximum 5 MB) and shows created, merged and skipped counts with the line and message for each skipped row.
 6. Append Overview and Leads to `nav.go`, the routes to `routes.go`, and `Leads`, `Guard`, `Approvals`, `Notifier` to `Deps`.
 
 ## Interfaces
