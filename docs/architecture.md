@@ -98,6 +98,8 @@ func (f *Fake) Advance(d time.Duration)
 // store
 func Open(ctx, path string) (*sql.DB, error) // applies pending migrations
 func InTx(ctx, db *sql.DB, fn func(tx *sql.Tx) error) error
+// The pool has one connection (CO-002): inside fn use only tx; touching db there deadlocks.
+// Tables are STRICT: bind JSON as a Go string (not []byte) and times as store.Ms.
 func Ms(t time.Time) int64          // UTC unix milliseconds
 func FromMs(ms int64) time.Time
 // store/storetest
