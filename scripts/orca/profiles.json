@@ -1,0 +1,95 @@
+{
+  "$comment": "Agent routing profiles for Orca workers. Task files reference a profile by name (frontmatter `profile:` / `reviewers:`). Change a model here, not in 46 task files. See docs/agents/routing.md.",
+  "agents": {
+    "claude": {
+      "model": true,
+      "effort": true
+    }
+  },
+  "profiles": {
+    "pm": {
+      "agent": "claude",
+      "model": "claude-opus-5-5",
+      "effort": "xhigh",
+      "role": "coordinator",
+      "use": "The Claude PM session: dispatches, assigns reviewers, merges, manages GitHub. Started by a human, never dispatched."
+    },
+    "claude-max": {
+      "agent": "claude",
+      "model": "claude-opus-5-5",
+      "effort": "max",
+      "role": "implementer",
+      "use": "Escalation only."
+    },
+    "claude-xhigh": {
+      "agent": "claude",
+      "model": "claude-opus-5-5",
+      "effort": "xhigh",
+      "role": "implementer",
+      "use": "D4 critical: contracts, schema, auth, delivery semantics, deletion, security."
+    },
+    "claude-high": {
+      "agent": "claude",
+      "model": "claude-opus-5-5",
+      "effort": "high",
+      "role": "implementer",
+      "use": "D2 standard and D3 complex work, UI included."
+    },
+    "claude-sonnet": {
+      "agent": "claude",
+      "model": "claude-sonnet-5-5",
+      "effort": "high",
+      "role": "implementer",
+      "use": "D1 routine: small, fully specified, isolated tasks."
+    },
+    "claude-review-high": {
+      "agent": "claude",
+      "model": "claude-opus-5-5",
+      "effort": "high",
+      "role": "reviewer",
+      "use": "Reviews D3 PRs, at the D3 implementer level."
+    },
+    "claude-review-xhigh": {
+      "agent": "claude",
+      "model": "claude-opus-5-5",
+      "effort": "xhigh",
+      "role": "reviewer",
+      "use": "Reviews D4 PRs (and escalated work), at the D4 implementer level."
+    }
+  },
+  "difficulty": {
+    "D1": {
+      "label": "Routine",
+      "defaultProfile": "claude-sonnet",
+      "reviewers": [],
+      "humanApproval": false
+    },
+    "D2": {
+      "label": "Standard",
+      "defaultProfile": "claude-high",
+      "reviewers": [],
+      "humanApproval": false
+    },
+    "D3": {
+      "label": "Complex",
+      "defaultProfile": "claude-high",
+      "reviewers": [],
+      "humanApproval": false
+    },
+    "D4": {
+      "label": "Critical",
+      "defaultProfile": "claude-xhigh",
+      "reviewers": [],
+      "humanApproval": false
+    }
+  },
+  "escalation": {
+    "claude-sonnet": "claude-high",
+    "claude-high": "claude-xhigh",
+    "claude-xhigh": "claude-max",
+    "claude-max": null
+  },
+  "concurrency": {
+    "claude": 5
+  }
+}

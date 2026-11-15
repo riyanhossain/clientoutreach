@@ -1,0 +1,121 @@
+# Client Outreach Bot — Implementation Plan (R0 and R1)
+
+> **For agentic workers:** this plan is executed by the `/outreach-pm` skill through Orca. Each task is one file in this folder, one GitHub issue, one branch and one pull request. Your brief is your task file plus [AGENTS.md](../../AGENTS.md).
+
+**Goal:** a single Go program that runs on the owner's Mac, finds small businesses with weak websites, sends approved cold-email sequences from a Gmail alias, handles replies, and shows every action on a local dashboard.
+
+**Architecture:** one process (`outreach serve`) runs a SQLite-backed job queue, a loopback-only web dashboard, and channel adapters. Every outbound message passes through one safety guard, and every action is one row in an append-only log that the dashboard reads. Full detail: [architecture.md](../architecture.md).
+
+**Tech stack:** Go (standard library first), SQLite through a pure-Go driver, `html/template` with htmx, IMAP and SMTP for Gmail, OpenRouter for the model, launchd to keep it running.
+
+**Spec:** [PRD.md](../PRD.md). This plan covers PRD releases 0 (Foundation) and 1 (Email outreach). Releases 2 to 4 are planned after release 1 is live.
+
+## Global constraints
+
+Every task's requirements include these.
+
+- **Zero cost** apart from model usage: no paid API, service, data provider or proxy.
+- **Local only:** the server binds to loopback; the database and secrets stay in the data directory.
+- **Go, one binary:** no runtime besides the binary; dashboard assets are embedded.
+- **Approve before send** is the default for everything outbound. Reading, hunting, scoring and drafting are automatic.
+- **Email caps:** 20 new contacts per day after a ramp from 5 over 21 days; follow-ups on top.
+- **Three-step email sequence:** day 0, day 4, day 10. Any reply stops it.
+- **Every email** carries a plain opt-out line and the owner's real name and business address, appended by code. Plain text only. No tracking pixels, no link tracking.
+- **Contact addresses** come only from what a business publishes on its own site. No guessing.
+- **Target markets:** the 35 countries in PRD §5.1. Cold email is `on` for US; `published_only` for CA, AU, NZ; `off` for all 31 European countries until CO-025 verifies each.
+- **Do-not-contact is permanent** and covers the person on every channel and, for a business, its whole email domain. An uncertain match blocks the send.
+- **The bot reads only its own mail:** messages addressed to the alias, and the owner's sent replies in threads the bot started.
+- **No live sends during the build.** Tests use in-process fakes. The owner performs the first live send.
+- **Stated facts only:** drafts use facts from the owner profile and stored observations about the lead.
+- **Model budget:** default $1.00 per day; when reached, drafting pauses and the dashboard says so.
+- **Outreach language:** English.
+
+## Review focus
+
+Five failure modes the PRD implies but does not spell out. Each is pinned by a test in the task that owns the code.
+
+| # | Condition | Expected behaviour | Pinned in |
+|---|---|---|---|
+| 1 | The computer sleeps for hours or days, possibly mid-send | On wake, each schedule runs once, sends resume at the normal pace with no burst, and a send interrupted between intent and confirmation is shown to the owner, never retried | CO-005, CO-012, CO-020 |
+| 2 | Two unrelated businesses share a free-mail domain (`gmail.com`), or one business appears under `http://www.` and `https://` forms | Free-mail domains never merge leads and are never suppressed as a domain; URL forms of one site merge into one lead | CO-011, CO-012 |
+| 3 | The model returns malformed JSON, an empty reply, a refusal, or a draft containing a fact that is in neither the profile nor the observations | The job retries, then escalates to the owner; nothing unparsed or unsupported reaches the approval queue as sendable | CO-006, CO-015, CO-018 |
+| 4 | A site being checked redirects to a private address, serves a huge or endless body, or is not HTML | The check is bounded in time and size, refuses private and loopback addresses, and records `unreachable` instead of failing the job | CO-013 |
+| 5 | A reply comes from a different address than the one emailed, or the owner answers the lead by hand from their phone | The reply is matched by thread headers, then by domain; the sequence stops either way; a hand-sent owner message marks the lead as handled by the owner | CO-019, CO-020, CO-021 |
+
+## Task index
+
+| ID | Title | Release | Wave | Difficulty | Depends on |
+|---|---|---|---|---|---|
+| CO-001 | Scaffold, config, clock and CI | R0 | 0 | D2 | — |
+| CO-002 | Database, migrations and schema | R0 | 1 | D4 | 001 |
+| CO-003 | Action log | R0 | 2 | D2 | 002 |
+| CO-004 | Settings, owner profile and countries | R0 | 2 | D2 | 002 |
+| CO-007 | Alerts and desktop notifications | R0 | 2 | D1 | 002 |
+| CO-005 | Job queue and schedules | R0 | 3 | D3 | 003 |
+| CO-006 | Model client, call log and budget | R0 | 3 | D3 | 003, 004 |
+| CO-008 | Dashboard shell, System, Costs, pause | R0 | 4 | D2 | 004, 005, 006 |
+| CO-009 | Settings, profile and country screens | R0 | 5 | D2 | 008 |
+| CO-010 | Serve command, uptime and launchd service | R0 | 5 | D3 | 007, 008 |
+| CO-019 | Channel interfaces and email channel | R1 | 1 | D4 | 001 |
+| CO-011 | Leads, identities and pipeline | R1 | 3 | D3 | 003 |
+| CO-025 | Country email rules | R1 | 3 | D3 | 004 |
+| CO-027 | Message store and body rules | R1 | 3 | D2 | 002, 004 |
+| CO-012 | Safety guard | R1 | 4 | D4 | 004, 007, 011 |
+| CO-013 | Site check | R1 | 4 | D3 | 005, 011 |
+| CO-014 | Map-data lead source | R1 | 4 | D3 | 005, 011 |
+| CO-017 | Approval queue | R1 | 4 | D3 | 003, 004, 027 |
+| CO-015 | Scoring | R1 | 5 | D2 | 006, 013 |
+| CO-016 | Campaigns, variants and enrolment | R1 | 5 | D3 | 005, 012 |
+| CO-022 | Overview and Leads screens | R1 | 5 | D2 | 008, 011, 012, 013, 017 |
+| CO-018 | Drafting | R1 | 6 | D3 | 006, 013, 016, 017, 027 |
+| CO-020 | Sequence runner and sender | R1 | 6 | D4 | 005, 012, 016, 017, 019, 027 |
+| CO-021 | Inbox: replies and classification | R1 | 6 | D3 | 006, 007, 012, 016, 017, 019, 027 |
+| CO-024 | Campaign and channel screens | R1 | 6 | D2 | 008, 014, 016, 019 |
+| CO-023 | Approvals and Inbox screens | R1 | 7 | D2 | 008, 017, 021 |
+| CO-026 | Integration pass and go-live runbook | R1 | 8 | D3 | 010, 014, 015, 018, 020, 021, 022, 023, 024, 025 |
+
+A task's wave is one more than the highest wave among its dependencies. Tasks in the same wave can run in parallel.
+
+## Conflict-avoidance rules for parallel agents
+
+1. **Owned paths only.** A task edits only the globs in its `owns`. Two tasks in the same wave never own overlapping paths (`sync-issues.mjs` warns if they do).
+2. **Shared registry files are append-only:** `go.mod`, `go.sum`, `internal/app/wire.go`, `internal/web/routes.go`, `internal/web/nav.go`. Add your lines; never reorder or rewrite others'. On a merge conflict, keep both sides.
+3. **One migration task at a time.** CO-002 ships the whole R0–R1 schema in the first migration. No other R0 or R1 task adds a migration; if you think you need a column, `ask`.
+4. **Names are frozen** once CO-002 merges. Additions go through an `ask` and a docs PR to architecture.md.
+5. **Wiring belongs to the task that builds the package.** Each task appends its own constructor call, job handlers and schedules to `internal/app/wire.go`, and its routes and navigation entry to the web registries.
+
+## Task file template
+
+```markdown
+---
+id: CO-0xx
+title: Short title
+milestone: R0
+wave: 2
+priority: P0
+size: M
+area: jobs
+difficulty: D3
+profile: claude-high
+reviewers: []
+depends_on: [CO-002]
+owns: [internal/jobs/**]
+---
+
+## Context
+## Target
+## Change
+## Interfaces
+## Constraints
+## Ownership
+## Acceptance
+## References
+```
+
+Frontmatter is one `key: value` per line; lists are `[a, b]` on one line. `reviewers` stays `[]` (no review agents).
+
+## GitHub workflow
+
+- `node scripts/github/sync-issues.mjs` shows what would be created; `--apply --allow-bulk-create` writes labels, milestones, one issue per task, blocked-by links and one epic per release. It is idempotent and matches issues by their `[CO-0xx]` title prefix.
+- Task files are the source of truth. Change a task through a docs PR, then re-run the sync. Never edit an issue body by hand.
+- `node scripts/orca/dispatch.mjs --ready` lists what can start. See [pm-playbook.md](../agents/pm-playbook.md).

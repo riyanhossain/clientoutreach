@@ -1,0 +1,16 @@
+# Build output
+/bin/
+/dist/
+
+# Local data and secrets: never committed
+*.db
+*.db-shm
+*.db-wal
+secrets.env
+.env
+
+# Go
+coverage.out
+
+# macOS
+.DS_Store

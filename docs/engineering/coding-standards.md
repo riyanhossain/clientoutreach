@@ -1,0 +1,71 @@
+# Coding Standards — Client Outreach Bot
+
+Write code a senior Go engineer would be happy to inherit, as if one careful person wrote the whole codebase.
+
+## 1. Simplicity first (non-negotiable)
+
+- Build the smallest, plainest change that meets the task's Acceptance. Nothing "for later".
+- Standard library first. The approved third-party dependencies are a pure-Go SQLite driver and IMAP/SMTP message libraries; anything else needs a line of justification in the PR and must be free and open source.
+- No frameworks: `net/http` with its built-in routing, `html/template`, `database/sql`, `log/slog`, `testing`.
+- No interface until there are two implementations or a test needs a fake. Define interfaces where they are used, not where they are implemented.
+- No generic helpers packages (`util`, `common`, `helpers`). Put a function next to its only caller.
+
+## 2. Structure
+
+- One package per row of architecture §3. Packages import only packages listed above them in that table.
+- One concept per file, named after it. Files stay under 400 lines; functions under 60.
+- Constructors are `New(...)` and take their dependencies as arguments. No package-level mutable state and no `init()` side effects.
+- `context.Context` is the first parameter of anything that does I/O.
+- Time comes from `clock.Clock`, never `time.Now()`, outside `clock` and `cmd`.
+
+## 3. Naming
+
+- Use the words from the PRD and architecture: lead, identity, campaign, variant, enrolment (`Enrollment` in code), step, draft, approval, suppression, action.
+- `FindX` returns `(X, bool, error)`; `GetX` returns `(X, error)` and errors when missing; `ListX` returns a slice.
+- Units in names: `timeoutMs`, `costMicros`, `sizeBytes`.
+
+## 4. Errors and logging
+
+- Return errors; wrap with `fmt.Errorf("doing x: %w", err)`. Never ignore one; never `panic` outside `main`.
+- Sentinel errors (`ErrBudgetExceeded`, `ErrAlreadySent`) are checked with `errors.Is`.
+- Log once, at the boundary (job runner, HTTP handler), with `slog`. Never log secrets, message bodies or email addresses at `Info` level.
+
+## 5. Database
+
+- SQL lives in the package that owns the concept, in plain strings with `?` placeholders. No ORM, no query builder, no string concatenation of values.
+- Multi-step changes run inside `store.InTx`. A state change and its `actionlog` row share the transaction.
+- Schema changes are new migration files; never edit a merged migration.
+
+## 6. Tests
+
+- Test behaviour through the package's exported API. One behaviour per test, named as a sentence: `TestGuardBlocksSendToSuppressedDomain`.
+- Table-driven tests where cases share a shape.
+- Deterministic: `clock.Fake`, `storetest.New`, `llmtest.NewFake`, `httptest` servers. No real network, no sleeps, no real mailbox.
+- Run with `-race`. Tests must pass on a machine with no secrets file.
+- Untested branches in `safety`, `sequence` and `channel/email` are blockers.
+
+## 7. Web
+
+- Handlers are thin: parse, call a package, render. No SQL in `web` beyond read-only dashboard queries.
+- Templates escape by default; never use `template.HTML` on text that came from a lead, a site or a model.
+- Every `POST` passes the origin check (architecture §8).
+- Screens are proved by screenshots in the PR, in light and dark mode.
+
+## 8. Comments and commits
+
+- Comments explain *why*, never *what*. Exported names have a doc comment. No commented-out code, no bare TODOs (`TODO(CO-0xx): …` only).
+- Conventional Commits ending in the task ID.
+
+## 9. Self-check before opening a PR
+
+There are no review agents. Check each line yourself and say so in the PR.
+
+- [ ] `make verify` is green.
+- [ ] Every Acceptance item has a named test or pasted evidence.
+- [ ] Only owned paths and shared registry files changed.
+- [ ] Names match architecture.md exactly.
+- [ ] No invariant in architecture §9 is weakened; anything that sends goes through `safety.Guard`.
+- [ ] No real addresses, names or secrets anywhere in the diff.
+- [ ] Nothing was added that Acceptance does not need.
+
+**Report format, if you are asked to review a PR:** verdict line, then findings grouped as Blocker, Major, Nit (at most three nits), each citing `file:line` and the rule it breaks.
