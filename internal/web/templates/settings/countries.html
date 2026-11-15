@@ -1,0 +1,27 @@
+{{define "title"}}Countries{{end}}
+
+{{define "content"}}
+<div class="title-row"><div><h1>Countries</h1><p class="sub"><b>Cold email is on in {{.On}} of {{.Total}} countries.</b> The other {{.Off}} stay off until their rule has been checked against an official source.</p></div></div>
+<nav class="tabs" aria-label="Settings areas"><a href="/settings">Sending</a><a href="/settings/profile">Your profile</a><a href="/settings/countries" aria-current="page">Countries</a></nav>
+<section class="card"><table>
+  <thead><tr><th>Country</th><th>Cold email</th><th class="opt">Why</th><th class="num opt">Checked</th><th></th></tr></thead>
+  <tbody>
+  {{- range .Tiers}}
+  <tr><td class="id" colspan="5"><span class="muted" style="font-weight:400">{{.Label}}</span></td></tr>
+  {{- range .Countries}}
+  <tr>
+    <td class="id">{{.Name}}</td>
+    <td><select class="select" style="width:230px" name="mode" form="country-{{.Code}}" aria-label="Cold email in {{.Name}}">
+      {{- range .Modes}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end -}}
+    </select></td>
+    <td class="opt" style="white-space:normal"><input class="input" name="note" value="{{.Note}}" form="country-{{.Code}}" placeholder="Name the official source" aria-label="Why, for {{.Name}}">
+      {{- with .Error}}<p class="small" role="alert" style="color:var(--negative);margin-top:4px">{{.}}</p>{{end}}</td>
+    <td class="num opt">{{if eq .Checked "–"}}<span class="muted">–</span>{{else}}{{.Checked}}{{end}}</td>
+    <td><form id="country-{{.Code}}" method="post" action="/settings/countries/{{.Code}}"><button class="btn outline sm">Save</button></form></td>
+  </tr>
+  {{- end}}
+  {{- end}}
+  </tbody>
+</table></section>
+<p class="small muted" style="margin-top:12px;max-width:720px">Turning email on for a country needs a note naming the official source, such as the regulator's own guidance.</p>
+{{end}}

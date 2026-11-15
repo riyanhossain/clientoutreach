@@ -1,0 +1,57 @@
+{{define "title"}}Sending{{end}}
+
+{{define "error"}}{{with .}}<p class="small" role="alert" style="color:var(--negative)">{{.}}</p>{{end}}{{end}}
+
+{{define "save"}}<div style="display:flex;justify-content:flex-end"><button class="btn outline">Save</button></div>{{end}}
+
+{{define "content"}}
+<div class="title-row"><div><h1>Sending</h1><p class="sub"><b>{{.Summary}}</b> with every draft approved by you first.</p></div></div>
+<nav class="tabs" aria-label="Settings areas"><a href="/settings" aria-current="page">Sending</a><a href="/settings/profile">Your profile</a><a href="/settings/countries">Countries</a></nav>
+<form method="post" action="/settings">
+<section class="set"><div><h2>Working hours</h2><p class="desc">The bot only sends inside these hours, spread through the day with uneven gaps. Hunting, checking and drafting run at any time.</p></div>
+  <div class="panel">
+    <div class="grid3">
+      <div class="field"><label for="timezone">Timezone</label><input class="input" id="timezone" name="timezone" value="{{.Timezone}}" placeholder="Local, or a zone such as America/Chicago" spellcheck="false"></div>
+      <div class="field"><label for="start_hour">From</label><select class="select" id="start_hour" name="start_hour">{{range .StartHours}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select></div>
+      <div class="field"><label for="end_hour">Until</label><select class="select" id="end_hour" name="end_hour">{{range .EndHours}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select></div>
+    </div>
+    {{template "error" index .Errors "start_hour"}}{{template "error" index .Errors "end_hour"}}
+    <fieldset class="field" style="border:0;padding:0;margin:0"><legend class="lbl" style="margin-bottom:8px">Days</legend><span class="chips">
+      {{- range .Days}}<label class="chip" style="gap:6px"><input type="checkbox" name="weekday" value="{{.Value}}"{{if .On}} checked{{end}}>{{.Label}}</label>{{end -}}
+    </span></fieldset>
+    {{template "error" index .Errors "weekday"}}{{template "error" index .Errors "working_hours"}}
+    {{template "save"}}
+  </div></section>
+<section class="set"><div><h2>Daily caps</h2><p class="desc">New contacts start low and rise slowly, so the mailbox keeps a good reputation.</p><p class="desc"><b style="color:var(--text);font-weight:500">{{.RampNote}}</b></p></div>
+  <div class="panel">
+    <div class="grid3">
+      {{- range .Caps}}<div class="field"><label for="{{.Name}}">{{.Label}}</label><input class="input" id="{{.Name}}" name="{{.Name}}" value="{{.Value}}" inputmode="numeric">{{template "error" index $.Errors .Name}}</div>{{end}}
+    </div>
+    {{template "error" index .Errors "caps"}}
+    <div class="grid3">
+      <div class="field"><label for="ramp_start">Ramp starts at</label><input class="input" id="ramp_start" name="ramp_start" value="{{.RampStart}}" inputmode="numeric">{{template "error" index .Errors "ramp_start"}}</div>
+      <div class="field"><label for="ramp_end">Ramp ends at</label><input class="input" id="ramp_end" name="ramp_end" value="{{.RampEnd}}" inputmode="numeric">{{template "error" index .Errors "ramp_end"}}</div>
+      <div class="field"><label for="ramp_days">Over this many days</label><input class="input" id="ramp_days" name="ramp_days" value="{{.RampDays}}" inputmode="numeric">{{template "error" index .Errors "ramp_days"}}</div>
+    </div>
+    {{template "error" index .Errors "email_ramp"}}
+    {{template "save"}}
+  </div></section>
+<section class="set"><div><h2>The model</h2><p class="desc">A cheap model sorts and scores; a stronger one writes anything a lead will read. When the daily budget is spent, drafting waits until tomorrow.</p></div>
+  <div class="panel">
+    <div class="grid2">
+      <div class="field"><label for="budget">Daily budget</label><input class="input" id="budget" name="budget" value="{{.Budget}}" inputmode="decimal">{{template "error" index .Errors "budget"}}{{template "error" index .Errors "llm_daily_budget_micros"}}</div>
+      <div class="field"><label for="follow_up_days">After “not now”, remind me in (days)</label><input class="input" id="follow_up_days" name="follow_up_days" value="{{.FollowUpDays}}" inputmode="numeric">{{template "error" index .Errors "follow_up_days"}}{{template "error" index .Errors "follow_up_not_now_days"}}</div>
+    </div>
+    <div class="grid2">
+      {{- range .Models}}<div class="field"><label for="{{.Name}}">{{.Label}}</label><input class="input mono" id="{{.Name}}" name="{{.Name}}" value="{{.Value}}" placeholder="provider/model" spellcheck="false"></div>{{end}}
+    </div>
+    {{template "error" index .Errors "llm_models"}}
+    {{template "save"}}
+  </div></section>
+<section class="set"><div><h2>Approval</h2><p class="desc">Everything the bot sends waits for your approval. Sending without approval arrives in a later release, one kind of message at a time.</p></div>
+  <div class="panel" style="gap:0;padding:4px var(--card-pad)"><div class="rows" style="margin:0 calc(-1 * var(--card-pad))">
+    {{- range .Approvals}}<div><span>{{.Label}}</span><span class="end small muted">{{if .Auto}}Sends without approval{{else}}Needs approval{{end}}</span><span class="toggle{{if .Auto}} on{{end}}" aria-hidden="true"></span></div>{{end -}}
+  </div></div></section>
+</form>
+<p class="small muted" style="margin-top:12px;max-width:720px">The model key and the mailbox password are not set here. They live in <span class="mono">secrets.env</span> in the data folder, and the dashboard never shows them.</p>
+{{end}}
