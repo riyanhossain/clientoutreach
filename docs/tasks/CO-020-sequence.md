@@ -35,7 +35,7 @@ Once a sequence is approved, this package decides when each step goes out and se
    2. **Re-read the conversation:** call `Refresher.Refresh`. If it fails, return the error (nothing was sent; the queue retries).
    3. Reload the enrolment. If it is no longer `active` (the refresh found a reply or an owner message), return nil.
    4. `guard.Authorize`. Not allowed with a `RetryAt` → set `scheduled_at` to `RetryAt` and return nil. Not allowed without one → `campaign.Stop` with reason `suppressed` or `country_mode` as the guard's reason indicates (`paused` and `channel_stopped` leave the message `scheduled` for a later tick).
-   5. `guard.Begin`. `ErrAlreadySent` → return nil without sending.
+   5. `guard.Begin`. `ErrAlreadySent` → return nil without sending. `ErrNotNow` (another send took the cap or the 90-second gap first) → reschedule this `message.send` at `guard.NextSlot` and return nil without sending.
    6. Set the message to `sending`, then `Sender.Send`.
    7. **Success:** `guard.Confirm`; message → `sent` with `sent_at` and `external_id`; if this is step 1, lead stage → `contacted` (cause `first_contact`); if it is the last step, enrolment → `completed`.
    8. **`channel.ErrNotSent`:** `guard.Fail`. If it also wraps `email.ErrAuth`, `guard.StopChannel("email", …)`. If this message has now failed 3 times, message → `failed` and `campaign.Stop` with reason `send_failed`; otherwise message → `scheduled` one hour from now.
@@ -63,6 +63,7 @@ May edit `internal/sequence/**` and the shared registry files.
 - [ ] `TestRefreshFindingAReplyPreventsTheSend` (review focus 5): the `Refresher` stops the enrolment → nothing is sent.
 - [ ] `TestRefreshFailureSendsNothingAndRetries`.
 - [ ] `TestBlockedWithRetryAtIsRescheduled` (cap reached, outside hours).
+- [ ] `TestBeginNotNowIsRescheduledWithoutSending`.
 - [ ] `TestSuppressedLeadStopsEnrollment`.
 - [ ] `TestPausedLeavesMessageScheduled`.
 - [ ] `TestAlreadySentIsNeverSentAgain`: `message.send` run twice for one message → one message at the server.

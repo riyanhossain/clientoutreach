@@ -250,6 +250,7 @@ type Decision struct{ Allowed bool; Reason string; RetryAt time.Time }
 type Match string // "none" | "exact" | "possible"
 type Suppression struct{ Kind /* "email"|"domain"|"lead"|"handle" */, Value, Reason string; LeadID, SourceMessageID int64 }
 var ErrAlreadySent error
+var ErrNotNow error // Begin re-checks the daily cap and a 90 s minimum gap inside its transaction (concurrent sends)
 func New(db *sql.DB, s *settings.Store, l *actionlog.Log, n *notify.Notifier, c clock.Clock) *Guard
 func (g *Guard) StopChannel(ctx, channel, reason string) error
 func (g *Guard) ResumeChannel(ctx, channel string) error
