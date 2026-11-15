@@ -13,7 +13,7 @@ func TestCountriesPageListsEveryCountryByTier(t *testing.T) {
 	body := f.get(t, "/settings/countries")
 
 	for _, want := range []string{"Tier 1, start here", "Tier 2, large and non-English", "Tier 3, smaller markets",
-		"United States", "Luxembourg", "Iceland", "Cold email is on in 4 of 35 countries.", "official source"} {
+		"United States", "Luxembourg", "Iceland", "Cold email is on in 11 of 35 countries.", "official source"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("countries page lacks %q", want)
 		}
@@ -26,7 +26,7 @@ func TestCountriesPageListsEveryCountryByTier(t *testing.T) {
 func TestCountryModeChangeRequiresNote(t *testing.T) {
 	f := newCountriesFixture(t)
 
-	resp := f.postForm(t, "/settings/countries/GB", url.Values{"mode": {"on"}, "note": {""}})
+	resp := f.postForm(t, "/settings/countries/DE", url.Values{"mode": {"on"}, "note": {""}})
 	body := readBody(t, resp)
 
 	if resp.StatusCode != http.StatusOK {
@@ -38,12 +38,12 @@ func TestCountryModeChangeRequiresNote(t *testing.T) {
 	if !strings.Contains(body, `<option value="on" selected>On</option>`) {
 		t.Error("re-rendered page lost the entered mode")
 	}
-	gb, _, err := f.settings.Country(t.Context(), "GB")
+	de, _, err := f.settings.Country(t.Context(), "DE")
 	if err != nil {
-		t.Fatalf("reading GB: %v", err)
+		t.Fatalf("reading DE: %v", err)
 	}
-	if gb.EmailMode != "off" || !gb.VerifiedAt.IsZero() {
-		t.Errorf("GB = %s verified %v, want off and never verified", gb.EmailMode, gb.VerifiedAt)
+	if de.EmailMode != "off" || !de.VerifiedAt.IsZero() {
+		t.Errorf("DE = %s verified %v, want off and never verified", de.EmailMode, de.VerifiedAt)
 	}
 	if changed := f.settingsChanged(t); len(changed) != 0 {
 		t.Errorf("settings.changed actions = %v, want none", changed)

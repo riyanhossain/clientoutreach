@@ -99,9 +99,9 @@ func (s *Store) SeedCountries(ctx context.Context) error {
 	}
 	for _, c := range seedCountries() {
 		_, err := s.db.ExecContext(ctx,
-			`INSERT INTO countries (code, name, tier, email_mode, note) VALUES (?, ?, ?, ?, '')
+			`INSERT INTO countries (code, name, tier, email_mode, note) VALUES (?, ?, ?, ?, ?)
 			 ON CONFLICT (code) DO NOTHING`,
-			c.Code, c.Name, c.Tier, string(c.EmailMode))
+			c.Code, c.Name, c.Tier, string(c.EmailMode), c.Note)
 		if err != nil {
 			return fmt.Errorf("seeding country %s: %w", c.Code, err)
 		}
