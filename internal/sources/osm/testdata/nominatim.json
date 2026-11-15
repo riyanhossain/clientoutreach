@@ -1,0 +1,34 @@
+[
+  {
+    "place_id": 300001,
+    "licence": "Data © OpenStreetMap contributors, ODbL 1.0. http://osm.org/copyright",
+    "osm_type": "node",
+    "osm_id": 400001,
+    "lat": "30.2711286",
+    "lon": "-97.7436995",
+    "category": "place",
+    "type": "city",
+    "place_rank": 16,
+    "importance": 0.7,
+    "addresstype": "city",
+    "name": "Austin",
+    "display_name": "Austin, Texas, United States",
+    "boundingbox": ["30.1111286", "30.4311286", "-97.9036995", "-97.5836995"]
+  },
+  {
+    "place_id": 300002,
+    "licence": "Data © OpenStreetMap contributors, ODbL 1.0. http://osm.org/copyright",
+    "osm_type": "relation",
+    "osm_id": 113314,
+    "lat": "30.2711286",
+    "lon": "-97.7436995",
+    "category": "boundary",
+    "type": "administrative",
+    "place_rank": 16,
+    "importance": 0.7,
+    "addresstype": "city",
+    "name": "Austin",
+    "display_name": "Austin, Travis County, Texas, United States",
+    "boundingbox": ["30.0985133", "30.5166255", "-98.0372399", "-97.5605288"]
+  }
+]
