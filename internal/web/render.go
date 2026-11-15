@@ -1,0 +1,143 @@
+package web
+
+import (
+	"bytes"
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"html/template"
+	"log/slog"
+	"net/http"
+	"time"
+
+	"github.com/riyanhossain/clientoutreach/internal/store"
+)
+
+// frame is what the base template draws around every screen.
+type frame struct {
+	Nav          []navLink
+	Paused       bool
+	Business     string
+	RunningSince string // empty before the first uptime span
+	Content      any    // the screen's own data, passed to its "content" block
+}
+
+type navLink struct {
+	navEntry
+	Current bool
+}
+
+// render writes templates/<name>.html inside the page frame. The screen's
+// file defines a "title" and a "content" block. Templates are parsed per
+// request: there is one user on loopback, and a broken template then fails
+// its request instead of the process.
+func (s *Server) render(w http.ResponseWriter, r *http.Request, name string, data any) {
+	f, err := s.frame(r)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	f.Content = data
+	t, err := template.ParseFS(templateFS, "templates/base.html", "templates/"+name+".html")
+	if err != nil {
+		s.fail(w, r, fmt.Errorf("parsing %s template: %w", name, err))
+		return
+	}
+	var buf bytes.Buffer
+	if err := t.ExecuteTemplate(&buf, "base.html", f); err != nil {
+		s.fail(w, r, fmt.Errorf("rendering %s: %w", name, err))
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	if _, err := buf.WriteTo(w); err != nil {
+		slog.DebugContext(r.Context(), "browser went away mid-page", "path", r.URL.Path, "err", err)
+	}
+}
+
+func (s *Server) frame(r *http.Request) (frame, error) {
+	ctx := r.Context()
+	paused, err := s.d.Settings.Paused(ctx)
+	if err != nil {
+		return frame{}, err
+	}
+	profile, err := s.d.Settings.Profile(ctx)
+	if err != nil {
+		return frame{}, err
+	}
+	f := frame{Paused: paused, Business: profile.BusinessName}
+	for _, e := range navEntries() {
+		f.Nav = append(f.Nav, navLink{navEntry: e, Current: e.Path == r.URL.Path})
+	}
+	now, err := s.now(ctx)
+	if err != nil {
+		return frame{}, err
+	}
+	since, ok, err := s.findRunningSince(ctx)
+	if err != nil {
+		return frame{}, err
+	}
+	if ok {
+		f.RunningSince = when(since, now)
+	}
+	return f, nil
+}
+
+// fail logs err once, at the boundary, and answers 500.
+func (s *Server) fail(w http.ResponseWriter, r *http.Request, err error) {
+	slog.ErrorContext(r.Context(), "dashboard request failed", "method", r.Method, "path", r.URL.Path, "err", err)
+	http.Error(w, "Something went wrong. The details are in the log.", http.StatusInternalServerError)
+}
+
+// now is the current time in the owner's timezone, the one their working
+// hours are set in ("Local" is the Mac's own zone).
+func (s *Server) now(ctx context.Context) (time.Time, error) {
+	wh, err := s.d.Settings.WorkingHours(ctx)
+	if err != nil {
+		return time.Time{}, fmt.Errorf("reading the owner's timezone: %w", err)
+	}
+	loc, err := time.LoadLocation(wh.Timezone)
+	if err != nil {
+		return time.Time{}, fmt.Errorf("loading timezone %q: %w", wh.Timezone, err)
+	}
+	return s.d.Clock.Now().In(loc), nil
+}
+
+// findRunningSince returns when the latest uptime span started.
+func (s *Server) findRunningSince(ctx context.Context) (time.Time, bool, error) {
+	var ms int64
+	err := s.d.DB.QueryRowContext(ctx, `SELECT started_at FROM uptime_spans ORDER BY started_at DESC LIMIT 1`).Scan(&ms)
+	if errors.Is(err, sql.ErrNoRows) {
+		return time.Time{}, false, nil
+	}
+	if err != nil {
+		return time.Time{}, false, fmt.Errorf("reading the latest uptime span: %w", err)
+	}
+	return store.FromMs(ms), true, nil
+}
+
+// when formats t for the owner relative to now: the time alone today,
+// "Tomorrow 08:05", or with its date.
+func when(t, now time.Time) string {
+	t = t.In(now.Location())
+	switch {
+	case sameDay(t, now):
+		return t.Format("15:04")
+	case sameDay(t, now.AddDate(0, 0, 1)):
+		return "Tomorrow " + t.Format("15:04")
+	default:
+		return t.Format("Mon 2 Jan 15:04")
+	}
+}
+
+func sameDay(a, b time.Time) bool {
+	ay, am, ad := a.Date()
+	by, bm, bd := b.Date()
+	return ay == by && am == bm && ad == bd
+}
+
+// dayStart is midnight at the start of t's day, in t's location.
+func dayStart(t time.Time) time.Time {
+	y, m, d := t.Date()
+	return time.Date(y, m, d, 0, 0, 0, 0, t.Location())
+}

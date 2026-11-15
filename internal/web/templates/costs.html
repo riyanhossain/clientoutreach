@@ -1,0 +1,38 @@
+{{define "title"}}Costs{{end}}
+
+{{define "content"}}
+<div class="title-row"><div><h1>Costs</h1><p class="sub"><b>{{.Today}} spent today</b> of a {{.Budget}} daily budget. Drafting stops for the day when the budget is reached.</p></div></div>
+<div style="margin-top:20px" class="stack">
+  <div class="kpis" style="grid-template-columns:repeat(4,minmax(0,1fr))">
+    <div class="kpi lead"><div class="k">Today</div><div class="v money">{{.Today}}<small>of {{.Budget}}</small></div><div class="c">{{.Percent}} of the daily budget</div></div>
+    <div class="kpi"><div class="k">Last 30 days</div><div class="v money">{{.Spent}}</div><div class="c">{{.Calls}} model calls</div></div>
+    <div class="kpi"><div class="k">Per qualified lead</div><div class="v money">{{.PerQualified.Value}}</div><div class="c">{{.PerQualified.Note}}</div></div>
+    <div class="kpi"><div class="k">Per positive reply</div><div class="v money">{{.PerPositive.Value}}</div><div class="c">{{.PerPositive.Note}}</div></div>
+  </div>
+
+  <section class="card"><div class="card-h"><h2>Spend per day</h2>{{with .Peak}}<span class="small muted">{{.}}</span>{{end}}</div><div class="card-b">
+    <svg viewBox="0 0 1096 220" width="100%" role="img" aria-label="Model spend per day for 30 days">
+      {{- range .Chart.Grid}}<path d="M48 {{.Y}}H1088" style="stroke:var(--grid);stroke-width:1"/><text x="40" y="{{.Y}}" dy="4" text-anchor="end" style="fill:var(--faint);font-size:12px">{{.Label}}</text>{{end}}
+      {{- range .Chart.Bars}}<rect x="{{.X}}" y="{{.Y}}" width="22" height="{{.H}}" style="fill:var(--data)"><title>{{.Title}}</title></rect>{{end}}
+      {{- range .Chart.Labels}}<text x="{{.X}}" y="212" text-anchor="middle" style="{{if .Today}}fill:var(--text){{else}}fill:var(--faint){{end}};font-size:12px">{{.Text}}</text>{{end}}
+    </svg>
+  </div></section>
+
+  <div class="cols" style="grid-template-columns:1fr 1fr">
+    <section class="card"><div class="card-h"><h2>By job</h2></div><div class="card-b flush"><table>
+      <thead><tr><th>Job</th><th class="num">Calls</th><th class="num">Cost</th></tr></thead>
+      <tbody>
+      {{- range .Tasks}}<tr><td class="id">{{.Name}}</td><td class="num">{{.Calls}}</td><td class="num">{{.Cost}}</td></tr>{{end}}
+      <tr><td class="muted">Total</td><td class="num">{{.Calls}}</td><td class="num money">{{.Spent}}</td></tr>
+      </tbody></table></div></section>
+    <section class="card"><div class="card-h"><h2>By model</h2></div><div class="card-b flush"><table>
+      <thead><tr><th>Model</th><th class="num">Cost</th></tr></thead>
+      <tbody>
+      {{- range .Models}}<tr><td class="id"><span class="mono">{{.Name}}</span><span class="two">{{.Detail}}</span></td><td class="num">{{.Cost}}</td></tr>{{end}}
+      <tr><td class="muted">Total</td><td class="num money">{{.Spent}}</td></tr>
+      <tr><td class="muted">Daily budget</td><td class="num">{{.Budget}}</td></tr>
+      <tr><td class="muted">Left today</td><td class="num">{{.LeftToday}}</td></tr>
+      </tbody></table></div></section>
+  </div>
+</div>
+{{end}}
