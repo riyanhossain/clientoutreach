@@ -1,0 +1,14 @@
+// nav.go is an append-only registry (architecture §3). Each screen adds its
+// entry; the order here is the order in the sidebar.
+
+package web
+
+// navEntry is one link in the sidebar.
+type navEntry struct{ Label, Path string }
+
+func navEntries() []navEntry {
+	return []navEntry{
+		{Label: "Costs", Path: "/costs"},
+		{Label: "System", Path: "/system"},
+	}
+}
