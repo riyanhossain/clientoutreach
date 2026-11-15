@@ -47,9 +47,17 @@ func (w WorkingHours) validate() error {
 	return nil
 }
 
+// querier is what a Store runs its SQL on: the pool from New or the
+// transaction from WithTx.
+type querier interface {
+	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
+	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+}
+
 // Store reads and writes settings and countries.
 type Store struct {
-	db *sql.DB
+	db querier
 	// The exported constructor takes no clock (architecture §3.1), so updated_at
 	// and verified_at come from the real one.
 	clock clock.Clock
@@ -58,6 +66,12 @@ type Store struct {
 // New returns a Store over db.
 func New(db *sql.DB) *Store {
 	return &Store{db: db, clock: clock.Real{}}
+}
+
+// WithTx returns a Store whose methods all run on tx, so a settings change
+// commits or rolls back with the settings.changed action that records it.
+func (s *Store) WithTx(tx *sql.Tx) *Store {
+	return &Store{db: tx, clock: s.clock}
 }
 
 // Get decodes the value stored under key into dest, or the key's default when

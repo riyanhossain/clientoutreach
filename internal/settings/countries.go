@@ -90,20 +90,23 @@ func (s *Store) SetCountryEmailMode(ctx context.Context, code string, m EmailMod
 }
 
 // SeedCountries inserts the target countries that are missing and leaves
-// existing rows, which the owner may have changed, as they are.
+// existing rows, which the owner may have changed, as they are. The inserts
+// share one transaction: their own on a Store from New, the caller's on a
+// Store from WithTx.
 func (s *Store) SeedCountries(ctx context.Context) error {
-	return store.InTx(ctx, s.db, func(tx *sql.Tx) error {
-		for _, c := range seedCountries() {
-			_, err := tx.ExecContext(ctx,
-				`INSERT INTO countries (code, name, tier, email_mode, note) VALUES (?, ?, ?, ?, '')
-				 ON CONFLICT (code) DO NOTHING`,
-				c.Code, c.Name, c.Tier, string(c.EmailMode))
-			if err != nil {
-				return fmt.Errorf("seeding country %s: %w", c.Code, err)
-			}
+	if db, ok := s.db.(*sql.DB); ok {
+		return store.InTx(ctx, db, func(tx *sql.Tx) error { return s.WithTx(tx).SeedCountries(ctx) })
+	}
+	for _, c := range seedCountries() {
+		_, err := s.db.ExecContext(ctx,
+			`INSERT INTO countries (code, name, tier, email_mode, note) VALUES (?, ?, ?, ?, '')
+			 ON CONFLICT (code) DO NOTHING`,
+			c.Code, c.Name, c.Tier, string(c.EmailMode))
+		if err != nil {
+			return fmt.Errorf("seeding country %s: %w", c.Code, err)
 		}
-		return nil
-	})
+	}
+	return nil
 }
 
 func scanCountry(row interface{ Scan(...any) error }) (Country, error) {
