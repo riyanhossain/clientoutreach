@@ -25,11 +25,11 @@ func TestSeedCountriesInsertsThirtyFive(t *testing.T) {
 		tier int
 		mode settings.EmailMode
 	}
-	want := map[string]tierMode{"US": {1, "on"}}
+	want := map[string]tierMode{"US": {1, "on"}, "IE": {1, "on"}}
 	for _, c := range []string{"CA", "AU", "NZ"} {
 		want[c] = tierMode{1, "published_only"}
 	}
-	for _, c := range []string{"GB", "IE", "NL", "SE", "DK", "NO", "FI", "CH"} {
+	for _, c := range []string{"GB", "NL", "SE", "DK", "NO", "FI", "CH"} {
 		want[c] = tierMode{1, "off"}
 	}
 	for _, c := range []string{"DE", "FR", "IT", "ES", "BE", "AT", "PL", "PT", "LU"} {
@@ -161,7 +161,7 @@ func TestWithTxSetCountryEmailModeRollsBackWithTransaction(t *testing.T) {
 	}
 
 	err := store.InTx(t.Context(), db, func(tx *sql.Tx) error {
-		if err := s.WithTx(tx).SetCountryEmailMode(t.Context(), "GB", "on", "checked"); err != nil {
+		if err := s.WithTx(tx).SetCountryEmailMode(t.Context(), "DE", "on", "checked"); err != nil {
 			return err
 		}
 		return errRollback
@@ -170,12 +170,12 @@ func TestWithTxSetCountryEmailModeRollsBackWithTransaction(t *testing.T) {
 	if !errors.Is(err, errRollback) {
 		t.Fatalf("InTx = %v, want errRollback", err)
 	}
-	c, _, err := s.Country(t.Context(), "GB")
+	c, _, err := s.Country(t.Context(), "DE")
 	if err != nil {
 		t.Fatalf("Country: %v", err)
 	}
 	if c.EmailMode != "off" || c.Note != "" || !c.VerifiedAt.IsZero() {
-		t.Errorf("GB after rollback = mode %q note %q verified %v, want off, no note, unset", c.EmailMode, c.Note, c.VerifiedAt)
+		t.Errorf("DE after rollback = mode %q note %q verified %v, want off, no note, unset", c.EmailMode, c.Note, c.VerifiedAt)
 	}
 }
 
