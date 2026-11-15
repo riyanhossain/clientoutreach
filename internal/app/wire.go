@@ -18,6 +18,7 @@ import (
 	"github.com/riyanhossain/clientoutreach/internal/llm"
 	"github.com/riyanhossain/clientoutreach/internal/notify"
 	"github.com/riyanhossain/clientoutreach/internal/settings"
+	"github.com/riyanhossain/clientoutreach/internal/sitecheck"
 	"github.com/riyanhossain/clientoutreach/internal/sources/osm"
 	"github.com/riyanhossain/clientoutreach/internal/store"
 	"github.com/riyanhossain/clientoutreach/internal/web"
@@ -36,6 +37,7 @@ type App struct {
 	llm      llm.Client
 	notify   *notify.Notifier
 	web      *web.Server
+	leads    *leads.Service
 }
 
 // build opens the database and constructs every package. On error the
@@ -68,9 +70,11 @@ func build(ctx context.Context, cfg config.Config, c clock.Clock, notifyOpts ...
 	a.notify = notify.New(db, c, notifyOpts...)
 	a.web = web.New(web.Deps{DB: db, Settings: a.settings, Log: a.log, Jobs: a.jobs, Clock: c})
 	osmSource := osm.New(leads.New(db, a.log, c), a.jobs, c)
+	a.leads = leads.New(db, a.log, c)
 
 	a.jobs.Register("system.heartbeat", a.heartbeat)
 	a.jobs.Register("source.osm.fetch", osmSource.HandleFetch)
+	a.jobs.Register("sitecheck.run", sitecheck.NewHandler(db, sitecheck.New(sitecheck.NewSafeClient()), a.leads, a.jobs, a.log, c))
 
 	a.jobs.Schedule("system.heartbeat", "system.heartbeat", time.Minute)
 	return a, nil
