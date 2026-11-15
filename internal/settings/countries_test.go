@@ -29,18 +29,13 @@ func TestSeedCountriesInsertsThirtyFive(t *testing.T) {
 	for _, c := range []string{"CA", "AU", "NZ"} {
 		want[c] = tierMode{1, "published_only"}
 	}
-	for _, c := range []string{"GB", "SE", "NO", "FI"} {
-		want[c] = tierMode{1, "companies_only"}
-	}
-	for _, c := range []string{"NL", "DK", "CH"} {
+	for _, c := range []string{"GB", "NL", "SE", "DK", "NO", "FI", "CH"} {
 		want[c] = tierMode{1, "off"}
 	}
-	want["FR"] = tierMode{2, "companies_only"}
-	for _, c := range []string{"DE", "IT", "ES", "BE", "AT", "PL", "PT", "LU"} {
+	for _, c := range []string{"DE", "FR", "IT", "ES", "BE", "AT", "PL", "PT", "LU"} {
 		want[c] = tierMode{2, "off"}
 	}
-	want["HR"] = tierMode{3, "companies_only"}
-	for _, c := range []string{"CZ", "RO", "GR", "HU", "SK", "BG", "SI", "LT", "LV", "EE", "CY", "MT", "IS"} {
+	for _, c := range []string{"CZ", "RO", "GR", "HU", "SK", "BG", "HR", "SI", "LT", "LV", "EE", "CY", "MT", "IS"} {
 		want[c] = tierMode{3, "off"}
 	}
 

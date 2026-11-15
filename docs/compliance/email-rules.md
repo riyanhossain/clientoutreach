@@ -77,7 +77,7 @@ Sources were read on 2026-11-16 unless a section says otherwise. Several officia
 
 **Primary source.** ICO, [Business-to-business marketing](https://ico.org.uk/for-organisations/direct-marketing-and-privacy-and-electronic-communications/business-to-business-marketing/). ico.org.uk timed out, so it was read on 2026-11-16 from the Internet Archive copy taken 2026-11-14 ([snapshot](https://web.archive.org/web/20261114173526/https://ico.org.uk/for-organisations/direct-marketing-and-privacy-and-electronic-communications/business-to-business-marketing/)).
 
-**Mode: `companies_only`.** Email to corporate bodies needs no consent under PECR, but sole traders and most partnerships are protected like individuals.
+**Legal reading: `companies_only`.** Email to corporate bodies needs no consent under PECR, but sole traders and most partnerships are protected like individuals. **Seeded mode: `off`** until the safety guard can tell a company from a sole trader (#61); the owner may switch it in Settings after reading this section.
 
 ### Ireland (IE)
 
@@ -113,7 +113,7 @@ Sources were read on 2026-11-16 unless a section says otherwise. Several officia
 
 **Primary source.** Riksdagen, [Marknadsföringslag (2008:486)](https://data.riksdagen.se/dokument/sfs-2008-486.html), §§19–20, read 2026-11-16.
 
-**Mode: `companies_only`.** Consent is required only for natural persons, and §20 expressly contemplates marketing email to legal persons.
+**Legal reading: `companies_only`.** Consent is required only for natural persons, and §20 expressly contemplates marketing email to legal persons. **Seeded mode: `off`** until the safety guard can tell a company from a sole trader (#61); the owner may switch it in Settings after reading this section.
 
 ### Denmark (DK)
 
@@ -137,7 +137,7 @@ Sources were read on 2026-11-16 unless a section says otherwise. Several officia
 
 **Primary source.** Lovdata, [Lov om kontroll med markedsføring og avtalevilkår mv. (markedsføringsloven), LOV-2009-01-09-2](https://lovdata.no/dokument/NL/lov/2009-01-09-2), §15, read 2026-11-16.
 
-**Mode: `companies_only`.** The consent rule covers natural persons only.
+**Legal reading: `companies_only`.** The consent rule covers natural persons only. **Seeded mode: `off`** until the safety guard can tell a company from a sole trader (#61); the owner may switch it in Settings after reading this section.
 
 ### Finland (FI)
 
@@ -149,7 +149,7 @@ Sources were read on 2026-11-16 unless a section says otherwise. Several officia
 
 **Primary source.** Finlex, [Laki sähköisen viestinnän palveluista 917/2014](https://finlex.fi/fi/laki/ajantasa/2014/20140917) (consolidated), §§200, 202, 203, read 2026-11-16.
 
-**Mode: `companies_only`.** Legal entities can be emailed until they object, and natural persons need consent.
+**Legal reading: `companies_only`.** Legal entities can be emailed until they object, and natural persons need consent. **Seeded mode: `off`** until the safety guard can tell a company from a sole trader (#61); the owner may switch it in Settings after reading this section.
 
 ### Switzerland (CH)
 
@@ -187,7 +187,7 @@ Sources were read on 2026-11-16 unless a section says otherwise. Several officia
 
 **Primary source.** CNIL, [La prospection commerciale par courrier électronique](https://www.cnil.fr/fr/la-prospection-commerciale-par-courrier-electronique), read 2026-11-16.
 
-**Mode: `companies_only`.** The regulator puts generic addresses of companies outside the consent rule, which is what the role-address check enforces.
+**Legal reading: `companies_only`.** The regulator puts generic addresses of companies outside the consent rule, which is what the role-address check enforces. **Seeded mode: `off`** until the safety guard can tell a company from a sole trader (#61); the owner may switch it in Settings after reading this section.
 
 ### Italy (IT)
 
@@ -357,7 +357,7 @@ Sources were read on 2026-11-16 unless a section says otherwise. Several officia
 
 **Primary source.** Narodne novine, [Zakon o elektroničkim komunikacijama, NN 76/2022](https://narodne-novine.nn.hr/clanci/sluzbeni/2022_07_76_1116.html), art. 50, read 2026-11-16. The consolidated text on zakon.hr, which includes later amendments, has the same art. 50(4).
 
-**Mode: `companies_only`.** The consent rule expressly does not apply to legal persons.
+**Legal reading: `companies_only`.** The consent rule expressly does not apply to legal persons. **Seeded mode: `off`** until the safety guard can tell a company from a sole trader (#61); the owner may switch it in Settings after reading this section.
 
 ### Slovenia (SI)
 
@@ -445,22 +445,24 @@ Sources were read on 2026-11-16 unless a section says otherwise. Several officia
 
 ## Summary
 
+The mode is the seeded mode; where the legal reading allows more, it follows in brackets.
+
 | Country | Code | Mode | Source |
 |---|---|---|---|
 | United States | US | `on` | [FTC CAN-SPAM guide](https://www.ftc.gov/business-guidance/resources/can-spam-act-compliance-guide-business) |
 | Canada | CA | `published_only` | [CASL ss. 6, 10(9)](https://laws-lois.justice.gc.ca/eng/acts/E-1.6/) |
 | Australia | AU | `published_only` | [Spam Act 2003 Sch 2 cl 4](https://www.legislation.gov.au/C2004A01214/latest/text) |
 | New Zealand | NZ | `published_only` | [DIA spam FAQ](https://www.dia.govt.nz/Spam-Frequently-Asked-Questions) |
-| United Kingdom | GB | `companies_only` | [ICO B2B marketing](https://ico.org.uk/for-organisations/direct-marketing-and-privacy-and-electronic-communications/business-to-business-marketing/) |
+| United Kingdom | GB | `off` (legal reading: `companies_only`) | [ICO B2B marketing](https://ico.org.uk/for-organisations/direct-marketing-and-privacy-and-electronic-communications/business-to-business-marketing/) |
 | Ireland | IE | `on` | [S.I. 336/2011 reg 13](https://www.irishstatutebook.ie/eli/2011/si/336/made/en/print) |
 | Netherlands | NL | `off` | [Telecommunicatiewet art. 11.7](https://wetten.overheid.nl/BWBR0009950/) |
-| Sweden | SE | `companies_only` | [Marknadsföringslag §§19–20](https://data.riksdagen.se/dokument/sfs-2008-486.html) |
+| Sweden | SE | `off` (legal reading: `companies_only`) | [Marknadsföringslag §§19–20](https://data.riksdagen.se/dokument/sfs-2008-486.html) |
 | Denmark | DK | `off` | [Markedsføringsloven §10](https://www.retsinformation.dk/eli/lta/2024/1420) |
-| Norway | NO | `companies_only` | [Markedsføringsloven §15](https://lovdata.no/dokument/NL/lov/2009-01-09-2) |
-| Finland | FI | `companies_only` | [Act 917/2014 §§200, 202](https://finlex.fi/fi/laki/ajantasa/2014/20140917) |
+| Norway | NO | `off` (legal reading: `companies_only`) | [Markedsføringsloven §15](https://lovdata.no/dokument/NL/lov/2009-01-09-2) |
+| Finland | FI | `off` (legal reading: `companies_only`) | [Act 917/2014 §§200, 202](https://finlex.fi/fi/laki/ajantasa/2014/20140917) |
 | Switzerland | CH | `off` | Not read |
 | Germany | DE | `off` | [UWG §7](https://www.gesetze-im-internet.de/uwg_2004/__7.html) |
-| France | FR | `companies_only` | [CNIL, prospection par courrier électronique](https://www.cnil.fr/fr/la-prospection-commerciale-par-courrier-electronique) |
+| France | FR | `off` (legal reading: `companies_only`) | [CNIL, prospection par courrier électronique](https://www.cnil.fr/fr/la-prospection-commerciale-par-courrier-electronique) |
 | Italy | IT | `off` | Not read |
 | Spain | ES | `off` | [LSSI art. 21](https://www.boe.es/buscar/act.php?id=BOE-A-2002-13758) |
 | Belgium | BE | `off` | Not read |
@@ -474,7 +476,7 @@ Sources were read on 2026-11-16 unless a section says otherwise. Several officia
 | Hungary | HU | `off` | [Grt. §6](https://net.jogtar.hu/jogszabaly?docid=a0800048.tv) |
 | Slovakia | SK | `off` | Not read |
 | Bulgaria | BG | `off` | Not read |
-| Croatia | HR | `companies_only` | [ZEK art. 50, NN 76/2022](https://narodne-novine.nn.hr/clanci/sluzbeni/2022_07_76_1116.html) |
+| Croatia | HR | `off` (legal reading: `companies_only`) | [ZEK art. 50, NN 76/2022](https://narodne-novine.nn.hr/clanci/sluzbeni/2022_07_76_1116.html) |
 | Slovenia | SI | `off` | Not read |
 | Lithuania | LT | `off` | Not read |
 | Latvia | LV | `off` | [PTAC, commercial communication](https://ptac.gov.lv/en/commercial-communication) |

@@ -13,7 +13,7 @@ func TestCountriesPageListsEveryCountryByTier(t *testing.T) {
 	body := f.get(t, "/settings/countries")
 
 	for _, want := range []string{"Tier 1, start here", "Tier 2, large and non-English", "Tier 3, smaller markets",
-		"United States", "Luxembourg", "Iceland", "Cold email is on in 11 of 35 countries.", "official source"} {
+		"United States", "Luxembourg", "Iceland", "Cold email is on in 5 of 35 countries.", "official source"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("countries page lacks %q", want)
 		}

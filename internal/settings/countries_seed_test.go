@@ -29,6 +29,23 @@ func TestNonEuropeanCountriesHaveANote(t *testing.T) {
 	}
 }
 
+// The law in these countries allows email to companies but needs consent for
+// sole traders, which the safety guard cannot yet tell apart (#61).
+func TestSoleTraderCountriesAreSeededOff(t *testing.T) {
+	soleTraderCountries := map[string]bool{"GB": true, "SE": true, "NO": true, "FI": true, "FR": true, "HR": true}
+	for _, c := range seededCountries(t) {
+		if !soleTraderCountries[c.Code] {
+			continue
+		}
+		if c.EmailMode != "off" {
+			t.Errorf("%s is seeded %q, want off until #61", c.Code, c.EmailMode)
+		}
+		if !strings.Contains(c.Note, "companies_only") || !strings.Contains(c.Note, "#61") {
+			t.Errorf("%s note %q does not give the legal reading and #61", c.Code, c.Note)
+		}
+	}
+}
+
 func TestSeedModesMatchComplianceDocument(t *testing.T) {
 	want := summaryTable(t)
 
@@ -58,7 +75,8 @@ func seededCountries(t *testing.T) []settings.Country {
 }
 
 // summaryTable reads the rows "| Country | Code | Mode | Source |" under the
-// document's "## Summary" heading and returns each code's mode.
+// document's "## Summary" heading and returns each code's seeded mode, the
+// first backquoted word of the Mode cell.
 func summaryTable(t *testing.T) map[string]settings.EmailMode {
 	t.Helper()
 	f, err := os.Open(complianceDoc)
@@ -84,7 +102,7 @@ func summaryTable(t *testing.T) map[string]settings.EmailMode {
 			continue
 		}
 		code := strings.TrimSpace(cells[1])
-		mode := strings.Trim(strings.TrimSpace(cells[2]), "`")
+		mode, _, _ := strings.Cut(strings.TrimPrefix(strings.TrimSpace(cells[2]), "`"), "`")
 		if len(code) != 2 || code != strings.ToUpper(code) {
 			continue // header and separator rows
 		}
