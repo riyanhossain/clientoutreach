@@ -6,6 +6,17 @@ import (
 	"testing"
 )
 
+// fetchPayload is the part of a source.osm.fetch payload the tests check.
+type fetchPayload struct {
+	CampaignID int64  `json:"campaign_id"`
+	Country    string `json:"country"`
+	Area       struct {
+		Country   string `json:"country"`
+		OSMAreaID int64  `json:"osm_area_id"`
+	} `json:"area"`
+	Categories []string `json:"categories"`
+}
+
 func TestSourceJobEnqueuesOneFetchPerArea(t *testing.T) {
 	e := newEnv(t)
 	config := json.RawMessage(`{"areas":[
@@ -35,22 +46,13 @@ func TestSourceJobEnqueuesOneFetchPerArea(t *testing.T) {
 		t.Fatalf("listing jobs: %v", err)
 	}
 	defer rows.Close()
-	type payload struct {
-		CampaignID int64  `json:"campaign_id"`
-		Country    string `json:"country"`
-		Area       struct {
-			Country   string `json:"country"`
-			OSMAreaID int64  `json:"osm_area_id"`
-		} `json:"area"`
-		Categories []string `json:"categories"`
-	}
 	var keys []string
 	for rows.Next() {
 		var key, body string
 		if err := rows.Scan(&key, &body); err != nil {
 			t.Fatalf("scanning job: %v", err)
 		}
-		var p payload
+		var p fetchPayload
 		if err := json.Unmarshal([]byte(body), &p); err != nil {
 			t.Fatalf("decoding payload %s: %v", body, err)
 		}
