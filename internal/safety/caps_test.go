@@ -8,8 +8,8 @@ import (
 	"github.com/riyanhossain/clientoutreach/internal/settings"
 )
 
-// capacity begins email first contacts at the clock's time until Authorize
-// refuses one for the cap, and returns how many it allowed.
+// capacity begins email first contacts 90 seconds apart, Begin's minimum gap,
+// until Authorize refuses one for the cap, and returns how many it allowed.
 func capacity(t *testing.T, e env, l leads.Lead) int {
 	t.Helper()
 	for n := 0; n <= 25; n++ {
@@ -19,6 +19,7 @@ func capacity(t *testing.T, e env, l leads.Lead) int {
 			return n
 		}
 		e.begin(t, s)
+		e.clock.Advance(90 * time.Second)
 	}
 	t.Fatal("the first-contact cap was never reached")
 	return 0
@@ -56,6 +57,7 @@ func TestCapCountsUnresolvedButNotFailed(t *testing.T) {
 	e.setCap(t, "email", "follow_up", 2)
 	l := e.lead(t, "Example Dental", "example.com", "US")
 	e.begin(t, e.send(t, l, "email", "follow_up", to)) // unresolved: may have gone out
+	e.clock.Advance(90 * time.Second)
 	e.fail(t, e.begin(t, e.send(t, l, "email", "follow_up", to)), "connection refused")
 
 	next := e.send(t, l, "email", "follow_up", to)

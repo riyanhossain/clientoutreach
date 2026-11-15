@@ -16,6 +16,13 @@ import (
 // has an unknown outcome. Such a message is never sent again automatically.
 var ErrAlreadySent = errors.New("message already sent or its send is unresolved")
 
+// ErrNotNow is returned by Begin, which then writes nothing, when today's cap
+// for the channel and action is already full or another of its sends began
+// under 90 seconds ago. Authorize passed the send on an earlier read, and a
+// send that ran at the same time got in first; schedule it again with
+// NextSlot.
+var ErrNotNow = errors.New("send must wait")
+
 // unresolvedAfter is how long an intent may stay open before Unresolved
 // reports it: longer than any send takes, so it is not one still going out.
 const unresolvedAfter = 2 * time.Minute
@@ -31,23 +38,31 @@ type LedgerEntry struct {
 // Begin records the intent to send s just before it goes out, records
 // send.attempted, and returns the ledger row's id. A message whose earlier
 // send failed reuses that row. A message whose send succeeded or has an
-// unknown outcome gets ErrAlreadySent.
+// unknown outcome gets ErrAlreadySent. Otherwise, when today's cap is full or
+// another send on the channel and action began under 90 seconds ago, Begin
+// writes nothing and returns ErrNotNow.
 func (g *Guard) Begin(ctx context.Context, s Send) (int64, error) {
 	var id int64
 	err := store.InTx(ctx, g.db, func(tx *sql.Tx) error {
 		var failedAt sql.NullInt64
 		err := tx.QueryRowContext(ctx, `SELECT id, failed_at FROM send_ledger WHERE message_id = ?`, s.MessageID).
 			Scan(&id, &failedAt)
-		now := store.Ms(g.clock.Now())
-		switch {
-		case errors.Is(err, sql.ErrNoRows):
-			id, err = insertIntent(ctx, tx, s, now)
-		case err != nil:
-		case !failedAt.Valid:
+		found := !errors.Is(err, sql.ErrNoRows)
+		if found && err != nil {
+			return err
+		}
+		if found && !failedAt.Valid {
 			return ErrAlreadySent
-		default:
+		}
+		now := g.clock.Now()
+		if err := recheckLimits(ctx, tx, g.settings.WithTx(tx), s, now); err != nil {
+			return err
+		}
+		if found {
 			_, err = tx.ExecContext(ctx,
-				`UPDATE send_ledger SET intent_at = ?, failed_at = NULL, fail_reason = '' WHERE id = ?`, now, id)
+				`UPDATE send_ledger SET intent_at = ?, failed_at = NULL, fail_reason = '' WHERE id = ?`, store.Ms(now), id)
+		} else {
+			id, err = insertIntent(ctx, tx, s, store.Ms(now))
 		}
 		if err != nil {
 			return err

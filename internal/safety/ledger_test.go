@@ -64,6 +64,8 @@ func TestBeginTwiceReturnsErrAlreadySent(t *testing.T) {
 	s := e.send(t, l, "email", "first_contact", to)
 	id := e.begin(t, s)
 
+	// At the same instant the minimum gap would also refuse it: ErrAlreadySent
+	// comes first for the same message.
 	if _, err := e.guard.Begin(t.Context(), s); !errors.Is(err, safety.ErrAlreadySent) {
 		t.Errorf("Begin while unresolved = %v, want ErrAlreadySent", err)
 	}
@@ -78,6 +80,57 @@ func TestBeginTwiceReturnsErrAlreadySent(t *testing.T) {
 	if attempted := e.actions(t, actionlog.SendAttempted); len(attempted) != 1 {
 		t.Errorf("send.attempted actions = %d, want 1", len(attempted))
 	}
+}
+
+func TestBeginRefusesWhenCapReachedAfterConcurrentAuthorize(t *testing.T) {
+	e := newEnv(t)
+	e.setCap(t, "email", "follow_up", 1)
+	l := e.lead(t, "Example Dental", "example.com", "US")
+	first, second := e.send(t, l, "email", "follow_up", to), e.send(t, l, "email", "follow_up", to)
+	// Two jobs authorize before either begins, as after the Mac wakes.
+	checkReason(t, e.authorize(t, first), "")
+	checkReason(t, e.authorize(t, second), "")
+
+	e.begin(t, first)
+	e.clock.Advance(2 * time.Minute) // past the minimum gap, so only the cap stops it
+	_, err := e.guard.Begin(t.Context(), second)
+
+	if !errors.Is(err, safety.ErrNotNow) {
+		t.Errorf("second Begin = %v, want ErrNotNow", err)
+	}
+	if n := e.count(t, "send_ledger"); n != 1 {
+		t.Errorf("ledger rows = %d, want 1", n)
+	}
+	if attempted := e.actions(t, actionlog.SendAttempted); len(attempted) != 1 {
+		t.Errorf("send.attempted actions = %d, want 1", len(attempted))
+	}
+}
+
+func TestBeginRefusesWithinNinetySecondsOfAnotherSend(t *testing.T) {
+	e := newEnv(t)
+	e.setCap(t, "email", "follow_up", 40)
+	l := e.lead(t, "Example Dental", "example.com", "US")
+	e.begin(t, e.send(t, l, "email", "follow_up", to))
+	next := e.send(t, l, "email", "follow_up", to)
+	e.clock.Advance(89 * time.Second)
+
+	if _, err := e.guard.Begin(t.Context(), next); !errors.Is(err, safety.ErrNotNow) {
+		t.Errorf("Begin 89s after another send = %v, want ErrNotNow", err)
+	}
+	if n := e.count(t, "send_ledger"); n != 1 {
+		t.Errorf("ledger rows = %d, want 1", n)
+	}
+
+	e.clock.Advance(time.Second)
+	e.begin(t, next) // 90 seconds after: allowed
+}
+
+func TestBeginIgnoresAFailedSendForTheGap(t *testing.T) {
+	e := newEnv(t)
+	l := e.lead(t, "Example Dental", "example.com", "US")
+	e.fail(t, e.begin(t, e.send(t, l, "email", "first_contact", to)), "connection refused")
+
+	e.begin(t, e.send(t, l, "email", "first_contact", to))
 }
 
 func TestBeginAfterFailReusesRow(t *testing.T) {
@@ -145,6 +198,7 @@ func TestConfirmSetsRampStartOnce(t *testing.T) {
 func TestConfirmOffEmailLeavesTheRampUnset(t *testing.T) {
 	e := newEnv(t)
 	e.resume(t, "linkedin")
+	e.setCap(t, "linkedin", "message", 5)
 	l := e.lead(t, "Example Dental", "example.com", "US")
 
 	e.confirm(t, e.begin(t, e.send(t, l, "linkedin", "message", "example-dental")), "")
@@ -177,6 +231,7 @@ func TestConfirmAndFailNeedAnOpenSend(t *testing.T) {
 	l := e.lead(t, "Example Dental", "example.com", "US")
 	confirmed := e.begin(t, e.send(t, l, "email", "first_contact", to))
 	e.confirm(t, confirmed, "<1@example.com>")
+	e.clock.Advance(90 * time.Second)
 	failed := e.begin(t, e.send(t, l, "email", "first_contact", to))
 	e.fail(t, failed, "connection refused")
 	ctx := t.Context()
@@ -204,10 +259,12 @@ func TestConfirmAndFailNeedAnOpenSend(t *testing.T) {
 func TestUnresolvedListsOnlyOldOpenIntents(t *testing.T) {
 	e := newEnv(t)
 	l := e.lead(t, "Example Dental", "example.com", "US")
+	e.confirm(t, e.begin(t, e.send(t, l, "email", "follow_up", to)), "<1@example.com>")
+	e.clock.Advance(90 * time.Second) // Begin's minimum gap
+	e.fail(t, e.begin(t, e.send(t, l, "email", "follow_up", to)), "connection refused")
+	openAt := e.clock.Now()
 	open := e.send(t, l, "email", "follow_up", to)
 	openID := e.begin(t, open)
-	e.confirm(t, e.begin(t, e.send(t, l, "email", "follow_up", to)), "<1@example.com>")
-	e.fail(t, e.begin(t, e.send(t, l, "email", "follow_up", to)), "connection refused")
 	e.clock.Advance(90 * time.Second)
 	e.begin(t, e.send(t, l, "email", "follow_up", to)) // may still be sending
 	e.clock.Advance(30 * time.Second)
@@ -226,7 +283,7 @@ func TestUnresolvedListsOnlyOldOpenIntents(t *testing.T) {
 	}
 	want := safety.LedgerEntry{ID: openID, MessageID: open.MessageID, Channel: "email", Action: "follow_up", To: to}
 	if g := got[0]; g.ID != want.ID || g.MessageID != want.MessageID || g.Channel != want.Channel ||
-		g.Action != want.Action || g.To != want.To || !g.IntentAt.Equal(t0) {
-		t.Errorf("Unresolved()[0] = %+v, want %+v with IntentAt %v", g, want, t0)
+		g.Action != want.Action || g.To != want.To || !g.IntentAt.Equal(openAt) {
+		t.Errorf("Unresolved()[0] = %+v, want %+v with IntentAt %v", g, want, openAt)
 	}
 }

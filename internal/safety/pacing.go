@@ -22,12 +22,12 @@ const minGap = 90 * time.Second
 // working hours, with no cap left today, or when the gap runs past the end of
 // today's window, it returns the start of the next working window.
 func (g *Guard) NextSlot(ctx context.Context, channel, action string) (time.Time, error) {
-	h, err := g.hours(ctx)
+	h, err := loadHours(ctx, g.settings)
 	if err != nil {
 		return time.Time{}, err
 	}
 	now := g.clock.Now()
-	used, limit, err := g.usage(ctx, channel, action, h, now)
+	used, limit, err := usage(ctx, g.db, g.settings, channel, action, h, now)
 	if err != nil {
 		return time.Time{}, err
 	}
@@ -74,8 +74,9 @@ type hours struct {
 	loc *time.Location
 }
 
-func (g *Guard) hours(ctx context.Context) (hours, error) {
-	w, err := g.settings.WorkingHours(ctx)
+// loadHours reads the working hours from st and loads their time zone.
+func loadHours(ctx context.Context, st *settings.Store) (hours, error) {
+	w, err := st.WorkingHours(ctx)
 	if err != nil {
 		return hours{}, err
 	}
