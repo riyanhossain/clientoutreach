@@ -10,7 +10,7 @@ difficulty: D3
 profile: claude-high
 reviewers: []
 depends_on: [CO-004]
-owns: [docs/compliance/**, internal/settings/countries_seed.go, internal/settings/countries.go, internal/settings/countries_test.go, internal/settings/countries_seed_test.go]
+owns: [docs/compliance/**, internal/settings/countries_seed.go, internal/settings/countries.go, internal/settings/countries_test.go, internal/settings/countries_seed_test.go, internal/web/settings_countries_test.go]
 ---
 
 ## Context
@@ -51,7 +51,7 @@ Cold email to businesses is allowed in some target countries, allowed only to co
 - Existing databases are not changed by a new seed (`SeedCountries` inserts missing rows only); say so in the document, with the instruction to change modes in Settings.
 
 ## Ownership
-May edit `docs/compliance/**` and `internal/settings/countries_seed.go`. In `internal/settings/countries_test.go`, change only the expected modes in `TestSeedCountriesInsertsThirtyFive` so they match the reviewed seed. Add new tests in `internal/settings/countries_seed_test.go`. In `internal/settings/countries.go`, change only the `SeedCountries` insert so it stores each row's note instead of an empty string (PM decision, 2026-11-16: seed notes must reach the database).
+May edit `docs/compliance/**` and `internal/settings/countries_seed.go`. In `internal/settings/countries_test.go` and `internal/web/settings_countries_test.go`, change only what assumed the CO-004 seed: the expected modes in `TestSeedCountriesInsertsThirtyFive`, a country used as an always-`off` example (use one that stays `off`), and the "on in N of 35" count (PM decision, 2026-11-16). Add new tests in `internal/settings/countries_seed_test.go`. In `internal/settings/countries.go`, change only the `SeedCountries` insert so it stores each row's note instead of an empty string (PM decision, 2026-11-16: seed notes must reach the database).
 
 ## Acceptance
 - [ ] `docs/compliance/email-rules.md` has a section for each of the 35 countries and a summary table.
