@@ -6,9 +6,9 @@
 //   node scripts/orca/dispatch.mjs --ready [--milestone M1]
 //   node scripts/orca/dispatch.mjs CO-014 [--profile <name>] [--run <runId>] [--allow-unmerged] [--ignore-caps] [--redispatch] [--note <file>] [--exec]
 //   node scripts/orca/dispatch.mjs CO-014 --review --pr <n> [--reviewer <profile>] [--rereview] [--note <file>] [--exec]
-//   node scripts/orca/dispatch.mjs CO-014 --gate --pr <n> [--follow-up] [--merge]   --follow-up waives reviews for a PR labelled follow-up
+//   node scripts/orca/dispatch.mjs CO-014 --gate --pr <n> [--follow-up] [--skip-ci] [--merge]   --follow-up waives reviews for a PR labelled follow-up; --skip-ci waives a missing `verify` check
 //   node scripts/orca/dispatch.mjs CO-014 --cleanup [--exec]       remove the task's worktrees after its workers are released
-//   node scripts/orca/dispatch.mjs --docs-gate --pr <n> [--merge]   gate a non-task PR (docs, decision records, PM tooling)
+//   node scripts/orca/dispatch.mjs --docs-gate --pr <n> [--skip-ci] [--merge]   gate a non-task PR (docs, decision records, PM tooling)
 //   node scripts/orca/dispatch.mjs --docs-cleanup --pr <n> [--exec]  remove a docs PR's review worktree after its reviewer is released
 // Options: --repo <orca repo selector> (default path:<repo root>), --repo-slug owner/name (default: the current GitHub repo).
 
@@ -685,17 +685,28 @@ function ciConfigured(repo) {
   }
 }
 
+// Other apps (GitGuardian) report checks too, so a non-empty rollup doesn't prove CI ran: an Actions
+// startup_failure creates no check run at all. Once ci.yml is on main, require its `verify` check by name.
+// --skip-ci waives only a missing `verify` (owner, 2026-11-15, until Actions billing is added); a failing one still blocks.
 function ciProblems(repo, rollup) {
-  if (rollup.length) {
-    return { blockers: checkProblems(rollup), notes: [] };
+  const blockers = checkProblems(rollup);
+  if (!ciConfigured(repo)) {
+    return {
+      blockers,
+      notes: ['no CI on main yet (ci.yml arrives with CO-001): relying on local `make verify` runs'],
+    };
   }
-  return ciConfigured(repo)
-    ? { blockers: ['CI is configured but reported no checks for this commit'], notes: [] }
+  if (rollup.some((c) => c.name === 'verify')) {
+    return { blockers, notes: [] };
+  }
+  return flag('--skip-ci')
+    ? {
+        blockers,
+        notes: ["CI skipped (owner, 2026-11-15): relying on the implementer's local `make verify`"],
+      }
     : {
-        blockers: [],
-        notes: [
-          'no CI on main yet (ci.yml arrives with CO-001): relying on local `make verify` runs',
-        ],
+        blockers: [...blockers, 'required check `verify` did not run (Actions startup_failure?)'],
+        notes: [],
       };
 }
 
