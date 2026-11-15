@@ -84,7 +84,7 @@ func normalizeSuppression(s Suppression) (string, error) {
 			value = strconv.FormatInt(s.LeadID, 10)
 		}
 	case "handle":
-		value = strings.TrimPrefix(strings.ToLower(strings.TrimSpace(s.Value)), "@")
+		value = normalizeHandle(s.Value)
 	default:
 		return "", fmt.Errorf("unknown kind %q", s.Kind)
 	}
@@ -92,6 +92,13 @@ func normalizeSuppression(s Suppression) (string, error) {
 		return "", errors.New("the value is not valid for its kind")
 	}
 	return value, nil
+}
+
+// normalizeHandle returns a social handle in lower case without its leading
+// "@". A handle entry carries no channel, so it matches that handle on every
+// channel: blocking too much is the safe side for a do-not-contact list.
+func normalizeHandle(s string) string {
+	return strings.TrimPrefix(strings.ToLower(strings.TrimSpace(s)), "@")
 }
 
 // nullID stores the "none" id 0 as NULL.
@@ -104,8 +111,8 @@ func nullID(id int64) any {
 
 // Suppressed reports whether a send to the address to for lead leadID would
 // reach someone on the do-not-contact list. It is exact when the lead is at
-// do_not_contact, the lead is suppressed, to is suppressed, or to's domain
-// is. It is possible when the lead's own website domain is suppressed but to
+// do_not_contact, the lead is suppressed, to is suppressed as an address or
+// a handle, or to's domain is. It is possible when the lead's own website domain is suppressed but to
 // is at another domain, or when another lead with the same name, ignoring
 // case, in the same country is at do_not_contact or suppressed.
 func (g *Guard) Suppressed(ctx context.Context, leadID int64, to string) (Match, error) {
@@ -124,8 +131,9 @@ func (g *Guard) suppressed(ctx context.Context, l leadInfo, to string) (Match, e
 	_, domain, _ := strings.Cut(email, "@")
 	var exact bool
 	err := g.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM suppressions
-		WHERE (kind = 'lead' AND value = ?) OR (kind = 'email' AND value = ?) OR (kind = 'domain' AND value = ?))`,
-		strconv.FormatInt(l.id, 10), email, domain).Scan(&exact)
+		WHERE (kind = 'lead' AND value = ?) OR (kind = 'email' AND value = ?) OR (kind = 'domain' AND value = ?)
+			OR (kind = 'handle' AND value = ?))`,
+		strconv.FormatInt(l.id, 10), email, domain, normalizeHandle(to)).Scan(&exact)
 	if err != nil {
 		return "", fmt.Errorf("checking suppressions for lead %d: %w", l.id, err)
 	}

@@ -26,6 +26,20 @@ func TestSuppressedEmailBlocksEveryChannel(t *testing.T) {
 	}
 }
 
+func TestSuppressedHandleBlocksThatHandle(t *testing.T) {
+	e := newEnv(t)
+	l := e.lead(t, "Example Dental", "example.com", "US")
+	e.suppress(t, safety.Suppression{Kind: "handle", Value: "@Example_Dental", Reason: "stop"})
+
+	for _, channel := range []string{"linkedin", "x"} {
+		e.resume(t, channel)
+		checkReason(t, e.authorize(t, e.send(t, l, channel, "message", " @EXAMPLE_dental")), "suppressed")
+	}
+	if m := e.suppressed(t, l, "another_handle"); m != safety.MatchNone {
+		t.Errorf("Suppressed(another_handle) = %q, want none", m)
+	}
+}
+
 func TestSuppressedDomainBlocksOtherAddressesAtThatDomain(t *testing.T) {
 	e := newEnv(t)
 	l := e.lead(t, "Example Dental", "example.com", "US")
