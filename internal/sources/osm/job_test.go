@@ -1,7 +1,6 @@
 package osm_test
 
 import (
-	"context"
 	"database/sql"
 	"encoding/json"
 	"fmt"
@@ -46,9 +45,25 @@ func siteCheckJobs(t *testing.T, db *sql.DB) []siteCheckJob {
 	return jobs
 }
 
+// dentist is the node in testdata/overpass.json as a lead an earlier fetch
+// stored.
+var dentist = leads.NewLead{
+	Kind: "business", Name: "Example Dental", Website: "https://dental.example.com/",
+	Country: "US", Segment: "A", Source: "osm", SourceRef: "osm:node/1001",
+}
+
+func hasSiteCheck(t *testing.T, db *sql.DB, leadID int64) bool {
+	t.Helper()
+	for _, j := range siteCheckJobs(t, db) {
+		if j.payload == fmt.Sprintf(`{"lead_id":%d}`, leadID) {
+			return true
+		}
+	}
+	return false
+}
+
 func TestJobUpsertsAndEnqueuesSiteCheckForNewLeadsOnly(t *testing.T) {
 	f := newFixture(t, respond(readFixture(t, "overpass.json")))
-	f.queue.Register("sitecheck.run", func(context.Context, json.RawMessage) error { return nil })
 
 	if err := f.src.HandleFetch(t.Context(), fetchPayload); err != nil {
 		t.Fatalf("first HandleFetch: %v", err)
@@ -74,16 +89,51 @@ func TestJobUpsertsAndEnqueuesSiteCheckForNewLeadsOnly(t *testing.T) {
 		}
 	}
 
-	// Finishing the site checks frees their dedupe keys, so only the
-	// created flag can stop the second fetch from enqueueing them again.
-	if _, err := f.queue.RunOnce(t.Context()); err != nil {
-		t.Fatalf("RunOnce: %v", err)
-	}
+	// The leads are still found, so the second fetch asks again; the queued
+	// checks' dedupe keys keep it to one each.
 	if err := f.src.HandleFetch(t.Context(), fetchPayload); err != nil {
 		t.Fatalf("second HandleFetch: %v", err)
 	}
 	if n := len(siteCheckJobs(t, f.db)); n != 2 {
 		t.Errorf("after the second fetch there are %d site check jobs, want 2", n)
+	}
+}
+
+func TestJobEnqueuesSiteCheckForExistingLeadStillFound(t *testing.T) {
+	f := newFixture(t, respond(readFixture(t, "overpass.json")))
+	// Stored with no site check queued, as when a crash fell between an
+	// earlier fetch's Upsert and Enqueue.
+	l, _, err := f.leads.Upsert(t.Context(), dentist)
+	if err != nil {
+		t.Fatalf("Upsert: %v", err)
+	}
+
+	if err := f.src.HandleFetch(t.Context(), fetchPayload); err != nil {
+		t.Fatalf("HandleFetch: %v", err)
+	}
+	if !hasSiteCheck(t, f.db, l.ID) {
+		t.Errorf("no site check enqueued for found lead %d", l.ID)
+	}
+}
+
+func TestJobSkipsSiteCheckForScoredLead(t *testing.T) {
+	f := newFixture(t, respond(readFixture(t, "overpass.json")))
+	l, _, err := f.leads.Upsert(t.Context(), dentist)
+	if err != nil {
+		t.Fatalf("Upsert: %v", err)
+	}
+	if err := f.leads.SetStage(t.Context(), l.ID, leads.StageQualified, "scored"); err != nil {
+		t.Fatalf("SetStage: %v", err)
+	}
+
+	if err := f.src.HandleFetch(t.Context(), fetchPayload); err != nil {
+		t.Fatalf("HandleFetch: %v", err)
+	}
+	if hasSiteCheck(t, f.db, l.ID) {
+		t.Errorf("site check enqueued for qualified lead %d", l.ID)
+	}
+	if n := len(siteCheckJobs(t, f.db)); n != 1 {
+		t.Errorf("enqueued %d site checks, want 1 for the new bakery lead", n)
 	}
 }
 

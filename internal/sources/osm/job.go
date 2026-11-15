@@ -7,6 +7,7 @@ import (
 	"strconv"
 
 	"github.com/riyanhossain/clientoutreach/internal/jobs"
+	"github.com/riyanhossain/clientoutreach/internal/leads"
 )
 
 // fetchPayload is the part of a source.osm.fetch payload the handler uses;
@@ -18,8 +19,10 @@ type fetchPayload struct {
 
 // HandleFetch is the source.osm.fetch job handler. It fetches the payload's
 // area and categories, upserts every lead, and enqueues sitecheck.run for
-// each lead it created. Re-running it creates nothing new, so it enqueues
-// nothing again.
+// each lead still at found, not only new ones: a check lost to a crash
+// between Upsert and Enqueue is then repaired by the next fetch. The dedupe
+// key keeps it to one while a check is queued, and scoring moves the lead
+// on from found.
 func (s *Source) HandleFetch(ctx context.Context, payload json.RawMessage) error {
 	var p fetchPayload
 	if err := json.Unmarshal(payload, &p); err != nil {
@@ -30,11 +33,11 @@ func (s *Source) HandleFetch(ctx context.Context, payload json.RawMessage) error
 		return err
 	}
 	for _, n := range found {
-		l, created, err := s.leads.Upsert(ctx, n)
+		l, _, err := s.leads.Upsert(ctx, n)
 		if err != nil {
 			return err
 		}
-		if !created {
+		if l.Stage != leads.StageFound {
 			continue
 		}
 		_, err = s.jobs.Enqueue(ctx, "sitecheck.run", map[string]int64{"lead_id": l.ID},
