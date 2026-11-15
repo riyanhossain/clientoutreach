@@ -34,6 +34,11 @@ func TestRefusesPrivateAndLoopbackAddresses(t *testing.T) {
 		{name: "6to4 of private", url: "http://sixtofour.example/", ips: []string{"2002:a00:5::1"}},
 		{name: "ipv4-mapped ten", url: "http://mapped10.example/", ips: []string{"::ffff:10.0.0.5"}},
 		{name: "benchmarking", url: "http://bench.example/", ips: []string{"198.18.0.1"}},
+		{name: "local nat64, /56 position", url: "http://nat64local56.example/", ips: []string{"64:ff9b:1:a00:5::1"}},
+		{name: "local nat64, /96 position", url: "http://nat64local96.example/", ips: []string{"64:ff9b:1::a00:5"}},
+		// 10.0.0.5 at the /64 position; read at the /48 and /96 positions it
+		// gives public addresses, so only refusing the whole range catches it.
+		{name: "local nat64, /64 position", url: "http://nat64local64.example/", ips: []string{"64:ff9b:1:cb00:a:0:500:1"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

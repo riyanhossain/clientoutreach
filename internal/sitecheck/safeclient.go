@@ -92,24 +92,25 @@ func resolve(ctx context.Context, lookup lookupFunc, host string) ([]netip.Addr,
 	return addrs, err
 }
 
-// refusedRanges are special-use IPv4 ranges that IsGlobalUnicast and
-// IsPrivate let through: shared address space (carrier NAT, and VPNs such as
-// Tailscale), "this network", IETF protocol assignments, benchmarking and
-// reserved.
+// refusedRanges are special-use ranges that IsGlobalUnicast and IsPrivate let
+// through: shared address space (carrier NAT, and VPNs such as Tailscale),
+// "this network", IETF protocol assignments, benchmarking and reserved; and
+// local-use NAT64 (RFC 8215), where the operator chooses where the IPv4
+// address sits, and which no public site resolves to.
 var refusedRanges = []netip.Prefix{
 	netip.MustParsePrefix("100.64.0.0/10"),
 	netip.MustParsePrefix("0.0.0.0/8"),
 	netip.MustParsePrefix("192.0.0.0/24"),
 	netip.MustParsePrefix("198.18.0.0/15"),
 	netip.MustParsePrefix("240.0.0.0/4"),
+	netip.MustParsePrefix("64:ff9b:1::/48"),
 }
 
 // IPv6 ranges that carry an IPv4 address a network may translate them to.
 var (
-	nat64          = netip.MustParsePrefix("64:ff9b::/96")   // RFC 6052
-	nat64Local     = netip.MustParsePrefix("64:ff9b:1::/48") // RFC 8215
-	sixToFour      = netip.MustParsePrefix("2002::/16")      // RFC 3056
-	ipv4Compatible = netip.MustParsePrefix("::/96")          // deprecated
+	nat64          = netip.MustParsePrefix("64:ff9b::/96") // RFC 6052
+	sixToFour      = netip.MustParsePrefix("2002::/16")    // RFC 3056
+	ipv4Compatible = netip.MustParsePrefix("::/96")        // deprecated
 )
 
 // public reports whether a may be fetched. IsGlobalUnicast rules out
@@ -135,10 +136,6 @@ func embeddedIPv4(a netip.Addr) []netip.Addr {
 		return nil
 	case nat64.Contains(a), ipv4Compatible.Contains(a):
 		return []netip.Addr{last}
-	case nat64Local.Contains(a):
-		// The operator picks the prefix length inside this range, so both
-		// the /48 and the /96 positions are checked.
-		return []netip.Addr{netip.AddrFrom4([4]byte{b[6], b[7], b[9], b[10]}), last}
 	case sixToFour.Contains(a):
 		return []netip.Addr{netip.AddrFrom4([4]byte(b[2:6]))}
 	}
