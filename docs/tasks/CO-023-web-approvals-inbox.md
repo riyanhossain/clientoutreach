@@ -29,7 +29,7 @@ These are the two screens the owner uses every day: approve, edit or reject what
    - `POST /approvals/{id}/reject` with a required reason (a text field, plus quick picks: "wrong tone", "wrong facts", "not a fit", "too long");
    - `POST /approvals/{id}/snooze` for 1 day, 3 days or 1 week.
 
-   Saving an edit re-runs `message.Validate` and shows any problems; approval is refused while a message has problems. An `ErrNotPending` response shows "already decided" and removes the item.
+   The edit form shows the body without its footer: `strings.TrimSuffix(body, message.Footer(profile))`. Saving an edit runs `message.Validate` on the edited text, shows any problems, and stores the edited text followed by `message.Footer(profile)`, so the owner can't change or remove the footer (architecture §9, invariant 5). If the stored body doesn't end with the current footer (the profile changed after drafting), the message can't be edited; the form says "The profile changed after this was drafted. Reject it so it's redrafted." Approval is refused while a message has problems. An `ErrNotPending` response shows "already decided" and removes the item.
 3. **`GET /inbox`.** Inbound messages newest first, with `interested` and `question` pinned to the top while their reply item is pending. Each row: lead (linked), class, the classifier's summary, received time, and a link to its drafted reply when one exists. A filter by class. The full body opens in place, escaped.
 4. Append Approvals and Inbox to `nav.go` with their pending and unread counts, the routes to `routes.go`, and `Messages`, `Inbox` to `Deps` as needed.
 
