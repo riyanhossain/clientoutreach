@@ -10,7 +10,7 @@ difficulty: D3
 profile: claude-high
 reviewers: []
 depends_on: [CO-005, CO-012]
-owns: [internal/campaign/**]
+owns: [internal/campaign/**, internal/app/app_test.go]
 ---
 
 ## Context
