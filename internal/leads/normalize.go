@@ -11,18 +11,9 @@ import (
 // fragment or trailing dot. It returns "" for empty input and for anything
 // that is not a dotted host name.
 func NormalizeDomain(s string) string {
-	s = strings.ToLower(strings.TrimSpace(s))
-	if s == "" {
+	u, ok := parseWebAddress(s)
+	if !ok {
 		return ""
-	}
-	u, err := url.Parse(s)
-	if err != nil || u.Host == "" {
-		// Websites are often written without a scheme ("example.com/contact"),
-		// which url.Parse reads as a path or an opaque value.
-		u, err = url.Parse("http://" + s)
-		if err != nil {
-			return ""
-		}
 	}
 	host := strings.TrimSuffix(u.Hostname(), ".")
 	host = strings.TrimPrefix(host, "www.")
@@ -30,6 +21,21 @@ func NormalizeDomain(s string) string {
 		return ""
 	}
 	return host
+}
+
+// parseWebAddress parses s in lower case. Websites are often written without
+// a scheme ("example.com/contact"), which url.Parse reads as a path or an
+// opaque value, so those are parsed as http.
+func parseWebAddress(s string) (*url.URL, bool) {
+	s = strings.ToLower(strings.TrimSpace(s))
+	if s == "" {
+		return nil, false
+	}
+	u, err := url.Parse(s)
+	if err != nil || u.Host == "" {
+		u, err = url.Parse("http://" + s)
+	}
+	return u, err == nil
 }
 
 // validHost reports whether host has at least two labels, each made of

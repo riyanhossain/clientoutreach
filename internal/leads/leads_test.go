@@ -156,6 +156,20 @@ func TestUpsertDoesNotMergeOnFreeMailDomain(t *testing.T) {
 	}
 }
 
+func TestUpsertDoesNotMergeOnSharedPlatformDomain(t *testing.T) {
+	e := newEnv(t)
+	a, _ := e.upsert(t, business("Pizza A", "https://facebook.com/a", "osm:node/1"))
+
+	b, created := e.upsert(t, business("Bakery B", "https://www.facebook.com/b", "osm:node/2"))
+
+	if !created || a.ID == b.ID {
+		t.Errorf("second business merged into the first (ids %d, %d)", a.ID, b.ID)
+	}
+	if n := len(e.actions(t, actionlog.LeadMerged)); n != 0 {
+		t.Errorf("%d lead.merged actions, want 0", n)
+	}
+}
+
 func TestUpsertMergesOnSharedIdentity(t *testing.T) {
 	e := newEnv(t)
 	first, _ := e.upsert(t, business("Example Dental", "https://example.com", "osm:node/1", email("Info@Example.org")))

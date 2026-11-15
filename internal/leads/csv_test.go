@@ -102,3 +102,31 @@ func TestImportCSVRejectsMoreThanTenThousandRows(t *testing.T) {
 		t.Errorf("%d leads imported, want none from a refused file", n)
 	}
 }
+
+func TestImportCSVSharedPlatformRowsStaySeparate(t *testing.T) {
+	e := newEnv(t)
+	in := "name,website\n" +
+		"Joe's Pizza,https://www.Facebook.com/JoesPizza/?ref=bookmarks\n" +
+		"Ann's Bakery,facebook.com/annsbakery\n" +
+		"Joe's Pizza Again,http://facebook.com/joespizza#about\n"
+
+	got, err := e.svc.ImportCSV(t.Context(), strings.NewReader(in))
+	if err != nil {
+		t.Fatalf("ImportCSV: %v", err)
+	}
+
+	if got.Created != 2 || got.Merged != 1 || got.Skipped != 0 {
+		t.Errorf("created %d merged %d skipped %d, want 2, 1, 0", got.Created, got.Merged, got.Skipped)
+	}
+	all, err := e.svc.List(t.Context(), leads.Filter{})
+	if err != nil {
+		t.Fatalf("List: %v", err)
+	}
+	var refs []string
+	for _, l := range all {
+		refs = append(refs, l.SourceRef)
+	}
+	if want := []string{"facebook.com/annsbakery", "facebook.com/joespizza"}; !reflect.DeepEqual(refs, want) {
+		t.Errorf("source refs = %v, want %v", refs, want)
+	}
+}

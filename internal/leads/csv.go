@@ -48,7 +48,9 @@ type csvRow struct {
 // ImportCSV upserts one business lead per row of a CSV file with source
 // "csv". The header row names the columns in any order and case: name
 // (required), website, email, country, city and segment. Each row's
-// source_ref is its normalised email, or its domain when it has no email.
+// source_ref is its normalised email; without one, its website's domain, or
+// for a site on a shared platform the host and path ("facebook.com/joespizza"),
+// since the bare domain would make every such row one lead.
 // Rows that cannot be read or stored are skipped and listed in the result;
 // the rest are imported. A file without a name column or with more than
 // 10,000 rows is refused whole. A database error stops the import, keeping
@@ -141,11 +143,23 @@ func (row csvRow) newLead() (NewLead, error) {
 	n := NewLead{
 		Kind: kindBusiness, Name: v["name"], Website: v["website"],
 		Country: v["country"], City: v["city"], Segment: v["segment"],
-		Source: csvSource, SourceRef: NormalizeDomain(v["website"]),
+		Source: csvSource, SourceRef: websiteRef(v["website"]),
 	}
 	if v["email"] != "" {
 		n.SourceRef = NormalizeEmail(v["email"])
 		n.Identities = []Identity{{Channel: "email", Kind: identityEmail, Value: v["email"]}}
 	}
 	return n, nil
+}
+
+// websiteRef is a website's normalised domain, or on a shared platform its
+// host and path in lower case, without scheme, query, fragment or trailing
+// slash. It is "" for a website that is not a web address.
+func websiteRef(website string) string {
+	host := NormalizeDomain(website)
+	if !sharedPlatform(host) {
+		return host
+	}
+	u, _ := parseWebAddress(website)
+	return host + strings.TrimRight(u.Path, "/")
 }

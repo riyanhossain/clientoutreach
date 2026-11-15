@@ -22,7 +22,7 @@ const (
 // reports whether it created one. A stored lead matches when it has the same
 // Source and SourceRef; else when it has any of n's identities; else, for a
 // business with a website, when it is a business at the same domain, unless
-// that is a free-mail domain.
+// that is a free-mail domain or a shared platform such as facebook.com.
 //
 // A new lead starts at found and records lead.found. A match gains n's new
 // identities and fills its empty fields without overwriting any, and records
@@ -115,7 +115,7 @@ func findMatch(ctx context.Context, tx *sql.Tx, n NewLead, domain string) (int64
 			return id, ruleIdentity, err
 		}
 	}
-	if n.Kind == kindBusiness && domain != "" && !IsFreeMail(domain) {
+	if n.Kind == kindBusiness && domain != "" && !IsFreeMail(domain) && !sharedPlatform(domain) {
 		id, err := queryID(ctx, tx, `SELECT id FROM leads WHERE kind = ? AND domain = ? ORDER BY id LIMIT 1`,
 			kindBusiness, domain)
 		return id, ruleDomain, err

@@ -39,3 +39,15 @@ func IsFreeMail(domain string) bool {
 	}
 	return false
 }
+
+// sharedPlatform reports whether host serves many businesses, each told apart
+// by the path, not the host. Like free-mail domains, these never merge leads.
+func sharedPlatform(host string) bool {
+	switch host {
+	case "facebook.com", "m.facebook.com", "fb.com", "instagram.com", "linkedin.com", "x.com", "twitter.com",
+		"tiktok.com", "youtube.com", "linktr.ee", "sites.google.com", "maps.google.com", "g.page", "goo.gl",
+		"maps.app.goo.gl", "yelp.com", "tripadvisor.com", "wa.me":
+		return true
+	}
+	return false
+}
