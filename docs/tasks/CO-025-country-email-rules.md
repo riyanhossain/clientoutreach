@@ -10,7 +10,7 @@ difficulty: D3
 profile: claude-high
 reviewers: []
 depends_on: [CO-004]
-owns: [docs/compliance/**, internal/settings/countries_seed.go]
+owns: [docs/compliance/**, internal/settings/countries_seed.go, internal/settings/countries_test.go, internal/settings/countries_seed_test.go]
 ---
 
 ## Context
@@ -51,12 +51,12 @@ Cold email to businesses is allowed in some target countries, allowed only to co
 - Existing databases are not changed by a new seed (`SeedCountries` inserts missing rows only); say so in the document, with the instruction to change modes in Settings.
 
 ## Ownership
-May edit `docs/compliance/**` and `internal/settings/countries_seed.go` only.
+May edit `docs/compliance/**` and `internal/settings/countries_seed.go`. In `internal/settings/countries_test.go`, change only the expected modes in `TestSeedCountriesInsertsThirtyFive` so they match the reviewed seed. Add new tests in `internal/settings/countries_seed_test.go`.
 
 ## Acceptance
 - [ ] `docs/compliance/email-rules.md` has a section for each of the 35 countries and a summary table.
 - [ ] Every country whose mode is not `off` cites a primary source with a URL and a date read.
-- [ ] `TestSeedHasThirtyFiveCountries` still passes.
+- [ ] `TestSeedCountriesInsertsThirtyFive` passes, with its expected modes matching the reviewed seed; the 35 codes and their tiers are unchanged.
 - [ ] `TestNonOffEuropeanCountriesHaveANote`: every seeded European row with a mode other than `off` has a non-empty note.
 - [ ] `TestSeedModesMatchComplianceDocument`: the test reads the summary table from the document and compares it with the seed.
 - [ ] The PR description lists the countries whose mode changed from the CO-004 defaults, and any `companies_only` gap found.
