@@ -29,6 +29,11 @@ func TestRefusesPrivateAndLoopbackAddresses(t *testing.T) {
 		{name: "ipv4-mapped private", url: "http://mapped.example/", ips: []string{"::ffff:192.168.1.1"}},
 		{name: "one private among public", url: "http://mixed.example/", ips: []string{"203.0.113.10", "10.0.0.5"}},
 		{name: "literal address", url: "http://10.0.0.5/"},
+		{name: "shared address space", url: "http://cgnat.example/", ips: []string{"100.100.100.100"}},
+		{name: "nat64 of private", url: "http://nat64.example/", ips: []string{"64:ff9b::a00:5"}},
+		{name: "6to4 of private", url: "http://sixtofour.example/", ips: []string{"2002:a00:5::1"}},
+		{name: "ipv4-mapped ten", url: "http://mapped10.example/", ips: []string{"::ffff:10.0.0.5"}},
+		{name: "benchmarking", url: "http://bench.example/", ips: []string{"198.18.0.1"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -44,6 +49,22 @@ func TestRefusesPrivateAndLoopbackAddresses(t *testing.T) {
 			wantOnlyUnreachable(t, r, "refused address")
 			if got := n.dialledAddrs(); len(got) != 0 {
 				t.Errorf("dialled %v, want no connection attempt", got)
+			}
+		})
+	}
+}
+
+func TestPublicAddressIsAllowed(t *testing.T) {
+	for _, ip := range []string{"203.0.113.10", "64:ff9b::cb00:710a"} { // the second is NAT64 of the first
+		t.Run(ip, func(t *testing.T) {
+			n := newFakeNet(t, page(cleanPage, cleanAssets))
+			n.hosts["shop.example"] = []netip.Addr{netip.MustParseAddr(ip)}
+			ck, _ := newChecker(n.client())
+
+			r := mustCheck(t, ck, "shop.example")
+
+			if r.Status != 200 || len(r.Findings) == 0 || r.Findings[0].Code == sitecheck.Unreachable {
+				t.Errorf("got status %d, findings %+v; want the page fetched", r.Status, r.Findings)
 			}
 		})
 	}

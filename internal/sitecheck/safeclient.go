@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"slices"
 	"time"
 )
 
@@ -91,12 +92,57 @@ func resolve(ctx context.Context, lookup lookupFunc, host string) ([]netip.Addr,
 	return addrs, err
 }
 
+// refusedRanges are special-use IPv4 ranges that IsGlobalUnicast and
+// IsPrivate let through: shared address space (carrier NAT, and VPNs such as
+// Tailscale), "this network", IETF protocol assignments, benchmarking and
+// reserved.
+var refusedRanges = []netip.Prefix{
+	netip.MustParsePrefix("100.64.0.0/10"),
+	netip.MustParsePrefix("0.0.0.0/8"),
+	netip.MustParsePrefix("192.0.0.0/24"),
+	netip.MustParsePrefix("198.18.0.0/15"),
+	netip.MustParsePrefix("240.0.0.0/4"),
+}
+
+// IPv6 ranges that carry an IPv4 address a network may translate them to.
+var (
+	nat64          = netip.MustParsePrefix("64:ff9b::/96")   // RFC 6052
+	nat64Local     = netip.MustParsePrefix("64:ff9b:1::/48") // RFC 8215
+	sixToFour      = netip.MustParsePrefix("2002::/16")      // RFC 3056
+	ipv4Compatible = netip.MustParsePrefix("::/96")          // deprecated
+)
+
 // public reports whether a may be fetched. IsGlobalUnicast rules out
 // loopback, link-local (including cloud metadata), multicast and unspecified
-// addresses; IsPrivate rules out private and unique-local ones.
+// addresses; IsPrivate rules out private and unique-local ones; then the
+// special-use ranges. An IPv6 address that carries an IPv4 one passes only
+// if that IPv4 address does too.
 func public(a netip.Addr) bool {
 	a = a.Unmap()
-	return a.IsGlobalUnicast() && !a.IsPrivate()
+	if !a.IsGlobalUnicast() || a.IsPrivate() ||
+		slices.ContainsFunc(refusedRanges, func(p netip.Prefix) bool { return p.Contains(a) }) {
+		return false
+	}
+	return !slices.ContainsFunc(embeddedIPv4(a), func(v4 netip.Addr) bool { return !public(v4) })
+}
+
+// embeddedIPv4 returns the IPv4 addresses inside an IPv6 address a.
+func embeddedIPv4(a netip.Addr) []netip.Addr {
+	b := a.As16()
+	last := netip.AddrFrom4([4]byte(b[12:]))
+	switch {
+	case !a.Is6():
+		return nil
+	case nat64.Contains(a), ipv4Compatible.Contains(a):
+		return []netip.Addr{last}
+	case nat64Local.Contains(a):
+		// The operator picks the prefix length inside this range, so both
+		// the /48 and the /96 positions are checked.
+		return []netip.Addr{netip.AddrFrom4([4]byte{b[6], b[7], b[9], b[10]}), last}
+	case sixToFour.Contains(a):
+		return []netip.Addr{netip.AddrFrom4([4]byte(b[2:6]))}
+	}
+	return nil
 }
 
 func checkRedirect(req *http.Request, via []*http.Request) error {
