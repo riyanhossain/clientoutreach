@@ -93,6 +93,7 @@ After every settled worker, exactly one of **reuse**, **retain** or **release**.
 4. **Optional human checkpoint:** `"humanApproval": true` for a difficulty in `profiles.json` makes the gate return `NEEDS_HUMAN`. Then label `status:needs-human`, mention the owner on the PR, and wait.
 5. **Every change goes through a pull request,** including the PM's own docs PRs. Enable branch protection on `main` with `gh api` if the account's plan allows it for private repositories; if it does not, follow the rule by convention and never push to `main`.
 6. **After every merge, check `main`'s CI run.** A red `main` is the PM's top priority: open a `follow-up` issue and launch a fix agent.
+7. **Temporary CI waiver** (owner, 2026-11-15, until GitHub Actions billing is added; reminder set for 2026-11-18). Actions can't start on this repo, so the `verify` check never runs. Gate with `--skip-ci`, which waives only a *missing* `verify` check, never a failing one. In place of rule 6, run `make verify` on `main` locally after every merge. Once a `verify` run is green, stop passing `--skip-ci` and remove this rule in a docs PR.
 
 ## 6. Release exits
 
