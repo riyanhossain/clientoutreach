@@ -92,8 +92,18 @@ func (s *Servers) startIMAP() string {
 		},
 		Logger: log.New(io.Discard, "", 0),
 	})
-	go func() { _ = srv.Serve(ln) }() // Serve returns only once Close stops it
-	s.t.Cleanup(func() { _ = srv.Close() })
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		_ = srv.Serve(ln) // returns once the listener is closed
+	}()
+	// Stop by closing the listener, never with srv.Close: go-imap's Close
+	// races a Serve that has not reached Accept yet (#63). A session still
+	// open is left to its client; sessions never touch s.t.
+	s.t.Cleanup(func() {
+		_ = ln.Close()
+		<-done
+	})
 	return ln.Addr().String()
 }
 
