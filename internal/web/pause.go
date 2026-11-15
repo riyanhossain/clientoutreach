@@ -1,26 +1,31 @@
 package web
 
 import (
+	"database/sql"
 	"net/http"
 	"net/url"
 	"strings"
 
 	"github.com/riyanhossain/clientoutreach/internal/actionlog"
+	"github.com/riyanhossain/clientoutreach/internal/store"
 )
 
 func (s *Server) pause(w http.ResponseWriter, r *http.Request)  { s.setPaused(w, r, true) }
 func (s *Server) resume(w http.ResponseWriter, r *http.Request) { s.setPaused(w, r, false) }
 
-// setPaused flips the global pause switch, records the change and sends the
-// browser back to the page it came from.
+// setPaused flips the global pause switch and records the change in one
+// transaction, then sends the browser back to the page it came from.
 func (s *Server) setPaused(w http.ResponseWriter, r *http.Request, paused bool) {
 	ctx := r.Context()
-	if err := s.d.Settings.Set(ctx, "paused", paused); err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	entry := actionlog.Entry{Type: actionlog.SettingsChanged, Detail: map[string]any{"key": "paused", "value": paused}}
-	if _, err := s.d.Log.Record(ctx, entry); err != nil {
+	err := store.InTx(ctx, s.d.DB, func(tx *sql.Tx) error {
+		if err := s.d.Settings.WithTx(tx).Set(ctx, "paused", paused); err != nil {
+			return err
+		}
+		entry := actionlog.Entry{Type: actionlog.SettingsChanged, Detail: map[string]any{"key": "paused", "value": paused}}
+		_, err := s.d.Log.RecordTx(ctx, tx, entry)
+		return err
+	})
+	if err != nil {
 		s.fail(w, r, err)
 		return
 	}

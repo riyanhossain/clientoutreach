@@ -39,6 +39,24 @@ func TestResumeClearsSettingAndRecordsAction(t *testing.T) {
 	assertSettingsChanged(t, f, false)
 }
 
+func TestPauseLeavesSettingUnchangedWhenActionFails(t *testing.T) {
+	f := newFixture(t)
+	_, err := f.db.ExecContext(t.Context(), `CREATE TRIGGER test_actions_refused BEFORE INSERT ON actions
+		BEGIN SELECT RAISE(ABORT, 'test: actions refused'); END`)
+	if err != nil {
+		t.Fatalf("creating trigger: %v", err)
+	}
+
+	resp := f.post(t, "/pause", f.sameOrigin("/costs"), "")
+
+	if resp.StatusCode != http.StatusInternalServerError {
+		t.Errorf("status = %d, want %d", resp.StatusCode, http.StatusInternalServerError)
+	}
+	if f.paused(t) {
+		t.Error("paused = true although its settings.changed action was not recorded")
+	}
+}
+
 func TestPausedPageShowsBannerWithResumeButton(t *testing.T) {
 	f := newFixture(t)
 	if err := f.settings.Set(t.Context(), "paused", true); err != nil {

@@ -1,10 +1,14 @@
 package settings_test
 
 import (
+	"database/sql"
+	"errors"
 	"testing"
 	"time"
 
 	"github.com/riyanhossain/clientoutreach/internal/settings"
+	"github.com/riyanhossain/clientoutreach/internal/store"
+	"github.com/riyanhossain/clientoutreach/internal/store/storetest"
 )
 
 func seededStore(t *testing.T) *settings.Store {
@@ -146,5 +150,57 @@ func TestSetCountryEmailModeRejectsUnknownCodeOrMode(t *testing.T) {
 	}
 	if err := s.SetCountryEmailMode(t.Context(), "US", "sometimes", "note"); err == nil {
 		t.Error("unknown mode returned no error")
+	}
+}
+
+func TestWithTxSetCountryEmailModeRollsBackWithTransaction(t *testing.T) {
+	db := storetest.New(t)
+	s := settings.New(db)
+	if err := s.SeedCountries(t.Context()); err != nil {
+		t.Fatalf("SeedCountries: %v", err)
+	}
+
+	err := store.InTx(t.Context(), db, func(tx *sql.Tx) error {
+		if err := s.WithTx(tx).SetCountryEmailMode(t.Context(), "GB", "on", "checked"); err != nil {
+			return err
+		}
+		return errRollback
+	})
+
+	if !errors.Is(err, errRollback) {
+		t.Fatalf("InTx = %v, want errRollback", err)
+	}
+	c, _, err := s.Country(t.Context(), "GB")
+	if err != nil {
+		t.Fatalf("Country: %v", err)
+	}
+	if c.EmailMode != "off" || c.Note != "" || !c.VerifiedAt.IsZero() {
+		t.Errorf("GB after rollback = mode %q note %q verified %v, want off, no note, unset", c.EmailMode, c.Note, c.VerifiedAt)
+	}
+}
+
+// SeedCountries opens its own transaction on a Store from New, so on a Store
+// from WithTx it must join the caller's instead of waiting for the pool's one
+// connection, which the caller's transaction holds.
+func TestWithTxSeedCountriesRollsBackWithTransaction(t *testing.T) {
+	db := storetest.New(t)
+	s := settings.New(db)
+
+	err := store.InTx(t.Context(), db, func(tx *sql.Tx) error {
+		if err := s.WithTx(tx).SeedCountries(t.Context()); err != nil {
+			return err
+		}
+		return errRollback
+	})
+
+	if !errors.Is(err, errRollback) {
+		t.Fatalf("InTx = %v, want errRollback", err)
+	}
+	got, err := s.Countries(t.Context())
+	if err != nil {
+		t.Fatalf("Countries: %v", err)
+	}
+	if len(got) != 0 {
+		t.Errorf("Countries returned %d rows after rollback, want 0", len(got))
 	}
 }

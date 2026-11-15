@@ -1,14 +1,19 @@
 package settings_test
 
 import (
+	"database/sql"
 	"errors"
 	"reflect"
 	"testing"
 	"time"
 
 	"github.com/riyanhossain/clientoutreach/internal/settings"
+	"github.com/riyanhossain/clientoutreach/internal/store"
 	"github.com/riyanhossain/clientoutreach/internal/store/storetest"
 )
+
+// errRollback is what a test's InTx callback returns to roll back.
+var errRollback = errors.New("roll back")
 
 func newStore(t *testing.T) *settings.Store {
 	t.Helper()
@@ -213,5 +218,51 @@ func TestWorkingHoursValidation(t *testing.T) {
 				t.Errorf("WorkingHours = %#v, want %#v", got, tt.hours)
 			}
 		})
+	}
+}
+
+func TestWithTxSetRollsBackWithTransaction(t *testing.T) {
+	db := storetest.New(t)
+	s := settings.New(db)
+	if err := s.Set(t.Context(), "llm_daily_budget_micros", 2_000_000); err != nil {
+		t.Fatalf("Set: %v", err)
+	}
+
+	err := store.InTx(t.Context(), db, func(tx *sql.Tx) error {
+		if err := s.WithTx(tx).Set(t.Context(), "llm_daily_budget_micros", 5_000_000); err != nil {
+			return err
+		}
+		return errRollback
+	})
+
+	if !errors.Is(err, errRollback) {
+		t.Fatalf("InTx = %v, want errRollback", err)
+	}
+	got, err := s.DailyBudgetMicros(t.Context())
+	if err != nil {
+		t.Fatalf("DailyBudgetMicros: %v", err)
+	}
+	if got != 2_000_000 {
+		t.Errorf("DailyBudgetMicros = %d after rollback, want the old 2000000", got)
+	}
+}
+
+func TestWithTxSetCommitsWithTransaction(t *testing.T) {
+	db := storetest.New(t)
+	s := settings.New(db)
+
+	err := store.InTx(t.Context(), db, func(tx *sql.Tx) error {
+		return s.WithTx(tx).Set(t.Context(), "llm_daily_budget_micros", 5_000_000)
+	})
+
+	if err != nil {
+		t.Fatalf("InTx: %v", err)
+	}
+	got, err := s.DailyBudgetMicros(t.Context())
+	if err != nil {
+		t.Fatalf("DailyBudgetMicros: %v", err)
+	}
+	if got != 5_000_000 {
+		t.Errorf("DailyBudgetMicros = %d after commit, want 5000000", got)
 	}
 }
