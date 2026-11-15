@@ -30,4 +30,10 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /costs", s.costs)
 	mux.HandleFunc("POST /pause", s.pause)
 	mux.HandleFunc("POST /resume", s.resume)
+	mux.HandleFunc("GET /settings", s.sendingPage)
+	mux.HandleFunc("POST /settings", s.saveSending)
+	mux.HandleFunc("GET /settings/profile", s.profilePage)
+	mux.HandleFunc("POST /settings/profile", s.saveProfile)
+	mux.HandleFunc("GET /settings/countries", s.countriesPage)
+	mux.HandleFunc("POST /settings/countries/{code}", s.saveCountry)
 }
