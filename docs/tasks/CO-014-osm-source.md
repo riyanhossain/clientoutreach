@@ -24,7 +24,7 @@ Segment A leads come from open map data: businesses in a chosen area and categor
 2. **`ResolveArea(ctx, name, country string) (Area, error)`.** Looks the place name up through Nominatim, restricted to the country, and returns `Area{Country, Name string; OSMAreaID int64}`. No match returns `ErrAreaNotFound`. One request per call; callers store the result in the campaign so it is resolved once.
 3. **`Fetch(ctx, q Query) ([]leads.NewLead, error)`** with `Query{Area Area; Categories []string; Limit int}`. Categories are OSM `key=value` pairs such as `amenity=dentist` or `shop=bakery`; reject anything else. Builds one Overpass query for nodes, ways and relations in the area that match any category **and** carry a `website` or `contact:website` tag, with a server-side timeout and a result limit (default and maximum 500).
 4. **Mapping.** For each element with a name and a website: `Kind` `business`, `Segment` `A`, `Source` `osm`, `SourceRef` `osm:<type>/<id>`, `Name`, `Website`, `City` from `addr:city`, `Country` from the query. An `email` or `contact:email` tag becomes a published email identity. Elements without a name or website are skipped.
-5. **Job `source.osm.fetch`** `{campaign_id, country, area, categories}` where `area` is the stored area object: fetch, `Upsert` every lead, and for each newly created lead enqueue `sitecheck.run` with dedupe key `sitecheck:<lead_id>`. HTTP 429 or 504 from Overpass returns an ordinary error so the queue retries with backoff.
+5. **Job `source.osm.fetch`** `{campaign_id, country, area, categories}` where `area` is the stored area object: fetch, `Upsert` every lead, and for each upserted lead still at stage `found` enqueue `sitecheck.run` with dedupe key `sitecheck:<lead_id>`. Including existing `found` leads repairs a check lost to a crash between `Upsert` and the enqueue (PM decision, 2026-11-16). HTTP 429 or 504 from Overpass returns an ordinary error so the queue retries with backoff.
 6. Base URLs are options (`WithOverpassURL`, `WithNominatimURL`) so tests use `httptest`. Register the handler in `wire.go`.
 
 ## Interfaces
@@ -47,6 +47,7 @@ May edit `internal/sources/osm/**` and the shared registry files.
 - [ ] `TestFetchCapsLimitAtFiveHundred`.
 - [ ] `TestResolveAreaReturnsIDAndNotFound`.
 - [ ] `TestJobUpsertsAndEnqueuesSiteCheckForNewLeadsOnly`: running the job twice enqueues each site check once.
+- [ ] `TestJobEnqueuesSiteCheckForExistingLeadStillFound` and `TestJobSkipsSiteCheckForScoredLead`.
 - [ ] `TestJobReturnsErrorOnRateLimit`.
 
 ## References
