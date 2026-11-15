@@ -142,6 +142,7 @@ type OwnerProfile struct {
     ToneExamples                                  []string
 }
 func New(db *sql.DB) *Store
+func (s *Store) WithTx(tx *sql.Tx) *Store // same methods, run on tx: pairs a change with its settings.changed row (CO-028)
 func (s *Store) Get(ctx, key string, dest any) error // decodes the stored JSON, or the default from §7
 func (s *Store) Set(ctx, key string, value any) error
 func (s *Store) Profile(ctx) (OwnerProfile, error)
@@ -412,7 +413,7 @@ Server-rendered HTML from `html/template`, with [htmx](https://htmx.org) for par
 | `GET /system` | System | R0 |
 | `POST /pause`, `POST /resume` | Global pause | R0 |
 
-Every `POST` requires the `Origin` or `Referer` header to match the listen address, so another site open in the browser cannot trigger actions.
+Every `POST` requires the `Origin` or `Referer` header to match the listen address, so another site open in the browser cannot trigger actions. Every request also requires a loopback `Host` (`127.0.0.1`, `localhost` or `[::1]`), so a DNS-rebinding page cannot read the dashboard (CO-008).
 
 ## 9. Invariants
 
