@@ -3,6 +3,7 @@
 /dist/
 
 # Local data and secrets: never committed
+.data/
 *.db
 *.db-shm
 *.db-wal
