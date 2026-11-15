@@ -198,3 +198,49 @@ func TestRobotsDisallowIsRespected(t *testing.T) {
 		})
 	}
 }
+
+// homeFetchedUnder checks example.com with robots as its robots.txt and
+// reports whether the home page was fetched.
+func homeFetchedUnder(t *testing.T, robots string) (bool, sitecheck.Result) {
+	t.Helper()
+	var fetched atomic.Bool
+	home := page(cleanPage, cleanAssets)
+	secure := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/robots.txt":
+			w.Write([]byte(robots))
+		case "/":
+			fetched.Store(true)
+			home(w, r)
+		default:
+			home(w, r)
+		}
+	})
+	ck, _ := newChecker(serveSite(t, "example.com", secure, toHTTPS))
+	r := mustCheck(t, ck, "https://example.com/")
+	return fetched.Load(), r
+}
+
+func TestRobotsWildcardDisallowBlocksRoot(t *testing.T) {
+	fetched, r := homeFetchedUnder(t, "User-agent: *\nDisallow: /*\n")
+	if fetched {
+		t.Fatal("home page fetched, want it blocked by Disallow: /*")
+	}
+	wantOnlyUnreachable(t, r, "robots")
+}
+
+func TestRobotsWildcardAllowDoesNotOverrideDisallow(t *testing.T) {
+	fetched, r := homeFetchedUnder(t, "User-agent: *\nDisallow: /\nAllow: /*.css\n")
+	if fetched {
+		t.Fatal("home page fetched, want a wildcard Allow never to grant permission")
+	}
+	wantOnlyUnreachable(t, r, "robots")
+}
+
+func TestRobotsDollarAnchorDisallow(t *testing.T) {
+	fetched, r := homeFetchedUnder(t, "User-agent: *\nDisallow: /$\n")
+	if fetched {
+		t.Fatal("home page fetched, want it blocked by Disallow: /$")
+	}
+	wantOnlyUnreachable(t, r, "robots")
+}

@@ -222,7 +222,13 @@ func (c *Checker) robots(ctx context.Context, site *url.URL) string {
 
 // disallowed reports whether robots forbids path to every crawler ("*"). As
 // in RFC 9309, the longest matching rule decides and Allow wins a tie.
-// Wildcards in rules are not expanded.
+//
+// Wildcards are not expanded; rules using them are read conservatively, so
+// the checker may skip a site it was allowed to fetch but never fetches one
+// it was not. A Disallow containing "*" or ending in "$" matches on its
+// literal part before the first "*", without the "$", and keeps its full
+// length for the longest-match comparison. An Allow containing "*" or "$" is
+// ignored, so a wildcard never grants permission.
 func disallowed(robots, path string) bool {
 	var inStar, inRules bool
 	best, allow := -1, true
@@ -241,7 +247,11 @@ func disallowed(robots, path string) bool {
 			inStar = inStar || value == "*"
 		case "allow", "disallow":
 			inRules = true
-			if !inStar || value == "" || !strings.HasPrefix(path, value) {
+			if !inStar || value == "" || (key == "allow" && strings.ContainsAny(value, "*$")) {
+				continue
+			}
+			literal, _, _ := strings.Cut(value, "*")
+			if !strings.HasPrefix(path, strings.TrimSuffix(literal, "$")) {
 				continue
 			}
 			if len(value) > best || (len(value) == best && key == "allow") {
