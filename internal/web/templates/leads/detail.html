@@ -30,7 +30,7 @@
       {{- else}}<p class="muted">No problems found.</p>{{end}}
     </div></section>
     <section class="card"><div class="card-h"><h2>How to reach them</h2></div><div class="card-b">
-      {{- if .Identities}}<dl class="kv" style="grid-template-columns:132px minmax(0,1fr)">{{range .Identities}}<dt>{{.Channel}} {{.Kind}}</dt><dd>{{.Value}}{{if .Published}}<br><span class="small muted">published on their site</span>{{end}}</dd>{{end}}</dl>
+      {{- if .Identities}}<dl class="kv" style="grid-template-columns:132px minmax(0,1fr)">{{range .Identities}}<dt>{{if eq .Kind "email"}}Email{{else}}{{.Channel}} {{.Kind}}{{end}}</dt><dd>{{.Value}}{{if .Published}}<br><span class="small muted">published on their site</span>{{end}}</dd>{{end}}</dl>
       {{- else}}<p class="muted">No address or handle yet.</p>{{end}}
     </div></section>
   </div>

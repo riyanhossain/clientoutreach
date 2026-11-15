@@ -61,7 +61,11 @@ func TestLeadDetailTimelineOrdersActionsAndMessages(t *testing.T) {
 	f.clk.Advance(time.Hour)
 	f.addMessage(t, message.Message{LeadID: l.ID, Direction: "out", StepNo: 1, Status: "sent", SentAt: f.clk.Now(),
 		To: "info@example.com", Subject: "Your booking page", Body: "Hello there."})
-	f.clk.Advance(time.Hour)
+	f.clk.Advance(30 * time.Minute)
+	// A step still to go is placed when it was drafted, not on its planned day.
+	f.addMessage(t, message.Message{LeadID: l.ID, Direction: "out", StepNo: 2, Status: "scheduled",
+		ScheduledAt: f.clk.Now().Add(4 * day), To: "info@example.com", Subject: "Following up"})
+	f.clk.Advance(30 * time.Minute)
 	if err := f.leads.SetStage(t.Context(), l.ID, leads.StageContacted, "sent"); err != nil {
 		t.Fatalf("moving lead: %v", err)
 	}
@@ -76,14 +80,14 @@ func TestLeadDetailTimelineOrdersActionsAndMessages(t *testing.T) {
 	for _, m := range regexp.MustCompile(`<b>([^<]+)</b>`).FindAllStringSubmatch(tl, -1) {
 		titles = append(titles, m[1])
 	}
-	want := []string{"Reply received", "Moved to contacted", "Step 1 sent", "Found"}
+	want := []string{"Reply received", "Moved to contacted", "Step 2 scheduled", "Step 1 sent", "Found"}
 	if strings.Join(titles, "|") != strings.Join(want, "|") {
 		t.Errorf("timeline = %q, want %q", titles, want)
 	}
 	if !regexp.MustCompile(`(?s)<details>.*Can we talk on Friday\?.*</details>`).MatchString(tl) {
 		t.Errorf("reply body not in a collapsed block:\n%s", tl)
 	}
-	if !strings.Contains(body, `aria-label="Sent day 0, Reply day 0"`) {
+	if !strings.Contains(body, `aria-label="Sent day 0, Reply day 0, Planned day 4"`) {
 		t.Errorf("sequence strip missing from:\n%s", body)
 	}
 }

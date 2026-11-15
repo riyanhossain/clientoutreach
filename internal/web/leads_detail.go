@@ -142,11 +142,17 @@ func timeline(actions []actionlog.Entry, msgs []message.Message, now time.Time) 
 		rows = append(rows, timelineRow{at: e.At, Title: title, Note: note, Result: string(e.Result), Mark: markIcon(kind)})
 	}
 	for _, m := range msgs {
-		row := timelineRow{at: messageTime(m), Result: m.Status, Body: m.Body}
+		// A message not sent yet is placed when it was drafted: the timeline
+		// shows what happened, not what is planned.
+		at := m.SentAt
+		if at.IsZero() {
+			at = m.CreatedAt
+		}
+		row := timelineRow{at: at, Result: m.Status, Body: m.Body}
 		if m.Direction == "in" {
-			row.Title, row.Note, row.Mark = "Reply received", "From "+m.From+": "+m.Subject, markIcon(markReply)
+			row.Title, row.Note, row.Mark = "Reply received", messageNote("From", m.From, m.Subject), markIcon(markReply)
 		} else {
-			row.Title, row.Note = outboundTitle(m), "To "+m.To+": "+m.Subject
+			row.Title, row.Note = outboundTitle(m), messageNote("To", m.To, m.Subject)
 			row.Mark = markIcon(cmp.Or(stripKind(m), markSent))
 		}
 		rows = append(rows, row)
@@ -197,6 +203,18 @@ func describeAction(e actionlog.Entry) (title, note, kind string) {
 		title = e.Type
 	}
 	return title, note, kind
+}
+
+// messageNote is "To <address>: <subject>", leaving out what is empty.
+func messageNote(dir, addr, subject string) string {
+	switch {
+	case addr == "":
+		return subject
+	case subject == "":
+		return dir + " " + addr
+	default:
+		return dir + " " + addr + ": " + subject
+	}
 }
 
 // outboundTitle is "Step 2 sent" for a sequence step, "Email sent" for
