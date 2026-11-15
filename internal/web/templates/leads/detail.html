@@ -1,0 +1,38 @@
+{{define "title"}}{{.Lead.Name}}{{end}}
+
+{{define "content"}}
+<p class="small muted" style="margin-bottom:8px"><a href="/leads">Leads</a> / {{.Lead.Name}}</p>
+<div class="title-row"><div><h1>{{.Lead.Name}}</h1><p class="sub"><span class="pill {{.StageClass}}">{{.Stage}}</span> {{.Sub}}</p></div>
+  <form class="actions" method="post" action="/leads/{{.Lead.ID}}/stage" style="flex-wrap:wrap">
+    <select class="select" name="to" aria-label="Move to stage" style="width:170px">{{range .Stages}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>Stage: {{.Label}}</option>{{end}}</select>
+    <input class="input" name="note" placeholder="Why (optional)" aria-label="Why" style="width:200px">
+    <button class="btn secondary">Move</button>
+    {{- with .StageError}}<p class="small" role="alert" style="color:var(--negative);flex-basis:100%">{{.}}</p>{{end}}
+  </form></div>
+<div class="cols" style="grid-template-columns:minmax(0,1fr) 384px;margin-top:20px">
+  <section class="card"><div class="card-h"><h2>Everything that happened</h2><div class="legend">{{range .Legend}}<span>{{.Icon}}{{.Label}}</span>{{end}}</div></div><div class="card-b">
+    {{- if .Timeline}}<div class="tl">
+    {{- range .Timeline}}<span class="when">{{.When}}</span><span class="mk">{{.Mark}}</span><span class="what"><b>{{.Title}}</b> <span class="muted">{{.Note}}</span> <span class="small muted">{{.Result}}</span>{{with .Body}}<details><summary class="small muted">Show the email</summary><pre style="white-space:pre-wrap;font:inherit;margin-top:8px">{{.}}</pre></details>{{end}}</span>{{end}}
+    </div>
+    {{- else}}<p class="muted">Nothing has happened yet.</p>{{end}}
+  </div></section>
+  <div class="stack">
+    {{- if .Strip}}
+    <section class="card"><div class="card-h"><h2>Sequence</h2></div><div class="card-b">{{.Strip}}<div class="ends"><span>Day 0, {{.StripStart}}</span><span>Day 10</span></div></div></section>
+    {{- end}}
+    <section class="card"><div class="card-h"><h2>Why it qualified</h2></div><div class="card-b">
+      {{- if .Scored}}<p><span class="num" style="font-size:24px;letter-spacing:-0.02em">{{.Lead.Score}}</span> <span class="muted">out of 100</span></p>{{with .Lead.ScoreReason}}<p class="muted" style="margin-top:6px">{{.}}</p>{{end}}
+      {{- else}}<p class="muted">Not scored yet.</p>{{end}}
+    </div></section>
+    <section class="card"><div class="card-h"><h2>Site check</h2></div><div class="card-b">
+      {{- if not .Checked}}<p class="muted">Not checked yet.</p>
+      {{- else if .Findings}}<dl class="kv" style="grid-template-columns:132px minmax(0,1fr)">{{range .Findings}}<dt>{{.Label}}</dt><dd>{{.Detail}}</dd>{{end}}</dl>
+      {{- else}}<p class="muted">No problems found.</p>{{end}}
+    </div></section>
+    <section class="card"><div class="card-h"><h2>How to reach them</h2></div><div class="card-b">
+      {{- if .Identities}}<dl class="kv" style="grid-template-columns:132px minmax(0,1fr)">{{range .Identities}}<dt>{{.Channel}} {{.Kind}}</dt><dd>{{.Value}}{{if .Published}}<br><span class="small muted">published on their site</span>{{end}}</dd>{{end}}</dl>
+      {{- else}}<p class="muted">No address or handle yet.</p>{{end}}
+    </div></section>
+  </div>
+</div>
+{{end}}
