@@ -17,6 +17,7 @@ import (
 	"github.com/riyanhossain/clientoutreach/internal/leads"
 	"github.com/riyanhossain/clientoutreach/internal/llm"
 	"github.com/riyanhossain/clientoutreach/internal/notify"
+	"github.com/riyanhossain/clientoutreach/internal/scoring"
 	"github.com/riyanhossain/clientoutreach/internal/settings"
 	"github.com/riyanhossain/clientoutreach/internal/sitecheck"
 	"github.com/riyanhossain/clientoutreach/internal/sources/osm"
@@ -75,6 +76,7 @@ func build(ctx context.Context, cfg config.Config, c clock.Clock, notifyOpts ...
 	a.jobs.Register("system.heartbeat", a.heartbeat)
 	a.jobs.Register("source.osm.fetch", osmSource.HandleFetch)
 	a.jobs.Register("sitecheck.run", sitecheck.NewHandler(db, sitecheck.New(sitecheck.NewSafeClient()), a.leads, a.jobs, a.log, c))
+	a.jobs.Register("lead.score", scoring.New(db, a.llm, a.leads).HandleScore)
 
 	a.jobs.Schedule("system.heartbeat", "system.heartbeat", time.Minute)
 	return a, nil
