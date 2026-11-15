@@ -2,14 +2,14 @@
 id: CO-009
 title: Settings, profile and country screens
 milestone: R0
-wave: 5
+wave: 6
 priority: P1
 size: M
 area: web
 difficulty: D2
 profile: claude-high
 reviewers: []
-depends_on: [CO-008]
+depends_on: [CO-008, CO-028]
 owns: [internal/web/settings*.go, internal/web/templates/settings/**]
 ---
 
@@ -23,7 +23,7 @@ The owner sets caps, working hours, the model budget, a model per task, their pr
 1. **`GET /settings`, `POST /settings`.** A form for: working hours (timezone, start hour, end hour, weekdays), caps (one row per channel/action), the email ramp (start per day, end per day, days), the daily model budget in dollars, a model id per task (`score`, `classify`, `extract`, `draft`, `reply`, `review`), and the follow-up delay in days. `auto_mode` is shown read-only with the note that every action currently needs approval.
 2. **`GET /settings/profile`, `POST /settings/profile`.** A form for every `OwnerProfile` field, with repeatable rows for services, technologies, portfolio items, price ranges and tone examples. The page shows `OwnerProfile.Missing()` as a checklist at the top.
 3. **`GET /settings/countries`, `POST /settings/countries/{code}`.** The 35 countries grouped by tier, each with its email mode, note and the date it was verified. Changing a mode away from `off` requires a note; the form says the note should name the official source.
-4. **Saving.** Each `POST` validates through the `settings` package. On an error, re-render the form with the entered values and the message next to the field. On success, record `settings.changed` with the key in `Detail` (for the profile, the key only, never its contents) and redirect back.
+4. **Saving.** Each `POST` validates through the `settings` package. On an error, re-render the form with the entered values and the message next to the field. On success, record `settings.changed` with the key in `Detail` (for the profile, the key only, never its contents), in the same `store.InTx` as the change, using `Settings.WithTx(tx)` and `actionlog.RecordTx` (CO-028). Then redirect back.
 5. **Navigation.** Append a Settings entry to `nav.go` and the routes to `routes.go`.
 
 ## Interfaces

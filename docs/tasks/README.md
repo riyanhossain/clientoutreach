@@ -54,7 +54,8 @@ Five failure modes the PRD implies but does not spell out. Each is pinned by a t
 | CO-005 | Job queue and schedules | R0 | 3 | D3 | 003 |
 | CO-006 | Model client, call log and budget | R0 | 3 | D3 | 003, 004 |
 | CO-008 | Dashboard shell, System, Costs, pause | R0 | 4 | D2 | 004, 005, 006 |
-| CO-009 | Settings, profile and country screens | R0 | 5 | D2 | 008 |
+| CO-028 | Settings changes share a transaction with their action row | R0 | 5 | D4 | 004, 008 |
+| CO-009 | Settings, profile and country screens | R0 | 6 | D2 | 008, 028 |
 | CO-010 | Serve command, uptime and launchd service | R0 | 5 | D3 | 007, 008 |
 | CO-019 | Channel interfaces and email channel | R1 | 1 | D4 | 001 |
 | CO-011 | Leads, identities and pipeline | R1 | 3 | D3 | 003 |
