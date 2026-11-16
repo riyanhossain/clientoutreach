@@ -190,17 +190,23 @@ func TestCSVImportShowsSkippedRows(t *testing.T) {
 }
 
 func TestCSVImportRejectsOversizeUpload(t *testing.T) {
-	f := newScreenFixture(t)
 	row := "Acme Dental,https://acme.example,info@acme.example\n"
-	csv := "name,website,email\n" + strings.Repeat(row, 5<<20/len(row)+1)
+	// Just over the limit is caught by the file's size; far over it, the
+	// request body is cut off before the file is read whole.
+	for _, sizeBytes := range []int{5<<20 + 1, 7 << 20} {
+		t.Run(fmt.Sprint(sizeBytes), func(t *testing.T) {
+			f := newScreenFixture(t)
+			csv := "name,website,email\n" + strings.Repeat(row, sizeBytes/len(row)+1)
 
-	body := readBody(t, f.postFile(t, "/leads/import", []byte(csv)))
+			body := readBody(t, f.postFile(t, "/leads/import", []byte(csv)))
 
-	if !strings.Contains(body, "larger than 5 MB") {
-		t.Errorf("no size error in:\n%s", body)
-	}
-	if ls, _ := f.leads.List(t.Context(), leads.Filter{}); len(ls) != 0 {
-		t.Errorf("leads were imported: %d", len(ls))
+			if !strings.Contains(body, "larger than 5 MB") {
+				t.Errorf("no size error in:\n%s", body)
+			}
+			if ls, _ := f.leads.List(t.Context(), leads.Filter{}); len(ls) != 0 {
+				t.Errorf("leads were imported: %d", len(ls))
+			}
+		})
 	}
 }
 
