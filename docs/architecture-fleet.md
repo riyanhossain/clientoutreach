@@ -136,7 +136,7 @@ func (c *Client) Stop(ctx, name string) error
 func (c *Client) Restart(ctx, name string) error
 
 // summary
-func New(db *sql.DB, st *settings.Store, g *safety.Guard, c clock.Clock, sec config.Secrets) *Service // CO-040 swaps sec for the secrets store
+func New(db *sql.DB, st *settings.Store, g *safety.Guard, c clock.Clock, file config.Secrets, sec *secrets.Store) *Service // the store wins; file is version 1's fallback
 func (s *Service) Now(ctx) (fleetclient.Summary, error)
 
 // safety (added for the summary): the same single cap formula as EffectiveCap, for at's local day
@@ -205,8 +205,8 @@ Served by the instance under `/fleet/v1/`, only when `OUTREACH_FLEET_TOKEN` is s
 | `GET /fleet/v1/summary` | `Summary`, below |
 | `POST /fleet/v1/configure` | `Configure`: sets the bot's name and goal, its identity (version 1's owner profile), its daily budget and its countries |
 | `POST /fleet/v1/pause`, `POST /fleet/v1/resume` | Sets the instance's `paused` setting |
-| `POST /fleet/v1/connections/model` | `{base_url, key, models}`: stores the key in the instance's `secrets` store and the rest in settings. With `"test": true` it only tests and stores nothing. Answers `{ok, detail}`. |
-| `POST /fleet/v1/connections/mailbox` | `{way, address, login, password, imap_addr, smtp_addr}`: the same, for the bot's mailbox |
+| `POST /fleet/v1/connections/model` | `{base_url, key, models: {task: model}, test}`: stores the key in the instance's `secrets` store, the address in `llm_base_url`, and merges `models` into `llm_models`. With `"test": true` it only tests and stores nothing. Answers 200 `{ok, detail}` (`ok` false when the test fails, and nothing is stored), or 400 `{ok: false, detail}` for invalid input. |
+| `POST /fleet/v1/connections/mailbox` | `{way, address, login, password, imap_addr, smtp_addr, test}`: the same, for the bot's one mailbox; the password goes to the store, the rest to setting `mailbox` |
 | `GET /healthz` | 200 with `{"ok":true,"version":…}`; no token; any host |
 
 ```go
@@ -247,9 +247,10 @@ A bot whose container is not running has state `stopped` on the fleet screen; th
 | `bot_goal` | string, one of the `fleetclient.Goal` values | `book_calls` |
 | `fleet_suppression_cursor` | id of the last local suppression sent to the fleet | `0` |
 | `fleet_claim_cursor` | id of the last `send.succeeded` or `reply.received` action whose claim got a definite answer (allowed or held) from the fleet | `0` |
+| `llm_base_url` | string: the model provider's address, any service that speaks the OpenAI chat-completions interface | `https://openrouter.ai/api/v1` |
+| `mailbox` | `settings.Mailbox{Way, Address, Login, IMAPAddr, SMTPAddr}`: the mailbox's details, never its password. `Way` is `gmail` or `other`; `own_server` is refused until R3. | empty: use version 1's secrets file |
 
-| `llm_base_url` | The model provider's address, any service that speaks the OpenAI chat-completions interface | OpenRouter's |
-| `setup_done_json` | Which first-run steps this bot has finished: `{"model":bool,"sender":bool}` | both false |
+Which first-run steps are done is read from `Summary.Setup` (the secrets store), never from a setting of its own.
 
 ### 8.1 Keys and passwords
 
@@ -262,6 +263,16 @@ func (s *Store) Get(name Name) (string, bool)        // for the model client and
 func (s *Store) Has(name Name) bool                  // all a screen may ask
 func (s *Store) SetAt(name Name) time.Time           // when it was last set, for "Set on 3 Dec"
 func (s *Store) Delete(name Name) error
+
+// llm
+func WithSecrets(st *secrets.Store) Option                                  // the key is read from the store on every call
+func Probe(ctx, baseURL, key, model string) (status int, err error)        // one tiny request for the model test; logs nothing
+
+// channel/email
+func (c *Channel) Test(ctx, m settings.Mailbox, password string) error     // signs in over IMAP and SMTP, sends nothing
+// Health is unchanged: IMAP only, because it runs on every Channels page view.
+
+// web (instance): web.Deps also gains Secrets *secrets.Store, SecretsFile config.Secrets, Mailbox *email.Channel.
 ```
 
 - A value from this store wins over the same value in the `OUTREACH_SECRETS` file, so version 1's file keeps working.
