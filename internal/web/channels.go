@@ -1,0 +1,311 @@
+package web
+
+import (
+	"context"
+	"fmt"
+	"net/http"
+	"strconv"
+	"time"
+
+	"github.com/riyanhossain/clientoutreach/internal/message"
+	"github.com/riyanhossain/clientoutreach/internal/safety"
+	"github.com/riyanhossain/clientoutreach/internal/store"
+)
+
+// problemDays is how far back the bounce and stop-request table looks.
+const problemDays = 14
+
+// channelsView is the channel screen. R1 has one channel, email.
+type channelsView struct {
+	Status, Reason string // safety.State's: "ok", "stopped" or "disabled"
+	LastSuccess    string
+	FirstSent      int
+	FirstCap       int
+	Ramp           string // where the ramp-up is, or empty once it is over
+	Today          []todaySends
+	Test           *healthResult // set after Test connection
+	Unresolved     []unresolvedRow
+	Days           []int // day of the month of each column, oldest first
+	Bounces, Stops []int
+	BounceTotal    int
+	StopTotal      int
+}
+
+type todaySends struct {
+	Label     string
+	Sent, Cap int
+}
+
+type healthResult struct {
+	OK      bool
+	Message string
+}
+
+type unresolvedRow struct {
+	ID            int64
+	Lead, Subject string
+	StepNo        int
+	At            string
+}
+
+func (s *Server) channelsPage(w http.ResponseWriter, r *http.Request) {
+	s.renderChannels(w, r, nil)
+}
+
+// testEmail logs in to the mailbox through Health, which sends nothing, and
+// shows the answer on the channel screen.
+func (s *Server) testEmail(w http.ResponseWriter, r *http.Request) {
+	h := s.d.Email.Health(r.Context())
+	res := healthResult{OK: h.Status == "ok", Message: "The connection works."}
+	switch h.Status {
+	case "ok":
+	case "disabled":
+		res.Message = "Email is not set up: " + h.Reason + ". The details go in secrets.env."
+	default:
+		res.Message = "The connection failed: " + h.Reason
+	}
+	s.renderChannels(w, r, &res)
+}
+
+func (s *Server) resumeChannel(w http.ResponseWriter, r *http.Request) {
+	if r.PathValue("name") != "email" {
+		http.NotFound(w, r)
+		return
+	}
+	if err := s.d.Guard.ResumeChannel(r.Context(), "email"); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	http.Redirect(w, r, "/channels", http.StatusSeeOther)
+}
+
+// resolveSent records the owner's answer that an unresolved send did go out.
+func (s *Server) resolveSent(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	e, m, ok := s.findUnresolved(w, r)
+	if !ok {
+		return
+	}
+	if err := s.d.Guard.Confirm(ctx, e.ID, ""); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	m.Status, m.SentAt = message.StatusSent, e.IntentAt
+	if err := s.d.Messages.Update(ctx, m); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	http.Redirect(w, r, "/channels", http.StatusSeeOther)
+}
+
+// resolveNotSent records that an unresolved send did not go out and puts
+// the message back in the queue at the channel's next free slot.
+func (s *Server) resolveNotSent(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	e, m, ok := s.findUnresolved(w, r)
+	if !ok {
+		return
+	}
+	if err := s.d.Guard.Fail(ctx, e.ID, "the owner found it was not sent"); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	slot, err := s.d.Guard.NextSlot(ctx, e.Channel, e.Action)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	m.Status, m.ScheduledAt = message.StatusScheduled, slot
+	if err := s.d.Messages.Update(ctx, m); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	http.Redirect(w, r, "/channels", http.StatusSeeOther)
+}
+
+// findUnresolved returns the unresolved send {id} and its message, or
+// answers the request itself and reports false.
+func (s *Server) findUnresolved(w http.ResponseWriter, r *http.Request) (safety.LedgerEntry, message.Message, bool) {
+	ctx := r.Context()
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		http.NotFound(w, r)
+		return safety.LedgerEntry{}, message.Message{}, false
+	}
+	entries, err := s.d.Guard.Unresolved(ctx)
+	if err != nil {
+		s.fail(w, r, err)
+		return safety.LedgerEntry{}, message.Message{}, false
+	}
+	for _, e := range entries {
+		if e.ID != id {
+			continue
+		}
+		m, err := s.d.Messages.Get(ctx, e.MessageID)
+		if err != nil {
+			s.fail(w, r, err)
+			return safety.LedgerEntry{}, message.Message{}, false
+		}
+		return e, m, true
+	}
+	http.NotFound(w, r)
+	return safety.LedgerEntry{}, message.Message{}, false
+}
+
+func (s *Server) renderChannels(w http.ResponseWriter, r *http.Request, test *healthResult) {
+	v, err := s.channelsView(r.Context())
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	v.Test = test
+	s.render(w, r, "channels/channels", v)
+}
+
+func (s *Server) channelsView(ctx context.Context) (channelsView, error) {
+	now, err := s.now(ctx)
+	if err != nil {
+		return channelsView{}, err
+	}
+	state, err := s.d.Guard.ChannelState(ctx, "email")
+	if err != nil {
+		return channelsView{}, err
+	}
+	v := channelsView{Status: state.Status, Reason: state.Reason, LastSuccess: "Never"}
+	if !state.LastSuccess.IsZero() {
+		v.LastSuccess = when(state.LastSuccess, now)
+	}
+	if err := s.addTodaysSends(ctx, &v, now); err != nil {
+		return channelsView{}, err
+	}
+	if v.Unresolved, err = s.unresolvedRows(ctx, now); err != nil {
+		return channelsView{}, err
+	}
+	if err := s.addProblemDays(ctx, &v, now); err != nil {
+		return channelsView{}, err
+	}
+	return v, nil
+}
+
+// addTodaysSends counts today's email sends by action, as the guard counts
+// them against the caps: begun today and not failed.
+func (s *Server) addTodaysSends(ctx context.Context, v *channelsView, now time.Time) error {
+	start := dayStart(now)
+	rows, err := s.d.DB.QueryContext(ctx, `SELECT action, COUNT(*) FROM send_ledger
+		WHERE channel = 'email' AND intent_at >= ? AND intent_at < ? AND failed_at IS NULL GROUP BY action`,
+		store.Ms(start), store.Ms(start.AddDate(0, 0, 1)))
+	if err != nil {
+		return fmt.Errorf("counting today's email sends: %w", err)
+	}
+	defer rows.Close()
+	sent := map[string]int{}
+	for rows.Next() {
+		var action string
+		var n int
+		if err := rows.Scan(&action, &n); err != nil {
+			return fmt.Errorf("counting today's email sends: %w", err)
+		}
+		sent[action] = n
+	}
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("counting today's email sends: %w", err)
+	}
+	v.FirstSent = sent["first_contact"]
+	if v.FirstCap, v.Ramp, err = s.rampCap(ctx, now); err != nil {
+		return err
+	}
+	for _, a := range []struct{ action, label string }{{"follow_up", "Follow-ups today"}, {"reply", "Replies today"}} {
+		limit, err := s.d.Settings.CapFor(ctx, "email", a.action)
+		if err != nil {
+			return err
+		}
+		v.Today = append(v.Today, todaySends{Label: a.label, Sent: sent[a.action], Cap: limit})
+	}
+	return nil
+}
+
+// rampCap is today's first-contact cap and where the ramp-up stands. It
+// follows the rule safety.Guard enforces: the start value until the first
+// live send, then a straight line to the end value over the ramp's days.
+func (s *Server) rampCap(ctx context.Context, now time.Time) (int, string, error) {
+	var ramp struct{ StartPerDay, EndPerDay, Days int }
+	if err := s.d.Settings.Get(ctx, "email_ramp", &ramp); err != nil {
+		return 0, "", err
+	}
+	var started time.Time
+	if err := s.d.Settings.Get(ctx, "ramp_started_at", &started); err != nil {
+		return 0, "", err
+	}
+	if started.IsZero() {
+		return ramp.StartPerDay, "ramp-up starts with the first send", nil
+	}
+	day := daysBetween(started, now)
+	if day >= ramp.Days {
+		return ramp.EndPerDay, "", nil
+	}
+	limit := ramp.StartPerDay + (ramp.EndPerDay-ramp.StartPerDay)*day/ramp.Days
+	return limit, fmt.Sprintf("ramp day %d of %d", day, ramp.Days), nil
+}
+
+// daysBetween is how many calendar days b is after a, in b's location.
+func daysBetween(a, b time.Time) int {
+	ay, am, ad := a.In(b.Location()).Date()
+	by, bm, bd := b.Date()
+	d := time.Date(by, bm, bd, 0, 0, 0, 0, time.UTC).Sub(time.Date(ay, am, ad, 0, 0, 0, 0, time.UTC))
+	return int(d / (24 * time.Hour))
+}
+
+func (s *Server) unresolvedRows(ctx context.Context, now time.Time) ([]unresolvedRow, error) {
+	entries, err := s.d.Guard.Unresolved(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var out []unresolvedRow
+	for _, e := range entries {
+		m, err := s.d.Messages.Get(ctx, e.MessageID)
+		if err != nil {
+			return nil, err
+		}
+		var lead string
+		if err := s.d.DB.QueryRowContext(ctx, `SELECT name FROM leads WHERE id = ?`, m.LeadID).Scan(&lead); err != nil {
+			return nil, fmt.Errorf("reading the name of lead %d: %w", m.LeadID, err)
+		}
+		out = append(out, unresolvedRow{ID: e.ID, Lead: lead, Subject: m.Subject, StepNo: m.StepNo, At: when(e.IntentAt, now)})
+	}
+	return out, nil
+}
+
+// addProblemDays counts the replies classified bounce and stop on each of
+// the last problemDays days, today included.
+func (s *Server) addProblemDays(ctx context.Context, v *channelsView, now time.Time) error {
+	start := dayStart(now).AddDate(0, 0, 1-problemDays)
+	v.Bounces, v.Stops = make([]int, problemDays), make([]int, problemDays)
+	for i := range problemDays {
+		v.Days = append(v.Days, start.AddDate(0, 0, i).Day())
+	}
+	rows, err := s.d.DB.QueryContext(ctx, `SELECT classification, created_at FROM messages
+		WHERE direction = 'in' AND classification IN ('bounce', 'stop') AND created_at >= ?`, store.Ms(start))
+	if err != nil {
+		return fmt.Errorf("counting bounces and stop requests: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var class string
+		var atMs int64
+		if err := rows.Scan(&class, &atMs); err != nil {
+			return fmt.Errorf("counting bounces and stop requests: %w", err)
+		}
+		i := daysBetween(start, store.FromMs(atMs).In(now.Location()))
+		if i < 0 || i >= problemDays {
+			continue
+		}
+		if class == "bounce" {
+			v.Bounces[i]++
+			v.BounceTotal++
+		} else {
+			v.Stops[i]++
+			v.StopTotal++
+		}
+	}
+	return rows.Err()
+}

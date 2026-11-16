@@ -10,6 +10,8 @@ import (
 
 	"github.com/riyanhossain/clientoutreach/internal/actionlog"
 	"github.com/riyanhossain/clientoutreach/internal/approval"
+	"github.com/riyanhossain/clientoutreach/internal/campaign"
+	"github.com/riyanhossain/clientoutreach/internal/channel"
 	"github.com/riyanhossain/clientoutreach/internal/clock"
 	"github.com/riyanhossain/clientoutreach/internal/jobs"
 	"github.com/riyanhossain/clientoutreach/internal/leads"
@@ -17,6 +19,7 @@ import (
 	"github.com/riyanhossain/clientoutreach/internal/notify"
 	"github.com/riyanhossain/clientoutreach/internal/safety"
 	"github.com/riyanhossain/clientoutreach/internal/settings"
+	"github.com/riyanhossain/clientoutreach/internal/sources/osm"
 )
 
 // Deps are the packages the dashboard reads from and acts through.
@@ -31,6 +34,9 @@ type Deps struct {
 	Guard     *safety.Guard
 	Approvals *approval.Service
 	Notifier  *notify.Notifier
+	Campaigns *campaign.Service
+	OSM       *osm.Source
+	Email     channel.Channel // Health only: the dashboard never sends
 	Messages  *message.Store
 }
 
@@ -52,4 +58,13 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /leads/import", s.importLeads)
 	mux.HandleFunc("GET /leads/{id}", s.leadPage)
 	mux.HandleFunc("POST /leads/{id}/stage", s.moveLead)
+	mux.HandleFunc("GET /campaigns", s.campaignsPage)
+	mux.HandleFunc("POST /campaigns", s.createCampaign)
+	mux.HandleFunc("GET /campaigns/{id}", s.campaignPage)
+	mux.HandleFunc("POST /campaigns/{id}", s.updateCampaign)
+	mux.HandleFunc("GET /channels", s.channelsPage)
+	mux.HandleFunc("POST /channels/email/test", s.testEmail)
+	mux.HandleFunc("POST /channels/{name}/resume", s.resumeChannel)
+	mux.HandleFunc("POST /channels/unresolved/{id}/sent", s.resolveSent)
+	mux.HandleFunc("POST /channels/unresolved/{id}/not-sent", s.resolveNotSent)
 }
