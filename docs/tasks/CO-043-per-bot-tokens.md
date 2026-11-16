@@ -27,6 +27,7 @@ The fleet's internal API, the fleet's calls to instances, the Compose file and t
 5. **`outreach fleet`** requires all five tokens. A missing one is an error that names the variable, never a value. The fleet no longer reads `OUTREACH_FLEET_TOKEN`.
 6. **Instances are unchanged.** An instance's `OUTREACH_FLEET_TOKEN` is simply its own token.
 7. Update `docs/runbooks/fleet-install.md` and `.env.example` (names and comments only, no values).
+8. **Connection calls through the fleet** (found by CO-041). In `a.call`, `ConnectModel` and `ConnectMailbox` may take up to 60 seconds, because a real model or mailbox test can take several seconds per model; every other call keeps its 5 seconds. A bot's 400 `{ok: false, detail}` is returned as that answer, so the owner sees the bot's own plain-words refusal rather than "Could not reach the bot". Neither change puts the request body in an error or log.
 
 ## Interfaces
 - **Consumes:** `fleetclient` (unchanged), `fleet.Store`.
@@ -48,4 +49,5 @@ May edit the paths in `owns` and the shared registry files.
 - [ ] `TestComposeGivesEachBotOnlyItsOwnToken`, alongside the existing Compose test.
 - [ ] `install.sh` run twice keeps the five tokens, and `shellcheck` is clean.
 - [ ] Evidence in the PR, on the worker machine: from inside bot-1, `host.docker.internal:7802/fleet/v1/summary` with bot-1's token is 401; the fleet still reads both bots' summaries.
+- [ ] `TestConnectionCallsAllowSlowTests` (a fake bot answering after 10 s with a fake clock or a short test seam; other calls still time out at 5 s) and `TestBotRefusalDetailReachesTheScreen`.
 - [ ] `make verify` is green.
