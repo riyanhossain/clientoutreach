@@ -1,6 +1,6 @@
 # AGENTS.md — Client Outreach Bot
 
-A personal outreach bot for a solo web and mobile developer. One Go program runs on the owner's Mac: it finds potential clients, drafts and sends cold email, reads replies, and records every action for a local dashboard. Social channels come in later releases. This file is for **any coding agent** working in this repo. Humans should read it too.
+An outreach product anyone can run for their own work: a designer, a marketer, an engineer, an agency. Releases R0 and R1 built one bot as a single Go program that finds potential clients, drafts and sends cold email, reads replies, and records every action for a local dashboard. Version 2 (R2 onward) turns it into a fleet of up to five bots, each in its own container on the owner's Mac or Linux machine, with one main screen. "The owner" means whoever installed the copy; never assume they write code. This file is for **any coding agent** working in this repo. Humans should read it too.
 
 ## Read first
 
@@ -22,11 +22,13 @@ A personal outreach bot for a solo web and mobile developer. One Go program runs
 3. **Tests first.** Write the failing test, make it pass, refactor. Every Acceptance item needs a test or concrete evidence.
 4. **Never contact a real person or a live account.** No real email is sent, no real mailbox is read, and no real social account is touched during the build. Tests use in-process fakes. Only the owner performs a live send, following the go-live runbook (architecture §9, invariant 6).
 5. **Never weaken a safety invariant** (architecture §9). Every outbound message goes through `safety.Guard`.
-6. **No secrets and no real personal data in git.** Use `@example.com` addresses and example domains in code, tests and fixtures. Secrets live only in `secrets.env` in the data directory.
+6. **No secrets and no real personal data in git.** Use `@example.com` addresses and example domains in code, tests and fixtures. A key or password lives only in its own bot's data volume (the secrets store, or version 1's `secrets.env`) and never appears in a page, a log, an action, an error, a URL or the fleet's database.
 7. **Ask, don't guess,** when a decision would change an interface, the schema, an invariant, or another task's files.
 8. **Keep it simple.** Build the simplest thing that meets Acceptance, and nothing more: no new abstractions, config options, flags, caches or dependencies the spec didn't ask for. Over-engineered PRs are sent back.
-9. **Zero cost.** No paid API, service or data provider. A new dependency must be free, open source, and justified in the PR.
-10. **Check current documentation** for every external system you touch (OpenRouter, Overpass, IMAP and SMTP libraries, launchd). APIs and limits change; don't rely on memory.
+9. **Zero cost on the owner's machine.** No paid API, service or data provider. A new dependency must be free, open source, and justified in the PR. (A rented mail server is the owner's optional choice for volume, never a requirement.)
+10. **Check current documentation** for every external system you touch (OpenRouter, Overpass, IMAP and SMTP libraries, Docker, launchd). APIs and limits change; don't rely on memory.
+11. **Guardrails are not settings** (architecture-fleet §10). Nothing you build may let anyone turn off the opt-out line, the do-not-contact lists, the caps, the country rules or the stop-on-challenge rule.
+12. **macOS and Linux.** Nothing in the product path may depend on macOS, on a desktop session, or on one Docker runtime.
 
 ## Commands
 
