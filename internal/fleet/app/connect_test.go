@@ -197,7 +197,7 @@ type screen struct {
 }
 
 func newScreen(t *testing.T, w *world, a *app.App) *screen {
-	srv := httptest.NewServer(web.New(a, w.clk))
+	srv := httptest.NewServer(web.New(a, w.clk, web.Keys{}, nil))
 	t.Cleanup(srv.Close)
 	return &screen{t: t, srv: srv}
 }

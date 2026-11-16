@@ -40,16 +40,28 @@ sh install.sh
 It checks that Docker is there, creates your private settings, builds Outreach for your computer and starts it. The first run downloads a few hundred megabytes and can take several minutes. When it is done it says:
 
 ```
-The fleet is running. Open http://127.0.0.1:7878 in your browser.
+The fleet is running. Open this link in your browser; it lets that browser into every screen:
+http://127.0.0.1:7878/?key=…
+To print the link again, run: sh scripts/fleet/open.sh
 ```
+
+The link ends in a long private key, different on every computer. Keep it to yourself: whoever opens it can use your screens.
 
 If it stops with a message instead, the message says what to do in one sentence. [If something does not start](#if-something-does-not-start) explains each one.
 
-## 4. Open the address
+## 4. Open your link
 
-Open <http://127.0.0.1:7878> in your browser. `127.0.0.1` means "this computer": no other computer, not even one on your own network, can open it.
+Open the link it printed in your browser. `127.0.0.1` means "this computer": no other computer, not even one on your own network, can open it.
 
-Each bot also has its own screens at its own address, from `http://127.0.0.1:7801` for bot 1 to `http://127.0.0.1:7805` for bot 5. The main screen links to them.
+The browser keeps the key and goes straight to the main screen, so the address bar then shows just <http://127.0.0.1:7878>. From then on that address opens in the same browser without the link; you can bookmark it. Each bot also has its own screens at its own address, from `http://127.0.0.1:7801` for bot 1 to `http://127.0.0.1:7805` for bot 5. The main screen links to them, and they open with the same key.
+
+### Open the screens again
+
+A page that says it "opens only in the browser of the person who set up Outreach" means this browser does not have the key: it is a new browser, or its cookies were cleared. Open a terminal in the Outreach folder (step 2), paste this line, and open the link it prints:
+
+```sh
+sh scripts/fleet/open.sh
+```
 
 ## 5. What the first run asks for
 
@@ -137,4 +149,5 @@ sh install.sh
 - **"port is already allocated" or "address already in use"**: another program is using an address Outreach needs, often an older copy of Outreach. Quit it (if it is the older Outreach, follow the [move-in runbook](../runbooks/fleet-install.md)), then run the line again.
 - **"The fleet did not start within three minutes"**: paste `docker compose logs fleet` and read the last lines; they name the problem. Restarting Docker and running `sh install.sh` again fixes most passing problems.
 - **A download fails while building**: your internet connection dropped. Run the line again; it carries on where it stopped.
+- **The page says it opens only in the browser of the person who set up Outreach**: follow [Open the screens again](#open-the-screens-again).
 - **The page does not open**: check the address is exactly `http://127.0.0.1:7878` (with `http`, not `https`), and paste `docker compose ps` to see which parts are running. The main screen and each bot you created should say `Up`; empty bot slots say `Exited`, which is normal.

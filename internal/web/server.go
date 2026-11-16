@@ -36,7 +36,7 @@ func New(d Deps) *Server {
 	s := &Server{d: d}
 	mux := http.NewServeMux()
 	s.routes(mux)
-	s.handler = checkOrigin(mux)
+	s.handler = Gate(d.OwnerKey, mux)
 	return s
 }
 

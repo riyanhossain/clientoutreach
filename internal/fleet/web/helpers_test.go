@@ -151,7 +151,7 @@ type harness struct {
 func newHarness(t *testing.T, slots ...fleetapp.Slot) harness {
 	t.Helper()
 	app := &fakeApp{slots: slots, samples: map[string][]fleet.Sample{}}
-	srv := httptest.NewServer(web.New(app, clock.NewFake(now)))
+	srv := httptest.NewServer(web.New(app, clock.NewFake(now), web.Keys{}, nil))
 	t.Cleanup(srv.Close)
 	return harness{app: app, srv: srv}
 }

@@ -46,7 +46,7 @@ It refuses, and copies nothing, if version 1 is still loaded, if there is no `ou
 sh install.sh
 ```
 
-When it prints the address, open <http://127.0.0.1:7878>. The fleet registers the running bot 1 under its own name and goal, and bot 1 sends its do-not-contact entries to the fleet's shared list. The fleet adopts bot 1 only when it is set up, that is when `secrets.env` held a model key or a mailbox address and password; otherwise it treats slot 1 as empty and stops it, and the first run on the main screen creates bot 1 instead. If that happens to your bot, check that step 3 copied `secrets.env` (the file `secrets/bot-1.env` is not empty), then run `sh install.sh` again. Bot 1's own dashboard is now at <http://127.0.0.1:7801>; the old address `http://127.0.0.1:7878` is the fleet's main screen.
+When it prints the link, open it in your browser: it ends in `?key=` and the fleet's owner key, and the browser keeps that key and goes on to <http://127.0.0.1:7878>. The fleet registers the running bot 1 under its own name and goal, and bot 1 sends its do-not-contact entries to the fleet's shared list. The fleet adopts bot 1 only when it is set up, that is when `secrets.env` held a model key or a mailbox address and password; otherwise it treats slot 1 as empty and stops it, and the first run on the main screen creates bot 1 instead. If that happens to your bot, check that step 3 copied `secrets.env` (the file `secrets/bot-1.env` is not empty), then run `sh install.sh` again. Bot 1's own dashboard is now at <http://127.0.0.1:7801>, which the fleet answers and passes to bot 1; the old address `http://127.0.0.1:7878` is the fleet's main screen. A browser without the key gets a page saying the screens open only in the owner's browser: run `sh scripts/fleet/open.sh` and open the link it prints.
 
 To check that bot 1 opened your database, look for your leads and history on its dashboard, or read its log:
 
@@ -60,7 +60,9 @@ It starts with an `outreach started` line showing `"data_dir":"/data"`. Errors a
 
 `install.sh` gives each bot a private token of its own in `.env`: `OUTREACH_BOT_1_TOKEN` to `OUTREACH_BOT_5_TOKEN`. A bot proves with it that a call between it and the fleet comes from that bot. The fleet holds all five; each bot holds only its own, so a bot cannot act as another or change another bot's settings. Never copy one bot's token to another bot's line.
 
-Running `sh install.sh` again keeps the tokens already in `.env` and adds only missing ones. If you installed the fleet before bots had tokens of their own, run `sh install.sh` once: it adds the five tokens and restarts every container with them. Until then, `docker compose up` stops with `.env has no OUTREACH_BOT_1_TOKEN`. The older `OUTREACH_FLEET_TOKEN` line in `.env` is no longer used; you can leave it or delete it.
+It also makes the owner keys: `OUTREACH_FLEET_OWNER_KEY`, which reaches your browser once through the printed link, and `OUTREACH_BOT_1_OWNER_KEY` to `OUTREACH_BOT_5_OWNER_KEY`, which only the fleet and that bot hold. Every screen, the fleet's and each bot's, opens only with the fleet's key in the browser. A bot publishes no port of its own: the fleet answers bot *n*'s address `127.0.0.1:780n` and passes the request on with that bot's key, so no bot ever sees your browser's key.
+
+Running `sh install.sh` again keeps the tokens and keys already in `.env` and adds only missing ones. If you installed the fleet before it had owner keys, `docker compose up` stops with `.env has no OUTREACH_FLEET_OWNER_KEY` until you run `sh install.sh` once. If you installed the fleet before bots had tokens of their own, run `sh install.sh` once: it adds the five tokens and restarts every container with them. Until then, `docker compose up` stops with `.env has no OUTREACH_BOT_1_TOKEN`. The older `OUTREACH_FLEET_TOKEN` line in `.env` is no longer used; you can leave it or delete it.
 
 ## Reading logs
 
