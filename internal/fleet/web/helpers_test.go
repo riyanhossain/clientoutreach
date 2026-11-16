@@ -34,6 +34,25 @@ type fakeApp struct {
 	created []createCall
 	fail    error      // returned by every lifecycle call when set
 	bot     netip.Addr // the one address IsBotAddr reports as a bot's
+
+	models    []fleetapp.ModelConnection
+	mailboxes []fleetapp.MailboxConnection
+	answer    fleetapp.ConnectResult // what every connection call answers
+	connErr   error                  // returned by every connection call when set
+}
+
+func (f *fakeApp) ConnectModel(_ context.Context, _ int, c fleetapp.ModelConnection) (fleetapp.ConnectResult, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.models = append(f.models, c)
+	return f.answer, f.connErr
+}
+
+func (f *fakeApp) ConnectMailbox(_ context.Context, _ int, c fleetapp.MailboxConnection) (fleetapp.ConnectResult, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.mailboxes = append(f.mailboxes, c)
+	return f.answer, f.connErr
 }
 
 type createCall struct {

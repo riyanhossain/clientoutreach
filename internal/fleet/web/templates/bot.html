@@ -14,6 +14,9 @@
     <form method="post" action="/bots/{{$r.Slot}}/start"><input type="hidden" name="back" value="/bots/{{$r.Slot}}"><button class="btn primary">Start</button></form>
     {{- end}}
   </div></div>
+{{- with $r.Finish}}
+<div class="notice" style="margin-top:16px"><span>{{if not $r.HasModel}}No model is connected yet, so it cannot read or write anything.{{else}}No way to send is connected yet, so nothing can go out.{{end}}</span><a class="btn outline sm" href="{{.}}">Finish setting up</a></div>
+{{- end}}
 <div style="margin-top:20px" class="stack">
   {{template "strip" .Strip}}
   <div class="cols" style="grid-template-columns:minmax(0,1fr) 384px">

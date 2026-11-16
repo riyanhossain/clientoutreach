@@ -14,7 +14,7 @@
     <thead><tr><th>Bot</th><th>Sent today</th><th class="opt">Leads ready</th><th class="num">Replies</th><th class="num">Needs you</th><th class="num opt">Tokens today</th><th class="opt">Cost today</th><th class="num opt">CPU</th><th class="num opt">Memory</th></tr></thead>
     <tbody>
     {{- range .Rows}}
-    <tr{{if .Stale}} class="muted"{{end}}><td class="id"><a href="{{.Href}}">{{.Name}}</a> <span class="pill {{.StateClass}}">{{.State}}</span><span class="two">{{.Goal}}{{if .Stale}}, last heard {{.LastHeard}}{{end}}</span></td>
+    <tr{{if .Stale}} class="muted"{{end}}><td class="id"><a href="{{.Href}}">{{.Name}}</a> <span class="pill {{.StateClass}}">{{.State}}</span>{{with .Finish}} <a class="pill warn" href="{{.}}">Finish setting up</a>{{end}}<span class="two">{{.Goal}}{{if .Stale}}, last heard {{.LastHeard}}{{end}}</span></td>
       {{- if .Figures}}
       <td>{{if .F.Cap}}{{.F.Sent}} <span class="muted">of {{.F.Cap}}</span><span class="track" style="display:block;width:96px;margin-top:6px"><i style="width:{{.F.SentPct}}%"></i></span>{{else}}<span class="muted">–</span>{{end}}</td>
       <td class="opt">{{if or .F.Ready .F.CapTomorrow}}{{.F.Ready}}{{if .Short}} <span class="pill warn">Short</span>{{end}}<span class="two">{{.F.CapTomorrow}} can go tomorrow</span>{{else}}<span class="muted">–</span>{{end}}</td>

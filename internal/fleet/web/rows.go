@@ -36,6 +36,11 @@ type botRow struct {
 	Res                  *fleet.Sample // nil unless up and measured
 	CPU, Mem             string        // from Res, or a dash
 	BudgetMicros         int64
+	// HasModel and HasSender are the connections its last summary named.
+	HasModel, HasSender bool
+	// Finish is where "Finish setting up" leads: the first run's step for the
+	// connection it lacks. Empty once both are made, or before it is heard from.
+	Finish string
 }
 
 // figures are a row's numbers, formatted as the screens show them.
@@ -66,6 +71,10 @@ func rowOf(sl fleetapp.Slot, now time.Time) botRow {
 		r.State, r.Paused = "Paused", true
 	default:
 		r.State, r.StateClass = "Running", "pos"
+	}
+	if sl.Summary != nil {
+		r.HasModel, r.HasSender = sl.Summary.Setup.Model, sl.Summary.Setup.Sender
+		r.Finish = finishHref(b.Slot, r.HasModel, r.HasSender)
 	}
 	if r.Problem != "" || sl.Summary == nil {
 		return r

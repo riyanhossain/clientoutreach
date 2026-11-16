@@ -3,6 +3,8 @@ package web_test
 import (
 	"strings"
 	"testing"
+
+	"github.com/riyanhossain/clientoutreach/internal/fleetclient"
 )
 
 func TestBotPageShowsItsFiguresMailboxAndEmptyEnvironment(t *testing.T) {
@@ -41,5 +43,48 @@ func TestStoppedBotPageOffersStartOnly(t *testing.T) {
 	}
 	if strings.Contains(page, "22<small>") {
 		t.Error("a stopped bot's page shows figures instead of dashes")
+	}
+}
+
+func TestFinishSettingUpAppearsForIncompleteBot(t *testing.T) {
+	tests := []struct {
+		name     string
+		model    bool
+		sender   bool
+		wantHref string // empty: no "Finish setting up"
+	}{
+		{"nothing connected", false, false, `href="/welcome?slot=1&amp;step=3"`},
+		{"no sender", true, false, `href="/welcome?slot=1&amp;step=4"`},
+		{"set up", true, true, ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			h := newHarness(t, live(1, "Accounting firm leads", func(s *fleetclient.Summary) {
+				s.Setup.Model, s.Setup.Sender = tt.model, tt.sender
+			}))
+
+			row := rowOf(t, h.get(t, "/"), "Accounting firm leads</a>")
+			page := h.get(t, "/bots/1")
+
+			for what, text := range map[string]string{"the fleet row": row, "the bot's page": page} {
+				has := strings.Contains(text, "Finish setting up")
+				switch {
+				case tt.wantHref == "" && has:
+					t.Errorf("%s offers to finish setting up a bot that is set up", what)
+				case tt.wantHref != "" && (!has || !strings.Contains(text, tt.wantHref)):
+					t.Errorf("%s lacks Finish setting up with %s", what, tt.wantHref)
+				}
+			}
+		})
+	}
+}
+
+func TestFinishSettingUpWaitsForTheBotsSummary(t *testing.T) {
+	starting := live(1, "Accounting firm leads", nil)
+	starting.Summary = nil
+	h := newHarness(t, starting)
+
+	if page := h.get(t, "/bots/1"); strings.Contains(page, "Finish setting up") {
+		t.Error("a bot not yet heard from is said to lack its connections")
 	}
 }
