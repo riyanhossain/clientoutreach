@@ -1,0 +1,157 @@
+package inbox
+
+import (
+	"context"
+	"fmt"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/riyanhossain/clientoutreach/internal/jobs"
+	"github.com/riyanhossain/clientoutreach/internal/leads"
+	"github.com/riyanhossain/clientoutreach/internal/llm"
+	"github.com/riyanhossain/clientoutreach/internal/message"
+	"github.com/riyanhossain/clientoutreach/internal/notify"
+	"github.com/riyanhossain/clientoutreach/internal/safety"
+)
+
+// stopPhrases mark a request to stop, wherever they appear in a reply's own
+// text. They are checked in code so that a stop never depends on the model.
+var stopPhrases = []string{"unsubscribe", "remove me", "opt out", "do not contact", "don't contact", "stop emailing"}
+
+// verdict is a reply's class, and the model call that chose it, if any.
+type verdict struct {
+	class, summary string
+	promptID       string
+	promptVersion  int
+	model          string
+}
+
+// classify returns a reply's class: stop when its own text asks to stop,
+// otherwise the model's choice. A model failure or a reply that is not a
+// known class is an error, so the job retries.
+func (s *Service) classify(ctx context.Context, m message.Message) (verdict, error) {
+	text := ownText(m.Body)
+	if isStopRequest(text) {
+		return verdict{class: "stop", summary: "Asked not to be contacted again."}, nil
+	}
+	user, err := classifyUser(m.Subject, text)
+	if err != nil {
+		return verdict{}, err
+	}
+	resp, err := s.model.Complete(ctx, llm.Request{Task: "classify", PromptID: classifyPromptID,
+		PromptVersion: classifyPromptVersion, System: classifySystem, User: user, JSON: true,
+		MaxTokens: maxClassifyTokens, LeadID: m.LeadID})
+	if err != nil {
+		return verdict{}, fmt.Errorf("classifying message %d: %w", m.ID, err)
+	}
+	class, summary, err := parseClass(resp.Text)
+	if err != nil {
+		return verdict{}, fmt.Errorf("classifying message %d: %w", m.ID, err)
+	}
+	return verdict{class: class, summary: summary, promptID: classifyPromptID,
+		promptVersion: classifyPromptVersion, model: resp.Model}, nil
+}
+
+// ownText is the part of a reply above the original it quotes, so that
+// words in the bot's own quoted email, such as its opt-out line, are never
+// read as the lead's.
+func ownText(body string) string {
+	lines := strings.Split(body, "\n")
+	for i, line := range lines {
+		l := strings.TrimSpace(line)
+		if strings.HasPrefix(l, ">") || strings.HasPrefix(l, "-----Original Message-----") || quoteHeader(lines, i) {
+			return strings.TrimSpace(strings.Join(lines[:i], "\n"))
+		}
+	}
+	return strings.TrimSpace(body)
+}
+
+// quoteHeader reports whether line i starts an "On <date>, <name> wrote:"
+// header, which mail clients often wrap onto a second line.
+func quoteHeader(lines []string, i int) bool {
+	l := strings.TrimSpace(lines[i])
+	if !strings.HasPrefix(l, "On ") {
+		return false
+	}
+	return strings.HasSuffix(l, "wrote:") || (i+1 < len(lines) && strings.HasSuffix(strings.TrimSpace(lines[i+1]), "wrote:"))
+}
+
+// isStopRequest reports whether text is just "stop" or contains a stop
+// phrase, ignoring case, typographic apostrophes and hyphens ("opt-out").
+func isStopRequest(text string) bool {
+	t := strings.NewReplacer("’", "'", "-", " ").Replace(strings.ToLower(text))
+	t = strings.Join(strings.Fields(t), " ")
+	if strings.Trim(t, " .!") == "stop" {
+		return true
+	}
+	for _, p := range stopPhrases {
+		if strings.Contains(t, p) {
+			return true
+		}
+	}
+	return false
+}
+
+// act does what a reply's class calls for (PRD §5.6).
+func (s *Service) act(ctx context.Context, m message.Message, v verdict) error {
+	lead, err := s.leads.Get(ctx, m.LeadID)
+	if err != nil {
+		return err
+	}
+	switch v.class {
+	case "interested":
+		if err := s.setStage(ctx, lead.ID, leads.StagePositive, "interested"); err != nil {
+			return err
+		}
+		if err := s.draftReply(ctx, m, lead, purposeInterested, true); err != nil {
+			return err
+		}
+		return s.notify.Alert(ctx, notify.KindHotLead, "Hot lead: "+lead.Name, v.summary, lead.ID)
+	case "question":
+		return s.draftReply(ctx, m, lead, purposeQuestion, true)
+	case "not_now":
+		if err := s.draftReply(ctx, m, lead, purposeNotNow, false); err != nil {
+			return err
+		}
+		return s.scheduleFollowUp(ctx, m)
+	case "not_interested":
+		return s.setStage(ctx, lead.ID, leads.StageLost, "not_interested")
+	case "stop":
+		return s.honourStop(ctx, m, lead)
+	case "other":
+		return s.notify.Alert(ctx, notify.KindNeedsReview, "Reply from "+lead.Name+" needs you", v.summary, lead.ID)
+	}
+	return nil // spam, out_of_office and bounce need nothing further
+}
+
+// scheduleFollowUp queues the one reminder a not_now reply earns.
+func (s *Service) scheduleFollowUp(ctx context.Context, m message.Message) error {
+	var days int
+	if err := s.settings.Get(ctx, "follow_up_not_now_days", &days); err != nil {
+		return err
+	}
+	_, err := s.jobs.Enqueue(ctx, "inbox.followup", leadPayload{LeadID: m.LeadID},
+		jobs.RunAt(s.clock.Now().Add(time.Duration(days)*24*time.Hour)),
+		jobs.DedupeKey("followup:"+strconv.FormatInt(m.ID, 10)))
+	return err
+}
+
+// honourStop puts the sender's address, the lead and, for a business with
+// its own domain, that domain on the do-not-contact list for good.
+func (s *Service) honourStop(ctx context.Context, m message.Message, lead leads.Lead) error {
+	sups := []safety.Suppression{{Kind: "lead", LeadID: lead.ID}}
+	if m.From != "" {
+		sups = append(sups, safety.Suppression{Kind: "email", Value: m.From})
+	}
+	if lead.Kind == "business" && lead.Domain != "" && !leads.IsFreeMail(lead.Domain) {
+		sups = append(sups, safety.Suppression{Kind: "domain", Value: lead.Domain})
+	}
+	for _, sup := range sups {
+		sup.Reason, sup.LeadID, sup.SourceMessageID = "stop", lead.ID, m.ID
+		if err := s.guard.Suppress(ctx, sup); err != nil {
+			return err
+		}
+	}
+	return s.setStage(ctx, lead.ID, leads.StageDoNotContact, "stop_request")
+}
