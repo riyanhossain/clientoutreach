@@ -213,7 +213,9 @@ func TestSameMessageFetchedTwiceIsProcessedOnce(t *testing.T) {
 
 	e.refresh(t)
 	e.clock.Advance(5 * time.Minute)
-	e.refresh(t)
+	if err := e.inbox.HandlePoll(t.Context(), nil); err != nil { // inbox.poll does what Refresh does
+		t.Fatalf("inbox.poll: %v", err)
+	}
 
 	if n := e.count(t, `SELECT COUNT(*) FROM messages WHERE external_id = 'reply.acme@example.net'`); n != 1 {
 		t.Errorf("reply stored %d times, want 1", n)

@@ -122,24 +122,23 @@ func (s *Service) conversation(ctx context.Context, leadID int64) ([]turn, error
 	return turns, nil
 }
 
-// submitDraft stores the draft and queues it for the owner's approval.
+// submitDraft stores the draft and queues it for the owner's approval in
+// one transaction, so a draft never exists outside the queue.
 func (s *Service) submitDraft(ctx context.Context, m message.Message, lead leads.Lead, d message.Message, urgent bool) error {
-	var id int64
-	err := store.InTx(ctx, s.db, func(tx *sql.Tx) error {
-		var err error
-		if id, err = s.messages.InsertTx(ctx, tx, d); err != nil {
+	return store.InTx(ctx, s.db, func(tx *sql.Tx) error {
+		id, err := s.messages.InsertTx(ctx, tx, d)
+		if err != nil {
 			return err
 		}
 		_, err = s.log.RecordTx(ctx, tx, actionlog.Entry{Type: actionlog.DraftCreated, Channel: d.Channel,
 			LeadID: lead.ID, PromptID: d.PromptID, PromptVersion: d.PromptVersion, Model: d.Model,
 			Result: actionlog.ResultSuccess, Detail: map[string]any{"message_id": id, "in_reply_to": m.ID}})
+		if err != nil {
+			return err
+		}
+		_, err = s.approvals.SubmitTx(ctx, tx, approval.Item{Kind: "reply", LeadID: lead.ID, Urgent: urgent}, []int64{id})
 		return err
 	})
-	if err != nil {
-		return err
-	}
-	_, err = s.approvals.Submit(ctx, approval.Item{Kind: "reply", LeadID: lead.ID, Urgent: urgent}, []int64{id})
-	return err
 }
 
 // escalate records why no draft was submitted and asks the owner to answer
