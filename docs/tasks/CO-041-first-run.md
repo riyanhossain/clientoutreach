@@ -10,7 +10,7 @@ difficulty: D2
 profile: claude-high
 reviewers: []
 depends_on: [CO-037, CO-040]
-owns: [internal/fleet/start/**, internal/fleet/app/connect.go, internal/fleet/app/connect_test.go, internal/fleet/web/server.go, internal/fleet/web/fleet.go, internal/fleet/web/fleet_test.go, internal/fleet/web/rows.go, internal/fleet/web/bot.go, internal/fleet/web/bot_test.go, internal/fleet/web/helpers_test.go, internal/fleet/web/templates/fleet.html, internal/fleet/web/templates/bot.html, internal/fleet/web/welcome.go, internal/fleet/web/welcome_test.go, internal/fleet/web/newbot.go, internal/fleet/web/newbot_test.go, internal/fleet/web/templates/welcome/**, internal/fleet/web/templates/newbot/**]
+owns: [internal/fleet/start/**, internal/fleet/app/connect.go, internal/fleet/app/connect_test.go, internal/fleet/web/server.go, internal/fleet/web/fleet.go, internal/fleet/web/fleet_test.go, internal/fleet/web/rows.go, internal/fleet/web/bot.go, internal/fleet/web/bot_test.go, internal/fleet/web/helpers_test.go, internal/fleet/web/botaddr_test.go, internal/fleet/web/templates/fleet.html, internal/fleet/web/templates/bot.html, internal/fleet/web/welcome.go, internal/fleet/web/welcome_test.go, internal/fleet/web/newbot.go, internal/fleet/web/newbot_test.go, internal/fleet/web/templates/welcome/**, internal/fleet/web/templates/newbot/**]
 ---
 
 ## Context
