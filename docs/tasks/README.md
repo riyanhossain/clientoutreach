@@ -16,7 +16,11 @@ From task CO-031 on, the plan implements [PRD-v2.md](../PRD-v2.md), with names f
 
 What version 2 changes in the constraints below:
 
-- **Cost:** a rented server and domains for mail are accepted. Everything on the Mac is still free and open source.
+- **A product for anyone:** the person running it may be a designer or a marketer. Nothing may need a file edited or a command typed after the install line, and no screen may use container names, variable names or file paths.
+- **macOS and Linux,** Intel/AMD and ARM, with any Docker runtime. Nothing in the product path may depend on macOS or on one runtime.
+- **Guardrails are not settings:** nothing turns off the opt-out line, the do-not-contact lists, the caps, the country rules or the stop-on-challenge rule.
+- **Secrets are write-only:** a key or password is typed on screen, stored in its own bot's volume, and never shown, logged or sent anywhere else.
+- **Cost:** a rented server and domains for mail are optional, for volume. Everything on the owner's machine is free and open source.
 - **One container per bot,** each running the existing service with its own database. A bot never reads another bot's data.
 - **Ask the fleet first:** with a fleet configured, nothing is sent without the fleet's "allowed" for that message; if the fleet cannot be reached, nothing is sent.
 - **Shared registry files** now also include `internal/fleet/web/routes.go` and `internal/fleet/app/wire.go`, once CO-036 and CO-037 create them.
@@ -31,6 +35,8 @@ R2's review focus, each pinned in the task named:
 | A stop request arrives between a bot's check and its send | The send is still blocked | CO-034 |
 | A container runs in UTC while the owner is in another zone | Working hours follow the owner's zone; a missing zone is refused at start | CO-031 |
 | A bot's container is stopped or its summary is stale | The fleet screen shows that state and dashes, never zeros or old figures as current | CO-037 |
+| A key or password is typed into a screen | It never appears in a page, a log, an action, an error, a URL or the fleet's database | CO-040, CO-041 |
+| The installer runs on a machine without Docker, or runs twice | It says how to get Docker on that system and stops; a second run changes no data | CO-038 |
 
 ## Global constraints
 
@@ -104,8 +110,10 @@ Five failure modes the PRD implies but does not spell out. Each is pinned by a t
 | CO-035 | Container control and resource sampling | R2 | 10 | D3 | 033 |
 | CO-036 | The fleet service and bot lifecycle | R2 | 11 | D3 | 032, 033, 035 |
 | CO-037 | Fleet screens | R2 | 12 | D2 | 036 |
-| CO-038 | Compose stack, upgrade from version 1 and install runbook | R2 | 12 | D3 | 036 |
-| CO-039 | Fleet end to end | R2 | 13 | D3 | 034, 037, 038 |
+| CO-038 | One-line install on macOS and Linux, the Compose stack and the upgrade | R2 | 12 | D3 | 036 |
+| CO-040 | Keys, passwords and connections on screen | R2 | 11 | D4 | 032 |
+| CO-041 | First run and starting points | R2 | 13 | D2 | 037, 040 |
+| CO-039 | Fleet end to end | R2 | 14 | D3 | 034, 037, 038, 040, 041 |
 | CO-026 | Integration pass and go-live runbook | R1 | 8 | D3 | 010, 014, 015, 018, 020, 021, 022, 023, 024, 025 |
 
 A task's wave is one more than the highest wave among its dependencies. Tasks in the same wave can run in parallel.

@@ -55,11 +55,11 @@ Notes:
 
 | Difficulty → profile | Tasks |
 |---|---|
-| **D4 → `claude-xhigh`** (2) | CO-033 Fleet store, shared lists and internal API · CO-034 The safety guard asks the fleet before every send |
+| **D4 → `claude-xhigh`** (3) | CO-033 Fleet store, shared lists and internal API · CO-034 The safety guard asks the fleet before every send · CO-040 Keys, passwords and connections on screen |
 | **D3 → `claude-high`** (6) | CO-031 Run an instance in a container · CO-032 Bot name, goal and the instance's fleet API · CO-035 Container control and resource sampling · CO-036 The fleet service and bot lifecycle · CO-038 Compose stack, upgrade and runbook · CO-039 Fleet end to end |
-| **D2 → `claude-high`** (1) | CO-037 Fleet screens |
+| **D2 → `claude-high`** (2) | CO-037 Fleet screens · CO-041 First run and starting points |
 
-CO-033 and CO-034 are D4 because they decide whether someone who opted out, or who another bot is already talking to, gets contacted.
+CO-033 and CO-034 are D4 because they decide whether someone who opted out, or who another bot is already talking to, gets contacted. CO-040 is D4 because it handles keys and passwords.
 
 ## Merge policy
 

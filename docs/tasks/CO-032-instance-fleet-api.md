@@ -28,6 +28,7 @@ The fleet screen shows each bot's work, cost and state, and the owner creates an
    - `TokensToday`, `CostTodayMicros`, `Cost30dMicros` from `llm_calls`; `BudgetMicros` from settings.
    - `LeadSupply`: qualified leads with no enrolment, and tomorrow's effective cap.
    - `Senders`: until the sending pool exists (R3), the one email channel counts as `Healthy` when its state is `ok` and its ramp is finished, `Ramping` when `ok` and still ramping, `Paused` when stopped; zero when email is not set up.
+   - `Setup`: `Model` is true when a model key is set and a model is chosen for scoring and drafting; `Sender` is true when the email channel has an address and a password. Until CO-040 lands, both read version 1's secrets file.
    - `LastError`: the newest `job.dead` or `channel.stopped` action in 24 hours, with a one-line text that contains no address or name.
 3. **`/fleet/v1/` routes**, registered only when `OUTREACH_FLEET_TOKEN` is set, each requiring `Authorization: Bearer <token>` compared in constant time; otherwise 401:
    - `GET /fleet/v1/summary`;

@@ -537,7 +537,7 @@ ${titleRow('System', `<b>Running since 08:02 today.</b> Every job that was due h
 }
 
 // ------------------------------------------------------------------ Settings
-const settingsTabs = (on) => `<nav class="tabs" aria-label="Settings areas">${[['Sending', 'settings.html'], ['Your profile', 'settings-profile.html'], ['Countries', 'settings-countries.html']].map(([t, h]) => `<a href="${h}" ${t === on ? 'aria-current="page"' : ''}>${t}</a>`).join('')}</nav>`;
+const settingsTabs = (on) => `<nav class="tabs" aria-label="Settings areas">${[['Sending', 'settings.html'], ['Connections', 'connections.html'], ['Your profile', 'settings-profile.html'], ['Countries', 'settings-countries.html']].map(([t, h]) => `<a href="${h}" ${t === on ? 'aria-current="page"' : ''}>${t}</a>`).join('')}</nav>`;
 const saveRow = '<div style="display:flex;justify-content:flex-end"><button class="btn outline">Save</button></div>';
 function settingsBody() {
   const dayChips = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((d, i) => `<span class="chip ${i < 5 ? 'on' : ''}">${d}</span>`).join('');
@@ -622,15 +622,15 @@ const STATE_PILL = { Running: 'pos', Paused: '', Stopped: 'neg', Planning: 'data
 const kTok = (k) => (k >= 1000 ? `${(k / 1000).toFixed(2)}M` : `${k}k`);
 const miniTrack = (a, b) => `<span class="track" style="display:block;width:96px;margin-top:6px"><i style="width:${b ? Math.min((a / b) * 100, 100) : 0}%"></i></span>`;
 
-const fleetSide = (current) => `
+const fleetSide = (current, bots = BOTS) => `
     <a class="brand" href="fleet.html">${mark()}<b>Outreach</b></a>
     <p class="scope small muted">${esc(OWNER.name)}'s bots</p>
-    <nav class="nav" aria-label="Fleet">${[['fleet', 'Fleet', 'fleet.html'], ['approvals', 'Needs you', '#', fleetNeeds], ['resources', 'Resources', '#']].map(navLink(current)).join('')}</nav>
-    <p class="nav-label">Bots, ${BOTS.length} of ${MAX_BOTS}</p>
-    <nav class="nav" aria-label="Bots">${BOTS.map((b) => `<a href="${b.href}" ${current === b.slug ? 'aria-current="page"' : ''}><span class="dot ${b.state === 'Running' ? '' : 'idle'}" style="margin:0 5px"></span><span class="clip">${esc(b.name)}</span>${b.needs ? `<span class="count">${b.needs}</span>` : ''}</a>`).join('')}<a href="fleet-new-bot.html" ${current === 'new' ? 'aria-current="page"' : ''}>${icon('plus')}<span>Add a bot</span></a></nav>
+    <nav class="nav" aria-label="Fleet">${[['fleet', 'Fleet', 'fleet.html'], ['approvals', 'Needs you', '#', bots.length ? fleetNeeds : 0], ['resources', 'Resources', '#']].map(navLink(current)).join('')}</nav>
+    <p class="nav-label">Bots, ${bots.length} of ${MAX_BOTS}</p>
+    <nav class="nav" aria-label="Bots">${bots.map((b) => `<a href="${b.href}" ${current === b.slug ? 'aria-current="page"' : ''}><span class="dot ${b.state === 'Running' ? '' : 'idle'}" style="margin:0 5px"></span><span class="clip">${esc(b.name)}</span>${b.needs ? `<span class="count">${b.needs}</span>` : ''}</a>`).join('')}<a href="fleet-new-bot.html" ${current === 'new' ? 'aria-current="page"' : ''}>${icon('plus')}<span>Add a bot</span></a></nav>
     <div class="side-foot">
       <nav class="nav" aria-label="Settings">${navLink(current)(['settings', 'Fleet settings', '#'])}</nav>
-      <p class="status-row small muted"><span class="dot"></span>${BOTS.filter((b) => b.state === 'Running').length} of ${BOTS.length} bots running</p>
+      <p class="status-row small muted"><span class="dot ${bots.length ? '' : 'idle'}"></span>${bots.length ? `${bots.filter((b) => b.state === 'Running').length} of ${bots.length} bots running` : 'No bots yet'}</p>
     </div>`;
 
 function memChart() {
@@ -734,6 +734,8 @@ function newBotBody() {
 <p class="small muted" style="margin-bottom:8px"><a href="fleet.html">Fleet</a> / New bot</p>
 ${titleRow('New bot', `<b>Place 5 of ${MAX_BOTS}.</b> Nothing runs until you approve the strategy it proposes.`, '<button class="btn secondary">Save as draft</button><button class="btn primary">Create and propose a strategy</button>')}
 <div style="margin-top:16px">
+  <section class="set"><div><h2>Start from</h2><p class="desc">A starting point fills in the goal and asks the right questions. You can change everything it sets.</p></div>
+    <div class="panel"><div class="grid3">${STARTS.map(([t, d], i) => `<div class="input" style="${i === 2 ? 'border-color:var(--text)' : ''}"><b style="font-weight:500">${t}</b><br><span class="small muted">${d}</span></div>`).join('')}</div></div></section>
   <section class="set"><div><h2>The job</h2><p class="desc">Name it the way you would say it out loud. The goal decides what the bot counts as success.</p></div>
     <div class="panel">${field('Name', 'Clients for the pet clinic')}<div class="field"><label>Goal</label><div class="grid3">${goals.map(([g, d, on]) => `<div class="input" style="${on ? 'border-color:var(--text)' : ''}"><b style="font-weight:500">${g}</b><br><span class="small muted">${d}</span></div>`).join('')}</div></div></div></section>
   <section class="set"><div><h2>The brief</h2><p class="desc">In your own words. The bot builds its strategy from this and may state nothing that is not here or on the lead's own site.</p></div>
@@ -743,6 +745,69 @@ ${titleRow('New bot', `<b>Place 5 of ${MAX_BOTS}.</b> Nothing runs until you app
   <section class="set"><div><h2>Limits</h2><p class="desc">The bot stops drafting for the day when its budget is spent. Its container can share another bot's browser later.</p></div>
     <div class="panel"><div class="grid3">${field('Daily model budget', '$1.00')}<div class="field"><label>Countries</label>${select('United States')}</div><div class="field"><label>Browser</label>${select('Its own')}</div></div></div></section>
 </div>`;
+}
+
+
+// ------------------------------------------------------------------ First run and connections (a product anyone can set up)
+const STARTS = [
+  ['Freelancer finding clients', 'Designer, developer, writer, consultant'],
+  ['Agency filling its pipeline', 'A studio or team selling a service'],
+  ['Local service business', 'Customers near you'],
+  ['Promoting a product or app', 'Signups, mostly through social channels'],
+  ['Growing an audience', 'Posts and replies, no cold email'],
+  ['Start from nothing', 'Fill everything in yourself'],
+];
+const WAYS = [
+  ['Gmail or Google Workspace', 'Works in two minutes. About 20 to 30 new contacts a day; Google may suspend a mailbox used for more.', 'Needs an app password'],
+  ['Another mailbox', 'Business email you already have elsewhere. The same daily cap applies.', 'Needs its IMAP and SMTP details'],
+  ['Your own mail server', 'For volume: about 30 a day per mailbox, across many.', 'Needs a rented server and a domain'],
+];
+const wayCards = (on) => `<div class="grid3">${WAYS.map(([t, d, n], i) => `<div class="input" style="${i === on ? 'border-color:var(--text)' : ''}"><b style="font-weight:500">${t}</b><br><span class="small muted">${d}</span><br><span class="small" style="display:inline-block;margin-top:6px">${n}</span></div>`).join('')}</div>`;
+const secretField = (label, state) => `<div class="field"><label>${label}</label><span class="input" style="display:flex;justify-content:space-between;gap:12px"><span class="muted">${state}</span><span style="font-weight:500">Replace</span></span></div>`;
+
+function welcomeBody() {
+  const steps = [['The rules every bot follows', 'Done'], ['Describe the job', 'Done'], ['Connect a model', 'Now'], ['Connect a way to send', ''], ['Read the proposed strategy', '']];
+  const rules = ['Every email says who it is from and how to stop it.', 'Anyone who says stop is never contacted again, by any bot.', 'Daily caps and each country\'s rule are built in.', 'Nothing is sent until you approve it.'];
+  return `
+${titleRow('Set up your first bot', `<b>Step 3 of ${steps.length}.</b> About ten minutes in all. You can skip a step and finish it later.`)}
+<!-- 1136 = 360 + 12 + 764 -->
+<div class="panes" style="margin-top:20px">
+  <div class="stack">
+    <nav class="card queue" style="position:static" aria-label="Steps">${steps.map(([t, st], i) => `<a href="#" ${st === 'Now' ? 'aria-current="true"' : ''}><span class="l1"><b>${i + 1}. ${t}</b><span class="when">${st === 'Done' ? pill('Done', 'pos') : ''}</span></span></a>`).join('')}</nav>
+    ${card('Always on, in every bot', `<ul style="list-style:none;display:flex;flex-direction:column;gap:10px">${rules.map((r) => `<li class="muted">${r}</li>`).join('')}</ul><p class="small muted" style="margin-top:12px">You answer for what your bots send. These rules cannot be switched off.</p>`)}
+  </div>
+  <section class="card">
+    <div class="card-h"><div><h2>Connect a model</h2><p class="muted">The model reads, sorts and writes for this bot. You pay the provider directly, and each bot stops for the day when its budget is spent.</p></div></div>
+    <div class="card-b"><div class="stack" style="gap:16px;max-width:620px">
+      <div class="field"><label>Provider</label>${select('OpenRouter')}<span class="small muted">Any provider that speaks the same interface works, including a model running on this machine, which costs nothing.</span></div>
+      ${field('Key', 'Paste your key')}
+      <div class="grid2">${field('For sorting and scoring', 'deepseek/deepseek-chat', { mono: true })}${field('For writing', 'anthropic/claude-haiku-5.5', { mono: true })}</div>
+      ${field('Daily budget for this bot', '$1.00')}
+      <div class="notice" style="background:var(--pill-positive-bg);color:var(--pill-positive-ink);border-color:transparent"><span><b style="font-weight:500">Connected.</b> Both models answered, in 1.2 s and 2.1 s. This test cost less than a cent.</span><button class="btn outline sm">Test again</button></div>
+      <p class="small muted">The key is stored on this machine, inside this bot only, and is never shown again.</p>
+    </div></div>
+    <div class="bar-actions"><button class="btn text">Back</button><span class="spacer"></span><button class="btn outline">Skip for now</button><button class="btn primary">Continue</button></div>
+  </section>
+</div>`;
+}
+
+function connectionsBody() {
+  const boxes = [[OWNER.alias, 'Gmail', 'Ramping, day 14 of 21', `${sentToday} of ${capToday}`, 'Today 11:40']];
+  return `
+${titleRow('Connections', `<b>The model and 1 mailbox are connected.</b> This bot can send up to ${capToday} new emails today.`)}
+${settingsTabs('Connections')}
+<section class="set"><div><h2>The model</h2><p class="desc">Used for sorting, scoring and writing. Change which model does which job under Sending.</p></div>
+  <div class="panel"><div class="grid2"><div class="field"><label>Provider</label>${select('OpenRouter')}</div>${secretField('Key', 'Set on 17 Nov')}</div>
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:12px"><span class="small muted">Last answered today at 11:41. ${money(spendToday)} spent today of ${money(BUDGET)}.</span><button class="btn outline">Test</button></div></div></section>
+<section class="set"><div><h2>Mailboxes</h2><p class="desc">Where this bot sends from and reads replies. Each mailbox has its own daily cap and warms up slowly.</p><p class="desc">This bot reached its cap on 3 of the last 5 days. Adding a mailbox raises it.</p></div>
+  <div class="panel" style="padding:0;gap:0">${table(
+    [{ t: 'Mailbox' }, { t: 'Way', cls: 'opt' }, { t: 'State' }, { t: 'Sent today', cls: 'num' }, { t: 'Checked', cls: 'num opt' }],
+    boxes.map(([a, w, st, sent, at]) => ({ cells: [a, `<span class="muted">${w}</span>`, pill(st), sent, at] })),
+  )}</div></section>
+<section class="set"><div><h2>Add a mailbox</h2><p class="desc">Pick the way that fits. The connection is tested before it is saved, and the password is never shown again.</p></div>
+  <div class="panel">${wayCards(0)}
+    <div class="grid2">${field('Address', 'you@gmail.com')}${field('App password', 'Paste the 16-letter password')}</div>
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:12px"><span class="small muted">Starts at 5 new contacts a day and rises to 20 over 21 days.</span><span style="display:flex;gap:8px"><button class="btn outline">Test connection</button><button class="btn secondary">Add mailbox</button></span></div></div></section>`;
 }
 
 // ------------------------------------------------------------------ write
@@ -763,4 +828,6 @@ page('foundations.html', { nav: '', title: 'Foundations', body: foundationsBody(
 page('fleet.html', { nav: 'fleet', title: 'Fleet', body: fleetBody(), side: fleetSide('fleet') });
 page('fleet-bot.html', { nav: 'acct', title: 'Accounting firm leads', body: fleetBotBody(), side: fleetSide('acct') });
 page('fleet-new-bot.html', { nav: 'new', title: 'New bot', body: newBotBody(), side: fleetSide('new') });
-console.log(`Built 17 screens into ${OUT}`);
+page('fleet-welcome.html', { nav: 'new', title: 'Set up your first bot', body: welcomeBody(), side: fleetSide('fleet', []) });
+page('connections.html', { nav: 'settings', title: 'Connections', body: connectionsBody() });
+console.log(`Built 19 screens into ${OUT}`);

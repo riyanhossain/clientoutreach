@@ -39,6 +39,8 @@ If a task file and this document disagree, this document wins; tell the coordina
 | `DOCKER_HOST` | fleet | The Docker Engine API, through `docker-proxy` | `tcp://docker-proxy:2375` |
 | `TZ` | both | The owner's timezone. In a container, "Local" would otherwise mean UTC. | unset |
 
+**Platforms.** The product path runs on macOS and Linux, on 64-bit Intel/AMD and ARM, with any Docker runtime that provides Compose. Nothing in it may depend on macOS, on a desktop session, or on one runtime.
+
 **Standalone mode.** An instance with no `OUTREACH_FLEET_URL` behaves exactly as version 1. Every fleet feature in an instance is switched on by that variable.
 
 **Ports on the Mac**, all bound to `127.0.0.1` only: the fleet on `7878`; bot *n* on `7800 + n`. Inside its container every instance listens on `7878`.
@@ -51,7 +53,8 @@ If a task file and this document disagree, this document wins; tell the coordina
 | `bot-1` … `bot-5` | the product image, command `outreach serve` | `bot-N-data` at `/data` | `bot` (and `outreach.slot=N`) |
 | `docker-proxy` | a socket proxy limited to listing, inspecting, reading stats, starting, stopping and restarting containers | none | `service` |
 
-- One image, built from the repository's `Dockerfile`: a static Go binary on a minimal base with time-zone data and CA certificates, running as a non-root user.
+- One image, built from the repository's `Dockerfile` for the machine's own processor family: a static Go binary on a minimal base with time-zone data and CA certificates, running as a non-root user. While the repository is private, the install builds it from source; published images come with distribution.
+- Keys and passwords are entered on screen and kept in each bot's own volume (§8.1). The `./secrets/bot-N.env` mount remains as an optional way to supply them.
 - All five bot containers are defined. The fleet stops the containers of empty slots and starts one when a bot is created in its slot.
 - Each bot's secrets file is mounted read-only from `./secrets/bot-N.env` on the Mac to the path in `OUTREACH_SECRETS`.
 - Every service restarts unless stopped.
@@ -71,6 +74,8 @@ All under `internal/`. The first six are new code for the fleet service; the las
 | `fleet/web` | The fleet's screens |
 | `fleetclient` | What an instance uses to call the fleet: check, suppress, claim. Also declares the JSON shapes both sides share. |
 | `summary` | Computes an instance's summary for the fleet from its own database |
+| `secrets` | An instance's keys and passwords: write-only storage in its volume (§8.1) |
+| `fleet/start` | The starting points for a new bot (PRD-v2 §6.4), as embedded data |
 
 A fleet package never opens an instance database, and no instance package imports `fleet`. `fleetclient` is the only package both sides import.
 
@@ -173,6 +178,8 @@ Served by the instance under `/fleet/v1/`, only when `OUTREACH_FLEET_TOKEN` is s
 | `GET /fleet/v1/summary` | `Summary`, below |
 | `POST /fleet/v1/configure` | `Configure`: sets the bot's name and goal, its identity (version 1's owner profile), its daily budget and its countries |
 | `POST /fleet/v1/pause`, `POST /fleet/v1/resume` | Sets the instance's `paused` setting |
+| `POST /fleet/v1/connections/model` | `{base_url, key, models}`: stores the key in the instance's `secrets` store and the rest in settings. With `"test": true` it only tests and stores nothing. Answers `{ok, detail}`. |
+| `POST /fleet/v1/connections/mailbox` | `{way, address, login, password, imap_addr, smtp_addr}`: the same, for the bot's mailbox |
 | `GET /healthz` | 200 with `{"ok":true,"version":…}`; no token; any host |
 
 ```go
@@ -193,8 +200,11 @@ type Summary struct {
     Positive30d     int
     LeadSupply      struct{ QualifiedWaiting, CapacityTomorrow int }
     Senders         struct{ Healthy, Ramping, Paused int }
+    Setup           struct{ Model, Sender bool } // which connections this bot has
 }
 ```
+
+The two connection calls exist so the first run can be one flow on the fleet screen. The fleet passes the values straight through to the instance and never stores or logs them.
 
 A summary carries counts and money only. It never carries a lead's name, an address or message text.
 
@@ -207,6 +217,26 @@ A bot whose container is not running has state `stopped` on the fleet screen; th
 | `bot_name` | string | empty |
 | `bot_goal` | `fleetclient.Goal` | `book_calls` |
 | `fleet_suppression_cursor` | id of the last local suppression sent to the fleet | `0` |
+
+| `llm_base_url` | The model provider's address, any service that speaks the OpenAI chat-completions interface | OpenRouter's |
+| `setup_done_json` | Which first-run steps this bot has finished: `{"model":bool,"sender":bool}` | both false |
+
+### 8.1 Keys and passwords
+
+```go
+// secrets
+type Name string // "model_key" | "mailbox:<address>"
+func Open(dataDir string) (*Store, error)            // <data dir>/secrets.json, mode 0600, created on first Set
+func (s *Store) Set(name Name, value string) error   // atomic replace; an empty value is refused
+func (s *Store) Get(name Name) (string, bool)        // for the model client and the email channel only
+func (s *Store) Has(name Name) bool                  // all a screen may ask
+func (s *Store) SetAt(name Name) time.Time           // when it was last set, for "Set on 3 Dec"
+func (s *Store) Delete(name Name) error
+```
+
+- A value from this store wins over the same value in the `OUTREACH_SECRETS` file, so version 1's file keeps working.
+- No handler, template, log line, action or error ever carries a value. Screens show only that a value is set and when.
+- A changed key takes effect on the next model call or mail connection, without a restart.
 
 The goal changes what the last pipeline stage is called on screen: "Call booked" for `book_calls`, "Signed up" for `get_signups`. With `grow_audience`, the email channel cannot be turned on.
 
@@ -229,7 +259,9 @@ These join architecture §9.
 10. **Shared lists only grow.** Nothing deletes or edits a shared do-not-contact entry.
 11. **Bots are strangers.** A bot's database, secrets and network identity are never read by another bot; the fleet reads counts only.
 12. **The fleet controls containers through the proxy only**, and only containers carrying an `outreach.role` label.
-13. **Everything still binds to the Mac itself.** Published ports are on `127.0.0.1`; the internal API is not published at all.
+13. **Everything still binds to the machine itself.** Published ports are on `127.0.0.1`; the internal API is not published at all.
+14. **One gate.** Every screen of the fleet and of every instance passes through one exported middleware, `web.Gate` (today: this machine only, and same-origin for changes). Running the product on a rented server later replaces that one function with a sign-in; no handler makes its own decision about who may see it.
+15. **Guardrails are not settings.** No screen, file, variable or flag turns off the opt-out line, the do-not-contact lists, the caps, the country rules or the stop-on-challenge rule.
 
 ## 11. Fleet screens
 
@@ -239,11 +271,14 @@ Served by `fleet/web` on `OUTREACH_FLEET_ADDR`, with the same origin rule as an 
 |---|---|---|
 | `GET /` | Fleet | `fleet.html` |
 | `GET /bots/{slot}` | One bot | `fleet-bot.html` |
-| `GET /bots/new`, `POST /bots` | New bot | `fleet-new-bot.html` |
+| `GET /bots/new`, `POST /bots` | New bot, from a starting point | `fleet-new-bot.html` |
+| `GET /welcome`, `POST /welcome/{step}` | The first run: shown instead of Fleet while no bot exists, and reachable per bot until its model and sender are connected | `fleet-welcome.html` |
 | `POST /bots/{slot}/{pause,resume,start,stop}` | Bot controls | buttons on the two screens above |
 | `POST /pause-all`, `POST /resume-all` | Pause or resume sending on every bot | button on Fleet |
 | `GET /needs-you` | Everything waiting on the owner, across bots | the "Needs you" card, as a full list |
 | `GET /resources` | CPU, memory and network per container over 24 hours and 7 days | the "Containers" card with a chart per container |
+
+An instance adds one screen for its keys and senders: `GET /settings/connections`, `POST /settings/connections/model`, `POST /settings/connections/model/test`, `POST /settings/connections/mailboxes`, `POST /settings/connections/mailboxes/{id}/test` (design file `connections.html`).
 
 "Open its dashboard" links to the bot's own address, `http://127.0.0.1:780N/`. An instance in a fleet shows its bot's name under the product mark and an "All bots" link to the fleet's address.
 

@@ -2,14 +2,14 @@
 id: CO-039
 title: Fleet end to end
 milestone: R2
-wave: 13
+wave: 14
 priority: P0
 size: M
 area: integration
 difficulty: D3
 profile: claude-high
 reviewers: []
-depends_on: [CO-034, CO-037, CO-038]
+depends_on: [CO-034, CO-037, CO-038, CO-040, CO-041]
 owns: [internal/e2e/fleet_test.go, internal/e2e/fleet_harness_test.go]
 ---
 
@@ -26,8 +26,9 @@ Each piece of the fleet has its own tests. This task proves the pieces work toge
 4. **Scenario 3, fail closed.** The fleet's internal API is stopped. Neither bot sends; both record `fleet_unreachable`. When it returns, sending resumes at the normal pace with no burst.
 5. **Scenario 4, the fleet screen.** After both bots have worked, `GET /` on the fleet shows two rows whose sent, replies, needs-you, token and cost figures equal each instance's own summary, totals that equal their sum, and CPU and memory from the fake Docker readings.
 6. **Scenario 5, create and pause.** Creating a third bot through the fleet starts a container (fake), configures the instance, and shows it on the screen. "Pause all sending" stops sends on every bot until resumed.
-7. **Scenario 6, version 1 data.** An instance started on a copy of a version 1 database with three local do-not-contact entries joins the fleet; after its first sync the fleet holds those entries and the bot is registered in slot 1.
-8. **Fix what the scenarios expose** in the shared registry files. A defect inside another package is reported to the PM as a follow-up with the failing scenario, not fixed here.
+7. **Scenario 6, the first run.** On an empty fleet, `GET /` leads to the first run; creating a bot from the "Freelancer finding clients" starting point, connecting a model (fake provider) and a mailbox (`emailtest`) through the screens leaves a bot whose summary reports both connections, with no key or password in `fleet.db`, the logs or any response.
+8. **Scenario 7, version 1 data.** An instance started on a copy of a version 1 database with three local do-not-contact entries joins the fleet; after its first sync the fleet holds those entries and the bot is registered in slot 1.
+9. **Fix what the scenarios expose** in the shared registry files. A defect inside another package is reported to the PM as a follow-up with the failing scenario, not fixed here.
 
 ## Interfaces
 - **Consumes:** every R2 package through `internal/app` and `internal/fleet/app`.
@@ -47,6 +48,7 @@ May edit the paths in `owns` and the shared registry files. Any test seam needed
 - [ ] `TestBotsDoNotSendWhenFleetIsDown`, including no burst on return.
 - [ ] `TestFleetScreenMatchesInstanceSummaries`.
 - [ ] `TestCreateBotAndPauseAll`.
+- [ ] `TestFirstRunProducesAConnectedBotWithoutLeakingSecrets`.
 - [ ] `TestVersionOneDataJoinsTheFleet`.
 - [ ] `TestEveryFleetSendWasAllowedByTheFleet`: every message the fake SMTP servers received has a matching allowed check in the fleet's log of answers (add the smallest hook the harness needs to record them).
 - [ ] `go test -race ./internal/e2e/...` passes in under two minutes.

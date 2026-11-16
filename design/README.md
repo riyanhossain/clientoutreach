@@ -2,7 +2,7 @@
 
 The approved look of the Outreach dashboard. Build the screens to match these files.
 
-- **Figma:** https://www.figma.com/design/9tp1jfeKsQY41C5uaG44DC (page "Screens", 17 frames at 1440 px, the three fleet screens in the top row; variable collection "Outreach tokens" with Light and Dark modes; eight Geist text styles)
+- **Figma:** https://www.figma.com/design/9tp1jfeKsQY41C5uaG44DC (page "Screens", 19 frames at 1440 px, the fleet, first-run and connections screens in the top row; variable collection "Outreach tokens" with Light and Dark modes; eight Geist text styles)
 - **HTML:** `design/out/<screen>.html`, one self-contained file per screen. Open any of them in a browser.
 - **Tokens and components:** `design/styles.css`. Start the product's stylesheet from this file.
 
@@ -40,7 +40,9 @@ A line for ten days with one mark per email step: a filled dot for sent, a hollo
 | `foundations.html` | none (colour, type, controls) | reference only |
 | `fleet.html` | `GET /` on the fleet service (architecture-fleet §11) | CO-037 |
 | `fleet-bot.html` | `GET /bots/{slot}` on the fleet service | CO-037 |
-| `fleet-new-bot.html` | `GET /bots/new` on the fleet service | CO-037 |
+| `fleet-new-bot.html` | `GET /bots/new` on the fleet service | CO-037, starting points by CO-041 |
+| `fleet-welcome.html` | `GET /welcome` on the fleet service: the first run | CO-041 |
+| `connections.html` | `GET /settings/connections` in a bot | CO-040 |
 
 The page frame (sidebar, product mark, title row) is the same in every file and is built by CO-008.
 
