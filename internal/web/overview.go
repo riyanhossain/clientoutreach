@@ -228,7 +228,7 @@ func (s *Server) channelRows(ctx context.Context, since, today time.Time) ([]cha
 			ch, store.Ms(today)).Scan(&sent); err != nil {
 			return nil, fmt.Errorf("counting today's %s sends: %w", ch, err)
 		}
-		limit, err := s.d.Settings.CapFor(ctx, ch, "first_contact")
+		limit, _, err := s.d.Guard.EffectiveCap(ctx, ch, "first_contact")
 		if err != nil {
 			return nil, err
 		}

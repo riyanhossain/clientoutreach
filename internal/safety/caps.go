@@ -80,7 +80,7 @@ func recheckLimits(ctx context.Context, tx *sql.Tx, st *settings.Store, s Send, 
 // not count; one whose outcome is unknown does, because it may have gone out.
 func usage(ctx context.Context, q querier, st *settings.Store, channel, action string, h hours, now time.Time) (
 	used, limit int, err error) {
-	limit, err = dailyCap(ctx, st, channel, action, h, now)
+	limit, _, err = dailyCap(ctx, st, channel, action, h, now)
 	if err != nil {
 		return 0, 0, err
 	}
@@ -93,27 +93,59 @@ func usage(ctx context.Context, q querier, st *settings.Store, channel, action s
 	return used, limit, nil
 }
 
-// dailyCap returns the cap for channel and action on now's local day: the
-// caps setting, except email first contacts, which follow the ramp from the
-// day of the first confirmed email.
-func dailyCap(ctx context.Context, st *settings.Store, channel, action string, h hours, now time.Time) (int, error) {
-	if channel != "email" || action != "first_contact" {
-		return st.CapFor(ctx, channel, action)
+// EffectiveCap returns today's cap for channel and action exactly as
+// Authorize and Begin enforce it, the email ramp included, so the screens
+// show the cap that applies rather than the configured one. ramping is true
+// only for email first contacts while the ramp is still in progress.
+func (g *Guard) EffectiveCap(ctx context.Context, channel, action string) (limit int, ramping bool, err error) {
+	h, err := loadHours(ctx, g.settings)
+	if err != nil {
+		return 0, false, fmt.Errorf("reading today's %s/%s cap: %w", channel, action, err)
 	}
+	limit, ramping, err = dailyCap(ctx, g.settings, channel, action, h, g.clock.Now())
+	if err != nil {
+		return 0, false, fmt.Errorf("reading today's %s/%s cap: %w", channel, action, err)
+	}
+	return limit, ramping, nil
+}
+
+// dailyCap returns the cap for channel and action on now's local day, and
+// whether the email ramp is still in progress. It is the caps setting, except
+// that email first contacts take the lower of it and the ramp's value, so a
+// cap the owner sets always binds and the ramp only ever lowers it. It is the
+// only cap formula: Authorize, Begin and EffectiveCap all read the cap here.
+func dailyCap(ctx context.Context, st *settings.Store, channel, action string, h hours, now time.Time) (
+	limit int, ramping bool, err error) {
+	limit, err = st.CapFor(ctx, channel, action)
+	if err != nil || channel != "email" || action != "first_contact" {
+		return limit, false, err
+	}
+	ramp, ramping, err := rampValue(ctx, st, h, now)
+	if err != nil {
+		return 0, false, err
+	}
+	return min(limit, ramp), ramping, nil
+}
+
+// rampValue returns the email ramp's first-contact cap for now's local day,
+// and whether the ramp is still in progress: the start value until the first
+// confirmed email, then a straight line to the end value over the ramp's
+// days, then the end value.
+func rampValue(ctx context.Context, st *settings.Store, h hours, now time.Time) (int, bool, error) {
 	var r emailRamp
 	if err := st.Get(ctx, "email_ramp", &r); err != nil {
-		return 0, err
+		return 0, false, err
 	}
 	var started time.Time
 	if err := st.Get(ctx, "ramp_started_at", &started); err != nil {
-		return 0, err
+		return 0, false, err
 	}
 	if started.IsZero() {
-		return r.StartPerDay, nil
+		return r.StartPerDay, true, nil
 	}
 	day := h.daysBetween(started, now)
 	if day >= r.Days {
-		return r.EndPerDay, nil
+		return r.EndPerDay, false, nil
 	}
-	return r.StartPerDay + (r.EndPerDay-r.StartPerDay)*day/r.Days, nil
+	return r.StartPerDay + (r.EndPerDay-r.StartPerDay)*day/r.Days, true, nil
 }

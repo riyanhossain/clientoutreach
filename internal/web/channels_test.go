@@ -9,10 +9,11 @@ import (
 
 	"github.com/riyanhossain/clientoutreach/internal/message"
 	"github.com/riyanhossain/clientoutreach/internal/safety"
+	"github.com/riyanhossain/clientoutreach/internal/settings"
 	"github.com/riyanhossain/clientoutreach/internal/store"
 )
 
-func TestChannelsPageShowsStatusAndRampCap(t *testing.T) {
+func TestChannelsShowsEffectiveCapDuringRamp(t *testing.T) {
 	f := newCampaignFixture(t)
 	if err := f.guard.ResumeChannel(t.Context(), "email"); err != nil {
 		t.Fatalf("resuming email: %v", err)
@@ -28,10 +29,46 @@ func TestChannelsPageShowsStatusAndRampCap(t *testing.T) {
 
 	page := text(f.get(t, "/channels"))
 
-	for _, want := range []string{"Email is working.", "3 of 10 first contacts sent today", "10 ramp day 7 of 21"} {
+	for _, want := range []string{"Email is working. 3 of 10 first contacts sent today.",
+		"Today's cap 10 Ramping up: 10 of 20 per day"} {
 		if !strings.Contains(page, want) {
 			t.Errorf("page lacks %q:\n%s", want, page)
 		}
+	}
+}
+
+func TestChannelsRampingTextOnlyDuringRamp(t *testing.T) {
+	cases := []struct {
+		name     string
+		started  time.Time
+		firstCap int // the configured first-contact cap; 0 keeps the default 20
+		want     string
+		ramping  bool
+	}{
+		{"during the ramp", t0.AddDate(0, 0, -7), 0, "Today's cap 10 Ramping up: 10 of 20 per day", true},
+		{"after the ramp", t0.AddDate(0, 0, -21), 0, "Today's cap 20 ", false},
+		// The ramp's end of 20 is below the configured 30, but the ramp is over.
+		{"after the ramp, under a higher configured cap", t0.AddDate(0, 0, -21), 30, "Today's cap 20 ", false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			f := newCampaignFixture(t)
+			if err := f.settings.Set(t.Context(), "ramp_started_at", c.started); err != nil {
+				t.Fatalf("setting ramp start: %v", err)
+			}
+			if c.firstCap > 0 {
+				err := f.settings.Set(t.Context(), "caps", []settings.Cap{{Channel: "email", Action: "first_contact", PerDay: c.firstCap}})
+				if err != nil {
+					t.Fatalf("setting caps: %v", err)
+				}
+			}
+
+			page := text(f.get(t, "/channels"))
+
+			if !strings.Contains(page, c.want) || strings.Contains(page, "Ramping up") != c.ramping {
+				t.Errorf("page lacks %q or has the wrong ramp-up note (want it: %v):\n%s", c.want, c.ramping, page)
+			}
+		})
 	}
 }
 

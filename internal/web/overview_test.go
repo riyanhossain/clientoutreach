@@ -155,11 +155,29 @@ func TestOverviewShowsChannelStatusAndCap(t *testing.T) {
 	}
 	for _, want := range []string{
 		`<td class="num">2</td><td class="num">2</td><td class="num">1</td>`, // contacted, replied, positive
-		"Stopped", "login prompt", "2 of 20",
+		"Stopped", "login prompt",
+		"2 of 5", // no live send yet, so the guard holds email to the ramp's start
 	} {
 		if !strings.Contains(row, want) {
 			t.Errorf("email row lacks %q:\n%s", want, row)
 		}
+	}
+}
+
+func TestOverviewShowsEffectiveCapDuringRamp(t *testing.T) {
+	f := newScreenFixture(t)
+	if err := f.guard.ResumeChannel(t.Context(), "email"); err != nil {
+		t.Fatalf("resuming email: %v", err)
+	}
+	// Day 7 of the default ramp from 5 to 20 a day over 21 days allows 10.
+	if err := f.settings.Set(t.Context(), "ramp_started_at", t0.AddDate(0, 0, -7)); err != nil {
+		t.Fatalf("setting ramp start: %v", err)
+	}
+
+	row := element(t, f.get(t, "/"), "tr", `<td class="id">Email</td>`)
+
+	if !strings.HasSuffix(row, " 0 of 10") {
+		t.Errorf("email row %q, want today's cap of 10 the guard enforces, not the configured 20", row)
 	}
 }
 
