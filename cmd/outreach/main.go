@@ -35,6 +35,11 @@ func main() {
 			slog.Error("serve failed", "err", err)
 			os.Exit(1)
 		}
+	case "fleet":
+		if err := runFleet(); err != nil {
+			slog.Error("fleet failed", "err", err)
+			os.Exit(1)
+		}
 	case "version":
 		fmt.Println(version)
 	case "healthcheck":
@@ -58,6 +63,7 @@ func usage() {
 
 commands:
   serve               run the job runner and dashboard
+  fleet               run the fleet service: the bot register, shared lists and main screen
   version             print the version
   healthcheck         exit 0 if this machine's dashboard answers /healthz
   service install     start outreach serve at login (macOS)
