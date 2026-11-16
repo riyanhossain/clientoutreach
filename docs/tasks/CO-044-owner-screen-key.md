@@ -10,7 +10,7 @@ difficulty: D4
 profile: claude-xhigh
 reviewers: []
 depends_on: [CO-043]
-owns: [internal/fleetclient/client.go, internal/web/origin.go, internal/web/origin_test.go, internal/web/server.go, internal/config/**, internal/fleet/web/**, cmd/outreach/fleet.go, cmd/outreach/fleet_test.go, docker-compose.yml, .env.example, install.sh, scripts/fleet/**, deploy/**, docs/runbooks/fleet-install.md, docs/guide/**]
+owns: [internal/fleetclient/client.go, internal/web/origin.go, internal/web/origin_test.go, internal/web/server.go, internal/fleet/app/connect_test.go, internal/config/**, internal/fleet/web/**, cmd/outreach/fleet.go, cmd/outreach/fleet_test.go, docker-compose.yml, .env.example, install.sh, scripts/fleet/**, deploy/**, docs/runbooks/fleet-install.md, docs/guide/**]
 ---
 
 ## Context
