@@ -283,6 +283,7 @@ func (s *Store) Delete(name Name) error
 // llm
 func WithSecrets(st *secrets.Store) Option                                  // the key is read from the store on every call
 func Probe(ctx, baseURL, key, model string) (status int, err error)        // one tiny request for the model test; logs nothing
+func (c *<client from NewOpenRouter>) ProbeKept(ctx, baseURL, model string) (status int, err error) // the same test with the kept key, chosen by the client's one rule (keyFor); no key value leaves llm
 
 // channel/email
 func (c *Channel) Test(ctx, m settings.Mailbox, password string) error     // signs in over IMAP and SMTP, sends nothing
