@@ -37,7 +37,7 @@
   <div class="stack">
     <section class="card"><div class="card-h"><h2>Email</h2></div><div class="card-b">
       <dl class="kv" style="grid-template-columns:132px minmax(0,1fr)">
-        <dt>Status</dt><dd>{{if eq .Status "ok"}}<span class="pill pos">Working</span>{{else if eq .Status "stopped"}}<span class="pill neg">Stopped</span>{{else}}<span class="pill">Not set up</span>{{end}}</dd>
+        <dt>Status</dt><dd>{{if eq .Status "ok"}}<span class="pill pos">Working</span>{{else if eq .Status "stopped"}}<span class="pill neg">Stopped</span>{{else if .TurnOn}}<span class="pill">Off</span>{{else}}<span class="pill">Not set up</span>{{end}}</dd>
         {{- with .Reason}}<dt>Why</dt><dd>{{.}}</dd>{{end}}
         <dt>Last send</dt><dd class="num">{{.LastSuccess}}</dd>
         <dt>Today's cap</dt><dd class="num">{{.FirstCap}} <span class="muted">{{.Ramp}}</span></dd>
