@@ -10,7 +10,7 @@ difficulty: D2
 profile: claude-high
 reviewers: []
 depends_on: [CO-037, CO-040]
-owns: [internal/fleet/start/**, internal/fleet/web/welcome.go, internal/fleet/web/welcome_test.go, internal/fleet/web/newbot.go, internal/fleet/web/newbot_test.go, internal/fleet/web/templates/welcome/**, internal/fleet/web/templates/newbot/**]
+owns: [internal/fleet/start/**, internal/fleet/app/connect.go, internal/fleet/app/connect_test.go, internal/fleet/web/server.go, internal/fleet/web/fleet.go, internal/fleet/web/fleet_test.go, internal/fleet/web/rows.go, internal/fleet/web/bot.go, internal/fleet/web/bot_test.go, internal/fleet/web/helpers_test.go, internal/fleet/web/templates/fleet.html, internal/fleet/web/templates/bot.html, internal/fleet/web/welcome.go, internal/fleet/web/welcome_test.go, internal/fleet/web/newbot.go, internal/fleet/web/newbot_test.go, internal/fleet/web/templates/welcome/**, internal/fleet/web/templates/newbot/**]
 ---
 
 ## Context
@@ -31,6 +31,8 @@ Someone who has never seen the product opens the address the installer printed. 
 4. **When it shows.** `GET /` redirects to `/welcome` while no bot exists. A bot whose `Summary.Setup` lacks a model or a sender shows "Finish setting up" on its row and its page, leading to the step it is missing.
 5. **Skipping.** Steps 3 and 4 can be skipped; the step list shows what is done from `Summary.Setup`, never from a flag of its own.
 6. **Errors** are in plain words and name the fix: "That key was refused. Check it was copied whole.", "Could not reach the bot. It may still be starting; try again in a moment."
+
+7. **Passing connections through.** In a new file `internal/fleet/app/connect.go`, two exported `App` methods forward the model and mailbox connection bodies to a bot's `POST /fleet/v1/connections/model` and `/mailbox` with the existing `a.call` helper, and return the bot's `{ok, detail}`. No error, log line or event from them contains the body. In `fleet/web`, add only route lines to `server.go`, and the redirect and "Finish setting up" to the Fleet and bot screens.
 
 ## Interfaces
 - **Consumes:** `fleet/app` (`CreateBot`, `Snapshot`), the instance's connection calls (CO-040), `fleetclient.Summary.Setup`.
