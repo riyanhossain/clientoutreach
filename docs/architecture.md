@@ -362,6 +362,7 @@ Conventions: primary keys are `INTEGER PRIMARY KEY`. Times are `INTEGER` UTC uni
 | `inbox.poll` | none | `inbox` | every 5 min |
 | `inbox.classify` | `{message_id}` | `inbox` | on new inbound message |
 | `inbox.followup` | `{lead_id}` | `inbox` | once, `follow_up_not_now_days` after a `not_now` reply |
+| `fleet.sync` | none | `safety` (`Guard.SyncFleet`) | at start and every 5 min, only when `OUTREACH_FLEET_URL` is set (architecture-fleet §9) |
 
 A recurring schedule that was missed while the computer slept runs **once** on wake, not once per missed interval.
 
@@ -371,7 +372,7 @@ A recurring schedule that was missed while the computer slept runs **once** on w
 
 `system.started`, `system.stopped`, `job.failed`, `job.dead`, `llm.call`, `lead.found`, `lead.merged`, `lead.stage_changed`, `lead.scored`, `sitecheck.done`, `enrollment.created`, `enrollment.stopped`, `draft.created`, `draft.escalated`, `approval.submitted`, `approval.approved`, `approval.edited`, `approval.rejected`, `approval.snoozed`, `send.blocked`, `send.attempted`, `send.succeeded`, `send.failed`, `reply.received`, `reply.classified`, `suppression.added`, `channel.stopped`, `channel.resumed`, `settings.changed`.
 
-`lead.stage_changed` carries `{"from","to","cause"}` in `Detail`. `send.blocked` carries the guard's reason in `Reason`.
+`lead.stage_changed` carries `{"from","to","cause"}` in `Detail`. `send.blocked` carries the guard's reason in `Reason`. In a fleet the guard also refuses with `fleet_suppressed`, `fleet_held` and `fleet_unreachable` (architecture-fleet §9).
 
 ### 6.2 Channels and actions
 

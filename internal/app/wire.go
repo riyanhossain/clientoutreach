@@ -90,7 +90,14 @@ func build(ctx context.Context, cfg config.Config, o Options) (a *App, err error
 	a.notify = notify.New(db, c, o.Notify...)
 	osmSource := osm.New(leads.New(db, a.log, c), a.jobs, c, o.osmOptions()...)
 	a.leads = leads.New(db, a.log, c)
-	guard := safety.New(db, a.settings, a.log, a.notify, c)
+	fleetOpts, err := fleetOptions()
+	if err != nil {
+		return nil, err
+	}
+	guard := safety.New(db, a.settings, a.log, a.notify, c, fleetOpts...)
+	if len(fleetOpts) > 0 {
+		scheduleFleetSync(a.jobs, guard)
+	}
 	campaigns := campaign.New(db, a.settings, a.leads, guard, a.log, c)
 
 	a.jobs.Register("system.heartbeat", a.heartbeat)

@@ -43,6 +43,8 @@ func lookupKey(key string) (keySpec, bool) {
 		return keySpec{func() any { return new(string) }, `""`}, true
 	case "bot_goal":
 		return keySpec{func() any { return new(string) }, `"book_calls"`}, true
+	case "fleet_suppression_cursor", "fleet_claim_cursor":
+		return keySpec{func() any { return new(int64) }, `0`}, true
 	}
 	return keySpec{}, false
 }

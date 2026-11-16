@@ -95,16 +95,19 @@ func (r *Runner) enrolled(ctx context.Context, m message.Message) (bool, error) 
 }
 
 // refused handles a send the guard refused. A refusal with a retry time
-// waits for it. A do-not-contact match or the lead's country ends the
-// enrolment. A global pause or a stopped channel, which the owner lifts,
-// leaves the message scheduled for a later tick.
+// waits for it. A do-not-contact match, here or on the fleet's list, a
+// contact another bot holds, or the lead's country ends the enrolment. A
+// global pause or a stopped channel, which the owner lifts, leaves the
+// message scheduled for a later tick.
 func (r *Runner) refused(ctx context.Context, m message.Message, d safety.Decision) error {
 	if !d.RetryAt.IsZero() {
 		return r.setScheduled(ctx, m.ID, message.StatusScheduled, d.RetryAt)
 	}
 	switch d.Reason {
-	case "suppressed", "suppressed_possible":
+	case "suppressed", "suppressed_possible", "fleet_suppressed":
 		return r.stop(ctx, m, "suppressed")
+	case "fleet_held":
+		return r.stop(ctx, m, "fleet_held")
 	case "country_mode", "country_unknown":
 		return r.stop(ctx, m, "country_mode")
 	}

@@ -20,12 +20,16 @@ import (
 	"github.com/riyanhossain/clientoutreach/internal/settings"
 )
 
-// Reasons Authorize refuses a send for, in the order it checks them.
+// Reasons Authorize refuses a send for, in the order it checks them. The
+// three fleet reasons come only from a guard built WithFleet.
 const (
 	reasonPaused             = "paused"
 	reasonChannelStopped     = "channel_stopped"
 	reasonSuppressed         = "suppressed"
 	reasonSuppressedPossible = "suppressed_possible"
+	reasonFleetSuppressed    = "fleet_suppressed"  // on the fleet's shared do-not-contact list
+	reasonFleetHeld          = "fleet_held"        // another bot is in touch with this contact
+	reasonFleetUnreachable   = "fleet_unreachable" // no answer from the fleet; retried five minutes on
 	reasonCountryUnknown     = "country_unknown"
 	reasonCountryMode        = "country_mode"
 	reasonCapReached         = "cap_reached"
@@ -57,6 +61,7 @@ type Guard struct {
 	notify   *notify.Notifier
 	clock    clock.Clock
 	random   func() float64 // in [0, 1), for NextSlot's gap factor
+	fleet    Fleet          // nil when the bot runs alone
 }
 
 // Option changes how a Guard is built.
@@ -80,11 +85,12 @@ func New(db *sql.DB, s *settings.Store, l *actionlog.Log, n *notify.Notifier, c 
 }
 
 // Authorize decides whether s may go out now. It checks, in order: the global
-// pause; the channel's state; the do-not-contact list; for email, the lead's
-// country and that country's email mode; today's cap; and working hours. The
-// first check that fails refuses the send and records send.blocked with its
-// reason; a possible do-not-contact match also raises a needs_review alert.
-// An error means the checks did not finish, and the send must not go out.
+// pause; the channel's state; the do-not-contact list; in a fleet, the
+// fleet's answer; for email, the lead's country and that country's email
+// mode; today's cap; and working hours. The first check that fails refuses
+// the send and records send.blocked with its reason; a possible
+// do-not-contact match also raises a needs_review alert. An error means the
+// checks did not finish, and the send must not go out.
 func (g *Guard) Authorize(ctx context.Context, s Send) (Decision, error) {
 	reason, retryAt, err := g.check(ctx, s)
 	if err != nil {
@@ -128,6 +134,10 @@ func (g *Guard) check(ctx context.Context, s Send) (string, time.Time, error) {
 	reason, err := g.suppressionReason(ctx, l, s.To)
 	if err != nil || reason != "" {
 		return reason, time.Time{}, err
+	}
+	reason, retryAt, err := g.fleetReason(ctx, l, s)
+	if err != nil || reason != "" {
+		return reason, retryAt, err
 	}
 	if s.Channel == "email" {
 		reason, err = g.countryReason(ctx, l, s.To)
