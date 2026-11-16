@@ -65,8 +65,8 @@ Everything is under `internal/`. A package may import packages listed above it i
 | `sitecheck` | Public site check and published contact addresses |
 | `scoring` | Fit score and reason |
 | `campaign` | Campaigns, sequence steps, variants, enrolment |
-| `drafting` | Drafts written from briefs, findings and the owner profile |
 | `approval` | Approval queue and decisions |
+| `drafting` | Drafts written from briefs, findings and the owner profile |
 | `channel` | Channel interfaces |
 | `channel/email` | SMTP sending and IMAP reading for the alias |
 | `sequence` | Scheduling and sending approved steps |
