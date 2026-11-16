@@ -52,6 +52,7 @@ type App struct {
 	mu         sync.Mutex
 	containers map[string]string      // container name → Docker's state, as last listed
 	instances  map[int]*instanceState // by slot: what the poller last heard
+	botAddrs   map[netip.Addr]bool    // every bot container address listed since start
 }
 
 // New opens fleet.db in cfg.DataDir and builds the fleet service. hc reaches
@@ -78,6 +79,7 @@ func New(ctx context.Context, cfg Config, c clock.Clock, hc *http.Client) (*App,
 		healthWait: healthWait, healthEvery: time.Second,
 		containers: map[string]string{},
 		instances:  map[int]*instanceState{},
+		botAddrs:   map[netip.Addr]bool{},
 	}, nil
 }
 

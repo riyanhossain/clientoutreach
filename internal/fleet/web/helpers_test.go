@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"net/url"
 	"strings"
 	"sync"
@@ -31,7 +32,8 @@ type fakeApp struct {
 	samples map[string][]fleet.Sample
 	calls   []string // "pause 2", "pause-all", in order
 	created []createCall
-	fail    error // returned by every lifecycle call when set
+	fail    error      // returned by every lifecycle call when set
+	bot     netip.Addr // the one address IsBotAddr reports as a bot's
 }
 
 type createCall struct {
@@ -94,6 +96,8 @@ func (f *fakeApp) PauseBot(_ context.Context, slot int) error {
 func (f *fakeApp) ResumeBot(_ context.Context, slot int) error {
 	return f.record(fmt.Sprint("resume ", slot))
 }
+func (f *fakeApp) IsBotAddr(ip netip.Addr) bool { return ip == f.bot }
+
 func (f *fakeApp) PauseAll(context.Context) error  { return f.record("pause-all") }
 func (f *fakeApp) ResumeAll(context.Context) error { return f.record("resume-all") }
 
