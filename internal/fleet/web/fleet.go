@@ -53,6 +53,10 @@ func (s *server) fleetPage(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	if len(p.rows) == 0 {
+		http.Redirect(w, r, "/welcome", http.StatusSeeOther)
+		return
+	}
 	v := fleetView{Finding: findingOf(p.rows), Updated: p.now.Format("15:04"), Rows: p.rows, Strip: stripOf(p.rows)}
 	if free := maxBots - len(p.rows); free > 0 {
 		v.FreeText = plural(free, "place is free.", "places are free.")
@@ -95,9 +99,6 @@ func findingOf(rows []botRow) finding {
 			return finding{Bold: r.Name + " is short of leads.",
 				Rest: fmt.Sprintf("It has %d ready and room to send %d tomorrow.", r.F.Ready, r.F.CapTomorrow)}
 		}
-	}
-	if len(rows) == 0 {
-		return finding{Bold: "No bots yet.", Rest: "Add one to start."}
 	}
 	needs, waiting := 0, 0
 	for _, r := range rows {

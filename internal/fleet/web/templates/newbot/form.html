@@ -1,0 +1,41 @@
+{{- /* The New bot form's sections, shared by New bot and the first run's second step. */ -}}
+
+{{define "error"}}{{with .}}<p class="small" role="alert" style="color:var(--negative)">{{.}}</p>{{end}}{{end}}
+
+{{define "botform"}}
+<input type="hidden" name="start" value="{{.Form.Start}}">
+<section class="set"><div><h2>Start from</h2><p class="desc">A starting point fills in the goal and asks the right questions. You can change everything it sets.</p></div>
+  <div class="panel"><div class="grid3">
+    {{- range .Starts}}<a class="input" href="{{.Href}}" style="height:auto;padding:10px 12px;display:block;{{if .Chosen}}border-color:var(--text){{end}}"{{if .Chosen}} aria-current="true"{{end}}><b style="font-weight:500">{{.Title}}</b><br><span class="small muted">{{.Description}}</span></a>{{end -}}
+  </div></div></section>
+<section class="set"><div><h2>The job</h2><p class="desc">Name it the way you would say it out loud. The goal decides what the bot counts as success.</p></div>
+  <div class="panel">
+    <div class="field"><label for="name">Name</label><input class="input" id="name" name="name" value="{{.Form.Name}}" placeholder="Clients for the pet clinic">{{template "error" index .Errors "name"}}</div>
+    <div class="field"><span class="lbl">Goal</span><div class="grid3">
+      {{- range .Goals}}<label class="input" style="height:auto;padding:10px 12px;display:block"><input type="radio" name="goal" value="{{.Value}}"{{if .Checked}} checked{{end}}> <b style="font-weight:500">{{.Label}}</b><br><span class="small muted">{{.Note}}</span></label>{{end -}}
+    </div>{{template "error" index .Errors "goal"}}</div>
+  </div></section>
+<section class="set"><div><h2>The brief</h2><p class="desc">In your own words. The bot builds its strategy from this and may state nothing that is not here or on the lead's own site.</p></div>
+  <div class="panel">
+    {{- range $i, $q := .Questions}}
+    <div class="field"><label for="answer-{{$i}}">{{$q.Label}}</label><textarea class="input area" id="answer-{{$i}}" name="answer" rows="3">{{$q.Answer}}</textarea>{{if $q.First}}{{template "error" index $.Errors "answer"}}{{end}}</div>
+    {{- end}}
+  </div></section>
+<section class="set"><div><h2>Who it speaks as</h2><p class="desc">Added to the end of every email, with the opt-out line.</p></div>
+  <div class="panel">
+    <div class="grid2">
+      <div class="field"><label for="identity_name">Name</label><input class="input" id="identity_name" name="identity_name" value="{{.Form.IdentityName}}"></div>
+      <div class="field"><label for="business_name">Business</label><input class="input" id="business_name" name="business_name" value="{{.Form.BusinessName}}"></div>
+    </div>
+    {{template "error" index .Errors "identity"}}
+    <div class="field"><label for="business_address">Business address</label><input class="input" id="business_address" name="business_address" value="{{.Form.BusinessAddress}}"></div>
+    <div class="field"><label for="booking_url">Booking or signup link</label><input class="input" id="booking_url" name="booking_url" value="{{.Form.BookingURL}}" spellcheck="false"></div>
+  </div></section>
+<section class="set"><div><h2>Limits</h2><p class="desc">The bot stops drafting for the day when its budget is spent. It writes only to people in its countries; each country's own rule still applies.</p></div>
+  <div class="panel"><div class="grid2">
+    <div class="field"><label for="budget">Daily model budget</label><input class="input" id="budget" name="budget" value="{{.Form.Budget}}">{{template "error" index .Errors "budget"}}</div>
+    <div class="field"><label for="country">Countries</label><select class="input" id="country" name="country" multiple size="6" style="height:auto">
+      {{- range .Countries}}<option value="{{.Code}}"{{if .Selected}} selected{{end}}>{{.Name}}</option>{{end -}}
+    </select>{{template "error" index .Errors "country"}}</div>
+  </div></div></section>
+{{end}}

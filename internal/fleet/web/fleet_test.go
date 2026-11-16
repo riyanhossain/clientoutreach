@@ -1,6 +1,7 @@
 package web_test
 
 import (
+	"net/http"
 	"strings"
 	"testing"
 	"time"
@@ -178,4 +179,28 @@ func TestBotNameIsEscaped(t *testing.T) {
 			t.Errorf("%s does not show the bot's name escaped", path)
 		}
 	}
+}
+
+func TestRootRedirectsToWelcomeWithNoBots(t *testing.T) {
+	h := newHarness(t)
+	client := *h.srv.Client()
+	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+
+	resp, err := client.Get(h.srv.URL + "/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+
+	if resp.StatusCode != http.StatusSeeOther || resp.Header.Get("Location") != "/welcome" {
+		t.Errorf("answer = %d to %q, want 303 to /welcome", resp.StatusCode, resp.Header.Get("Location"))
+	}
+
+	t.Run("not once a bot exists", func(t *testing.T) {
+		h := newHarness(t, live(1, "Accounting firm leads", accounting))
+
+		if page := h.get(t, "/"); !strings.Contains(page, "<h1>Fleet</h1>") {
+			t.Error("the Fleet screen is not shown once a bot exists")
+		}
+	})
 }

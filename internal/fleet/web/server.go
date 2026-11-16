@@ -1,6 +1,7 @@
 // Package web serves the fleet's screens on the main screen's address
 // (architecture-fleet §11): every bot at a glance, one bot, a new bot, the
-// controls, everything waiting on the owner, and the containers' resources.
+// first run, the controls, everything waiting on the owner, and the
+// containers' resources.
 // Every route sits behind the instance's one gate, web.Gate.
 package web
 
@@ -38,6 +39,8 @@ type App interface {
 	PauseAll(ctx context.Context) error
 	ResumeAll(ctx context.Context) error
 	IsBotAddr(ip netip.Addr) bool
+	ConnectModel(ctx context.Context, slot int, c fleetapp.ModelConnection) (fleetapp.ConnectResult, error)
+	ConnectMailbox(ctx context.Context, slot int, c fleetapp.MailboxConnection) (fleetapp.ConnectResult, error)
 }
 
 type server struct {
@@ -61,6 +64,8 @@ func New(app App, c clock.Clock) http.Handler {
 	mux.HandleFunc("GET /needs-you", s.needsYouPage)
 	mux.HandleFunc("GET /resources", s.resourcesPage)
 	mux.HandleFunc("GET /healthz", healthz)
+	mux.HandleFunc("GET /welcome", s.welcomePage)
+	mux.HandleFunc("POST /welcome/{step}", s.welcomeStep)
 	return refuseBots(app, dashboard.Gate(mux))
 }
 
