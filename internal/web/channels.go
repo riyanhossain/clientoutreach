@@ -24,6 +24,9 @@ type channelsView struct {
 	Ramp           string // where the ramp-up is, or empty once it is over
 	Today          []todaySends
 	Test           *healthResult // set after Test connection
+	// TurnOn offers Turn on email: the channel is disabled and Test
+	// connection just passed. The page itself never logs in to the mailbox.
+	TurnOn         bool
 	Unresolved     []unresolvedRow
 	Days           []int // day of the month of each column, oldest first
 	Bounces, Stops []int
@@ -67,9 +70,15 @@ func (s *Server) testEmail(w http.ResponseWriter, r *http.Request) {
 	s.renderChannels(w, r, &res)
 }
 
+// resumeChannel turns email on, from disabled or stopped, only while the
+// mailbox answers: an "ok" channel that cannot log in would fail every send.
 func (s *Server) resumeChannel(w http.ResponseWriter, r *http.Request) {
 	if r.PathValue("name") != "email" {
 		http.NotFound(w, r)
+		return
+	}
+	if h := s.d.Email.Health(r.Context()); h.Status != "ok" {
+		s.renderChannels(w, r, &healthResult{Message: "Email was not turned on: " + h.Reason + "."})
 		return
 	}
 	if err := s.d.Guard.ResumeChannel(r.Context(), "email"); err != nil {
@@ -159,6 +168,7 @@ func (s *Server) renderChannels(w http.ResponseWriter, r *http.Request, test *he
 		return
 	}
 	v.Test = test
+	v.TurnOn = v.Status == "disabled" && test != nil && test.OK
 	s.render(w, r, "channels/channels", v)
 }
 

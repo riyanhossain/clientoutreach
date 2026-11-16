@@ -4,9 +4,11 @@
 <div class="title-row"><div><h1>Channels</h1>
   <p class="sub">{{if eq .Status "ok"}}<b>Email is working.</b> {{.FirstSent}} of {{.FirstCap}} first contacts sent today.
   {{- else if eq .Status "stopped"}}<b>Email is stopped.</b> {{.Reason}}
-  {{- else}}<b>Email is not set up.</b> Add the mailbox details to secrets.env, then test the connection.{{end}}</p></div>
+  {{- else if .TurnOn}}<b>Email is off.</b> The connection works. Turn email on when you are ready to send.
+  {{- else}}<b>Email is not set up.</b> Fill in secrets.env, then use Test connection.{{end}}</p></div>
   <div class="actions">
     {{- if eq .Status "stopped"}}<form method="post" action="/channels/email/resume"><button class="btn secondary">Resume email</button></form>{{end}}
+    {{- if .TurnOn}}<form method="post" action="/channels/email/resume"><button class="btn primary">Turn on email</button></form>{{end}}
     <form method="post" action="/channels/email/test"><button class="btn outline">Test connection</button></form></div></div>
 {{- with .Test}}
 <p class="small" role="status" style="margin-top:12px;color:var({{if .OK}}--positive{{else}}--negative{{end}})">{{.Message}}</p>
@@ -35,7 +37,7 @@
   <div class="stack">
     <section class="card"><div class="card-h"><h2>Email</h2></div><div class="card-b">
       <dl class="kv" style="grid-template-columns:132px minmax(0,1fr)">
-        <dt>Status</dt><dd>{{if eq .Status "ok"}}<span class="pill pos">Working</span>{{else if eq .Status "stopped"}}<span class="pill neg">Stopped</span>{{else}}<span class="pill">Not set up</span>{{end}}</dd>
+        <dt>Status</dt><dd>{{if eq .Status "ok"}}<span class="pill pos">Working</span>{{else if eq .Status "stopped"}}<span class="pill neg">Stopped</span>{{else if .TurnOn}}<span class="pill">Off</span>{{else}}<span class="pill">Not set up</span>{{end}}</dd>
         {{- with .Reason}}<dt>Why</dt><dd>{{.}}</dd>{{end}}
         <dt>Last send</dt><dd class="num">{{.LastSuccess}}</dd>
         <dt>Today's cap</dt><dd class="num">{{.FirstCap}} <span class="muted">{{.Ramp}}</span></dd>
