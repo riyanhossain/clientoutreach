@@ -50,6 +50,7 @@
         <div class="actions"><button class="btn outline sm">Save changes</button>{{if .Saved}}<span class="small muted" role="status" style="align-self:center">Saved.{{if not .Problems}} No problems found.{{end}}</span>{{end}}</div>
       </form>
       {{- with .Footer}}<div class="msg-foot" style="white-space:pre-line">{{.}}</div><p class="small muted" style="margin-top:6px">Added by the bot. It can't be edited.</p>{{end}}
+      {{- if .SameFooter}}<p class="small muted" style="margin-top:10px">Ends with the same name, address and opt-out line.</p>{{end}}
       {{- end}}
     </article>
     {{- end}}

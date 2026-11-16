@@ -47,6 +47,7 @@ type messageView struct {
 	Subject, Body, Footer string
 	Words                 int
 	Locked, Saved         bool
+	SameFooter            bool // the footer is the one shown under an earlier step
 	Problems              []string
 }
 
@@ -96,6 +97,9 @@ func (s *Server) itemView(ctx context.Context, id int64) (itemView, error) {
 		mv.Heading = "Your answer"
 		if !v.Reply {
 			mv.Heading, mv.Planned = fmt.Sprintf("Step %d", m.StepNo), plannedDay(offsets[m.StepNo], now)
+		}
+		if mv.Footer != "" && len(v.Messages) > 0 {
+			mv.Footer, mv.SameFooter = "", true
 		}
 		v.Blocked = v.Blocked || mv.Locked || len(mv.Problems) > 0
 		v.Messages = append(v.Messages, mv)
