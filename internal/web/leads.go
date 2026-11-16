@@ -77,9 +77,12 @@ func (s *Server) renderLeads(w http.ResponseWriter, r *http.Request, add url.Val
 		s.fail(w, r, err)
 		return
 	}
-	for _, st := range allStages {
-		v.Stages = append(v.Stages, option{Value: string(st), Label: stageLabel(st), Selected: q.Get("stage") == string(st)})
+	goal, err := s.d.Settings.BotGoal(ctx)
+	if err != nil {
+		s.fail(w, r, err)
+		return
 	}
+	v.Stages = stageOptions(q.Get("stage"), goal)
 	if len(list) > leadsPerPage {
 		list = list[:leadsPerPage]
 		v.Next = pageLink(q, page+1)
@@ -97,7 +100,7 @@ func (s *Server) renderLeads(w http.ResponseWriter, r *http.Request, add url.Val
 	}
 	for _, l := range list {
 		row := leadRow{ID: l.ID, Name: l.Name, Domain: l.Domain, Country: l.Country, Segment: l.Segment,
-			Source: l.Source, Stage: stageLabel(l.Stage), StageClass: stageClass(l.Stage), Score: "–",
+			Source: l.Source, Stage: goalStageLabel(l.Stage, goal), StageClass: stageClass(l.Stage), Score: "–",
 			Updated: when(l.UpdatedAt, now)}
 		if l.Score > 0 || l.ScoreReason != "" {
 			row.Score = strconv.Itoa(l.Score)
@@ -217,6 +220,24 @@ func stageLabel(st leads.Stage) string {
 		}
 		return strings.ToUpper(s[:1]) + s[1:]
 	}
+}
+
+// stageOptions lists every stage for the filter, named for the bot's goal.
+func stageOptions(selected, goal string) []option {
+	var out []option
+	for _, st := range allStages {
+		out = append(out, option{Value: string(st), Label: goalStageLabel(st, goal), Selected: selected == string(st)})
+	}
+	return out
+}
+
+// goalStageLabel names the last pipeline stage by the bot's goal: a call for
+// book_calls, a signup for get_signups (architecture-fleet §8).
+func goalStageLabel(st leads.Stage, goal string) string {
+	if st == leads.StageCallBooked && goal == "get_signups" {
+		return "Signed up"
+	}
+	return stageLabel(st)
 }
 
 // stageClass is a stage's pill colour: green for good news, blue for a

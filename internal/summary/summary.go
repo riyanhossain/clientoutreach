@@ -1,0 +1,213 @@
+// Package summary computes an instance's counts and money for the fleet's
+// screens from its own database (architecture-fleet §7). A summary never
+// carries a lead's name, an address, a domain or message text.
+package summary
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/riyanhossain/clientoutreach/internal/actionlog"
+	"github.com/riyanhossain/clientoutreach/internal/approval"
+	"github.com/riyanhossain/clientoutreach/internal/clock"
+	"github.com/riyanhossain/clientoutreach/internal/config"
+	"github.com/riyanhossain/clientoutreach/internal/fleetclient"
+	"github.com/riyanhossain/clientoutreach/internal/llm"
+	"github.com/riyanhossain/clientoutreach/internal/notify"
+	"github.com/riyanhossain/clientoutreach/internal/safety"
+	"github.com/riyanhossain/clientoutreach/internal/settings"
+	"github.com/riyanhossain/clientoutreach/internal/store"
+)
+
+// Service builds summaries.
+type Service struct {
+	db        *sql.DB
+	settings  *settings.Store
+	guard     *safety.Guard
+	approvals *approval.Service
+	notify    *notify.Notifier
+	clock     clock.Clock
+	secrets   config.Secrets // only whether a value is set is ever read
+}
+
+// New returns a Service over the instance's database. sec is version 1's
+// secrets file, read until the secrets store replaces it (CO-040).
+func New(db *sql.DB, st *settings.Store, g *safety.Guard, c clock.Clock, sec config.Secrets) *Service {
+	return &Service{db: db, settings: st, guard: g, clock: c, secrets: sec,
+		approvals: approval.New(db, st, actionlog.New(db, c), c), notify: notify.New(db, c)}
+}
+
+// Now returns the summary as of now. Slot and Version are the caller's: the
+// database knows neither.
+func (s *Service) Now(ctx context.Context) (fleetclient.Summary, error) {
+	var sum fleetclient.Summary
+	now := s.clock.Now()
+	dayStart, err := s.dayStart(ctx, now)
+	if err != nil {
+		return sum, err
+	}
+	for _, fill := range []func(context.Context, *fleetclient.Summary, time.Time, time.Time) error{
+		s.fillBot, s.fillToday, s.fillNeedsYou, s.fillSpend, s.fillLeadSupply, s.fillSenders, s.fillSetup,
+		s.fillLastError,
+	} {
+		if err := fill(ctx, &sum, now, dayStart); err != nil {
+			return fleetclient.Summary{}, fmt.Errorf("building the fleet summary: %w", err)
+		}
+	}
+	return sum, nil
+}
+
+// dayStart is midnight of now's day in the working-hours timezone, the
+// owner's local day that budgets and caps also follow.
+func (s *Service) dayStart(ctx context.Context, now time.Time) (time.Time, error) {
+	w, err := s.settings.WorkingHours(ctx)
+	if err != nil {
+		return time.Time{}, err
+	}
+	loc, err := time.LoadLocation(w.Timezone)
+	if err != nil {
+		return time.Time{}, fmt.Errorf("loading the working hours time zone: %w", err)
+	}
+	y, m, d := now.In(loc).Date()
+	return time.Date(y, m, d, 0, 0, 0, 0, loc), nil
+}
+
+func (s *Service) fillBot(ctx context.Context, sum *fleetclient.Summary, _, _ time.Time) error {
+	var err error
+	if sum.Name, err = s.settings.BotName(ctx); err != nil {
+		return err
+	}
+	if sum.Goal, err = s.settings.BotGoal(ctx); err != nil {
+		return err
+	}
+	paused, err := s.settings.Paused(ctx)
+	if err != nil {
+		return err
+	}
+	sum.State = "running"
+	if paused {
+		sum.State = "paused"
+	}
+	var started sql.NullInt64
+	if err := s.db.QueryRowContext(ctx, `SELECT MAX(started_at) FROM uptime_spans`).Scan(&started); err != nil {
+		return fmt.Errorf("reading the start time: %w", err)
+	}
+	if started.Valid {
+		sum.StartedAt = store.FromMs(started.Int64)
+	}
+	return nil
+}
+
+func (s *Service) fillToday(ctx context.Context, sum *fleetclient.Summary, now, dayStart time.Time) error {
+	since, month := store.Ms(dayStart), store.Ms(now.AddDate(0, 0, -30))
+	err := s.db.QueryRowContext(ctx, `SELECT
+		(SELECT COUNT(*) FROM leads WHERE created_at >= ?),
+		(SELECT COUNT(*) FROM send_ledger WHERE channel = 'email' AND confirmed_at >= ?),
+		(SELECT COUNT(*) FROM messages WHERE direction = 'in' AND created_at >= ?),
+		(SELECT COUNT(*) FROM messages WHERE direction = 'in' AND classification = 'interested' AND created_at >= ?),
+		(SELECT COUNT(*) FROM messages WHERE direction = 'in' AND classification = 'interested' AND created_at >= ?)`,
+		since, since, since, since, month).Scan(&sum.Today.LeadsFound, &sum.Today.EmailsSent, &sum.Today.Replies,
+		&sum.Today.Positive, &sum.Positive30d)
+	if err != nil {
+		return fmt.Errorf("counting today's work: %w", err)
+	}
+	sum.Today.EmailCapacity, _, err = s.guard.EffectiveCap(ctx, "email", "first_contact")
+	return err
+}
+
+func (s *Service) fillNeedsYou(ctx context.Context, sum *fleetclient.Summary, now, _ time.Time) error {
+	var err error
+	if sum.NeedsYou.Approvals, sum.NeedsYou.Urgent, err = s.approvals.Counts(ctx); err != nil {
+		return err
+	}
+	// A reply item waits on the owner like Counts' items do: pending, or
+	// snoozed until a time that has come.
+	err = s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM approval_items WHERE kind = 'reply'
+		AND (status = 'pending' OR (status = 'snoozed' AND snoozed_until <= ?))`,
+		store.Ms(now)).Scan(&sum.NeedsYou.Replies)
+	if err != nil {
+		return fmt.Errorf("counting replies to approve: %w", err)
+	}
+	if sum.NeedsYou.Alerts, err = s.notify.UnreadCount(ctx); err != nil {
+		return err
+	}
+	unresolved, err := s.guard.Unresolved(ctx)
+	sum.NeedsYou.UnresolvedSends = len(unresolved)
+	return err
+}
+
+func (s *Service) fillSpend(ctx context.Context, sum *fleetclient.Summary, now, dayStart time.Time) error {
+	err := s.db.QueryRowContext(ctx, `SELECT COALESCE(SUM(input_tokens), 0), COALESCE(SUM(output_tokens), 0)
+		FROM llm_calls WHERE at >= ?`, store.Ms(dayStart)).Scan(&sum.TokensToday.In, &sum.TokensToday.Out)
+	if err != nil {
+		return fmt.Errorf("counting today's tokens: %w", err)
+	}
+	if sum.CostTodayMicros, err = llm.SpendSince(ctx, s.db, dayStart); err != nil {
+		return err
+	}
+	if sum.Cost30dMicros, err = llm.SpendSince(ctx, s.db, now.AddDate(0, 0, -30)); err != nil {
+		return err
+	}
+	sum.BudgetMicros, err = s.settings.DailyBudgetMicros(ctx)
+	return err
+}
+
+func (s *Service) fillLeadSupply(ctx context.Context, sum *fleetclient.Summary, now, _ time.Time) error {
+	err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM leads WHERE stage = 'qualified'
+		AND NOT EXISTS (SELECT 1 FROM enrollments WHERE enrollments.lead_id = leads.id)`).
+		Scan(&sum.LeadSupply.QualifiedWaiting)
+	if err != nil {
+		return fmt.Errorf("counting qualified leads: %w", err)
+	}
+	sum.LeadSupply.CapacityTomorrow, _, err = s.guard.EffectiveCapAt(ctx, "email", "first_contact",
+		now.Add(24*time.Hour))
+	return err
+}
+
+// fillSenders counts the one email channel until the sending pool (R3)
+// brings several senders.
+func (s *Service) fillSenders(ctx context.Context, sum *fleetclient.Summary, _, _ time.Time) error {
+	st, err := s.guard.ChannelState(ctx, "email")
+	if err != nil {
+		return err
+	}
+	switch st.Status {
+	case "stopped":
+		sum.Senders.Paused = 1
+	case "ok":
+		_, ramping, err := s.guard.EffectiveCap(ctx, "email", "first_contact")
+		if err != nil {
+			return err
+		}
+		if ramping {
+			sum.Senders.Ramping = 1
+		} else {
+			sum.Senders.Healthy = 1
+		}
+	}
+	return nil
+}
+
+// fillSetup reports a model connection when the key is set and a model is
+// chosen for scoring and for drafting, and a sender when the mailbox has an
+// address and a password.
+func (s *Service) fillSetup(ctx context.Context, sum *fleetclient.Summary, _, _ time.Time) error {
+	sum.Setup.Sender = s.secrets.EmailAddress != "" && s.secrets.EmailAppPassword != ""
+	if s.secrets.OpenRouterAPIKey == "" {
+		return nil
+	}
+	for _, task := range []string{"score", "draft"} {
+		_, err := s.settings.ModelFor(ctx, task)
+		if errors.Is(err, settings.ErrNoModel) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+	}
+	sum.Setup.Model = true
+	return nil
+}

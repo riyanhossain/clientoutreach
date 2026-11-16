@@ -297,3 +297,19 @@ func (f campaignFixture) message(t *testing.T, id int64) message.Message {
 	}
 	return m
 }
+
+func TestGrowAudienceCannotTurnEmailOn(t *testing.T) {
+	f := newCampaignFixture(t) // the mailbox answers, so only the goal refuses
+	if err := f.settings.SetBot(t.Context(), "Example bot", "grow_audience"); err != nil {
+		t.Fatalf("SetBot: %v", err)
+	}
+
+	page := text(okBody(t, f.postForm(t, "/channels/email/resume", "/channels", url.Values{})))
+
+	if !strings.Contains(page, "Email stays off: this bot's goal is to grow an audience, which uses posts and replies, not cold email.") {
+		t.Errorf("a refused turn-on reads:\n%s", page)
+	}
+	if state, err := f.guard.ChannelState(t.Context(), "email"); err != nil || state.Status != "disabled" {
+		t.Errorf("email state after a refused turn-on: %+v, %v; want disabled", state, err)
+	}
+}

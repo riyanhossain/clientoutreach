@@ -20,6 +20,7 @@ import (
 	"github.com/riyanhossain/clientoutreach/internal/safety"
 	"github.com/riyanhossain/clientoutreach/internal/settings"
 	"github.com/riyanhossain/clientoutreach/internal/sources/osm"
+	"github.com/riyanhossain/clientoutreach/internal/summary"
 )
 
 // Deps are the packages the dashboard reads from and acts through.
@@ -40,6 +41,11 @@ type Deps struct {
 	Messages  *message.Store
 	Container bool   // OUTREACH_CONTAINER=1: ListenAndServe accepts any address
 	Version   string // reported by GET /healthz
+	// FleetToken is OUTREACH_FLEET_TOKEN: the /fleet/v1/ routes exist only
+	// when it is set, and every call must carry it.
+	FleetToken string
+	BotSlot    int              // OUTREACH_BOT_SLOT, reported in the fleet summary
+	Summary    *summary.Service // the fleet summary
 }
 
 func (s *Server) routes(mux *http.ServeMux) {
@@ -76,4 +82,7 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /messages/{id}/edit", s.editMessage)
 	mux.HandleFunc("GET /inbox", s.inboxPage)
 	mux.HandleFunc("GET /healthz", s.healthz)
+	if s.d.FleetToken != "" {
+		s.fleetRoutes(mux)
+	}
 }

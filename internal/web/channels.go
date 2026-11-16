@@ -72,9 +72,20 @@ func (s *Server) testEmail(w http.ResponseWriter, r *http.Request) {
 
 // resumeChannel turns email on, from disabled or stopped, only while the
 // mailbox answers: an "ok" channel that cannot log in would fail every send.
+// A bot growing an audience never sends cold email (architecture-fleet §8).
 func (s *Server) resumeChannel(w http.ResponseWriter, r *http.Request) {
 	if r.PathValue("name") != "email" {
 		http.NotFound(w, r)
+		return
+	}
+	goal, err := s.d.Settings.BotGoal(r.Context())
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if goal == "grow_audience" {
+		s.renderChannels(w, r, &healthResult{Message: "Email stays off: this bot's goal is to grow an audience, " +
+			"which uses posts and replies, not cold email."})
 		return
 	}
 	if h := s.d.Email.Health(r.Context()); h.Status != "ok" {

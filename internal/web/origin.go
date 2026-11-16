@@ -4,17 +4,20 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"strings"
 )
 
 // checkOrigin guards every request. The Host must be a loopback name, so a
 // page on another domain that re-resolves to 127.0.0.1 (DNS rebinding) can
 // neither read the dashboard nor match itself as the origin. A POST must also
 // come from a page of this dashboard, so another site open in the browser
-// cannot trigger an action (architecture §8). /healthz alone skips the check,
-// so Docker and the fleet can probe it by any name; it reveals only the version.
+// cannot trigger an action (architecture §8). /healthz and /fleet/v1/ skip
+// the check, so Docker and the fleet can reach them by the container's name:
+// /healthz reveals only the version, and every /fleet/v1/ call needs the
+// fleet's token instead (architecture-fleet §7).
 func checkOrigin(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/healthz" {
+		if r.URL.Path == "/healthz" || strings.HasPrefix(r.URL.Path, "/fleet/v1/") {
 			next.ServeHTTP(w, r)
 			return
 		}

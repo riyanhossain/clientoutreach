@@ -235,3 +235,26 @@ func TestLeadTextIsEscaped(t *testing.T) {
 		t.Error("site finding not shown escaped")
 	}
 }
+
+func TestGoalLabelsLastStage(t *testing.T) {
+	cases := []struct{ goal, want, not string }{
+		{"book_calls", "Call booked", "Signed up"},
+		{"get_signups", "Signed up", "Call booked"},
+	}
+	for _, c := range cases {
+		t.Run(c.goal, func(t *testing.T) {
+			f := newScreenFixture(t)
+			if err := f.settings.SetBot(t.Context(), "Example bot", c.goal); err != nil {
+				t.Fatalf("SetBot: %v", err)
+			}
+			l := f.addLead(t, leads.NewLead{Name: "Example Dental", Segment: "A", Country: "US"})
+			f.exec(t, `UPDATE leads SET stage = 'call_booked' WHERE id = ?`, l.ID)
+
+			page := text(f.get(t, "/leads"))
+
+			if !strings.Contains(page, c.want) || strings.Contains(page, c.not) {
+				t.Errorf("with goal %s the last stage should read %q, never %q:\n%s", c.goal, c.want, c.not, page)
+			}
+		})
+	}
+}

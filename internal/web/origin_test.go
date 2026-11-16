@@ -84,3 +84,18 @@ func mustURL(t *testing.T, raw string) *url.URL {
 	}
 	return u
 }
+
+// Only /fleet/v1/ and /healthz answer for any Host; a path that merely looks
+// like them keeps the loopback-host rule.
+func TestHostRuleExemptsOnlyFleetPrefixAndHealth(t *testing.T) {
+	f := newFleetFixture(t)
+	for _, path := range []string{"/fleet/v1", "/fleet/v2/summary", "/fleetv1/summary", "/settings"} {
+		resp := f.fleetCall(t, http.MethodGet, path, "Bearer "+fleetToken, "bot-1:7878", "")
+		if resp.StatusCode != http.StatusForbidden {
+			t.Errorf("GET %s for Host bot-1:7878: status %d, want 403", path, resp.StatusCode)
+		}
+	}
+	if resp := f.fleetCall(t, http.MethodGet, "/healthz", "", "bot-1:7878", ""); resp.StatusCode != http.StatusOK {
+		t.Errorf("GET /healthz for Host bot-1:7878: status %d, want 200", resp.StatusCode)
+	}
+}
