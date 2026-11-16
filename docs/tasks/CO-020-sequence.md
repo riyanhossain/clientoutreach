@@ -20,7 +20,7 @@ Once a sequence is approved, this package decides when each step goes out and se
 `internal/sequence/runner.go`, `internal/sequence/send.go`, `internal/sequence/jobs.go`.
 
 ## Change
-1. **`New`** takes the message store, campaign service, leads service, guard, a `channel.Sender`, the job queue, notifier, action log, clock, and a `Refresher`:
+1. **`New`** takes, in this order, `*sql.DB`, the settings store, the message store, campaign service, leads service, guard, a `channel.Sender`, the job queue, notifier, action log, clock, and a `Refresher` (PM decision, 2026-11-16):
 
    ```go
    type Refresher interface{ Refresh(ctx context.Context) error } // reads the mailbox now; implemented by inbox
@@ -57,6 +57,8 @@ Once a sequence is approved, this package decides when each step goes out and se
 May edit `internal/sequence/**` and the shared registry files.
 
 ## Acceptance
+- [ ] Approved replies (decided 2026-11-16): the tick schedules approved outbound messages with no enrolment at `guard.NextSlot(email, reply)`, and `message.send` sends them with action `reply` and `InReplyTo`/`References` through the same guard path, skipping only the enrolment checks. Tests: `TestApprovedReplyIsScheduledAndSentAsReply`, `TestReplyToSuppressedLeadIsBlocked`.
+- [ ] Status writes are conditional SQL (`WHERE status = …`), and the enrolment is completed in the same transaction as the last step's `sent`. Test: `TestTickDoesNotRescheduleAStoppedMessage`.
 - [ ] `TestApprovedSequenceSendsOnDaysZeroFourAndTen`: drive the clock; three messages arrive at the fake SMTP server on the right days inside working hours; the enrolment ends `completed`; the lead is `contacted`.
 - [ ] `TestStepTwoWaitsForStepOneToBeSent`.
 - [ ] `TestNoBurstAfterLongSleep` (review focus 1): ten sequences approved, clock advanced three days, one tick → exactly one send enqueued; the rest are re-slotted.
