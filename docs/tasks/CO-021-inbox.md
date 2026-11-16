@@ -53,7 +53,7 @@ The bot reads replies to its own emails, matches each to a lead, stops the seque
 8. Register the handlers and schedule in `wire.go`, and pass the inbox as the sequence runner's `Refresher`.
 
 ## Interfaces
-- **Consumes:** `channel.Fetcher`, `message.Store`, `message.Validate`, `leads.Service`, `campaign.Service.StopForLead`, `safety.Guard` (`Suppress`, `ChannelState`), `approval.Service.Submit`, `llm.Client`, `settings.Store`, `notify.Notifier`, `jobs.Queue`, `actionlog.Log`.
+- **Consumes:** `channel.Fetcher`, `message.Store`, `message.Validate`, `leads.Service`, `campaign.Service.StopForLead`, `safety.Guard` (`Suppress`, `ChannelState`), `approval.Service.SubmitTx` (insert each reply draft and submit it in one transaction), `llm.Client`, `settings.Store`, `notify.Notifier`, `jobs.Queue`, `actionlog.Log`.
 - **Produces:** `inbox.New`, `(*Service).Refresh`, the `inbox.poll`, `inbox.classify` and `inbox.followup` handlers, `func (s *Service) IsBotThread(ctx context.Context, messageIDs []string) bool` (for `email.Config.IsBotThread`).
 
 ## Constraints
