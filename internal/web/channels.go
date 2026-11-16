@@ -225,21 +225,18 @@ func (s *Server) addTodaysSends(ctx context.Context, v *channelsView, now time.T
 }
 
 // firstContactCap is today's email first-contact cap as safety.Guard enforces
-// it and, while the ramp-up holds it below the configured cap, a note saying
-// so. The guard computes the cap, so the screen cannot drift from it.
+// it and, while the ramp-up is in progress, a note saying so. The guard
+// computes the cap, so the screen cannot drift from it.
 func (s *Server) firstContactCap(ctx context.Context) (int, string, error) {
-	limit, err := s.d.Guard.EffectiveCap(ctx, "email", "first_contact")
-	if err != nil {
-		return 0, "", err
+	limit, ramping, err := s.d.Guard.EffectiveCap(ctx, "email", "first_contact")
+	if err != nil || !ramping {
+		return limit, "", err
 	}
 	configured, err := s.d.Settings.CapFor(ctx, "email", "first_contact")
 	if err != nil {
 		return 0, "", err
 	}
-	if limit < configured {
-		return limit, fmt.Sprintf("Ramping up: %d of %d per day", limit, configured), nil
-	}
-	return limit, "", nil
+	return limit, fmt.Sprintf("Ramping up: %d of %d per day", limit, configured), nil
 }
 
 // daysBetween is how many calendar days b is after a, in b's location.
