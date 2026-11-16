@@ -59,6 +59,7 @@ If a task file and this document disagree, this document wins; tell the coordina
 - Each bot's secrets file is mounted read-only from `./secrets/bot-N.env` on the Mac to the path in `OUTREACH_SECRETS`.
 - Every service restarts unless stopped.
 - **Networks.** `control` joins `fleet` and `docker-proxy` only. Each bot has its own network, `bot-N-net`, shared only with `fleet`. A bot reaches the fleet's internal API and the internet, never another bot or the Docker proxy (invariants 11 and 12). Every bot holds the shared token, so separate networks, not the token or the `Host` check, are what keep bots apart.
+- **The fleet's main screen refuses bots.** The fleet joins every `bot-N-net`, so its main screen is reachable from bots, where a forged `Host` and `Origin` would pass `web.Gate`. The main screen therefore answers 403 to any request whose source address belongs to a bot container (from the Docker listing; `fleet/app.IsBotAddr`). Published-port traffic never comes from a bot's address, and every bot service drops all capabilities (`cap_drop: [ALL]`), so a bot cannot forge its source address.
 - Later releases add containers with roles `service` (search, page reading, publishing) and `env` (browsers).
 
 ## 4. Packages
@@ -135,7 +136,9 @@ func (c *Client) Start(ctx, name string) error
 func (c *Client) Stop(ctx, name string) error
 func (c *Client) Restart(ctx, name string) error
 
-// fleet/app: the main screen is passed in, because fleet/web imports fleet/app
+// fleet/app: the main screen is passed in, because fleet/web imports fleet/app. At start, with an empty register,
+// bot-1 is adopted only when its summary shows it is set up (Setup.Model or Setup.Sender): a version 1 bot always
+// has its secrets file, a fresh one has neither, so a fresh install reaches the first run.
 func (a *App) Run(ctx, screen http.Handler) error
 func (a *App) Samples(ctx, container string, since time.Time) ([]fleet.Sample, error) // resource history for the screens
 
@@ -143,7 +146,7 @@ func (a *App) Samples(ctx, container string, since time.Time) ([]fleet.Sample, e
 func TargetCountries() []Country
 
 // fleet/web: App is a small interface declared here (the app methods the screens use), satisfied by *fleet/app.App
-func New(app App, c clock.Clock) http.Handler
+func New(app App, c clock.Clock) http.Handler // also answers GET /healthz with 200 {"ok":true} for the image's HEALTHCHECK
 
 // web (instance): web.Deps also gains FleetPublicURL string, set only when OUTREACH_FLEET_URL is set
 // (from OUTREACH_FLEET_PUBLIC_URL, default http://127.0.0.1:7878/); the frame shows the bot's name and "All bots" only then.
