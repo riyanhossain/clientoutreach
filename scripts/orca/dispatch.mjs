@@ -751,6 +751,24 @@ function followUpProblems(pr) {
     : ['--follow-up needs the PR labelled follow-up'];
 }
 
+// With CI skipped, nothing builds a PR merged with the current main, so the implementer's local `make verify` only counts if
+// it ran on top of that main: the PR head must contain origin/main (#79: two PRs that each passed alone broke main together).
+function behindMainProblems(pr) {
+  if (!flag('--skip-ci')) {
+    return [];
+  }
+  try {
+    fetchOrigin();
+    execFileSync('git', ['-C', ROOT, 'fetch', 'origin', pr.headRefName, '--quiet'], { stdio: 'ignore' });
+    execFileSync('git', ['-C', ROOT, 'merge-base', '--is-ancestor', BASE_REF, pr.headRefOid], { stdio: 'ignore' });
+    return [];
+  } catch {
+    return [
+      `branch does not contain the current ${BASE_REF}: with CI skipped, the implementer rebases, re-runs make verify and pushes`,
+    ];
+  }
+}
+
 function gate(task, repo) {
   const prNumber = option('--pr') ?? fail('--gate needs --pr <number>');
   const followUp = flag('--follow-up');
@@ -774,6 +792,7 @@ function gate(task, repo) {
       ? []
       : [`PR does not close #${issue}`]),
     ...ci.blockers,
+    ...behindMainProblems(pr),
     ...outOfScope.map((p) => `outside owns: ${p}`),
     ...(followUp ? followUpProblems(pr) : reviewProblems(task, repo, prNumber, pr.headRefOid)),
   ];
