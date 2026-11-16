@@ -83,6 +83,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .status-row { display: flex; align-items: center; gap: 8px; padding: 10px 8px 0; margin-top: 8px; border-top: 1px solid var(--border); }
 .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--positive); flex: none; }
 .dot.off { background: var(--negative); }
+.dot.idle { background: var(--control); }
 .topbar { display: none; }
 
 .canvas { padding: 32px var(--pad) 48px; min-width: 0; }
@@ -151,6 +152,9 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 td.id { font-weight: 500; }
 td .two { display: block; font-weight: 400; color: var(--muted); font-size: var(--fs-small); line-height: 16px; }
 tr.sel td { background: var(--raised); }
+.tight th, .tight td { padding-left: 10px; padding-right: 10px; }
+.tight th:first-child, .tight td:first-child { padding-left: var(--card-pad); }
+.tight th:last-child, .tight td:last-child { padding-right: var(--card-pad); }
 .m-sub { display: none; }
 .rows > * { display: flex; align-items: center; gap: 12px; min-height: var(--row); padding: 8px var(--card-pad); border-top: 1px solid var(--rule); }
 .clip { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

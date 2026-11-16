@@ -92,6 +92,9 @@ const ICONS = {
   search: '<circle cx="7" cy="7" r="4.2"/><path d="M10.2 10.2l3.3 3.3"/>',
   chevron: '<path d="M4.5 6.5L8 10l3.5-3.5"/>',
   menu: '<path d="M2.5 4.5h11M2.5 8h11M2.5 11.5h11"/>',
+  fleet: '<path d="M8 2.5l5.5 3L8 8.5 2.5 5.5z"/><path d="M2.5 9l5.5 3 5.5-3"/>',
+  resources: '<rect x="2.5" y="3" width="11" height="4" rx="1"/><rect x="2.5" y="9" width="11" height="4" rx="1"/><path d="M5 5h.01M5 11h.01"/>',
+  plus: '<path d="M8 3.5v9M3.5 8h9"/>',
 };
 const icon = (name, size = 16) =>
   `<svg width="${size}" height="${size}" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name]}</svg>`;
@@ -144,7 +147,8 @@ const NAV_BOT = [['channels', 'Channels', 'channels.html'], ['costs', 'Costs', '
 const navLink = (current) => ([id, label, href, count]) =>
   `<a href="${href}" ${id === current ? 'aria-current="page"' : ''}>${icon(id)}<span>${label}</span>${count ? `<span class="count">${count}</span>` : ''}</a>`;
 
-function page(file, { nav, title, body, theme = 'light' }) {
+const BOT_NAME = 'Web clients, Austin';
+function page(file, { nav, title, body, theme = 'light', side = '' }) {
   const html = `<!doctype html>
 <html lang="en" data-theme="${theme}">
 <head>
@@ -157,16 +161,17 @@ function page(file, { nav, title, body, theme = 'light' }) {
 </head>
 <body>
 <div class="app">
-  <aside class="side">
-    <a class="brand" href="overview.html">${mark()}<b>Outreach</b></a>
-    <p class="scope small muted">${esc(OWNER.business)}</p>
+  <aside class="side">${side || `
+    <a class="brand" href="fleet.html">${mark()}<b>Outreach</b></a>
+    <p class="scope small muted">${esc(BOT_NAME)}</p>
+    <nav class="nav" aria-label="Fleet" style="margin-bottom:12px">${navLink(nav)(['fleet', 'All bots', 'fleet.html'])}</nav>
     <nav class="nav" aria-label="Main">${NAV.map(navLink(nav)).join('')}</nav>
     <p class="nav-label">The bot</p>
     <nav class="nav" aria-label="The bot">${NAV_BOT.map(navLink(nav)).join('')}</nav>
     <div class="side-foot">
       <nav class="nav" aria-label="Settings">${navLink(nav)(['settings', 'Settings', 'settings.html'])}</nav>
       <p class="status-row small muted"><span class="dot"></span>Running since 08:02</p>
-    </div>
+    </div>`}
   </aside>
   <div>
     <header class="topbar"><a class="brand" href="overview.html">${mark()}<b>Outreach</b></a><button class="btn text" aria-label="Open menu">${icon('menu', 20)}</button></header>
@@ -592,6 +597,154 @@ ${titleRow('Foundations', `<b>Achromatic ledger.</b> The chrome holds no colour;
 </div>`;
 }
 
+
+// ------------------------------------------------------------------ Fleet (version 2)
+const BOTS = [
+  { slug: 'web', name: BOT_NAME, goal: 'Book calls', state: 'Running', sent: sentToday, cap: capToday, ready: 37, capTomorrow: 15, replies: 2, needs: waiting, tokIn: 412, tokOut: 38, cents: spendToday, budget: BUDGET, cpu: 2.1, mem: 48, netIn: 18, netOut: 6, senders: '1 ramping', href: 'overview.html' },
+  { slug: 'acct', name: 'Accounting firm leads', goal: 'Book calls', state: 'Running', sent: 22, cap: 45, ready: 18, capTomorrow: 51, replies: 1, needs: 12, tokIn: 655, tokOut: 61, cents: 31, budget: 150, cpu: 3.8, mem: 52, netIn: 31, netOut: 11, senders: '1 healthy, 2 ramping', href: 'fleet-bot.html' },
+  { slug: 'app', name: 'Invoicing app launch', goal: 'Get signups', state: 'Running', sent: 12, cap: 30, ready: 64, capTomorrow: 30, replies: 0, needs: 3, tokIn: 180, tokOut: 22, cents: 9, budget: 100, cpu: 1.2, mem: 44, netIn: 9, netOut: 3, senders: '2 ramping', href: '#' },
+  { slug: 'aud', name: 'Studio audience', goal: 'Grow audience', state: 'Paused', sent: 0, cap: 0, ready: null, capTomorrow: 0, replies: 0, needs: 0, tokIn: 0, tokOut: 0, cents: 0, budget: 50, cpu: 0.1, mem: 41, netIn: 0, netOut: 0, senders: 'No email', href: '#' },
+];
+const FLEET_SVC = { cpu: 0.4, mem: 38 };
+const MAX_BOTS = 5;
+const fleetNeeds = sum(BOTS, 'needs');
+const fleetSent = sum(BOTS, 'sent');
+const fleetCap = sum(BOTS, 'cap');
+const fleetCents = sum(BOTS, 'cents');
+const fleetBudget = sum(BOTS, 'budget');
+const fleetTokIn = sum(BOTS, 'tokIn');
+const fleetTokOut = sum(BOTS, 'tokOut');
+const stackMem = sum(BOTS, 'mem') + FLEET_SVC.mem;
+const stackCpu = Math.round((sum(BOTS, 'cpu') + FLEET_SVC.cpu) * 10) / 10;
+assert.equal(BOTS[0].needs, waiting);
+assert.equal(fleetNeeds, 23);
+const STATE_PILL = { Running: 'pos', Paused: '', Stopped: 'neg', Planning: 'data', Draft: '' };
+const kTok = (k) => (k >= 1000 ? `${(k / 1000).toFixed(2)}M` : `${k}k`);
+const miniTrack = (a, b) => `<span class="track" style="display:block;width:96px;margin-top:6px"><i style="width:${b ? Math.min((a / b) * 100, 100) : 0}%"></i></span>`;
+
+const fleetSide = (current) => `
+    <a class="brand" href="fleet.html">${mark()}<b>Outreach</b></a>
+    <p class="scope small muted">${esc(OWNER.name)}'s bots</p>
+    <nav class="nav" aria-label="Fleet">${[['fleet', 'Fleet', 'fleet.html'], ['approvals', 'Needs you', '#', fleetNeeds], ['resources', 'Resources', '#']].map(navLink(current)).join('')}</nav>
+    <p class="nav-label">Bots, ${BOTS.length} of ${MAX_BOTS}</p>
+    <nav class="nav" aria-label="Bots">${BOTS.map((b) => `<a href="${b.href}" ${current === b.slug ? 'aria-current="page"' : ''}><span class="dot ${b.state === 'Running' ? '' : 'idle'}" style="margin:0 5px"></span><span class="clip">${esc(b.name)}</span>${b.needs ? `<span class="count">${b.needs}</span>` : ''}</a>`).join('')}<a href="fleet-new-bot.html" ${current === 'new' ? 'aria-current="page"' : ''}>${icon('plus')}<span>Add a bot</span></a></nav>
+    <div class="side-foot">
+      <nav class="nav" aria-label="Settings">${navLink(current)(['settings', 'Fleet settings', '#'])}</nav>
+      <p class="status-row small muted"><span class="dot"></span>${BOTS.filter((b) => b.state === 'Running').length} of ${BOTS.length} bots running</p>
+    </div>`;
+
+function memChart() {
+  const W = 700, H = 276, L = 52, R = 12, T = 14, B = 28, MAX = 300;
+  // Stack memory in MB, one point per hour for 24 hours; the last point is now.
+  const pts = [181, 181, 180, 180, 181, 180, 181, 182, 205, 214, 219, 221, 220, 222, 224, 221, 219, 222, 225, 223, 220, 219, 221, stackMem];
+  const x = (i) => L + (i * (W - L - R)) / (pts.length - 1);
+  const y = (v) => T + (H - T - B) * (1 - v / MAX);
+  const grid = [0, 100, 200, 300].map((v) => `<path d="M${L} ${y(v)}H${W - R}" style="stroke:var(--grid);stroke-width:1"/><text x="${L - 8}" y="${y(v) + 4}" text-anchor="end" style="fill:var(--faint);font-size:12px">${v} MB</text>`).join('');
+  const line = pts.map((v, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)} ${y(v).toFixed(1)}`).join(' ');
+  const labels = [[0, '12:00'], [6, '18:00'], [12, '00:00'], [18, '06:00'], [23, 'Now']].map(([i, t]) => `<text x="${x(i)}" y="${H - 8}" text-anchor="${i === 23 ? 'end' : 'middle'}" style="fill:${i === 23 ? 'var(--text)' : 'var(--faint)'};font-size:12px">${t}</text>`).join('');
+  const note = `<path d="M${x(8)} ${T}V${y(0)}" style="stroke:var(--faint);stroke-width:1"/><text x="${x(8) + 6}" y="${T + 10}" style="fill:var(--muted);font-size:12px">Sending hours began</text>`;
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Memory used by all containers over 24 hours">${grid}${note}<path d="${line}" style="fill:none;stroke:var(--data);stroke-width:2"/>${labels}</svg>`;
+}
+
+function fleetBody() {
+  const short = BOTS.find((b) => b.ready !== null && b.ready < b.capTomorrow);
+  const rows = BOTS.map((b) => ({
+    cells: [
+      `<a href="${b.href}">${esc(b.name)}</a> ${pill(b.state, STATE_PILL[b.state])}<span class="two">${b.goal}</span><span class="m-sub">${b.sent} of ${b.cap} sent, ${money(b.cents)} today</span>`,
+      b.cap ? `${b.sent} <span class="muted">of ${b.cap}</span>${miniTrack(b.sent, b.cap)}` : '<span class="muted">–</span>',
+      b.ready === null ? '<span class="muted">–</span>' : `${b.ready}${b.ready < b.capTomorrow ? ` ${pill('Short', 'warn')}` : ''}<span class="two">${b.capTomorrow} can go tomorrow</span>`,
+      b.replies,
+      b.needs ? `<b style="font-weight:500">${b.needs}</b>` : '<span class="muted">0</span>',
+      b.tokIn ? `${kTok(b.tokIn + b.tokOut)}<span class="two">${kTok(b.tokIn)} in, ${kTok(b.tokOut)} out</span>` : '<span class="muted">0</span>',
+      `<span class="money">${money(b.cents)}</span> <span class="muted">of ${money(b.budget)}</span>${miniTrack(b.cents, b.budget)}`,
+      `${b.cpu.toFixed(1)}%`,
+      `${b.mem} MB`,
+    ],
+  }));
+  const needs = [
+    ['12 sequences to approve', 'Accounting firm leads', 'Oldest has waited 2 h 5 m', 'Review'],
+    ['2 replies to answer', BOT_NAME, '1 asks for a call, 1 asks about price', 'Open'],
+    [`${approvals.sequences} sequences to approve`, BOT_NAME, 'Oldest has waited 3 h 10 m', 'Review'],
+    ['3 spot checks', 'Invoicing app launch', 'Sent without waiting; 1 in 10 shown to you', 'Check'],
+  ];
+  const containers = [['fleet', 'Main screen and shared lists', FLEET_SVC.cpu, FLEET_SVC.mem, 1, 1], ...BOTS.map((b, i) => [`bot-${i + 1}`, b.name, b.cpu, b.mem, b.netIn, b.netOut])];
+  return `
+${titleRow('Fleet', `<b>${fleetNeeds} items are waiting on you across ${BOTS.filter((b) => b.needs).length} bots.</b> ${short.name} has ${short.ready} leads ready and room to send ${short.capTomorrow} tomorrow.`, `<a class="btn secondary" href="#">Pause all sending</a><a class="btn primary" href="#">Review ${fleetNeeds} items</a>`)}
+<div class="scope-row">${seg(['Today', '7 days', '30 days'], 'Today')}<span class="stamp">Updated ${NOW}</span></div>
+<div class="stack">
+  ${kpis([
+    { lead: true, k: 'Waiting on you', v: fleetNeeds, c: `across ${BOTS.filter((b) => b.needs).length} bots` },
+    { k: 'Emails sent today', v: `${fleetSent}<small>of ${fleetCap}</small>`, c: `${BOTS.filter((b) => b.cap).length} bots sending` },
+    { k: 'Replies today', v: sum(BOTS, 'replies'), c: '1 asks for a call' },
+    { money: true, k: 'Model spend today', v: `${money(fleetCents)}<small>of ${money(fleetBudget)}</small>`, c: 'all budgets together' },
+    { k: 'Tokens today', v: kTok(fleetTokIn + fleetTokOut), c: `${kTok(fleetTokIn)} in, ${kTok(fleetTokOut)} out` },
+  ])}
+  <section class="card"><div class="card-h"><h2>Bots</h2><span class="small muted">${BOTS.length} of ${MAX_BOTS} in use</span></div><div class="card-b flush tight">${table(
+    [{ t: 'Bot' }, { t: 'Sent today' }, { t: 'Leads ready', cls: 'opt' }, { t: 'Replies', cls: 'num' }, { t: 'Needs you', cls: 'num' }, { t: 'Tokens today', cls: 'num opt' }, { t: 'Cost today', cls: 'opt' }, { t: 'CPU', cls: 'num opt' }, { t: 'Memory', cls: 'num opt' }],
+    rows,
+    { foot: `<tr><td colspan="9"><a href="fleet-new-bot.html" class="muted" style="display:inline-flex;align-items:center;gap:8px">${icon('plus')}Add a bot. 1 place is free.</a></td></tr>` },
+  )}</div></section>
+  <!-- 1136 = 562 + 12 + 562 -->
+  <div class="cols" style="grid-template-columns:1fr 1fr">
+    <section class="card"><div class="card-h"><h2>Needs you</h2><span class="small muted">Most urgent first</span></div><div class="card-b flush"><div class="rows">${needs.map(([what, bot, note, act]) => `<a href="#"><span><b style="font-weight:500">${what}</b> <span class="muted">${esc(bot)}</span><br><span class="small muted">${note}</span></span><span class="end btn outline sm">${act}</span></a>`).join('')}</div></div></section>
+    ${card('Memory used by the whole stack', memChart(), { right: `<span class="small muted">${stackMem} MB now, ${stackCpu}% CPU</span>` })}
+  </div>
+  ${card('Containers', table(
+    [{ t: 'Container' }, { t: 'Runs', cls: 'opt' }, { t: 'CPU', cls: 'num' }, { t: 'Memory', cls: 'num' }, { t: 'Received today', cls: 'num opt' }, { t: 'Sent today', cls: 'num opt' }, { t: 'Up since', cls: 'num opt' }],
+    containers.map(([n, runs, cpu, mem, i, o]) => ({ cells: [`<span class="mono">${n}</span>`, `<span class="muted">${esc(runs)}</span>`, `${cpu.toFixed(1)}%`, `${mem} MB`, `${i} MB`, `${o} MB`, '08:02'] })),
+    { foot: `<tr><td class="muted">Whole stack</td><td class="opt"></td><td class="num">${stackCpu.toFixed(1)}%</td><td class="num">${stackMem} MB</td><td class="num opt">${sum(BOTS, 'netIn') + 1} MB</td><td class="num opt">${sum(BOTS, 'netOut') + 1} MB</td><td class="opt"></td></tr>` },
+  ), { flush: true, right: '<span class="small muted">Measured every 15 seconds</span>' })}
+</div>`;
+}
+
+function fleetBotBody() {
+  const b = BOTS[1];
+  const senders = [['ana@ledgerline.example', 'Healthy', 30, 14, 1, 0], ['ben@ledgerline.example', 'Ramping, day 6 of 21', 12, 6, 0, 0], ['cara@ledgerline.example', 'Ramping, day 2 of 21', 6, 2, 0, 0]];
+  assert.equal(senders.reduce((a, r) => a + r[3], 0), b.sent);
+  return `
+<p class="small muted" style="margin-bottom:8px"><a href="fleet.html">Fleet</a> / ${esc(b.name)}</p>
+${titleRow(esc(b.name), `<b>Running since 08:02.</b> ${b.ready} leads are ready and ${b.capTomorrow} emails can go tomorrow, so it will run short.`, `<button class="btn secondary">Pause bot</button><a class="btn primary" href="#">Open its dashboard</a>`)}
+<div style="margin-top:20px" class="stack">
+  ${kpis([
+    { lead: true, k: 'Needs you', v: b.needs, c: '12 sequences to approve' },
+    { k: 'Emails sent today', v: `${b.sent}<small>of ${b.cap}</small>`, c: 'across 3 mailboxes' },
+    { money: true, k: 'Cost today', v: `${money(b.cents)}<small>of ${money(b.budget)}</small>`, c: `${kTok(b.tokIn)} tokens in, ${kTok(b.tokOut)} out` },
+    { k: 'CPU and memory', v: `${b.cpu.toFixed(1)}%<small>${b.mem} MB</small>`, c: 'its own container' },
+  ])}
+  <div class="cols" style="grid-template-columns:minmax(0,1fr) 384px">
+    <div class="stack">
+      ${card('Mailboxes', table(
+        [{ t: 'Mailbox' }, { t: 'State' }, { t: 'Sent today', cls: 'num' }, { t: 'Bounces, 7 days', cls: 'num opt' }, { t: 'Stop requests, 7 days', cls: 'num opt' }],
+        senders.map(([a, st, cap, sent, bo, stp]) => ({ cells: [a, pill(st, st === 'Healthy' ? 'pos' : ''), `${sent} <span class="muted">of ${cap}</span>`, bo || '<span class="muted">0</span>', stp || '<span class="muted">0</span>'] })),
+      ), { flush: true, right: '<span class="small muted">ledgerline.example, DNS checked today</span>' })}
+      ${card('The job', `<dl class="kv"><dt>Goal</dt><dd>${b.goal}</dd><dt>Brief</dt><dd>Find owner-run businesses in Texas with 5 to 30 staff that do their own bookkeeping, and offer a fixed-price monthly accounting service.</dd><dt>Speaks as</dt><dd>Ana Ortiz, Ledgerline Accounting</dd><dt>Strategy</dt><dd>Version 2, approved Mon 30 Nov <a class="btn text sm" href="#">Open</a></dd></dl>`)}
+    </div>
+    <div class="stack">
+      ${card('Limits', `<dl class="kv" style="grid-template-columns:132px minmax(0,1fr)"><dt>Daily budget</dt><dd class="num">${money(b.budget)}</dd><dt>Countries</dt><dd>United States</dd><dt>Approval</dt><dd>Review all <span class="small muted">14 of 20 approved unedited</span></dd><dt>Working hours</dt><dd class="num">09:00 to 17:00</dd></dl>`)}
+      ${card('Environment', `<p class="empty">No browser yet. Social channels arrive in a later release.</p>`)}
+      ${card('Container', `<dl class="kv" style="grid-template-columns:132px minmax(0,1fr)"><dt>Name</dt><dd class="mono">bot-2</dd><dt>CPU</dt><dd class="num">${b.cpu.toFixed(1)}%</dd><dt>Memory</dt><dd class="num">${b.mem} MB</dd><dt>Network today</dt><dd class="num">${b.netIn} MB in, ${b.netOut} MB out</dd><dt>Database</dt><dd class="num">14 MB, backed up 03:00</dd></dl>`)}
+    </div>
+  </div>
+</div>`;
+}
+
+function newBotBody() {
+  const goals = [['Book calls', 'A lead agrees to talk. For finding clients.', true], ['Get signups', 'A lead tries or buys the product. You mark who did.', false], ['Grow audience', 'Posts and replies only. No cold email.', false]];
+  return `
+<p class="small muted" style="margin-bottom:8px"><a href="fleet.html">Fleet</a> / New bot</p>
+${titleRow('New bot', `<b>Place 5 of ${MAX_BOTS}.</b> Nothing runs until you approve the strategy it proposes.`, '<button class="btn secondary">Save as draft</button><button class="btn primary">Create and propose a strategy</button>')}
+<div style="margin-top:16px">
+  <section class="set"><div><h2>The job</h2><p class="desc">Name it the way you would say it out loud. The goal decides what the bot counts as success.</p></div>
+    <div class="panel">${field('Name', 'Clients for the pet clinic')}<div class="field"><label>Goal</label><div class="grid3">${goals.map(([g, d, on]) => `<div class="input" style="${on ? 'border-color:var(--text)' : ''}"><b style="font-weight:500">${g}</b><br><span class="small muted">${d}</span></div>`).join('')}</div></div></div></section>
+  <section class="set"><div><h2>The brief</h2><p class="desc">In your own words. The bot builds its strategy from this and may state nothing that is not here or on the lead's own site.</p></div>
+    <div class="panel">${field('What is being offered', 'A mobile vet visit for cats and dogs, same week, from $85.', { area: true })}${field('Who it is for, and where', 'Pet owners and small rescues within 20 miles of Austin, Texas.', { area: true })}${field('Proof you can point to', '', { area: true })}${field('Never say', 'Never promise emergency care.', { area: true })}</div></section>
+  <section class="set"><div><h2>Who it speaks as</h2><p class="desc">Added to the end of every email, with the opt-out line.</p></div>
+    <div class="panel"><div class="grid2">${field('Name', '')}${field('Business', '')}</div>${field('Business address', '')}${field('Booking or signup link', '')}</div></section>
+  <section class="set"><div><h2>Limits</h2><p class="desc">The bot stops drafting for the day when its budget is spent. Its container can share another bot's browser later.</p></div>
+    <div class="panel"><div class="grid3">${field('Daily model budget', '$1.00')}<div class="field"><label>Countries</label>${select('United States')}</div><div class="field"><label>Browser</label>${select('Its own')}</div></div></div></section>
+</div>`;
+}
+
 // ------------------------------------------------------------------ write
 page('overview.html', { nav: 'overview', title: 'Overview', body: overviewBody() });
 page('overview-dark.html', { nav: 'overview', title: 'Overview', body: overviewBody(), theme: 'dark' });
@@ -607,4 +760,7 @@ page('settings.html', { nav: 'settings', title: 'Sending', body: settingsBody() 
 page('settings-profile.html', { nav: 'settings', title: 'Your profile', body: profileBody() });
 page('settings-countries.html', { nav: 'settings', title: 'Countries', body: countriesBody() });
 page('foundations.html', { nav: '', title: 'Foundations', body: foundationsBody() });
-console.log(`Built 14 screens into ${OUT}`);
+page('fleet.html', { nav: 'fleet', title: 'Fleet', body: fleetBody(), side: fleetSide('fleet') });
+page('fleet-bot.html', { nav: 'acct', title: 'Accounting firm leads', body: fleetBotBody(), side: fleetSide('acct') });
+page('fleet-new-bot.html', { nav: 'new', title: 'New bot', body: newBotBody(), side: fleetSide('new') });
+console.log(`Built 17 screens into ${OUT}`);

@@ -10,6 +10,28 @@
 
 **Spec:** [PRD.md](../PRD.md). This plan covers PRD releases 0 (Foundation) and 1 (Email outreach). Releases 2 to 4 are planned after release 1 is live.
 
+## Version 2: the fleet (R2 onward)
+
+From task CO-031 on, the plan implements [PRD-v2.md](../PRD-v2.md), with names from [architecture-fleet.md](../architecture-fleet.md). Version 2 replaces version 1's releases 2 to 4 with: R2 the fleet, R3 email in volume, R4 any niche with a strategy, R5 social publishing, R6 browser channels, R7 improvement tools. Only R2 has task files so far.
+
+What version 2 changes in the constraints below:
+
+- **Cost:** a rented server and domains for mail are accepted. Everything on the Mac is still free and open source.
+- **One container per bot,** each running the existing service with its own database. A bot never reads another bot's data.
+- **Ask the fleet first:** with a fleet configured, nothing is sent without the fleet's "allowed" for that message; if the fleet cannot be reached, nothing is sent.
+- **Shared registry files** now also include `internal/fleet/web/routes.go` and `internal/fleet/app/wire.go`, once CO-036 and CO-037 create them.
+- **Standalone still works:** an instance with no fleet configured behaves exactly as version 1, and every version 1 test keeps passing.
+
+R2's review focus, each pinned in the task named:
+
+| Condition | Expected behaviour | Pinned in |
+|---|---|---|
+| The fleet service is down or slow | No bot sends; sending resumes without a burst | CO-034, CO-039 |
+| Two bots claim the same person in the same second | Exactly one holds it | CO-033 |
+| A stop request arrives between a bot's check and its send | The send is still blocked | CO-034 |
+| A container runs in UTC while the owner is in another zone | Working hours follow the owner's zone; a missing zone is refused at start | CO-031 |
+| A bot's container is stopped or its summary is stale | The fleet screen shows that state and dashes, never zeros or old figures as current | CO-037 |
+
 ## Global constraints
 
 Every task's requirements include these.
@@ -75,6 +97,15 @@ Five failure modes the PRD implies but does not spell out. Each is pinned by a t
 | CO-023 | Approvals and Inbox screens | R1 | 7 | D2 | 008, 017, 021 |
 | CO-029 | Screens show the cap safety enforces | R1 | 7 | D4 | 012, 022, 024 |
 | CO-030 | Emails show the owner's name as the sender | R1 | 7 | D4 | 019, 020 |
+| CO-031 | Run an instance in a container | R2 | 9 | D3 | 026 |
+| CO-033 | Fleet store, shared lists and internal API | R2 | 9 | D4 | 026 |
+| CO-032 | Bot name, goal and the instance's fleet API | R2 | 10 | D3 | 031, 033 |
+| CO-034 | The safety guard asks the fleet before every send | R2 | 10 | D4 | 031, 033 |
+| CO-035 | Container control and resource sampling | R2 | 10 | D3 | 033 |
+| CO-036 | The fleet service and bot lifecycle | R2 | 11 | D3 | 032, 033, 035 |
+| CO-037 | Fleet screens | R2 | 12 | D2 | 036 |
+| CO-038 | Compose stack, upgrade from version 1 and install runbook | R2 | 12 | D3 | 036 |
+| CO-039 | Fleet end to end | R2 | 13 | D3 | 034, 037, 038 |
 | CO-026 | Integration pass and go-live runbook | R1 | 8 | D3 | 010, 014, 015, 018, 020, 021, 022, 023, 024, 025 |
 
 A task's wave is one more than the highest wave among its dependencies. Tasks in the same wave can run in parallel.

@@ -38,14 +38,28 @@ const MILESTONES = {
     description:
       'Segment A hunting and site check, scoring, drafting, approvals, sending, replies, do-not-contact',
   },
+  // Version 2 (docs/PRD-v2.md §16) replaced version 1's releases 2 to 4.
   R2: {
-    title: 'R2 — Browser channels',
-    description: 'Browser engine, session and health handling, LinkedIn and X',
+    title: 'R2 — The fleet',
+    description:
+      'One container per bot, the fleet service with shared lists, the fleet screen with tokens, cost and resources',
   },
-  R3: { title: 'R3 — More channels', description: 'Reddit, Facebook, Instagram' },
+  R3: {
+    title: 'R3 — Email in volume',
+    description: 'Sending pool, per-mailbox caps and health, mail-server runbook, trusted campaigns',
+  },
   R4: {
-    title: 'R4 — Improvement tools',
-    description: 'Campaign comparison, experiments, draft quality, weekly review, automatic modes',
+    title: 'R4 — Any niche, with a strategy',
+    description: 'Brief to strategy, web search and page reading as lead sources, evidence-based drafting',
+  },
+  R5: { title: 'R5 — Social publishing', description: 'Postiz, weekly post batches, per-network setup' },
+  R6: {
+    title: 'R6 — Browser channels',
+    description: 'Environments in containers with remote sign-in, sharing, LinkedIn first',
+  },
+  R7: {
+    title: 'R7 — Improvement tools',
+    description: 'Campaign comparison, experiments, draft quality, weekly strategy suggestions',
   },
 };
 

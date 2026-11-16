@@ -58,6 +58,7 @@ Create the Run "Client Outreach R1 — Email outreach" and start dispatching R1 
 |---|---|
 | R0 | `Client Outreach R0 — Foundation` |
 | R1 | `Client Outreach R1 — Email outreach` |
+| R2 | `Client Outreach R2 — The fleet` (version 2: read docs/PRD-v2.md and docs/architecture-fleet.md first) |
 
 Releases R2 to R4 have no task files yet; they are planned after R1 is live.
 
