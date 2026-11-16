@@ -7,6 +7,11 @@ import (
 	"strings"
 )
 
+// Gate is the one gate in front of every screen of the fleet and of every
+// instance (architecture-fleet invariant 14): today, this machine only, and
+// same-origin for changes. No handler decides for itself who may see it.
+func Gate(next http.Handler) http.Handler { return checkOrigin(next) }
+
 // checkOrigin guards every request. The Host must be a loopback name, so a
 // page on another domain that re-resolves to 127.0.0.1 (DNS rebinding) can
 // neither read the dashboard nor match itself as the origin. A POST must also

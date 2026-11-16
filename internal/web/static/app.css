@@ -274,3 +274,7 @@ tr.sel td { background: var(--raised); }
   .btn { min-height: 44px; }
   .btn.sm { min-height: 36px; }
 }
+.dot.idle { background: var(--control); }
+.tight th, .tight td { padding-left: 10px; padding-right: 10px; }
+.tight th:first-child, .tight td:first-child { padding-left: var(--card-pad); }
+.tight th:last-child, .tight td:last-child { padding-right: var(--card-pad); }

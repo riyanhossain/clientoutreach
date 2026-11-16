@@ -1,0 +1,52 @@
+{{define "title"}}Fleet{{end}}
+
+{{define "content"}}
+<div class="title-row"><div><h1>Fleet</h1><p class="sub"><b>{{.Finding.Bold}}</b>{{with .Finding.Rest}} {{.}}{{end}}</p></div>
+  <div class="actions">
+    {{- if .AnyRunning}}<form method="post" action="/pause-all"><input type="hidden" name="back" value="/"><button class="btn secondary">Pause all sending</button></form>{{end}}
+    {{- if .AnyPaused}}<form method="post" action="/resume-all"><input type="hidden" name="back" value="/"><button class="btn secondary">Resume all sending</button></form>{{end}}
+    {{- with .AllNeeds}}<a class="btn primary" href="/needs-you">Review {{.}} {{if eq . 1}}item{{else}}items{{end}}</a>{{end -}}
+  </div></div>
+<div class="scope-row"><span class="small muted">Today</span><span class="stamp">Updated {{.Updated}}</span></div>
+<div class="stack">
+  {{template "strip" .Strip}}
+  <section class="card"><div class="card-h"><h2>Bots</h2><span class="small muted">{{len .Rows}} of 5 in use</span></div><div class="card-b flush tight"><table>
+    <thead><tr><th>Bot</th><th>Sent today</th><th class="opt">Leads ready</th><th class="num">Replies</th><th class="num">Needs you</th><th class="num opt">Tokens today</th><th class="opt">Cost today</th><th class="num opt">CPU</th><th class="num opt">Memory</th></tr></thead>
+    <tbody>
+    {{- range .Rows}}
+    <tr{{if .Stale}} class="muted"{{end}}><td class="id"><a href="{{.Href}}">{{.Name}}</a> <span class="pill {{.StateClass}}">{{.State}}</span><span class="two">{{.Goal}}{{if .Stale}}, last heard {{.LastHeard}}{{end}}</span></td>
+      {{- if .Figures}}
+      <td>{{if .F.Cap}}{{.F.Sent}} <span class="muted">of {{.F.Cap}}</span><span class="track" style="display:block;width:96px;margin-top:6px"><i style="width:{{.F.SentPct}}%"></i></span>{{else}}<span class="muted">–</span>{{end}}</td>
+      <td class="opt">{{if or .F.Ready .F.CapTomorrow}}{{.F.Ready}}{{if .Short}} <span class="pill warn">Short</span>{{end}}<span class="two">{{.F.CapTomorrow}} can go tomorrow</span>{{else}}<span class="muted">–</span>{{end}}</td>
+      <td class="num">{{.F.Replies}}</td>
+      <td class="num">{{if .Needs}}<b style="font-weight:500">{{.Needs}}</b>{{else}}<span class="muted">0</span>{{end}}</td>
+      <td class="num opt">{{if eq .F.Tokens "0"}}<span class="muted">0</span>{{else}}{{.F.Tokens}}<span class="two">{{.F.TokensIn}} in, {{.F.TokensOut}} out</span>{{end}}</td>
+      <td class="opt"><span class="money">{{.F.Cost}}</span> <span class="muted">of {{.F.Budget}}</span><span class="track" style="display:block;width:96px;margin-top:6px"><i style="width:{{.F.CostPct}}%"></i></span></td>
+      <td class="num opt">{{.CPU}}</td><td class="num opt">{{.Mem}}</td>
+      {{- else}}
+      <td><span class="muted">–</span></td><td class="opt"><span class="muted">–</span></td><td class="num"><span class="muted">–</span></td><td class="num"><span class="muted">–</span></td><td class="num opt"><span class="muted">–</span></td><td class="opt"><span class="muted">–</span></td><td class="num opt"><span class="muted">–</span></td><td class="num opt"><span class="muted">–</span></td>
+      {{- end}}
+    </tr>
+    {{- end}}
+    {{- with .FreeText}}
+    <tr><td colspan="9"><a href="/bots/new" class="muted" style="display:inline-flex;align-items:center;gap:8px">{{template "icon" "plus"}}Add a bot. {{.}}</a></td></tr>
+    {{- end}}
+    </tbody></table></div></section>
+  <div class="cols" style="grid-template-columns:1fr 1fr">
+    <section class="card"><div class="card-h"><h2>Needs you</h2><span class="small muted">{{if gt .AllNeeds (len .Needs)}}<a href="/needs-you">All {{.AllNeeds}}</a>{{else}}Most urgent first{{end}}</span></div><div class="card-b flush"><div class="rows">
+      {{- range .Needs}}{{template "need" .}}{{else}}<p class="muted">Nothing is waiting on you.</p>{{end -}}
+    </div></div></section>
+    <section class="card"><div class="card-h"><h2>Memory used by the whole stack</h2><span class="small muted">{{.StackNow}}</span></div><div class="card-b">{{template "line" .MemChart}}</div></section>
+  </div>
+  <section class="card"><div class="card-h"><h2>Containers</h2><span class="small muted">Measured every 15 seconds</span></div><div class="card-b flush"><table>
+    <thead><tr><th>Container</th><th class="opt">Runs</th><th class="num">CPU</th><th class="num">Memory</th><th class="num opt">Received today</th><th class="num opt">Sent today</th><th class="num opt">Up since</th></tr></thead>
+    <tbody>
+    {{- range .Containers}}
+    <tr><td class="id"><span class="mono">{{.Name}}</span></td><td class="opt"><span class="muted">{{.Runs}}</span></td><td class="num">{{.CPU}}</td><td class="num">{{.Mem}}</td><td class="num opt">{{.Rx}}</td><td class="num opt">{{.Tx}}</td><td class="num opt">{{.UpSince}}</td></tr>
+    {{- end}}
+    {{- with .Total}}
+    <tr><td class="muted">{{.Name}}</td><td class="opt"></td><td class="num">{{.CPU}}</td><td class="num">{{.Mem}}</td><td class="num opt">{{.Rx}}</td><td class="num opt">{{.Tx}}</td><td class="opt"></td></tr>
+    {{- end}}
+    </tbody></table></div></section>
+</div>
+{{end}}

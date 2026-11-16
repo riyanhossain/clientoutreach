@@ -1,0 +1,48 @@
+{{define "title"}}New bot{{end}}
+
+{{define "error"}}{{with .}}<p class="small" role="alert" style="color:var(--negative)">{{.}}</p>{{end}}{{end}}
+
+{{define "content"}}
+<p class="small muted" style="margin-bottom:8px"><a href="/">Fleet</a> / New bot</p>
+{{- if .Full}}
+<div class="title-row"><div><h1>New bot</h1><p class="sub"><b>All 5 places are in use.</b> A bot can be added when one of them is free.</p></div></div>
+{{- else}}
+<div class="title-row"><div><h1>New bot</h1><p class="sub"><b>Place {{.Place}} of 5.</b> Nothing is sent until you approve it.</p></div>
+  <div class="actions"><button class="btn primary" form="new-bot">Create the bot</button></div></div>
+{{template "error" index .Errors "create"}}
+<form id="new-bot" method="post" action="/bots" style="margin-top:16px">
+  <section class="set"><div><h2>The job</h2><p class="desc">Name it the way you would say it out loud. The goal decides what the bot counts as success.</p></div>
+    <div class="panel">
+      <div class="field"><label for="name">Name</label><input class="input" id="name" name="name" value="{{.Form.Name}}" placeholder="Clients for the pet clinic">{{template "error" index .Errors "name"}}</div>
+      <div class="field"><span class="lbl">Goal</span><div class="grid3">
+        {{- range .Goals}}<label class="input" style="height:auto;padding:10px 12px;display:block"><input type="radio" name="goal" value="{{.Value}}"{{if .Checked}} checked{{end}}> <b style="font-weight:500">{{.Label}}</b><br><span class="small muted">{{.Note}}</span></label>{{end -}}
+      </div>{{template "error" index .Errors "goal"}}</div>
+    </div></section>
+  <section class="set"><div><h2>The brief</h2><p class="desc">In your own words. The bot builds its strategy from this and may state nothing that is not here or on the lead's own site.</p></div>
+    <div class="panel">
+      <div class="field"><label for="offer">What is being offered</label><textarea class="input area" id="offer" name="offer" rows="3">{{.Form.Offer}}</textarea>{{template "error" index .Errors "offer"}}</div>
+      <div class="field"><label for="audience">Who it is for, and where</label><textarea class="input area" id="audience" name="audience" rows="3">{{.Form.Audience}}</textarea></div>
+      <div class="field"><label for="proof">Proof you can point to</label><textarea class="input area" id="proof" name="proof" rows="3">{{.Form.Proof}}</textarea></div>
+      <div class="field"><label for="never">Never say</label><textarea class="input area" id="never" name="never" rows="3">{{.Form.Never}}</textarea></div>
+    </div></section>
+  <section class="set"><div><h2>Who it speaks as</h2><p class="desc">Added to the end of every email, with the opt-out line.</p></div>
+    <div class="panel">
+      <div class="grid2">
+        <div class="field"><label for="identity_name">Name</label><input class="input" id="identity_name" name="identity_name" value="{{.Form.IdentityName}}"></div>
+        <div class="field"><label for="business_name">Business</label><input class="input" id="business_name" name="business_name" value="{{.Form.BusinessName}}"></div>
+      </div>
+      {{template "error" index .Errors "identity"}}
+      <div class="field"><label for="business_address">Business address</label><input class="input" id="business_address" name="business_address" value="{{.Form.BusinessAddress}}"></div>
+      <div class="field"><label for="booking_url">Booking or signup link</label><input class="input" id="booking_url" name="booking_url" value="{{.Form.BookingURL}}" spellcheck="false"></div>
+    </div></section>
+  <section class="set"><div><h2>Limits</h2><p class="desc">The bot stops drafting for the day when its budget is spent. It writes only to people in its countries; each country's own rule still applies.</p></div>
+    <div class="panel"><div class="grid2">
+      <div class="field"><label for="budget">Daily model budget</label><input class="input" id="budget" name="budget" value="{{.Form.Budget}}">{{template "error" index .Errors "budget"}}</div>
+      <div class="field"><label for="country">Countries</label><select class="input" id="country" name="country" multiple size="6" style="height:auto">
+        {{- range .Countries}}<option value="{{.Code}}"{{if .Selected}} selected{{end}}>{{.Name}}</option>{{end -}}
+      </select>{{template "error" index .Errors "country"}}</div>
+    </div></div></section>
+  <div class="bar-actions"><span class="spacer"></span><button class="btn primary">Create the bot</button></div>
+</form>
+{{- end}}
+{{end}}

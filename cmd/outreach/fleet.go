@@ -11,6 +11,7 @@ import (
 
 	"github.com/riyanhossain/clientoutreach/internal/clock"
 	fleetapp "github.com/riyanhossain/clientoutreach/internal/fleet/app"
+	fleetweb "github.com/riyanhossain/clientoutreach/internal/fleet/web"
 )
 
 // runFleet runs the fleet service until SIGINT or SIGTERM.
@@ -29,7 +30,7 @@ func runFleet() error {
 		return err
 	}
 	defer a.Close()
-	return a.Run(ctx, http.HandlerFunc(placeholder))
+	return a.Run(ctx, fleetweb.New(a, clock.Real{}))
 }
 
 // fleetConfig reads the fleet's settings from the environment, with the
@@ -54,10 +55,4 @@ func envOr(key, fallback string) string {
 		return v
 	}
 	return fallback
-}
-
-// placeholder is the main screen until the fleet's screens exist (CO-037).
-func placeholder(w http.ResponseWriter, _ *http.Request) {
-	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-	fmt.Fprintln(w, "The fleet is running. Its screens are not built yet.")
 }

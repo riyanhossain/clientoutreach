@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/riyanhossain/clientoutreach/internal/fleet"
 	"github.com/riyanhossain/clientoutreach/internal/fleet/app"
 	"github.com/riyanhossain/clientoutreach/internal/fleetclient"
 )
@@ -135,5 +136,28 @@ func eventually(t *testing.T, cond func() bool) {
 			t.Fatal("condition not met within 5s")
 		}
 		time.Sleep(5 * time.Millisecond)
+	}
+}
+
+func TestSamplesReadsTheStoredHistoryOfAContainer(t *testing.T) {
+	w := newWorld(t)
+	a := w.newApp()
+	ctx := context.Background()
+	stored := []fleet.Sample{
+		{At: start.Add(-2 * time.Hour), Container: "bot-1", MemBytes: 1},
+		{At: start.Add(-time.Minute), Container: "bot-1", MemBytes: 2},
+		{At: start.Add(-time.Minute), Container: "bot-2", MemBytes: 3},
+	}
+	if err := app.Store(a).AddSamples(ctx, stored); err != nil {
+		t.Fatalf("AddSamples: %v", err)
+	}
+
+	got, err := a.Samples(ctx, "bot-1", start.Add(-time.Hour))
+
+	if err != nil {
+		t.Fatalf("Samples: %v", err)
+	}
+	if len(got) != 1 || got[0].MemBytes != 2 {
+		t.Errorf("Samples = %+v, want bot-1's one sample in the last hour", got)
 	}
 }

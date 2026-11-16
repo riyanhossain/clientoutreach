@@ -1,0 +1,73 @@
+package web
+
+import (
+	"cmp"
+	"fmt"
+	"net/http"
+	"slices"
+)
+
+// needItem is one thing waiting on the owner. The fleet shows counts only;
+// the items themselves are one click away, in the bot's own dashboard.
+type needItem struct {
+	What, Bot, Note, Action, Href string
+	rank                          int // lower is more urgent
+}
+
+type needsView struct {
+	Finding finding
+	Items   []needItem
+}
+
+// needsOf lists every bot's waiting items, most urgent first: a bot that
+// stopped, replies, sends to check, sequences to approve, then alerts.
+func needsOf(rows []botRow) []needItem {
+	var items []needItem
+	for _, r := range rows {
+		if r.Problem != "" {
+			items = append(items, needItem{What: r.Name + " " + r.Problem, Note: "Open it to see why and start it again.",
+				Action: "Open", Href: r.Href, rank: 0})
+			continue
+		}
+		if !r.Figures {
+			continue
+		}
+		n := r.Sum.NeedsYou
+		if n.Replies > 0 {
+			items = append(items, needItem{What: plural(n.Replies, "reply", "replies") + " to answer", Bot: r.Name,
+				Note: "Waiting in its inbox", Action: "Open", Href: r.Dashboard + "inbox", rank: 1})
+		}
+		if n.UnresolvedSends > 0 {
+			items = append(items, needItem{What: plural(n.UnresolvedSends, "send", "sends") + " to check", Bot: r.Name,
+				Note: "It may or may not have gone out", Action: "Check", Href: r.Dashboard + "channels", rank: 2})
+		}
+		if n.Approvals > 0 {
+			note := "Waiting for your decision"
+			if n.Urgent > 0 {
+				note = fmt.Sprintf("%d of them urgent", n.Urgent)
+			}
+			items = append(items, needItem{What: plural(n.Approvals, "sequence", "sequences") + " to approve", Bot: r.Name,
+				Note: note, Action: "Review", Href: r.Dashboard + "approvals", rank: 3})
+		}
+		if n.Alerts > 0 {
+			items = append(items, needItem{What: plural(n.Alerts, "alert", "alerts") + " unread", Bot: r.Name,
+				Note: "On its dashboard", Action: "Open", Href: r.Dashboard, rank: 4})
+		}
+	}
+	slices.SortStableFunc(items, func(a, b needItem) int { return cmp.Compare(a.rank, b.rank) })
+	return items
+}
+
+func (s *server) needsYouPage(w http.ResponseWriter, r *http.Request) {
+	p, err := s.load(r.Context())
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	v := needsView{Items: needsOf(p.rows), Finding: finding{Bold: "Nothing is waiting on you."}}
+	if len(v.Items) > 0 {
+		v.Finding = finding{Bold: plural(len(v.Items), "item", "items") + ", most urgent first.",
+			Rest: "Each opens in its bot's own dashboard."}
+	}
+	s.render(w, r, p, "needs", "needs", v)
+}

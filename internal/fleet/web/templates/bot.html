@@ -1,0 +1,45 @@
+{{define "title"}}{{.Row.Name}}{{end}}
+
+{{define "content"}}
+{{- $r := .Row}}
+<p class="small muted" style="margin-bottom:8px"><a href="/">Fleet</a> / {{$r.Name}}</p>
+<div class="title-row"><div><h1>{{$r.Name}}</h1><p class="sub"><b>{{.Finding.Bold}}</b>{{with .Finding.Rest}} {{.}}{{end}}</p></div>
+  <div class="actions">
+    {{- if $r.Up}}
+    {{- if $r.Paused}}<form method="post" action="/bots/{{$r.Slot}}/resume"><input type="hidden" name="back" value="/bots/{{$r.Slot}}"><button class="btn secondary">Resume bot</button></form>
+    {{- else}}<form method="post" action="/bots/{{$r.Slot}}/pause"><input type="hidden" name="back" value="/bots/{{$r.Slot}}"><button class="btn secondary">Pause bot</button></form>{{end}}
+    <form method="post" action="/bots/{{$r.Slot}}/stop"><input type="hidden" name="back" value="/bots/{{$r.Slot}}"><button class="btn outline">Stop</button></form>
+    <a class="btn primary" href="{{$r.Dashboard}}">Open its dashboard</a>
+    {{- else}}
+    <form method="post" action="/bots/{{$r.Slot}}/start"><input type="hidden" name="back" value="/bots/{{$r.Slot}}"><button class="btn primary">Start</button></form>
+    {{- end}}
+  </div></div>
+<div style="margin-top:20px" class="stack">
+  {{template "strip" .Strip}}
+  <div class="cols" style="grid-template-columns:minmax(0,1fr) 384px">
+    <div class="stack">
+      <section class="card"><div class="card-h"><h2>Mailboxes</h2><span class="small muted">One email channel until the sending pool arrives</span></div><div class="card-b flush"><table>
+        <thead><tr><th>Mailbox</th><th>State</th><th class="num">Sent today</th></tr></thead>
+        <tbody><tr><td class="id">Email</td><td>{{if .Mailbox.StateClass}}<span class="pill {{.Mailbox.StateClass}}">{{.Mailbox.State}}</span>{{else if eq .Mailbox.State "–"}}<span class="muted">–</span>{{else}}<span class="pill">{{.Mailbox.State}}</span>{{end}}</td><td class="num">{{.Mailbox.Sent}}</td></tr></tbody>
+      </table></div></section>
+      <section class="card"><div class="card-h"><h2>The job</h2></div><div class="card-b"><dl class="kv">
+        <dt>Goal</dt><dd>{{$r.Goal}}</dd>
+        <dt>Brief</dt><dd style="white-space:pre-line">{{with $r.Brief}}{{.}}{{else}}<span class="muted">None written</span>{{end}}</dd>
+        {{- with .LastError}}<dt>Last error</dt><dd>{{.}}</dd>{{end}}
+      </dl></div></section>
+    </div>
+    <div class="stack">
+      <section class="card"><div class="card-h"><h2>Limits</h2></div><div class="card-b"><dl class="kv" style="grid-template-columns:132px minmax(0,1fr)">
+        <dt>Daily budget</dt><dd class="num">{{.Budget}}</dd>
+      </dl></div></section>
+      <section class="card"><div class="card-h"><h2>Environment</h2></div><div class="card-b"><p class="empty">No browser yet. Social channels arrive in a later release.</p></div></section>
+      <section class="card"><div class="card-h"><h2>Container</h2></div><div class="card-b"><dl class="kv" style="grid-template-columns:132px minmax(0,1fr)">
+        <dt>Name</dt><dd class="mono">{{$r.Container}}</dd>
+        <dt>CPU</dt><dd class="num">{{$r.CPU}}</dd>
+        <dt>Memory</dt><dd class="num">{{$r.Mem}}</dd>
+        <dt>Network today</dt><dd class="num">{{.NetToday}}</dd>
+      </dl></div></section>
+    </div>
+  </div>
+</div>
+{{end}}

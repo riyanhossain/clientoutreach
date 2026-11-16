@@ -1,0 +1,15 @@
+{{define "title"}}Resources{{end}}
+
+{{define "content"}}
+<div class="title-row"><div><h1>Resources</h1><p class="sub"><b>CPU and memory of every container over {{.Window}}.</b> Measured every 15 seconds and kept 7 days.</p></div></div>
+<div class="scope-row"><nav class="seg" aria-label="Window"><a href="/resources" aria-pressed="{{not .Week}}">24 hours</a><a href="/resources?window=7d" aria-pressed="{{.Week}}">7 days</a></nav></div>
+<div class="stack">
+  {{- range .Containers}}
+  <section class="card"><div class="card-h"><h2><span class="mono">{{.Name}}</span></h2><span class="small muted">{{.Runs}}</span></div><div class="card-b">
+    <div class="cols" style="grid-template-columns:1fr 1fr">
+      <div><p class="small muted">CPU</p>{{template "line" .CPU}}</div>
+      <div><p class="small muted">Memory</p>{{template "line" .Memory}}</div>
+    </div></div></section>
+  {{- end}}
+</div>
+{{end}}
