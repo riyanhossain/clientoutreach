@@ -291,6 +291,7 @@ func (c *Channel) Test(ctx, m settings.Mailbox, password string) error     // si
 - A value from this store wins over the same value in the `OUTREACH_SECRETS` file, so version 1's file keeps working.
 - No handler, template, log line, action or error ever carries a value. Screens show only that a value is set and when.
 - A changed key takes effect on the next model call or mail connection, without a restart.
+- **A kept secret only goes back to where it was saved for.** Version 1's `OPENROUTER_API_KEY` is sent only to `https://openrouter.ai/api/v1`; the store's `model_key` only to the saved `llm_base_url`. A model test with an empty key field reuses the kept key only for the saved address, and saving a new `llm_base_url` without typing a key deletes the kept `model_key`. A mailbox test or save with an empty password reuses the kept password only for the unchanged saved mailbox (same address, login, IMAP and SMTP addresses); otherwise it asks for the password. `llm.Probe` follows no redirects. Private and local addresses are allowed, because a model running on the owner's machine is a supported provider and no provider reply is ever shown.
 
 The goal changes what the last pipeline stage is called on screen: "Call booked" for `book_calls`, "Signed up" for `get_signups`. With `grow_audience`, the email channel cannot be turned on.
 
