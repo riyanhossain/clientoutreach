@@ -90,7 +90,8 @@ type CheckResult struct{ Allowed bool; Reason /* ""|"suppressed"|"held" */ strin
 type Claim struct{ Slot int; Email, Domain string; At time.Time; Replied bool }
 type Summary struct{ /* §7 */ }
 type Configure struct{ Name string; Goal Goal; Identity settings.OwnerProfile; BudgetMicros int64; Countries []string }
-var ErrUnreachable error
+var ErrUnreachable error   // transport error, timeout or 5xx
+var ErrUnauthorized error  // 401; any other 4xx is a plain error wrapping the status
 func New(baseURL, token string, slot int, hc *http.Client) *Client
 func (c *Client) Check(ctx, r CheckRequest) (CheckResult, error)
 func (c *Client) Suppress(ctx, s Suppression) error
@@ -108,7 +109,8 @@ type Bot struct {
     CreatedAt, ArchivedAt time.Time
 }
 type Sample struct{ At time.Time; Container string; CPUMilli int; MemBytes, RxBytes, TxBytes int64 } // CPUMilli: tenths of a percent
-func Open(ctx, path string) (*Store, error) // applies fleet migrations
+func Open(ctx, path string, c clock.Clock) (*Store, error) // applies fleet migrations; c measures the 30 days
+var ErrFreeMailDomain, ErrNoFreeSlot, ErrInvalid error // ErrInvalid: bad kind, slot or address, or a zero Claim.At (API 400)
 func (s *Store) Bots(ctx) ([]Bot, error)
 func (s *Store) Bot(ctx, slot int) (Bot, bool, error)
 func (s *Store) FreeSlot(ctx) (int, bool, error)
@@ -150,13 +152,17 @@ Same conventions as architecture §4: integer keys, times in UTC milliseconds en
 
 | Table | Columns |
 |---|---|
-| `bots` | `slot` PK (1–5), `slug` UNIQUE, `name`, `goal`, `brief`, `container`, `port`, `budget_micros`, `created_at`, `archived_at` NULL |
+| `bots` | `slot` PK (1–5), `slug` unique among active bots (partial index `WHERE archived_at IS NULL`), `name`, `goal`, `brief`, `container`, `port`, `budget_micros`, `created_at`, `archived_at` NULL |
 | `suppressions` | `id`, `kind` (`email`,`domain`), `value` (normalised), `reason`, `slot`, `created_at`. UNIQUE `(kind, value)`. No UPDATE or DELETE, enforced by triggers. |
 | `contacts` | `id`, `kind` (`email`,`domain`), `value` (normalised), `holder_slot`, `first_at`, `last_at`, `replied`. UNIQUE `(kind, value)`. |
 | `samples` | `at`, `container`, `cpu_milli`, `mem_bytes`, `rx_bytes`, `tx_bytes`. Index `(container, at)`. Kept 7 days. |
 | `events` | `id`, `at`, `kind`, `slot` NULL, `detail_json`. Append-only. |
 
 Event kinds: `bot.created`, `bot.updated`, `bot.started`, `bot.stopped`, `bot.archived`, `suppression.added`, `contact.claimed`, `send.refused`, `instance.unreachable`, `instance.reachable`.
+
+**Who records which event.** The store records `bot.created`, `bot.updated` and `bot.archived` (with the row's slug, name, goal, brief, budget and `created_at`) in the same transaction as `SaveBot` / `ArchiveBot`, plus `suppression.added`, `contact.claimed` and `send.refused`. The fleet service (`fleet/app`) records `bot.started`, `bot.stopped` and the `instance.*` events. No event detail holds an email address or domain.
+
+**Bot register.** `FreeSlot` returns the lowest slot that is empty or archived. `SaveBot` into an active slot updates it and keeps `created_at`; into an empty or archived slot it writes a fresh row; a slot outside 1–5 is `ErrNoFreeSlot`. `Bots` and `Bot` return active bots only; an archived bot's history lives in `events`.
 
 ## 6. Fleet internal API (instances call the fleet)
 
@@ -174,7 +180,9 @@ Every request carries `Authorization: Bearer <OUTREACH_FLEET_TOKEN>`. A missing 
 2. `To` or `Domain` is in the contact register, held by another slot, and that holder's lead replied or its `last_at` is under 30 days ago → `held`, with `HolderSlot`.
 3. Otherwise allowed.
 
-**Claim rules.** A claim by the current holder updates `last_at` and may set `replied`. A claim on a free value, or on one whose holder's 30 days have passed without a reply, makes the caller the holder. `replied` never goes back to false.
+A malformed request is 400 (`fleet.ErrInvalid`).
+
+**Claim rules.** `Claim.At` is required: the send time, or the reply time for a `Replied` claim. `first_at` and `last_at` come from it, and `last_at` never moves backwards. A claim by the current holder updates `last_at` and may set `replied`. A claim on a free value, or on one whose holder's 30 days have passed without a reply, makes the caller the holder. `replied` never goes back to false.
 
 ## 7. Instance API (the fleet calls an instance)
 
