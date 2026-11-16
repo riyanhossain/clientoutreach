@@ -45,10 +45,11 @@ func (s *Server) Handler() http.Handler { return s.handler }
 
 // ListenAndServe serves the dashboard on addr until ctx ends, then lets
 // in-flight requests finish. An address that is not loopback is refused
-// (architecture §9, invariant 7).
+// (architecture §9, invariant 7), unless the server runs in a container,
+// where the host's port mapping decides who can reach it.
 func (s *Server) ListenAndServe(ctx context.Context, addr string) error {
 	host, _, err := net.SplitHostPort(addr)
-	if err != nil || !isLoopback(host) {
+	if err != nil || !(s.d.Container || isLoopback(host)) {
 		return fmt.Errorf("dashboard address %q: must be a loopback host and port, such as 127.0.0.1:7878", addr)
 	}
 	ln, err := net.Listen("tcp", addr)

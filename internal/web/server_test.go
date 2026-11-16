@@ -26,6 +26,21 @@ func TestListenRefusesNonLoopback(t *testing.T) {
 	}
 }
 
+func TestListenAllowsAnyAddrInContainer(t *testing.T) {
+	s := web.New(web.Deps{Container: true})
+	for _, addr := range []string{"0.0.0.0:0", "[::]:0", ":0"} {
+		t.Run(addr, func(t *testing.T) {
+			// Already cancelled: a refused address returns an error at once,
+			// an accepted one listens and then stops with nil.
+			ctx, cancel := context.WithCancel(t.Context())
+			cancel()
+			if err := s.ListenAndServe(ctx, addr); err != nil {
+				t.Errorf("ListenAndServe(%q) in a container = %v, want nil", addr, err)
+			}
+		})
+	}
+}
+
 func TestListenStopsWhenContextEnds(t *testing.T) {
 	s := web.New(web.Deps{})
 	for _, addr := range []string{"127.0.0.1:0", "localhost:0", "[::1]:0"} {

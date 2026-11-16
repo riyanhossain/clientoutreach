@@ -131,6 +131,7 @@ func build(ctx context.Context, cfg config.Config, o Options) (a *App, err error
 	a.approvals, a.guard = approvals, guard
 	a.web = web.New(web.Deps{DB: db, Settings: a.settings, Log: a.log, Jobs: a.jobs, Clock: c,
 		Leads: a.leads, Guard: guard, Approvals: approvals, Notifier: a.notify, Messages: messages,
-		Campaigns: campaigns, OSM: osmSource, Email: emailChannel})
+		Campaigns: campaigns, OSM: osmSource, Email: emailChannel,
+		Container: cfg.Container, Version: cfg.Version})
 	return a, nil
 }
