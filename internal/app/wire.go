@@ -48,11 +48,15 @@ type App struct {
 	notify   *notify.Notifier
 	web      *web.Server
 	leads    *leads.Service
+	// approvals and guard are kept for Build's callers.
+	approvals *approval.Service
+	guard     *safety.Guard
 }
 
 // build opens the database and constructs every package. On error the
 // database is closed again.
-func build(ctx context.Context, cfg config.Config, c clock.Clock, notifyOpts ...notify.Option) (a *App, err error) {
+func build(ctx context.Context, cfg config.Config, o Options) (a *App, err error) {
+	c := o.Clock
 	secrets, err := config.LoadSecrets(cfg.SecretsPath)
 	if err != nil {
 		return nil, err
@@ -76,16 +80,19 @@ func build(ctx context.Context, cfg config.Config, c clock.Clock, notifyOpts ...
 	a.jobs = jobs.New(db, c, a.log)
 	// An empty key is allowed: only a model call fails, and none is made
 	// until the owner adds the key.
-	a.llm = llm.NewOpenRouter(secrets.OpenRouterAPIKey, db, a.settings, c, a.log)
-	a.notify = notify.New(db, c, notifyOpts...)
-	osmSource := osm.New(leads.New(db, a.log, c), a.jobs, c)
+	a.llm = o.Model
+	if a.llm == nil {
+		a.llm = llm.NewOpenRouter(secrets.OpenRouterAPIKey, db, a.settings, c, a.log)
+	}
+	a.notify = notify.New(db, c, o.Notify...)
+	osmSource := osm.New(leads.New(db, a.log, c), a.jobs, c, o.osmOptions()...)
 	a.leads = leads.New(db, a.log, c)
 	guard := safety.New(db, a.settings, a.log, a.notify, c)
 	campaigns := campaign.New(db, a.settings, a.leads, guard, a.log, c)
 
 	a.jobs.Register("system.heartbeat", a.heartbeat)
 	a.jobs.Register("source.osm.fetch", osmSource.HandleFetch)
-	a.jobs.Register("sitecheck.run", sitecheck.NewHandler(db, sitecheck.New(sitecheck.NewSafeClient()), a.leads, a.jobs, a.log, c))
+	a.jobs.Register("sitecheck.run", sitecheck.NewHandler(db, sitecheck.New(o.siteClient()), a.leads, a.jobs, a.log, c))
 	a.jobs.Register("lead.score", scoring.New(db, a.llm, a.leads).HandleScore)
 	a.jobs.Register("campaign.source", campaigns.HandleSource)
 	a.jobs.Register("campaign.enroll", campaigns.HandleEnroll)
@@ -101,9 +108,14 @@ func build(ctx context.Context, cfg config.Config, c clock.Clock, notifyOpts ...
 	// the owner's sent mail, and the inbox reads mail through the channel,
 	// so the inbox is set after the channel is built.
 	var inboxService *inbox.Service
-	emailChannel := email.New(email.Config{Address: secrets.EmailAddress, Login: secrets.EmailLogin,
-		AppPassword: secrets.EmailAppPassword, IMAPAddr: secrets.IMAPAddr, SMTPAddr: secrets.SMTPAddr, Clock: c,
-		IsBotThread: func(ctx context.Context, ids []string) bool { return inboxService.IsBotThread(ctx, ids) }})
+	emailConfig := email.Config{Address: secrets.EmailAddress, Login: secrets.EmailLogin,
+		AppPassword: secrets.EmailAppPassword, IMAPAddr: secrets.IMAPAddr, SMTPAddr: secrets.SMTPAddr}
+	if o.Email != nil {
+		emailConfig = *o.Email
+	}
+	emailConfig.Clock = c
+	emailConfig.IsBotThread = func(ctx context.Context, ids []string) bool { return inboxService.IsBotThread(ctx, ids) }
+	emailChannel := email.New(emailConfig)
 	inboxService = inbox.New(db, emailChannel, messages, a.leads, campaigns, guard, approvals, a.llm, a.settings, a.notify,
 		a.jobs, a.log, c)
 	a.jobs.Register("inbox.poll", inboxService.HandlePoll)
@@ -116,6 +128,7 @@ func build(ctx context.Context, cfg config.Config, c clock.Clock, notifyOpts ...
 	a.jobs.Register("message.send", sequences.HandleSend)
 	a.jobs.Schedule("sequence.tick", "sequence.tick", 5*time.Minute)
 
+	a.approvals, a.guard = approvals, guard
 	a.web = web.New(web.Deps{DB: db, Settings: a.settings, Log: a.log, Jobs: a.jobs, Clock: c,
 		Leads: a.leads, Guard: guard, Approvals: approvals, Notifier: a.notify, Messages: messages,
 		Campaigns: campaigns, OSM: osmSource, Email: emailChannel})
