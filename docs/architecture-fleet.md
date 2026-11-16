@@ -231,6 +231,8 @@ type Summary struct {
 }
 ```
 
+**Countries in `configure` only narrow.** Every seeded country not in `Countries` gets `email_mode` `off` (note: "Not one of this bot's countries"); a listed country keeps its current mode; an unknown code or an empty list refuses the whole call with 400 and saves nothing. The fleet never turns a country on; that stays an owner action on the bot's Countries screen (invariant 15).
+
 The two connection calls exist so the first run can be one flow on the fleet screen. The fleet passes the values straight through to the instance and never stores or logs them.
 
 A summary carries counts and money only. It never carries a lead's name, an address or message text.
