@@ -135,6 +135,13 @@ func (c *Client) Restart(ctx, name string) error
 // summary
 func New(db *sql.DB, st *settings.Store, g *safety.Guard, c clock.Clock) *Service
 func (s *Service) Now(ctx) (fleetclient.Summary, error)
+
+// config (instance and fleet). Version is set by main from -ldflags (main.version), never by Load.
+type Config struct{ DataDir, DBPath, SecretsPath, Addr string; Container bool; Version string }
+
+// web (instance): web.Deps gains these two fields; wire.go fills them from config.Config.
+//   Container bool   // ListenAndServe accepts any address only when true
+//   Version   string // returned by GET /healthz; matches `outreach version`
 ```
 
 ## 5. The fleet database
