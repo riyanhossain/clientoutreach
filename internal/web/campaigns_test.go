@@ -32,6 +32,9 @@ func TestCreateCampaignWithDefaultsShowsThreeSteps(t *testing.T) {
 	if len(steps) != 3 {
 		t.Errorf("saved %d steps, want the default 3", len(steps))
 	}
+	if strip := `aria-label="Planned day 0, Planned day 4, Planned day 10"`; !strings.Contains(page, strip) {
+		t.Errorf("page lacks the sequence strip %s", strip)
+	}
 }
 
 func TestCampaignsListShowsStatusAndEnrolmentCounts(t *testing.T) {
