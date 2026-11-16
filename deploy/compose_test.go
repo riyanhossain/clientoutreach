@@ -1,0 +1,185 @@
+// Package deploy holds the tests for the Compose stack and the install and
+// upgrade scripts at the repository root (architecture-fleet §3 and §12).
+package deploy
+
+import (
+	"encoding/json"
+	"fmt"
+	"maps"
+	"os"
+	"os/exec"
+	"slices"
+	"strings"
+	"testing"
+)
+
+// composeConfig is the part of `docker compose config --format json` the
+// checks read: Compose's own reading of the file, after interpolation and
+// with short port syntax expanded.
+type composeConfig struct {
+	Services map[string]service `json:"services"`
+}
+
+type service struct {
+	Privileged bool              `json:"privileged"`
+	CapAdd     []string          `json:"cap_add"`
+	Labels     map[string]string `json:"labels"`
+	Ports      []port            `json:"ports"`
+	Volumes    []volume          `json:"volumes"`
+	Networks   map[string]any    `json:"networks"`
+}
+
+type port struct {
+	HostIP    string `json:"host_ip"`
+	Published string `json:"published"`
+}
+
+type volume struct {
+	Type   string `json:"type"`
+	Source string `json:"source"`
+	Target string `json:"target"`
+}
+
+// problems lists every way cfg breaks invariants 11 to 13: a port published
+// beyond loopback, a privileged service, a bot without its own /data volume,
+// or a bot sharing a network with another bot or with docker-proxy.
+func problems(cfg composeConfig) []string {
+	var out []string
+	for _, name := range slices.Sorted(maps.Keys(cfg.Services)) {
+		s := cfg.Services[name]
+		for _, p := range s.Ports {
+			if p.HostIP != "127.0.0.1" {
+				out = append(out, fmt.Sprintf("%s publishes %s on %q, not 127.0.0.1", name, p.Published, p.HostIP))
+			}
+		}
+		if name == "docker-proxy" && len(s.Ports) > 0 {
+			out = append(out, "docker-proxy publishes a port")
+		}
+		if s.Privileged || len(s.CapAdd) > 0 {
+			out = append(out, name+" is privileged or adds capabilities")
+		}
+		if s.Labels["outreach.role"] == "bot" {
+			out = append(out, botProblems(cfg, name)...)
+		}
+	}
+	return out
+}
+
+func botProblems(cfg composeConfig, bot string) []string {
+	var out []string
+	data := ""
+	for _, v := range cfg.Services[bot].Volumes {
+		if v.Type == "volume" && v.Target == "/data" {
+			data = v.Source
+		}
+	}
+	if data == "" {
+		out = append(out, bot+" has no volume at /data")
+	}
+	for _, name := range slices.Sorted(maps.Keys(cfg.Services)) {
+		other := cfg.Services[name]
+		if name == bot {
+			continue
+		}
+		for _, v := range other.Volumes {
+			if data != "" && v.Type == "volume" && v.Source == data {
+				out = append(out, fmt.Sprintf("%s shares %s's volume %s", name, bot, data))
+			}
+		}
+		if other.Labels["outreach.role"] != "bot" && name != "docker-proxy" {
+			continue
+		}
+		for net := range cfg.Services[bot].Networks {
+			if _, ok := other.Networks[net]; ok {
+				out = append(out, fmt.Sprintf("%s shares network %s with %s", bot, net, name))
+			}
+		}
+	}
+	return out
+}
+
+func TestComposePublishesOnlyLoopback(t *testing.T) {
+	if _, err := exec.LookPath("docker"); err != nil {
+		t.Skip("docker is not installed; CI runs this test")
+	}
+	cmd := exec.Command("docker", "compose", "--project-directory", "..", "-f", "../docker-compose.yml", "config", "--format", "json")
+	cmd.Env = append(os.Environ(), "TZ=UTC", "OUTREACH_FLEET_TOKEN=test-token")
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("docker compose config: %v", err)
+	}
+	var cfg composeConfig
+	if err := json.Unmarshal(out, &cfg); err != nil {
+		t.Fatalf("reading the config: %v", err)
+	}
+
+	if p := problems(cfg); len(p) > 0 {
+		t.Errorf("docker-compose.yml:\n%s", strings.Join(p, "\n"))
+	}
+	for _, name := range []string{"fleet", "bot-1", "bot-2", "bot-3", "bot-4", "bot-5", "docker-proxy"} {
+		if _, ok := cfg.Services[name]; !ok {
+			t.Errorf("service %s is missing", name)
+		}
+	}
+}
+
+// safeConfig is a small stack that passes every check.
+func safeConfig() composeConfig {
+	bot := func(n string) service {
+		return service{
+			Labels:   map[string]string{"outreach.role": "bot"},
+			Ports:    []port{{HostIP: "127.0.0.1", Published: "780" + n}},
+			Volumes:  []volume{{Type: "volume", Source: "bot-" + n + "-data", Target: "/data"}},
+			Networks: map[string]any{"bot-" + n + "-net": nil},
+		}
+	}
+	return composeConfig{Services: map[string]service{
+		"fleet": {
+			Labels:   map[string]string{"outreach.role": "fleet"},
+			Ports:    []port{{HostIP: "127.0.0.1", Published: "7878"}},
+			Volumes:  []volume{{Type: "volume", Source: "fleet-data", Target: "/data"}},
+			Networks: map[string]any{"control": nil, "bot-1-net": nil, "bot-2-net": nil},
+		},
+		"bot-1":        bot("1"),
+		"bot-2":        bot("2"),
+		"docker-proxy": {Labels: map[string]string{"outreach.role": "service"}, Networks: map[string]any{"control": nil}},
+	}}
+}
+
+func TestComposeChecksCatchEveryUnsafeChange(t *testing.T) {
+	if p := problems(safeConfig()); len(p) > 0 {
+		t.Fatalf("the safe stack has problems: %v", p)
+	}
+	edit := func(c composeConfig, name string, f func(s *service)) {
+		s := c.Services[name]
+		f(&s)
+		c.Services[name] = s
+	}
+	tests := []struct {
+		name   string
+		change func(c composeConfig)
+		want   string
+	}{
+		{"port on every address", func(c composeConfig) { c.Services["bot-1"].Ports[0].HostIP = "0.0.0.0" }, `bot-1 publishes 7801 on "0.0.0.0"`},
+		{"port with no address", func(c composeConfig) { c.Services["fleet"].Ports[0].HostIP = "" }, `fleet publishes 7878 on ""`},
+		{"privileged service", func(c composeConfig) { edit(c, "fleet", func(s *service) { s.Privileged = true }) }, "fleet is privileged"},
+		{"added capability", func(c composeConfig) { edit(c, "bot-2", func(s *service) { s.CapAdd = []string{"NET_ADMIN"} }) }, "bot-2 is privileged"},
+		{"bot without a volume", func(c composeConfig) { edit(c, "bot-2", func(s *service) { s.Volumes = nil }) }, "bot-2 has no volume at /data"},
+		{"bots sharing a volume", func(c composeConfig) { c.Services["bot-2"].Volumes[0].Source = "bot-1-data" }, "shares bot-1's volume bot-1-data"},
+		{"bots sharing a network", func(c composeConfig) { c.Services["bot-2"].Networks["bot-1-net"] = nil }, "bot-1 shares network bot-1-net with bot-2"},
+		{"bot on the proxy's network", func(c composeConfig) { c.Services["bot-1"].Networks["control"] = nil }, "bot-1 shares network control with docker-proxy"},
+		{"proxy publishing", func(c composeConfig) {
+			edit(c, "docker-proxy", func(s *service) { s.Ports = []port{{HostIP: "127.0.0.1", Published: "2375"}} })
+		}, "docker-proxy publishes a port"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			c := safeConfig()
+			tt.change(c)
+			got := strings.Join(problems(c), "\n")
+			if !strings.Contains(got, tt.want) {
+				t.Errorf("problems = %q, want one containing %q", got, tt.want)
+			}
+		})
+	}
+}
