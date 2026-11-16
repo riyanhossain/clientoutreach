@@ -165,6 +165,7 @@ func build(ctx context.Context, cfg config.Config, o Options) (a *App, err error
 		Container: cfg.Container, Version: cfg.Version,
 		FleetToken: os.Getenv("OUTREACH_FLEET_TOKEN"), BotSlot: botSlot, Summary: fleetSummary,
 		FleetPublicURL: fleetPublicURL,
-		Secrets:        sec, SecretsFile: file, Mailbox: emailChannel})
+		Secrets:        sec, SecretsFile: file, Mailbox: emailChannel,
+		Model: a.llm})
 	return a, nil
 }

@@ -2,6 +2,7 @@ package llm_test
 
 import (
 	"bytes"
+	"context"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -219,5 +220,72 @@ func TestProbeOfAnUnreachableProviderIsAnErrorWithoutTheKey(t *testing.T) {
 	}
 	if strings.Contains(err.Error(), storeKey) {
 		t.Errorf("error %q carries the key", err)
+	}
+}
+
+// keptProber is the client's test with the key it keeps.
+type keptProber interface {
+	ProbeKept(ctx context.Context, baseURL, model string) (status int, err error)
+}
+
+func (h *harness) probeKept(t *testing.T, baseURL string) {
+	t.Helper()
+	p, ok := h.client.(keptProber)
+	if !ok {
+		t.Fatal("the client has no ProbeKept")
+	}
+	if status, err := p.ProbeKept(t.Context(), baseURL, scoreModel); err != nil || status != http.StatusOK {
+		t.Fatalf("ProbeKept = %d, %v; want 200, nil", status, err)
+	}
+}
+
+func TestProbeKeptSendsTheStoreKeyToTheSavedAddress(t *testing.T) {
+	h := newHarness(t, monday)
+	h.setStoreKey(t, storeKey)
+	if err := h.settings.Set(t.Context(), "llm_base_url", h.fakeURL); err != nil {
+		t.Fatalf("setting base url: %v", err)
+	}
+
+	h.probeKept(t, h.fakeURL)
+
+	if got := h.authHeaders(); len(got) != 1 || got[0] != "Bearer "+storeKey {
+		t.Errorf("Authorization = %q, want the key kept for the saved address", got)
+	}
+	if rows := callRows(t, h.db); len(rows) != 0 {
+		t.Errorf("llm_calls = %+v, want none: a test is not a task", rows)
+	}
+}
+
+func TestProbeKeptSendsTheFileKeyOnlyToOpenRouter(t *testing.T) {
+	h := newHarness(t, monday) // the store is empty; the file holds testAPIKey
+
+	h.probeKept(t, "https://openrouter.ai/api/v1")
+
+	if got := h.authHeaders(); len(got) != 1 || got[0] != "Bearer "+testAPIKey {
+		t.Errorf("Authorization = %q, want the secrets file's OpenRouter key", got)
+	}
+}
+
+func TestProbeKeptSendsNoKeyToAnyOtherAddress(t *testing.T) {
+	h := newHarness(t, monday) // OpenRouter is saved; the file holds testAPIKey
+	h.setStoreKey(t, storeKey)
+
+	h.probeKept(t, h.fakeURL)
+
+	if got := h.authHeaders(); len(got) != 1 || got[0] != "" {
+		t.Errorf("Authorization = %q, want no kept key sent to an address it was not saved for", got)
+	}
+}
+
+func TestProbeKeptFollowsNoRedirect(t *testing.T) {
+	h := newHarness(t, monday)
+	redirect := httptest.NewServer(http.RedirectHandler(h.fakeURL+"/chat/completions", http.StatusTemporaryRedirect))
+	t.Cleanup(redirect.Close)
+
+	status, err := h.client.(keptProber).ProbeKept(t.Context(), redirect.URL, scoreModel)
+
+	if err != nil || status != http.StatusTemporaryRedirect || len(h.server.requests()) != 0 {
+		t.Errorf("ProbeKept = %d, %v with %d requests at the target; want the redirect itself, not followed",
+			status, err, len(h.server.requests()))
 	}
 }

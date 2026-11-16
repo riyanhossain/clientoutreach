@@ -103,10 +103,7 @@ func (o *openRouter) Complete(ctx context.Context, r Request) (Response, error) 
 	if err := o.settings.Get(ctx, "llm_base_url", &baseURL); err != nil {
 		return Response{}, err
 	}
-	key, ok := o.secrets.Get("model_key")
-	if !ok && strings.TrimSuffix(baseURL, "/") == openRouterURL {
-		key = o.apiKey
-	}
+	key := o.keyFor(baseURL, baseURL)
 
 	c := call{at: o.clock.Now(), status: statusOK}
 	c.resp, c.costUnknown, c.err = o.send(ctx, baseURL, key, model, r)
@@ -150,6 +147,21 @@ type chatReply struct {
 		CompletionTokens int      `json:"completion_tokens"`
 		Cost             *float64 `json:"cost"` // US dollars; absent when unknown
 	} `json:"usage"`
+}
+
+// keyFor is the one rule for which kept key goes to baseURL, given the saved
+// llm_base_url: the key set on screen only to the saved address, and version
+// 1's OpenRouter key only to OpenRouter. Any other address gets no key, so a
+// kept key only ever goes back to where it was saved for.
+func (o *openRouter) keyFor(baseURL, saved string) string {
+	baseURL, saved = strings.TrimSuffix(baseURL, "/"), strings.TrimSuffix(saved, "/")
+	if v, ok := o.secrets.Get("model_key"); ok && baseURL == saved {
+		return v
+	}
+	if baseURL == openRouterURL {
+		return o.apiKey
+	}
+	return ""
 }
 
 // send makes one chat-completions request. The returned Response always

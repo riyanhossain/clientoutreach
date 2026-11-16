@@ -22,6 +22,7 @@ import (
 	"github.com/riyanhossain/clientoutreach/internal/clock"
 	"github.com/riyanhossain/clientoutreach/internal/config"
 	"github.com/riyanhossain/clientoutreach/internal/jobs"
+	"github.com/riyanhossain/clientoutreach/internal/llm"
 	"github.com/riyanhossain/clientoutreach/internal/notify"
 	"github.com/riyanhossain/clientoutreach/internal/safety"
 	"github.com/riyanhossain/clientoutreach/internal/secrets"
@@ -137,7 +138,8 @@ func newConnFixture(t *testing.T, file config.Secrets) connFixture {
 	srv := httptest.NewServer(web.New(web.Deps{DB: db, Settings: st, Log: log, Jobs: q, Clock: clk,
 		Guard: g, Email: ch, Approvals: approval.New(db, st, log, clk),
 		FleetToken: fleetToken, BotSlot: 1, Summary: summary.New(db, st, g, clk, file, sec),
-		Secrets: sec, SecretsFile: file, Mailbox: ch}).Handler())
+		Secrets: sec, SecretsFile: file, Mailbox: ch,
+		Model: llm.NewOpenRouter(file.OpenRouterAPIKey, db, st, clk, log, llm.WithSecrets(sec))}).Handler())
 	t.Cleanup(srv.Close)
 	return connFixture{
 		fixture: fixture{db: db, clk: clk, settings: st, log: log, jobs: q, srv: srv},

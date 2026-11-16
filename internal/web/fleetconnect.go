@@ -15,7 +15,6 @@ import (
 
 	"github.com/riyanhossain/clientoutreach/internal/actionlog"
 	"github.com/riyanhossain/clientoutreach/internal/channel/email"
-	"github.com/riyanhossain/clientoutreach/internal/config"
 	"github.com/riyanhossain/clientoutreach/internal/llm"
 	"github.com/riyanhossain/clientoutreach/internal/secrets"
 	"github.com/riyanhossain/clientoutreach/internal/settings"
@@ -107,17 +106,23 @@ func cmpOr(v, fallback string) string {
 	return v
 }
 
+// keptProber is the model client's test with the key it keeps for an
+// address (llm's ProbeKept). The key never comes to the dashboard.
+type keptProber interface {
+	ProbeKept(ctx context.Context, baseURL, model string) (status int, err error)
+}
+
 // testModelConnection asks every model in use one tiny question at c's
-// address. An empty key means the kept one for that address, read here only
-// to hand to the provider for the test.
+// address, with the typed key, or with no key field the model client's kept
+// key for that address.
 func (s *Server) testModelConnection(ctx context.Context, c modelConnection) (testResult, error) {
-	key := c.Key
-	if key == "" {
-		var saved string
-		if err := s.d.Settings.Get(ctx, "llm_base_url", &saved); err != nil {
-			return testResult{}, err
+	probe := func(model string) (int, error) { return llm.Probe(ctx, c.BaseURL, c.Key, model) }
+	if c.Key == "" {
+		kept, ok := s.d.Model.(keptProber)
+		if !ok {
+			return testResult{}, errors.New("the model client cannot test with its kept key")
 		}
-		key = keptModelKey(c.BaseURL, saved, s.d.Secrets, s.d.SecretsFile)
+		probe = func(model string) (int, error) { return kept.ProbeKept(ctx, c.BaseURL, model) }
 	}
 	models, err := s.mergedModels(ctx, c.Models)
 	if err != nil {
@@ -136,38 +141,26 @@ func (s *Server) testModelConnection(ctx context.Context, c modelConnection) (te
 	res := testResult{OK: true}
 	for _, m := range inUse {
 		start := s.d.Clock.Now()
-		status, err := llm.Probe(ctx, c.BaseURL, key, m)
-		line, ok := probeLine(m, c.BaseURL, key != "", status, err, s.d.Clock.Now().Sub(start))
+		status, err := probe(m)
+		line, ok := probeLine(m, c.BaseURL, c.Key != "", status, err, s.d.Clock.Now().Sub(start))
 		res.OK = res.OK && ok
 		res.Lines = append(res.Lines, line)
 	}
 	return res, nil
 }
 
-// keptModelKey is the key the model client sends to baseURL: the one set on
-// screen when baseURL is the saved address, else version 1's OpenRouter key
-// when baseURL is OpenRouter's. A kept key never goes to another address.
-func keptModelKey(baseURL, saved string, sec *secrets.Store, file config.Secrets) string {
-	if v, ok := sec.Get("model_key"); ok && baseURL == saved {
-		return v
-	}
-	if baseURL == openRouterURL {
-		return file.OpenRouterAPIKey
-	}
-	return ""
-}
-
 // probeLine says what one model's test found. The provider's own text is
-// never shown, because it may echo the key.
-func probeLine(model, baseURL string, keyed bool, status int, err error, took time.Duration) (string, bool) {
+// never shown, because it may echo the key. typed is whether the owner typed
+// a key; without one, a kept key may or may not have gone with the test.
+func probeLine(model, baseURL string, typed bool, status int, err error, took time.Duration) (string, bool) {
 	no := model + " did not answer: "
 	switch {
 	case err != nil:
 		return no + "could not reach " + baseURL + ". Check the address.", false
 	case status == http.StatusOK:
 		return fmt.Sprintf("%s answered in %d ms.", model, took.Milliseconds()), true
-	case (status == http.StatusUnauthorized || status == http.StatusForbidden) && !keyed:
-		return no + "the provider needs a key.", false
+	case (status == http.StatusUnauthorized || status == http.StatusForbidden) && !typed:
+		return no + "the provider needs a key, or refused the kept one. Paste the key and test again.", false
 	case status == http.StatusUnauthorized || status == http.StatusForbidden:
 		return no + "the provider refused the key. Check it was copied whole.", false
 	case status == http.StatusPaymentRequired:

@@ -17,6 +17,7 @@ import (
 	"github.com/riyanhossain/clientoutreach/internal/config"
 	"github.com/riyanhossain/clientoutreach/internal/jobs"
 	"github.com/riyanhossain/clientoutreach/internal/leads"
+	"github.com/riyanhossain/clientoutreach/internal/llm"
 	"github.com/riyanhossain/clientoutreach/internal/message"
 	"github.com/riyanhossain/clientoutreach/internal/notify"
 	"github.com/riyanhossain/clientoutreach/internal/safety"
@@ -59,6 +60,9 @@ type Deps struct {
 	Secrets     *secrets.Store
 	SecretsFile config.Secrets
 	Mailbox     *email.Channel
+	// Model is the model client. With no key typed, the connections screen
+	// tests through its ProbeKept, so a kept key never comes to the dashboard.
+	Model llm.Client
 }
 
 func (s *Server) routes(mux *http.ServeMux) {
