@@ -58,6 +58,7 @@ If a task file and this document disagree, this document wins; tell the coordina
 - All five bot containers are defined. The fleet stops the containers of empty slots and starts one when a bot is created in its slot.
 - Each bot's secrets file is mounted read-only from `./secrets/bot-N.env` on the Mac to the path in `OUTREACH_SECRETS`.
 - Every service restarts unless stopped.
+- **Networks.** `control` joins `fleet` and `docker-proxy` only. Each bot has its own network, `bot-N-net`, shared only with `fleet`. A bot reaches the fleet's internal API and the internet, never another bot or the Docker proxy (invariants 11 and 12). Every bot holds the shared token, so separate networks, not the token or the `Host` check, are what keep bots apart.
 - Later releases add containers with roles `service` (search, page reading, publishing) and `env` (browsers).
 
 ## 4. Packages

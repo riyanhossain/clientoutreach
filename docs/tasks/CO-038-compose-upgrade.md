@@ -25,6 +25,7 @@ Anyone with Docker on a Mac or a Linux machine installs the product with one pas
    - `fleet` publishes `127.0.0.1:7878:7878`; its internal API port is not published;
    - `bot-N` publishes `127.0.0.1:780N:7878`, mounts `bot-N-data` at `/data` and `./secrets/bot-N.env` read-only, and sets `OUTREACH_BOT_SLOT`, `OUTREACH_FLEET_URL=http://fleet:7870`, `OUTREACH_SECRETS`;
    - `docker-proxy` mounts the Docker socket read-only and allows only listing, inspecting, stats, start, stop and restart; it publishes nothing;
+   - networks as in architecture-fleet §3: `control` (`fleet`, `docker-proxy`) and one `bot-N-net` per bot (`bot-N`, `fleet`); no service joins the default network;
    - every service: `restart: unless-stopped`, `TZ` and `OUTREACH_FLEET_TOKEN` from `.env`, a memory limit (256 MB for a bot, 256 MB for the fleet), no added capabilities, a read-only root filesystem with `/data` and `/tmp` writable.
 3. **`.env.example`** listing `TZ` and `OUTREACH_FLEET_TOKEN` with comments and no real values.
 4. **`install.sh`**, the one line the owner runs (`sh install.sh` from a checkout while the repository is private; the same script serves a download later):
@@ -54,7 +55,7 @@ May edit the paths in `owns` and the shared registry files.
 
 ## Acceptance
 - [ ] `docker compose config` succeeds and its output shows every published port bound to `127.0.0.1` (paste the port lines).
-- [ ] `TestComposePublishesOnlyLoopback`: a Go test that parses `docker-compose.yml` and fails on any other published address, any privileged service, or a bot without its own volume.
+- [ ] `TestComposePublishesOnlyLoopback`: a Go test that parses `docker-compose.yml` and fails on any other published address, any privileged service, a bot without its own volume, or a bot that shares a network with another bot or with `docker-proxy`.
 - [ ] `install.sh` run twice creates each file once, keeps the first token, and leaves volumes untouched; the secrets files have mode `600`. `shellcheck install.sh scripts/fleet/*.sh` is clean.
 - [ ] `TestInstallScriptIsPortable`: the script runs under `sh` with a stub `docker` on the path, on Linux in CI, and reports missing Docker with the right hint for `uname` values `Darwin` and `Linux`.
 - [ ] Evidence in the PR from **both** a Mac and a Linux machine or container: a clean install reaches a healthy fleet and prints the address.
