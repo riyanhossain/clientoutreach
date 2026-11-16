@@ -308,7 +308,7 @@ func (s *Service) Snooze(ctx, itemID int64, until time.Time) error
 
 // channel
 type Health struct{ Status string /* "ok"|"stopped"|"disabled" */; Reason string; LastSuccess time.Time }
-type Outbound struct{ MessageID int64; To, Subject, Body, InReplyTo string; References []string }
+type Outbound struct{ MessageID int64; To, Subject, Body, InReplyTo, FromName string; References []string } // FromName: owner profile name at send time (CO-030)
 type Inbound struct{ ExternalID, From, To, Subject, Body, InReplyTo string; References []string; ReceivedAt time.Time; Bounce, AutoReply, FromOwner bool }
 var ErrNotSent error // wrapped by Send when the server definitely did not accept the message; any other error means "unknown"
 type Channel interface{ Name() string; Health(ctx) Health }

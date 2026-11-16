@@ -74,6 +74,7 @@ Five failure modes the PRD implies but does not spell out. Each is pinned by a t
 | CO-024 | Campaign and channel screens | R1 | 6 | D2 | 008, 014, 016, 019 |
 | CO-023 | Approvals and Inbox screens | R1 | 7 | D2 | 008, 017, 021 |
 | CO-029 | Screens show the cap safety enforces | R1 | 7 | D4 | 012, 022, 024 |
+| CO-030 | Emails show the owner's name as the sender | R1 | 7 | D4 | 019, 020 |
 | CO-026 | Integration pass and go-live runbook | R1 | 8 | D3 | 010, 014, 015, 018, 020, 021, 022, 023, 024, 025 |
 
 A task's wave is one more than the highest wave among its dependencies. Tasks in the same wave can run in parallel.
