@@ -264,6 +264,7 @@ func (g *Guard) Unresolved(ctx) ([]LedgerEntry, error)
 func (g *Guard) Suppress(ctx, s Suppression) error
 func (g *Guard) Suppressed(ctx, leadID int64, to string) (Match, error)
 func (g *Guard) NextSlot(ctx, channel, action string) (time.Time, error)
+func (g *Guard) EffectiveCap(ctx, channel, action string) (int, error) // today's cap as Authorize and Begin enforce it, ramp included (CO-029)
 // Note: safety is listed above channel, so ChannelState returns safety's own
 // type State struct{ Status, Reason string; LastSuccess time.Time }, not channel.Health.
 

@@ -41,7 +41,7 @@ Notes:
 
 | Difficulty → profile | Tasks |
 |---|---|
-| **D4 → `claude-xhigh`** (5) | CO-002 Database and schema · CO-012 Safety guard · CO-019 Email channel · CO-020 Sequence runner and sender · CO-028 Settings in transactions |
+| **D4 → `claude-xhigh`** (6) | CO-002 Database and schema · CO-012 Safety guard · CO-019 Email channel · CO-020 Sequence runner and sender · CO-028 Settings in transactions · CO-029 Effective cap on screens |
 | **D3 → `claude-high`** (12) | CO-005 Job queue · CO-006 Model client · CO-010 Serve, uptime and service · CO-011 Leads · CO-013 Site check · CO-014 Map-data source · CO-016 Campaigns and enrolment · CO-017 Approval queue · CO-018 Drafting · CO-021 Inbox · CO-025 Country email rules · CO-026 Integration pass and go-live runbook |
 | **D2 → `claude-high`** (10) | CO-001 Scaffold and CI · CO-003 Action log · CO-004 Settings, profile and countries · CO-008 Dashboard shell · CO-009 Settings screens · CO-015 Scoring · CO-022 Overview and Leads screens · CO-023 Approvals and Inbox screens · CO-024 Campaign and channel screens · CO-027 Message store and body rules |
 | **D1 → `claude-sonnet`** (1) | CO-007 Alerts and notifications |
