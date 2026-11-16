@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -21,12 +22,34 @@ func runFleet() error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
+	keys, err := ownerKeys()
+	if err != nil {
+		return err
+	}
 	a, err := fleetapp.New(ctx, fleetConfig(), clock.Real{}, &http.Client{})
 	if err != nil {
 		return err
 	}
 	defer a.Close()
-	return a.Run(ctx, fleetweb.New(a, clock.Real{}))
+	return a.Run(ctx, fleetweb.New(a, clock.Real{}, keys, http.DefaultTransport))
+}
+
+// ownerKeys reads the fleet's own owner key and each bot's
+// (architecture-fleet §2). The fleet refuses to start without any of them:
+// without its own, its screens would open for a bot that reaches the
+// published ports.
+func ownerKeys() (fleetweb.Keys, error) {
+	keys := fleetweb.Keys{Fleet: os.Getenv("OUTREACH_OWNER_KEY")}
+	if keys.Fleet == "" {
+		return keys, errors.New("OUTREACH_OWNER_KEY is not set; the fleet needs its own owner key")
+	}
+	for i := range keys.Bots {
+		name := fmt.Sprintf("OUTREACH_BOT_%d_OWNER_KEY", i+1)
+		if keys.Bots[i] = os.Getenv(name); keys.Bots[i] == "" {
+			return keys, fmt.Errorf("%s is not set; the fleet needs each bot's owner key", name)
+		}
+	}
+	return keys, nil
 }
 
 // fleetConfig reads the fleet's settings from the environment, with the

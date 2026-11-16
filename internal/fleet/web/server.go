@@ -48,9 +48,11 @@ type server struct {
 	clock clock.Clock
 }
 
-// New returns the fleet's screens over app, behind web.Gate. The stylesheet
-// and fonts are the instance's own embedded files.
-func New(app App, c clock.Clock) http.Handler {
+// New returns the fleet's screens over app, and each bot's dashboard on that
+// bot's port, all behind web.Gate with the fleet's key. It reaches the bots
+// through rt (nil is http.DefaultTransport). The stylesheet and fonts are the
+// instance's own embedded files.
+func New(app App, c clock.Clock, keys Keys, rt http.RoundTripper) http.Handler {
 	s := &server{app: app, clock: c}
 	mux := http.NewServeMux()
 	mux.Handle("GET /static/", dashboard.Static())
@@ -66,12 +68,16 @@ func New(app App, c clock.Clock) http.Handler {
 	mux.HandleFunc("GET /healthz", healthz)
 	mux.HandleFunc("GET /welcome", s.welcomePage)
 	mux.HandleFunc("POST /welcome/{step}", s.welcomeStep)
-	return refuseBots(app, dashboard.Gate(mux))
+	var bots [maxBots]http.Handler
+	for i := range bots {
+		bots[i] = botDashboard(i+1, keys.Bots[i], rt)
+	}
+	return refuseBots(app, dashboard.Gate(keys.Fleet, byPort(mux, bots)))
 }
 
-// refuseBots answers 403 to a request from a bot container's address. The
-// fleet shares a network with every bot, and web.Gate trusts the Host and
-// Origin headers, which a bot can forge (architecture-fleet §3). A source
+// refuseBots answers 403 to a request from a bot container's address, on
+// every port. The fleet shares a network with every bot, which can forge the
+// Host and Origin headers web.Gate reads (architecture-fleet §3). A source
 // that cannot be read is refused too.
 func refuseBots(app App, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

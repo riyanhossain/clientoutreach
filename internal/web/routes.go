@@ -63,6 +63,9 @@ type Deps struct {
 	// Model is the model client. With no key typed, the connections screen
 	// tests through its ProbeKept, so a kept key never comes to the dashboard.
 	Model llm.Client
+	// OwnerKey is OUTREACH_OWNER_KEY: with it, every screen needs the owner's
+	// key (architecture-fleet §3); without it, as in version 1, none does.
+	OwnerKey string
 }
 
 func (s *Server) routes(mux *http.ServeMux) {

@@ -1,13 +1,17 @@
 # The fleet: one main screen, up to five bots and a Docker proxy
 # (architecture-fleet §3). install.sh creates .env and secrets/ and starts it.
 #
-# Every published port is on 127.0.0.1 only (invariant 13). Each bot has its
-# own network shared only with the fleet, so bots never reach each other or
-# the Docker proxy (invariants 11 and 12). Networks are not the boundary: on
-# some runtimes a container reaches the published ports through
-# host.docker.internal. Credentials are the boundary: bot-N holds only its own
-# token, as OUTREACH_FLEET_TOKEN, and the fleet holds all five
-# (architecture-fleet §2).
+# Every published port is on 127.0.0.1 only (invariant 13), and every one is
+# the fleet's: the main screen on 7878 and bot n's dashboard on 7800+n, which
+# the fleet passes to that bot. A browser sends its cookies to every port of a
+# host, so no bot publishes a port and no bot ever receives the owner's
+# browser (architecture-fleet §3). Each bot has its own network shared only
+# with the fleet, so bots never reach each other or the Docker proxy
+# (invariants 11 and 12). Networks are not the boundary: on some runtimes a
+# container reaches the published ports through host.docker.internal.
+# Credentials are the boundary: bot-N holds only its own token, as
+# OUTREACH_FLEET_TOKEN, and its own owner key, as OUTREACH_OWNER_KEY; the
+# fleet holds all of them (architecture-fleet §2).
 
 name: outreach
 
@@ -48,7 +52,20 @@ services:
       OUTREACH_BOT_3_TOKEN: ${OUTREACH_BOT_3_TOKEN:?run install.sh; .env has no OUTREACH_BOT_3_TOKEN}
       OUTREACH_BOT_4_TOKEN: ${OUTREACH_BOT_4_TOKEN:?run install.sh; .env has no OUTREACH_BOT_4_TOKEN}
       OUTREACH_BOT_5_TOKEN: ${OUTREACH_BOT_5_TOKEN:?run install.sh; .env has no OUTREACH_BOT_5_TOKEN}
-    ports: ["127.0.0.1:7878:7878"]
+      OUTREACH_OWNER_KEY: ${OUTREACH_FLEET_OWNER_KEY:?run install.sh; .env has no OUTREACH_FLEET_OWNER_KEY}
+      OUTREACH_BOT_1_OWNER_KEY: ${OUTREACH_BOT_1_OWNER_KEY:?run install.sh; .env has no OUTREACH_BOT_1_OWNER_KEY}
+      OUTREACH_BOT_2_OWNER_KEY: ${OUTREACH_BOT_2_OWNER_KEY:?run install.sh; .env has no OUTREACH_BOT_2_OWNER_KEY}
+      OUTREACH_BOT_3_OWNER_KEY: ${OUTREACH_BOT_3_OWNER_KEY:?run install.sh; .env has no OUTREACH_BOT_3_OWNER_KEY}
+      OUTREACH_BOT_4_OWNER_KEY: ${OUTREACH_BOT_4_OWNER_KEY:?run install.sh; .env has no OUTREACH_BOT_4_OWNER_KEY}
+      OUTREACH_BOT_5_OWNER_KEY: ${OUTREACH_BOT_5_OWNER_KEY:?run install.sh; .env has no OUTREACH_BOT_5_OWNER_KEY}
+    # One listener for every screen: the fleet tells them apart by port.
+    ports:
+      - 127.0.0.1:7878:7878
+      - 127.0.0.1:7801:7878
+      - 127.0.0.1:7802:7878
+      - 127.0.0.1:7803:7878
+      - 127.0.0.1:7804:7878
+      - 127.0.0.1:7805:7878
     volumes: ["fleet-data:/data"]
     labels: {outreach.role: fleet}
     networks: [control, bot-1-net, bot-2-net, bot-3-net, bot-4-net, bot-5-net]
@@ -64,7 +81,7 @@ services:
       <<: *bot-env
       OUTREACH_BOT_SLOT: "1"
       OUTREACH_FLEET_TOKEN: ${OUTREACH_BOT_1_TOKEN:?run install.sh; .env has no OUTREACH_BOT_1_TOKEN}
-    ports: ["127.0.0.1:7801:7878"]
+      OUTREACH_OWNER_KEY: ${OUTREACH_BOT_1_OWNER_KEY:?run install.sh; .env has no OUTREACH_BOT_1_OWNER_KEY}
     volumes: ["bot-1-data:/data", "./secrets/bot-1.env:/run/secrets/outreach.env:ro"]
     labels: {outreach.role: bot, outreach.slot: "1"}
     networks: [bot-1-net]
@@ -77,7 +94,7 @@ services:
       <<: *bot-env
       OUTREACH_BOT_SLOT: "2"
       OUTREACH_FLEET_TOKEN: ${OUTREACH_BOT_2_TOKEN:?run install.sh; .env has no OUTREACH_BOT_2_TOKEN}
-    ports: ["127.0.0.1:7802:7878"]
+      OUTREACH_OWNER_KEY: ${OUTREACH_BOT_2_OWNER_KEY:?run install.sh; .env has no OUTREACH_BOT_2_OWNER_KEY}
     volumes: ["bot-2-data:/data", "./secrets/bot-2.env:/run/secrets/outreach.env:ro"]
     labels: {outreach.role: bot, outreach.slot: "2"}
     networks: [bot-2-net]
@@ -90,7 +107,7 @@ services:
       <<: *bot-env
       OUTREACH_BOT_SLOT: "3"
       OUTREACH_FLEET_TOKEN: ${OUTREACH_BOT_3_TOKEN:?run install.sh; .env has no OUTREACH_BOT_3_TOKEN}
-    ports: ["127.0.0.1:7803:7878"]
+      OUTREACH_OWNER_KEY: ${OUTREACH_BOT_3_OWNER_KEY:?run install.sh; .env has no OUTREACH_BOT_3_OWNER_KEY}
     volumes: ["bot-3-data:/data", "./secrets/bot-3.env:/run/secrets/outreach.env:ro"]
     labels: {outreach.role: bot, outreach.slot: "3"}
     networks: [bot-3-net]
@@ -103,7 +120,7 @@ services:
       <<: *bot-env
       OUTREACH_BOT_SLOT: "4"
       OUTREACH_FLEET_TOKEN: ${OUTREACH_BOT_4_TOKEN:?run install.sh; .env has no OUTREACH_BOT_4_TOKEN}
-    ports: ["127.0.0.1:7804:7878"]
+      OUTREACH_OWNER_KEY: ${OUTREACH_BOT_4_OWNER_KEY:?run install.sh; .env has no OUTREACH_BOT_4_OWNER_KEY}
     volumes: ["bot-4-data:/data", "./secrets/bot-4.env:/run/secrets/outreach.env:ro"]
     labels: {outreach.role: bot, outreach.slot: "4"}
     networks: [bot-4-net]
@@ -116,7 +133,7 @@ services:
       <<: *bot-env
       OUTREACH_BOT_SLOT: "5"
       OUTREACH_FLEET_TOKEN: ${OUTREACH_BOT_5_TOKEN:?run install.sh; .env has no OUTREACH_BOT_5_TOKEN}
-    ports: ["127.0.0.1:7805:7878"]
+      OUTREACH_OWNER_KEY: ${OUTREACH_BOT_5_OWNER_KEY:?run install.sh; .env has no OUTREACH_BOT_5_OWNER_KEY}
     volumes: ["bot-5-data:/data", "./secrets/bot-5.env:/run/secrets/outreach.env:ro"]
     labels: {outreach.role: bot, outreach.slot: "5"}
     networks: [bot-5-net]

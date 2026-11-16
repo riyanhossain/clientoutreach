@@ -56,10 +56,13 @@ if [ $# -gt 0 ]; then
 	die "usage: sh install.sh [--uninstall]"
 fi
 
-# The settings: the machine's time zone, and each bot's own private token,
-# which proves a call between the fleet and that bot comes from one of them.
-# Each is created once; a later run keeps them and adds only what is missing.
-# The one token an older install shared between all bots stays, unused.
+# The settings: the machine's time zone; each bot's own private token, which
+# proves a call between the fleet and that bot comes from one of them; and
+# the owner keys. The fleet's owner key reaches the owner's browser once,
+# through the link printed below; each bot's stays with the fleet and that
+# bot. Each is created once; a later run keeps them and adds only what is
+# missing. The one token an older install shared between all bots stays,
+# unused.
 if [ ! -e .env ]; then
 	zone=$(readlink /etc/localtime 2>/dev/null | sed -n 's|.*/zoneinfo/||p')
 	if [ -z "$zone" ] && [ -r /etc/timezone ]; then
@@ -75,6 +78,12 @@ for n in 1 2 3 4 5; do
 	if ! grep -q "^OUTREACH_BOT_${n}_TOKEN=" .env; then
 		token=$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')
 		printf 'OUTREACH_BOT_%s_TOKEN=%s\n' "$n" "$token" >>.env
+	fi
+done
+for service in FLEET BOT_1 BOT_2 BOT_3 BOT_4 BOT_5; do
+	if ! grep -q "^OUTREACH_${service}_OWNER_KEY=" .env; then
+		key=$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')
+		printf 'OUTREACH_%s_OWNER_KEY=%s\n' "$service" "$key" >>.env
 	fi
 done
 
@@ -111,4 +120,7 @@ until [ "$(docker inspect --format '{{.State.Health.Status}}' "$fleet")" = healt
 	sleep 2
 done
 
-say "The fleet is running. Open $address in your browser."
+key=$(sed -n 's/^OUTREACH_FLEET_OWNER_KEY=//p' .env)
+say "The fleet is running. Open this link in your browser; it lets that browser into every screen:"
+say "$address/?key=$key"
+say "To print the link again, run: sh scripts/fleet/open.sh"

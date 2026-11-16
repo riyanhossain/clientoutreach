@@ -31,7 +31,7 @@ type Client struct {
 }
 
 // New returns a client for the bot in slot, calling the fleet at baseURL (for
-// example "http://fleet:7870") with the shared bearer token through hc.
+// example "http://fleet:7870") with this bot's own bearer token through hc.
 func New(baseURL, token string, slot int, hc *http.Client) *Client {
 	return &Client{baseURL: baseURL, token: token, slot: slot, hc: hc}
 }
