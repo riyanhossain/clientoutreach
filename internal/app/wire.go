@@ -96,11 +96,6 @@ func build(ctx context.Context, cfg config.Config, c clock.Clock, notifyOpts ...
 	messages := message.New(db, c)
 	drafts := drafting.New(db, a.llm, a.settings, campaigns, a.leads, messages, approvals, a.notify, a.log, c)
 	a.jobs.Register("draft.sequence", drafts.HandleSequence)
-	// Empty secrets leave the channel "disabled"; it reaches no server until
-	// the owner fills in secrets.env.
-	emailChannel := email.New(email.Config{Address: secrets.EmailAddress, Login: secrets.EmailLogin,
-		AppPassword: secrets.EmailAppPassword, IMAPAddr: secrets.IMAPAddr, SMTPAddr: secrets.SMTPAddr, Clock: c})
-
 	// The channel asks the inbox which threads are the bot's before reading
 	// the owner's sent mail, and the inbox reads mail through the channel,
 	// so the inbox is set after the channel is built.
