@@ -50,7 +50,7 @@
       <label class="input way"><input type="radio" name="way" value="own_server" disabled><span><b style="font-weight:500">Your own mail server</b><br><span class="small muted">For volume: about 30 a day per mailbox, across many.</span><br><span class="small" style="display:inline-block;margin-top:6px">Needs a rented server and a domain. Arrives in a later release.</span></span></label>
     </fieldset>
     <div class="grid2">
-      <div class="field"><label for="address">Address</label><input class="input" type="email" id="address" name="address" value="{{.Form.Address}}" placeholder="you@gmail.com" autocomplete="off" spellcheck="false"></div>
+      <div class="field"><label for="address">Address</label><input class="input" type="email" id="address" name="address" value="{{.Form.Address}}" placeholder="you@example.com" autocomplete="off" spellcheck="false"></div>
       <div class="field"><label for="password">Password <span class="small muted" style="font-weight:400">for Gmail, an app password</span></label><input class="input" type="password" id="password" name="password" autocomplete="new-password" spellcheck="false" placeholder="{{if .PasswordKept}}Kept. Leave empty to keep it{{else}}Paste the password{{end}}"></div>
     </div>
     <div class="grid3 other-only">
