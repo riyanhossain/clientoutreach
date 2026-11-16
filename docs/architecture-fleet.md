@@ -31,7 +31,8 @@ If a task file and this document disagree, this document wins; tell the coordina
 | `OUTREACH_SECRETS` | instance | Path of the secrets file | `<data dir>/secrets.env` |
 | `OUTREACH_BOT_SLOT` | instance | This bot's slot, `1` to `5` | unset |
 | `OUTREACH_FLEET_URL` | instance | Base URL of the fleet's internal API, for example `http://fleet:7870` | unset |
-| `OUTREACH_FLEET_TOKEN` | both | Shared bearer token for calls between fleet and instances | unset |
+| `OUTREACH_FLEET_TOKEN` | instance | This bot's own bearer token for calls between it and the fleet (Compose gives `bot-N` the value of `OUTREACH_BOT_N_TOKEN`) | unset |
+| `OUTREACH_BOT_1_TOKEN` … `OUTREACH_BOT_5_TOKEN` | fleet | Each bot's own token; the fleet holds all five, a bot only its own | unset |
 | `OUTREACH_FLEET_ADDR` | fleet | Main screen | `127.0.0.1:7878` |
 | `OUTREACH_FLEET_API_ADDR` | fleet | Internal API, reachable only on the Compose network | `0.0.0.0:7870` |
 | `OUTREACH_FLEET_PUBLIC_URL` | instance | The fleet's main screen as the owner's browser reaches it, for the "All bots" link | `http://127.0.0.1:7878/` |
@@ -58,7 +59,7 @@ If a task file and this document disagree, this document wins; tell the coordina
 - All five bot containers are defined. The fleet stops the containers of empty slots and starts one when a bot is created in its slot.
 - Each bot's secrets file is mounted read-only from `./secrets/bot-N.env` on the Mac to the path in `OUTREACH_SECRETS`.
 - Every service restarts unless stopped.
-- **Networks.** `control` joins `fleet` and `docker-proxy` only. Each bot has its own network, `bot-N-net`, shared only with `fleet`. A bot reaches the fleet's internal API and the internet, never another bot or the Docker proxy (invariants 11 and 12). Every bot holds the shared token, so separate networks, not the token or the `Host` check, are what keep bots apart.
+- **Networks.** `control` joins `fleet` and `docker-proxy` only. Each bot has its own network, `bot-N-net`, shared only with `fleet`. A bot reaches the fleet's internal API and the internet, never another bot or the Docker proxy (invariants 11 and 12). Networks are defence in depth, not the boundary: on Docker Desktop and OrbStack a container can reach the host's `127.0.0.1`-published ports through `host.docker.internal`, with any `Host` it likes. Bots are kept apart by credentials: each bot holds only its own token (CO-043), and every dashboard needs an owner key that only the owner's browser holds (CO-044).
 - **The fleet's main screen refuses bots.** The fleet joins every `bot-N-net`, so its main screen is reachable from bots, where a forged `Host` and `Origin` would pass `web.Gate`. The main screen therefore answers 403 to any request whose source address belongs to a bot container (from the Docker listing; `fleet/app.IsBotAddr`). Published-port traffic never comes from a bot's address, and every bot service drops all capabilities (`cap_drop: [ALL]`), so a bot cannot forge its source address.
 - Later releases add containers with roles `service` (search, page reading, publishing) and `env` (browsers).
 
@@ -194,7 +195,7 @@ Event kinds: `bot.created`, `bot.updated`, `bot.started`, `bot.stopped`, `bot.ar
 
 ## 6. Fleet internal API (instances call the fleet)
 
-Every request carries `Authorization: Bearer <OUTREACH_FLEET_TOKEN>`. A missing or wrong token is 401. Bodies are JSON.
+Every request carries `Authorization: Bearer <that bot's own token>`. The token identifies the slot: a missing or unknown token is 401, and a body whose `Slot` is not the token's slot is 403 and writes nothing. Bodies are JSON.
 
 | Call | Body | Answer |
 |---|---|---|
@@ -214,7 +215,7 @@ A malformed request is 400 (`fleet.ErrInvalid`).
 
 ## 7. Instance API (the fleet calls an instance)
 
-Served by the instance under `/fleet/v1/`, only when `OUTREACH_FLEET_TOKEN` is set, with the same bearer token. These paths skip the loopback-host rule (the fleet reaches an instance by its container name); every other path keeps it.
+Served by the instance under `/fleet/v1/`, only when `OUTREACH_FLEET_TOKEN` is set, with that bot's own token (the fleet holds each bot's). These paths skip the loopback-host rule (the fleet reaches an instance by its container name); every other path keeps it.
 
 | Call | Purpose |
 |---|---|
@@ -318,7 +319,7 @@ These join architecture §9.
 
 9. **Ask the fleet first.** With a fleet configured, no message is sent without an allowed answer from `POST /api/v1/check` for that message.
 10. **Shared lists only grow.** Nothing deletes or edits a shared do-not-contact entry.
-11. **Bots are strangers.** A bot's database, secrets and network identity are never read by another bot; the fleet reads counts only.
+11. **Bots are strangers.** A bot's database, secrets and network identity are never read by another bot; the fleet reads counts only. No bot holds a credential that opens another bot or the fleet's screens.
 12. **The fleet controls containers through the proxy only**, and only containers carrying an `outreach.role` label.
 13. **Everything still binds to the machine itself.** Published ports are on `127.0.0.1`; the internal API is not published at all.
 14. **One gate.** Every screen of the fleet and of every instance passes through one exported middleware, `web.Gate` (today: this machine only, and same-origin for changes). Running the product on a rented server later replaces that one function with a sign-in; no handler makes its own decision about who may see it.

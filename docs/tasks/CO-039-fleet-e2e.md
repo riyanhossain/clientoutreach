@@ -2,14 +2,14 @@
 id: CO-039
 title: Fleet end to end
 milestone: R2
-wave: 14
+wave: 16
 priority: P0
 size: M
 area: integration
 difficulty: D3
 profile: claude-high
 reviewers: []
-depends_on: [CO-034, CO-037, CO-038, CO-040, CO-041]
+depends_on: [CO-034, CO-037, CO-038, CO-040, CO-041, CO-043, CO-044]
 owns: [internal/e2e/fleet_test.go, internal/e2e/fleet_harness_test.go]
 ---
 
