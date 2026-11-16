@@ -1,6 +1,6 @@
 VERSION := $(shell git describe --always --dirty)
 
-.PHONY: verify build run
+.PHONY: verify build run image
 
 verify:
 	@unformatted="$$(gofmt -l .)"; if [ -n "$$unformatted" ]; then echo "gofmt needed:"; echo "$$unformatted"; exit 1; fi
@@ -13,3 +13,6 @@ build:
 
 run:
 	OUTREACH_DATA_DIR=./.data go run ./cmd/outreach serve
+
+image:
+	docker build --build-arg VERSION=$(VERSION) -t outreach:dev .

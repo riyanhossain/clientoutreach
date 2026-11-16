@@ -1,0 +1,6 @@
+# Only what the build needs; secrets, data and docs never enter the context.
+*
+!go.mod
+!go.sum
+!cmd
+!internal

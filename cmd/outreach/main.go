@@ -7,12 +7,15 @@ import (
 	"flag"
 	"fmt"
 	"log/slog"
+	"net"
+	"net/http"
 	"os"
 	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"runtime"
 	"syscall"
+	"time"
 
 	"github.com/riyanhossain/clientoutreach/internal/app"
 	"github.com/riyanhossain/clientoutreach/internal/config"
@@ -34,6 +37,11 @@ func main() {
 		}
 	case "version":
 		fmt.Println(version)
+	case "healthcheck":
+		if err := healthcheck(context.Background()); err != nil {
+			fmt.Fprintln(os.Stderr, "outreach healthcheck:", err)
+			os.Exit(1)
+		}
 	case "service":
 		if err := runService(flag.Arg(1)); err != nil {
 			fmt.Fprintln(os.Stderr, "outreach service:", err)
@@ -51,6 +59,7 @@ func usage() {
 commands:
   serve               run the job runner and dashboard
   version             print the version
+  healthcheck         exit 0 if this machine's dashboard answers /healthz
   service install     start outreach serve at login (macOS)
   service uninstall   stop it and remove the login agent
   service status      say whether the login agent is loaded and running`)
@@ -63,10 +72,43 @@ func serve() error {
 	if err != nil {
 		return fmt.Errorf("loading config: %w", err)
 	}
+	cfg.Version = version
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	return app.Run(ctx, cfg)
+}
+
+// healthcheck asks the dashboard on this machine for /healthz, so the image's
+// HEALTHCHECK needs neither a shell nor curl. An unspecified listen host such
+// as 0.0.0.0 is reached on loopback.
+func healthcheck(ctx context.Context) error {
+	cfg, err := config.Load()
+	if err != nil {
+		return fmt.Errorf("loading config: %w", err)
+	}
+	host, port, err := net.SplitHostPort(cfg.Addr)
+	if err != nil {
+		return fmt.Errorf("reading address %q: %w", cfg.Addr, err)
+	}
+	if ip := net.ParseIP(host); host == "" || ip != nil && ip.IsUnspecified() {
+		host = "127.0.0.1"
+	}
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://"+net.JoinHostPort(host, port)+"/healthz", nil)
+	if err != nil {
+		return fmt.Errorf("building request: %w", err)
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return fmt.Errorf("asking /healthz: %w", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("/healthz answered %s", resp.Status)
+	}
+	return nil
 }
 
 func runService(command string) error {

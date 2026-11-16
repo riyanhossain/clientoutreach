@@ -7,25 +7,43 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"time"
 )
 
 const defaultAddr = "127.0.0.1:7878"
 
-// Config holds the paths and listen address the program runs with.
-type Config struct{ DataDir, DBPath, SecretsPath, Addr string }
+// Config holds the paths and listen address the program runs with. Container
+// is true when OUTREACH_CONTAINER=1, which lets Addr be any address. Version
+// is the build's version; main sets it, Load leaves it empty.
+type Config struct {
+	DataDir, DBPath, SecretsPath, Addr string
+	Container                          bool
+	Version                            string
+}
 
-// Load reads OUTREACH_DATA_DIR and OUTREACH_ADDR, applies the defaults, and
-// creates the data directory with mode 0700 if it is missing.
+// Load reads OUTREACH_CONTAINER, OUTREACH_DATA_DIR, OUTREACH_ADDR,
+// OUTREACH_SECRETS and, in a container, TZ; applies the defaults; and creates
+// the data directory with mode 0700 if it is missing.
 func Load() (Config, error) {
+	container := os.Getenv("OUTREACH_CONTAINER") == "1"
 	addr := os.Getenv("OUTREACH_ADDR")
 	if addr == "" {
 		addr = defaultAddr
 	}
-	if err := checkLoopback(addr); err != nil {
+	var err error
+	if container {
+		err = checkTimeZone(os.Getenv("TZ"))
+	} else {
+		err = checkLoopback(addr)
+	}
+	if err != nil {
 		return Config{}, err
 	}
 
 	dir := os.Getenv("OUTREACH_DATA_DIR")
+	if dir == "" && container {
+		dir = "/data"
+	}
 	if dir == "" {
 		home, err := os.UserHomeDir()
 		if err != nil {
@@ -37,12 +55,32 @@ func Load() (Config, error) {
 		return Config{}, fmt.Errorf("creating data directory: %w", err)
 	}
 
+	secrets := os.Getenv("OUTREACH_SECRETS")
+	if secrets == "" {
+		secrets = filepath.Join(dir, "secrets.env")
+	}
+
 	return Config{
 		DataDir:     dir,
 		DBPath:      filepath.Join(dir, "outreach.db"),
-		SecretsPath: filepath.Join(dir, "secrets.env"),
+		SecretsPath: secrets,
 		Addr:        addr,
+		Container:   container,
 	}, nil
+}
+
+// checkTimeZone refuses a container without a valid TZ: Go reads TZ for
+// time.Local, and a container without it runs in UTC, so working hours set to
+// "Local" would follow UTC instead of the owner's zone.
+func checkTimeZone(tz string) error {
+	const fix = "set TZ to the owner's time zone, such as TZ=America/Chicago"
+	if tz == "" {
+		return fmt.Errorf("TZ is not set; %s", fix)
+	}
+	if _, err := time.LoadLocation(tz); err != nil {
+		return fmt.Errorf("TZ %q is not a known time zone; %s", tz, fix)
+	}
+	return nil
 }
 
 // checkLoopback refuses any listen address another machine could reach.

@@ -38,6 +38,8 @@ type Deps struct {
 	OSM       *osm.Source
 	Email     channel.Channel // Health only: the dashboard never sends
 	Messages  *message.Store
+	Container bool   // OUTREACH_CONTAINER=1: ListenAndServe accepts any address
+	Version   string // reported by GET /healthz
 }
 
 func (s *Server) routes(mux *http.ServeMux) {
@@ -73,4 +75,5 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /approvals/{id}/snooze", s.snoozeItem)
 	mux.HandleFunc("POST /messages/{id}/edit", s.editMessage)
 	mux.HandleFunc("GET /inbox", s.inboxPage)
+	mux.HandleFunc("GET /healthz", s.healthz)
 }
