@@ -1,0 +1,249 @@
+package sequence
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/riyanhossain/clientoutreach/internal/jobs"
+	"github.com/riyanhossain/clientoutreach/internal/message"
+	"github.com/riyanhossain/clientoutreach/internal/notify"
+	"github.com/riyanhossain/clientoutreach/internal/store"
+)
+
+// sendKind is the job that sends one message.
+const sendKind = "message.send"
+
+// sendPayload is message.send's payload.
+type sendPayload struct {
+	MessageID int64 `json:"message_id"`
+}
+
+// HandleTick runs sequence.tick, in order: it schedules the next approved
+// message of every active enrolment and every approved reply, enqueues
+// message.send for at most one due message per channel, and alerts the owner
+// to each send whose outcome is unknown.
+func (r *Runner) HandleTick(ctx context.Context, _ json.RawMessage) error {
+	if err := r.schedule(ctx); err != nil {
+		return err
+	}
+	if err := r.dispatch(ctx); err != nil {
+		return err
+	}
+	return r.alertUnresolved(ctx)
+}
+
+// candidate is an approved message that may be scheduled: a reply, or the
+// lowest-numbered approved step of an active enrolment, with the status and
+// send time of the step before it.
+type candidate struct {
+	msg        message.Message // ID, Channel, EnrollmentID and StepNo
+	campaignID int64
+	prevStatus sql.NullString
+	prevSentAt sql.NullInt64
+}
+
+const candidatesQuery = `
+SELECT m.id, m.channel, coalesce(m.enrollment_id, 0), coalesce(m.step_no, 0), coalesce(e.campaign_id, 0),
+	p.status, p.sent_at
+FROM messages m
+LEFT JOIN enrollments e ON e.id = m.enrollment_id
+LEFT JOIN messages p ON p.enrollment_id = m.enrollment_id AND p.direction = 'out' AND p.step_no = m.step_no - 1
+WHERE m.direction = 'out' AND m.status = 'approved' AND (m.enrollment_id IS NULL OR (e.status = 'active'
+	AND m.step_no = (SELECT MIN(step_no) FROM messages
+		WHERE enrollment_id = m.enrollment_id AND direction = 'out' AND status = 'approved')))
+ORDER BY m.id`
+
+func (r *Runner) schedule(ctx context.Context) error {
+	cands, err := r.candidates(ctx)
+	if err != nil {
+		return err
+	}
+	for _, c := range cands {
+		if err := r.scheduleOne(ctx, c); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// candidates reads every candidate before any is scheduled: the pool has one
+// connection, so the rows must be closed before the next query.
+func (r *Runner) candidates(ctx context.Context) ([]candidate, error) {
+	rows, err := r.db.QueryContext(ctx, candidatesQuery)
+	if err != nil {
+		return nil, fmt.Errorf("listing approved messages: %w", err)
+	}
+	defer rows.Close()
+	var cands []candidate
+	for rows.Next() {
+		var c candidate
+		err := rows.Scan(&c.msg.ID, &c.msg.Channel, &c.msg.EnrollmentID, &c.msg.StepNo, &c.campaignID,
+			&c.prevStatus, &c.prevSentAt)
+		if err != nil {
+			return nil, fmt.Errorf("listing approved messages: %w", err)
+		}
+		cands = append(cands, c)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("listing approved messages: %w", err)
+	}
+	return cands, nil
+}
+
+// scheduleOne schedules a reply or a first step at the guard's next slot,
+// and a later step, once the step before it is sent, the difference in their
+// day offsets after that send.
+func (r *Runner) scheduleOne(ctx context.Context, c candidate) error {
+	m := c.msg
+	if m.EnrollmentID == 0 || m.StepNo == 1 {
+		t, err := r.guard.NextSlot(ctx, m.Channel, action(m))
+		if err != nil {
+			return err
+		}
+		return r.setScheduled(ctx, m.ID, message.StatusApproved, t)
+	}
+	if c.prevStatus.String != message.StatusSent {
+		return nil
+	}
+	offsets, err := r.offsets(ctx, c.campaignID)
+	if err != nil {
+		return err
+	}
+	offset, ok := offsets[m.StepNo]
+	if !ok {
+		// The owner cut the campaign short after approving this sequence.
+		return complete(ctx, r.db, m.EnrollmentID, r.clock.Now())
+	}
+	t, err := r.laterStepTime(ctx, store.FromMs(c.prevSentAt.Int64), offset-offsets[m.StepNo-1])
+	if err != nil {
+		return err
+	}
+	return r.setScheduled(ctx, m.ID, message.StatusApproved, t)
+}
+
+// laterStepTime returns the time days calendar days after sentAt, at the same
+// local time in the owner's time zone so a daylight saving change does not
+// shift it, moved to the start of the next working window if it falls
+// outside one.
+func (r *Runner) laterStepTime(ctx context.Context, sentAt time.Time, days int) (time.Time, error) {
+	w, err := r.settings.WorkingHours(ctx)
+	if err != nil {
+		return time.Time{}, err
+	}
+	loc, err := time.LoadLocation(w.Timezone)
+	if err != nil {
+		return time.Time{}, fmt.Errorf("loading the working hours time zone: %w", err)
+	}
+	t := sentAt.In(loc).AddDate(0, 0, days)
+	y, mo, d := t.Date()
+	for i := range 8 {
+		start := time.Date(y, mo, d+i, w.StartHour, 0, 0, 0, loc)
+		end := time.Date(y, mo, d+i, w.EndHour, 0, 0, 0, loc)
+		if !slices.Contains(w.Weekdays, start.Weekday()) || !t.Before(end) {
+			continue
+		}
+		if t.Before(start) {
+			return start, nil
+		}
+		return t, nil
+	}
+	return time.Time{}, fmt.Errorf("working hours have no valid weekday in %v", w.Weekdays)
+}
+
+const dueQuery = `
+SELECT m.id, m.channel, coalesce(m.enrollment_id, 0), coalesce(m.step_no, 0)
+FROM messages m LEFT JOIN enrollments e ON e.id = m.enrollment_id
+WHERE m.direction = 'out' AND m.status = 'scheduled' AND m.scheduled_at <= ?
+	AND (m.enrollment_id IS NULL OR e.status = 'active')
+ORDER BY m.scheduled_at, m.id`
+
+// dispatch enqueues message.send for the oldest due message of each channel
+// and gives every other due message a new slot, so messages that fell due
+// while the computer slept go out one at a time at the normal pace.
+func (r *Runner) dispatch(ctx context.Context) error {
+	due, err := r.due(ctx)
+	if err != nil {
+		return err
+	}
+	taken := map[string]bool{}
+	for _, m := range due {
+		if taken[m.Channel] {
+			if err := r.reslot(ctx, m); err != nil {
+				return err
+			}
+			continue
+		}
+		taken[m.Channel] = true
+		_, err := r.jobs.Enqueue(ctx, sendKind, sendPayload{MessageID: m.ID}, jobs.DedupeKey(fmt.Sprintf("send:%d", m.ID)))
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// due returns the scheduled messages due now, oldest first. A message whose
+// enrolment is no longer active is left out, so it cannot take its channel's
+// one send of the tick.
+func (r *Runner) due(ctx context.Context) ([]message.Message, error) {
+	rows, err := r.db.QueryContext(ctx, dueQuery, store.Ms(r.clock.Now()))
+	if err != nil {
+		return nil, fmt.Errorf("listing due messages: %w", err)
+	}
+	defer rows.Close()
+	var due []message.Message
+	for rows.Next() {
+		var m message.Message
+		if err := rows.Scan(&m.ID, &m.Channel, &m.EnrollmentID, &m.StepNo); err != nil {
+			return nil, fmt.Errorf("listing due messages: %w", err)
+		}
+		due = append(due, m)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("listing due messages: %w", err)
+	}
+	return due, nil
+}
+
+// reslot moves scheduled message m to the guard's next slot for its channel
+// and action.
+func (r *Runner) reslot(ctx context.Context, m message.Message) error {
+	t, err := r.guard.NextSlot(ctx, m.Channel, action(m))
+	if err != nil {
+		return err
+	}
+	return r.setScheduled(ctx, m.ID, message.StatusScheduled, t)
+}
+
+// alertUnresolved raises a needs_review alert, naming the lead, for each send
+// whose outcome is unknown. Such a send is never retried; the alert stays
+// one per lead while unread.
+func (r *Runner) alertUnresolved(ctx context.Context) error {
+	entries, err := r.guard.Unresolved(ctx)
+	if err != nil {
+		return err
+	}
+	for _, e := range entries {
+		m, err := r.messages.Get(ctx, e.MessageID)
+		if err != nil {
+			return err
+		}
+		l, err := r.leads.Get(ctx, m.LeadID)
+		if err != nil {
+			return err
+		}
+		body := fmt.Sprintf("The %s to %s was interrupted before the mail server confirmed it. "+
+			"It will not be retried: check the sent mail, then mark it sent or not sent on the Channels screen.",
+			strings.ReplaceAll(e.Action, "_", " "), l.Name)
+		err = r.notify.Alert(ctx, notify.KindNeedsReview, "A send may or may not have gone out", body, m.LeadID)
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
