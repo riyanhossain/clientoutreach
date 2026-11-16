@@ -116,7 +116,7 @@ func TestUnmatchedMailIsIgnored(t *testing.T) {
 	s := e.contacted(t, "acme")
 	e.deliver("From: stranger@unrelated.example.org\nTo: outreach@example.com\nMessage-ID: <stranger@example.org>\n"+
 		"In-Reply-To: <someone.else@example.org>\nSubject: Hello", "Unrelated mail.")
-	e.deliver("From: friend@gmail.com\nTo: outreach@example.com\nMessage-ID: <friend@example.org>\n"+
+	e.deliver("From: info@gmail.com\nTo: outreach@example.com\nMessage-ID: <friend@example.org>\n"+
 		"Subject: Hi", "A free-mail sender that no lead uses.")
 
 	e.refresh(t)
