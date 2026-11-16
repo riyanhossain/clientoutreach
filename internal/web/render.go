@@ -7,8 +7,10 @@ import (
 	"errors"
 	"fmt"
 	"html/template"
+	"io/fs"
 	"log/slog"
 	"net/http"
+	"path"
 	"time"
 
 	"github.com/riyanhossain/clientoutreach/internal/store"
@@ -20,6 +22,8 @@ type frame struct {
 	Paused       bool
 	Business     string
 	RunningSince string // empty before the first uptime span
+	BotName      string // in a fleet: this bot's name, shown under the product mark
+	AllBotsURL   string // in a fleet: the fleet's main screen; empty when alone
 	Content      any    // the screen's own data, passed to its "content" block
 }
 
@@ -39,21 +43,34 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, name string, dat
 		return
 	}
 	f.Content = data
-	t, err := template.ParseFS(templateFS, "templates/base.html", "templates/"+name+".html")
+	if err := Render(w, r, templateFS, f, "templates/base.html", "templates/"+name+".html"); err != nil {
+		s.fail(w, r, err)
+	}
+}
+
+// Render parses files from fsys and writes the page the first of them makes
+// from data; the fleet's screens use it too. The page is built in full
+// before anything is written, so on an error nothing is written and the
+// caller can still answer 500.
+func Render(w http.ResponseWriter, r *http.Request, fsys fs.FS, data any, files ...string) error {
+	t, err := template.ParseFS(fsys, files...)
 	if err != nil {
-		s.fail(w, r, fmt.Errorf("parsing %s template: %w", name, err))
-		return
+		return fmt.Errorf("parsing templates %v: %w", files, err)
 	}
 	var buf bytes.Buffer
-	if err := t.ExecuteTemplate(&buf, "base.html", f); err != nil {
-		s.fail(w, r, fmt.Errorf("rendering %s: %w", name, err))
-		return
+	if err := t.ExecuteTemplate(&buf, path.Base(files[0]), data); err != nil {
+		return fmt.Errorf("rendering templates %v: %w", files, err)
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	if _, err := buf.WriteTo(w); err != nil {
 		slog.DebugContext(r.Context(), "browser went away mid-page", "path", r.URL.Path, "err", err)
 	}
+	return nil
 }
+
+// Static serves the embedded stylesheet, script and fonts under /static/,
+// so the fleet's screens load the same files and nothing from the network.
+func Static() http.Handler { return http.FileServerFS(staticFS) }
 
 func (s *Server) frame(r *http.Request) (frame, error) {
 	ctx := r.Context()
@@ -66,6 +83,12 @@ func (s *Server) frame(r *http.Request) (frame, error) {
 		return frame{}, err
 	}
 	f := frame{Paused: paused, Business: profile.BusinessName}
+	if s.d.FleetPublicURL != "" {
+		if f.BotName, err = s.d.Settings.BotName(ctx); err != nil {
+			return frame{}, err
+		}
+		f.AllBotsURL = s.d.FleetPublicURL
+	}
 	if err := s.navLinks(r, &f); err != nil {
 		return frame{}, err
 	}

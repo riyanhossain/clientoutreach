@@ -119,3 +119,20 @@ func summaryTable(t *testing.T) map[string]settings.EmailMode {
 	}
 	return modes
 }
+
+func TestTargetCountriesAreTheSeededCountries(t *testing.T) {
+	seeded := map[string]string{}
+	for _, c := range seededCountries(t) {
+		seeded[c.Code] = c.Name
+	}
+	targets := settings.TargetCountries()
+
+	if len(targets) != len(seeded) {
+		t.Fatalf("TargetCountries has %d countries, the seed %d", len(targets), len(seeded))
+	}
+	for _, c := range targets {
+		if seeded[c.Code] != c.Name {
+			t.Errorf("TargetCountries has %s %q; the seed has %q", c.Code, c.Name, seeded[c.Code])
+		}
+	}
+}

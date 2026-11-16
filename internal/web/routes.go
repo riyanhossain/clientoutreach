@@ -46,6 +46,10 @@ type Deps struct {
 	FleetToken string
 	BotSlot    int              // OUTREACH_BOT_SLOT, reported in the fleet summary
 	Summary    *summary.Service // the fleet summary
+	// FleetPublicURL is the fleet's main screen as the owner's browser
+	// reaches it, set only in a fleet: the frame then shows the bot's name
+	// and an "All bots" link there.
+	FleetPublicURL string
 }
 
 func (s *Server) routes(mux *http.ServeMux) {

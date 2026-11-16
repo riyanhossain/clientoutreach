@@ -1,5 +1,9 @@
 package settings
 
+// TargetCountries returns the countries a bot may target: the ones every
+// instance seeds, so the fleet can offer them and refuse an unknown code.
+func TargetCountries() []Country { return seedCountries() }
+
 // seedCountries returns the 35 target markets from PRD §5.1 with the email
 // modes reviewed in docs/compliance/email-rules.md (CO-025). A mode other than
 // off carries a note naming the rule and the document section it comes from.

@@ -1,0 +1,111 @@
+// Package web serves the fleet's screens on the main screen's address
+// (architecture-fleet §11): every bot at a glance, one bot, a new bot, the
+// controls, everything waiting on the owner, and the containers' resources.
+// Every route sits behind the instance's one gate, web.Gate.
+package web
+
+import (
+	"context"
+	"embed"
+	"log/slog"
+	"net/http"
+	"time"
+
+	"github.com/riyanhossain/clientoutreach/internal/clock"
+	"github.com/riyanhossain/clientoutreach/internal/fleet"
+	fleetapp "github.com/riyanhossain/clientoutreach/internal/fleet/app"
+	"github.com/riyanhossain/clientoutreach/internal/fleetclient"
+	"github.com/riyanhossain/clientoutreach/internal/settings"
+	dashboard "github.com/riyanhossain/clientoutreach/internal/web"
+)
+
+//go:embed templates
+var templateFS embed.FS
+
+// App is the fleet service as the screens use it; *fleetapp.App is the one
+// the product passes.
+type App interface {
+	Snapshot(ctx context.Context) ([]fleetapp.Slot, error)
+	Samples(ctx context.Context, container string, since time.Time) ([]fleet.Sample, error)
+	CreateBot(ctx context.Context, name string, goal fleetclient.Goal, brief string,
+		identity settings.OwnerProfile, budgetMicros int64, countries []string) (fleet.Bot, error)
+	StartBot(ctx context.Context, slot int) error
+	StopBot(ctx context.Context, slot int) error
+	PauseBot(ctx context.Context, slot int) error
+	ResumeBot(ctx context.Context, slot int) error
+	PauseAll(ctx context.Context) error
+	ResumeAll(ctx context.Context) error
+}
+
+type server struct {
+	app   App
+	clock clock.Clock
+}
+
+// New returns the fleet's screens over app, behind web.Gate. The stylesheet
+// and fonts are the instance's own embedded files.
+func New(app App, c clock.Clock) http.Handler {
+	s := &server{app: app, clock: c}
+	mux := http.NewServeMux()
+	mux.Handle("GET /static/", dashboard.Static())
+	mux.HandleFunc("GET /{$}", s.fleetPage)
+	mux.HandleFunc("GET /bots/new", s.newBotPage)
+	mux.HandleFunc("POST /bots", s.createBot)
+	mux.HandleFunc("GET /bots/{slot}", s.botPage)
+	mux.HandleFunc("POST /bots/{slot}/{action}", s.control)
+	mux.HandleFunc("POST /pause-all", s.pauseAll)
+	mux.HandleFunc("POST /resume-all", s.resumeAll)
+	mux.HandleFunc("GET /needs-you", s.needsYouPage)
+	mux.HandleFunc("GET /resources", s.resourcesPage)
+	return dashboard.Gate(mux)
+}
+
+// frame is what the fleet's base template draws around every screen.
+type frame struct {
+	Current        string // "fleet", "needs", "resources", "new" or the bot's path
+	Bots           []botRow
+	Used, Max      int
+	Running, Needs int
+	Notice         string
+	Content        any
+}
+
+// page is one request's view of the fleet: every bot's row, and the time in
+// the owner's timezone.
+type page struct {
+	rows []botRow
+	now  time.Time
+}
+
+func (s *server) load(ctx context.Context) (page, error) {
+	slots, err := s.app.Snapshot(ctx)
+	if err != nil {
+		return page{}, err
+	}
+	now := s.clock.Now()
+	rows := make([]botRow, 0, len(slots))
+	for _, sl := range slots {
+		rows = append(rows, rowOf(sl, now))
+	}
+	return page{rows: rows, now: now}, nil
+}
+
+// render writes templates/<name>.html inside the fleet's frame.
+func (s *server) render(w http.ResponseWriter, r *http.Request, p page, current, name string, content any) {
+	f := frame{Current: current, Bots: p.rows, Used: len(p.rows), Max: maxBots, Notice: noticeOf(r, p.rows), Content: content}
+	for _, row := range p.rows {
+		f.Needs += row.Needs
+		if row.State == "Running" {
+			f.Running++
+		}
+	}
+	if err := dashboard.Render(w, r, templateFS, f, "templates/base.html", "templates/"+name+".html"); err != nil {
+		s.fail(w, r, err)
+	}
+}
+
+// fail logs err once, at the boundary, and answers 500.
+func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
+	slog.ErrorContext(r.Context(), "fleet screen request failed", "method", r.Method, "path", r.URL.Path, "err", err)
+	http.Error(w, "Something went wrong. The details are in the log.", http.StatusInternalServerError)
+}

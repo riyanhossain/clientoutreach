@@ -146,10 +146,18 @@ func build(ctx context.Context, cfg config.Config, o Options) (a *App, err error
 			return nil, fmt.Errorf("OUTREACH_BOT_SLOT %q is not a slot number: %w", v, err)
 		}
 	}
+	// In a fleet, the frame links back to the fleet's main screen.
+	fleetPublicURL := ""
+	if os.Getenv("OUTREACH_FLEET_URL") != "" {
+		if fleetPublicURL = os.Getenv("OUTREACH_FLEET_PUBLIC_URL"); fleetPublicURL == "" {
+			fleetPublicURL = "http://127.0.0.1:7878/"
+		}
+	}
 	a.web = web.New(web.Deps{DB: db, Settings: a.settings, Log: a.log, Jobs: a.jobs, Clock: c,
 		Leads: a.leads, Guard: guard, Approvals: approvals, Notifier: a.notify, Messages: messages,
 		Campaigns: campaigns, OSM: osmSource, Email: emailChannel,
 		Container: cfg.Container, Version: cfg.Version,
-		FleetToken: os.Getenv("OUTREACH_FLEET_TOKEN"), BotSlot: botSlot, Summary: fleetSummary})
+		FleetToken: os.Getenv("OUTREACH_FLEET_TOKEN"), BotSlot: botSlot, Summary: fleetSummary,
+		FleetPublicURL: fleetPublicURL})
 	return a, nil
 }

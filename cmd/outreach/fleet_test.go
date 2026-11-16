@@ -5,7 +5,11 @@ import (
 	"testing"
 
 	fleetapp "github.com/riyanhossain/clientoutreach/internal/fleet/app"
+	fleetweb "github.com/riyanhossain/clientoutreach/internal/fleet/web"
 )
+
+// The fleet command passes the real fleet service to the screens.
+var _ fleetweb.App = (*fleetapp.App)(nil)
 
 func TestFleetCommandRequiresToken(t *testing.T) {
 	t.Setenv("OUTREACH_FLEET_TOKEN", "")

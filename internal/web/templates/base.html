@@ -11,7 +11,12 @@
 <div class="app">
   <aside class="side">
     <a class="brand" href="/">{{template "mark"}}<b>Outreach</b></a>
+    {{- if .AllBotsURL}}
+    {{with .BotName}}<p class="scope small muted">{{.}}</p>{{end}}
+    <nav class="nav" aria-label="Fleet" style="margin-bottom:12px"><a href="{{.AllBotsURL}}">{{template "icon" "fleet"}}<span>All bots</span></a></nav>
+    {{- else}}
     {{with .Business}}<p class="scope small muted">{{.}}</p>{{end}}
+    {{- end}}
     <nav class="nav" aria-label="Main">
       {{- range .Nav}}<a href="{{.Path}}"{{if .Current}} aria-current="page"{{end}}>{{template "icon" .Path}}<span>{{.Label}}</span>{{with .Count}}<span class="count">{{.}}</span>{{end}}</a>{{end -}}
     </nav>
@@ -51,5 +56,6 @@
 {{- else if eq . "/channels"}}<rect x="2" y="3.5" width="12" height="9" rx="1.5"/><path d="M2.5 4.5l5.5 4 5.5-4"/>
 {{- else if eq . "/costs"}}<path d="M3.5 13V8.5M8 13V3M12.5 13V6"/>
 {{- else if eq . "/system"}}<path d="M1.5 8h3l1.7-4.5 3 9L11 8h3.5"/>
+{{- else if eq . "fleet"}}<path d="M8 2.5l5.5 3L8 8.5 2.5 5.5z"/><path d="M2.5 9l5.5 3 5.5-3"/>
 {{- else if eq . "/settings"}}<path d="M2.5 5h5M11.5 5h2M2.5 11h2M8.5 11h5"/><circle cx="9.5" cy="5" r="1.7"/><circle cx="6.5" cy="11" r="1.7"/>
 {{- end}}</svg>{{end}}

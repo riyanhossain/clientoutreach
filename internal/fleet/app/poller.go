@@ -63,6 +63,12 @@ func (a *App) Snapshot(ctx context.Context) ([]Slot, error) {
 	return out, nil
 }
 
+// Samples returns the resource samples of container taken since since,
+// oldest first.
+func (a *App) Samples(ctx context.Context, container string, since time.Time) ([]fleet.Sample, error) {
+	return a.store.Samples(ctx, container, since)
+}
+
 func (a *App) poll(ctx context.Context) {
 	ticker := time.NewTicker(pollInterval)
 	defer ticker.Stop()

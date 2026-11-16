@@ -2,8 +2,11 @@ package web_test
 
 import (
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"testing"
+
+	"github.com/riyanhossain/clientoutreach/internal/web"
 )
 
 func TestPostWithoutMatchingOriginIsForbidden(t *testing.T) {
@@ -97,5 +100,38 @@ func TestHostRuleExemptsOnlyFleetPrefixAndHealth(t *testing.T) {
 	}
 	if resp := f.fleetCall(t, http.MethodGet, "/healthz", "", "bot-1:7878", ""); resp.StatusCode != http.StatusOK {
 		t.Errorf("GET /healthz for Host bot-1:7878: status %d, want 200", resp.StatusCode)
+	}
+}
+
+// The fleet's screens sit behind the same gate (architecture-fleet invariant 14).
+func TestGateAppliesTheDashboardRuleToAnyHandler(t *testing.T) {
+	srv := httptest.NewServer(web.Gate(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	})))
+	t.Cleanup(srv.Close)
+	cases := []struct {
+		name   string
+		origin string
+		want   int
+	}{
+		{name: "same origin", origin: srv.URL, want: http.StatusNoContent},
+		{name: "another site", origin: "http://evil.example", want: http.StatusForbidden},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, srv.URL+"/bots", nil)
+			if err != nil {
+				t.Fatalf("building POST: %v", err)
+			}
+			req.Header.Set("Origin", c.origin)
+			resp, err := srv.Client().Do(req)
+			if err != nil {
+				t.Fatalf("POST: %v", err)
+			}
+			resp.Body.Close()
+			if resp.StatusCode != c.want {
+				t.Errorf("status = %d, want %d", resp.StatusCode, c.want)
+			}
+		})
 	}
 }
