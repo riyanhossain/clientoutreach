@@ -16,6 +16,7 @@ import (
 	"github.com/riyanhossain/clientoutreach/internal/campaign"
 	"github.com/riyanhossain/clientoutreach/internal/clock"
 	"github.com/riyanhossain/clientoutreach/internal/config"
+	"github.com/riyanhossain/clientoutreach/internal/drafting"
 	"github.com/riyanhossain/clientoutreach/internal/jobs"
 	"github.com/riyanhossain/clientoutreach/internal/leads"
 	"github.com/riyanhossain/clientoutreach/internal/llm"
@@ -92,6 +93,8 @@ func build(ctx context.Context, cfg config.Config, c clock.Clock, notifyOpts ...
 
 	approvals := approval.New(db, a.settings, a.log, c)
 	messages := message.New(db, c)
+	drafts := drafting.New(db, a.llm, a.settings, campaigns, a.leads, messages, approvals, a.notify, a.log, c)
+	a.jobs.Register("draft.sequence", drafts.HandleSequence)
 
 	a.web = web.New(web.Deps{DB: db, Settings: a.settings, Log: a.log, Jobs: a.jobs, Clock: c,
 		Leads: a.leads, Guard: guard, Approvals: approvals, Notifier: a.notify, Messages: messages})
