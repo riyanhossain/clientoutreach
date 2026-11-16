@@ -37,7 +37,6 @@ func (h *harness) authHeaders() []string {
 	return append([]string(nil), h.server.auth...)
 }
 
-
 func TestStoreValueWinsOverSecretsFile(t *testing.T) {
 	h := newHarness(t, monday)
 	h.setStoreKey(t, storeKey)
