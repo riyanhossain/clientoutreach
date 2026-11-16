@@ -112,6 +112,7 @@ Five failure modes the PRD implies but does not spell out. Each is pinned by a t
 | CO-037 | Fleet screens | R2 | 12 | D2 | 036 |
 | CO-038 | One-line install on macOS and Linux, the Compose stack and the upgrade | R2 | 12 | D3 | 036 |
 | CO-040 | Keys, passwords and connections on screen | R2 | 11 | D4 | 032 |
+| CO-042 | The goal's last stage on every screen | R2 | 11 | D1 | 032 |
 | CO-041 | First run and starting points | R2 | 13 | D2 | 037, 040 |
 | CO-039 | Fleet end to end | R2 | 14 | D3 | 034, 037, 038, 040, 041 |
 | CO-026 | Integration pass and go-live runbook | R1 | 8 | D3 | 010, 014, 015, 018, 020, 021, 022, 023, 024, 025 |

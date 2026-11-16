@@ -51,13 +51,14 @@ Notes:
 - **CO-019 and CO-020 are D4.** They are the only code that reaches real people, and their mistakes cannot be recalled.
 - **CO-025 is D3** although it is mostly a document: a wrong country mode has legal consequences, so every mode must cite an official source and default to `off` when unsure.
 
-### Version 2, release R2: the fleet (CO-031…CO-039)
+### Version 2, release R2: the fleet (CO-031…CO-042)
 
 | Difficulty → profile | Tasks |
 |---|---|
 | **D4 → `claude-xhigh`** (3) | CO-033 Fleet store, shared lists and internal API · CO-034 The safety guard asks the fleet before every send · CO-040 Keys, passwords and connections on screen |
 | **D3 → `claude-high`** (6) | CO-031 Run an instance in a container · CO-032 Bot name, goal and the instance's fleet API · CO-035 Container control and resource sampling · CO-036 The fleet service and bot lifecycle · CO-038 Compose stack, upgrade and runbook · CO-039 Fleet end to end |
 | **D2 → `claude-high`** (2) | CO-037 Fleet screens · CO-041 First run and starting points |
+| **D1 → `claude-sonnet`** (1) | CO-042 The goal's last stage on every screen (follow-up from CO-032) |
 
 CO-033 and CO-034 are D4 because they decide whether someone who opted out, or who another bot is already talking to, gets contacted. CO-040 is D4 because it handles keys and passwords.
 
