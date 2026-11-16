@@ -19,23 +19,27 @@ import (
 // owner's own messages in threads the bot started, without their text.
 // Mailboxes are opened read-only, so nothing is marked, moved or deleted.
 func (c *Channel) Fetch(ctx context.Context, since time.Time) ([]channel.Inbound, error) {
-	if !c.configured() {
+	cur, err := c.current(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("email fetch: %w", err)
+	}
+	if !cur.configured() {
 		return nil, fmt.Errorf("email fetch: %w", errNotConfigured)
 	}
 	ctx, cancel := context.WithTimeout(ctx, ioTimeout)
 	defer cancel()
-	cl, err := c.dialIMAP(ctx)
+	cl, err := cur.dialIMAP(ctx)
 	if err != nil {
 		return nil, err
 	}
-	got, err := c.fetchInbox(cl, since)
+	got, err := cur.fetchInbox(cl, since)
 	if err != nil {
 		return nil, err
 	}
-	if c.cfg.IsBotThread == nil {
+	if cur.cfg.IsBotThread == nil {
 		return got, nil
 	}
-	owner, err := c.fetchOwnerReplies(ctx, cl, since)
+	owner, err := cur.fetchOwnerReplies(ctx, cl, since)
 	if err != nil {
 		return nil, err
 	}

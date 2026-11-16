@@ -8,6 +8,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"net/url"
 	"time"
 
 	"github.com/riyanhossain/clientoutreach/internal/actionlog"
@@ -18,6 +19,7 @@ import (
 	"github.com/riyanhossain/clientoutreach/internal/llm"
 	"github.com/riyanhossain/clientoutreach/internal/notify"
 	"github.com/riyanhossain/clientoutreach/internal/safety"
+	"github.com/riyanhossain/clientoutreach/internal/secrets"
 	"github.com/riyanhossain/clientoutreach/internal/settings"
 	"github.com/riyanhossain/clientoutreach/internal/store"
 )
@@ -30,13 +32,15 @@ type Service struct {
 	approvals *approval.Service
 	notify    *notify.Notifier
 	clock     clock.Clock
-	secrets   config.Secrets // only whether a value is set is ever read
+	// Only whether a value is set is ever read from these two.
+	file    config.Secrets // version 1's secrets file, the fallback
+	secrets *secrets.Store // what the owner set on screen, which wins
 }
 
-// New returns a Service over the instance's database. sec is version 1's
-// secrets file, read until the secrets store replaces it (CO-040).
-func New(db *sql.DB, st *settings.Store, g *safety.Guard, c clock.Clock, sec config.Secrets) *Service {
-	return &Service{db: db, settings: st, guard: g, clock: c, secrets: sec,
+// New returns a Service over the instance's database. file is version 1's
+// secrets file and sec the secrets store, whose values win over the file's.
+func New(db *sql.DB, st *settings.Store, g *safety.Guard, c clock.Clock, file config.Secrets, sec *secrets.Store) *Service {
+	return &Service{db: db, settings: st, guard: g, clock: c, file: file, secrets: sec,
 		approvals: approval.New(db, st, actionlog.New(db, c), c), notify: notify.New(db, c)}
 }
 
@@ -191,12 +195,29 @@ func (s *Service) fillSenders(ctx context.Context, sum *fleetclient.Summary, _, 
 	return nil
 }
 
-// fillSetup reports a model connection when the key is set and a model is
-// chosen for scoring and for drafting, and a sender when the mailbox has an
-// address and a password.
+// fillSetup reports a model connection when a model is chosen for scoring
+// and for drafting and the provider can be called: a key is kept, or the
+// provider is not OpenRouter, as a model on the owner's own machine needs no
+// key. It reports a sender when the mailbox has an address and a password
+// kept for that address.
 func (s *Service) fillSetup(ctx context.Context, sum *fleetclient.Summary, _, _ time.Time) error {
-	sum.Setup.Sender = s.secrets.EmailAddress != "" && s.secrets.EmailAppPassword != ""
-	if s.secrets.OpenRouterAPIKey == "" {
+	var m settings.Mailbox
+	if err := s.settings.Get(ctx, "mailbox", &m); err != nil {
+		return err
+	}
+	if m.Address == "" {
+		m.Address = s.file.EmailAddress
+	}
+	sum.Setup.Sender = m.Address != "" && (s.secrets.Has(secrets.Name("mailbox:"+m.Address)) ||
+		m.Address == s.file.EmailAddress && s.file.EmailAppPassword != "")
+
+	var baseURL string
+	if err := s.settings.Get(ctx, "llm_base_url", &baseURL); err != nil {
+		return err
+	}
+	u, err := url.Parse(baseURL)
+	keyed := s.secrets.Has("model_key") || s.file.OpenRouterAPIKey != ""
+	if !keyed && (err != nil || u.Hostname() == "openrouter.ai") {
 		return nil
 	}
 	for _, task := range []string{"score", "draft"} {

@@ -7,6 +7,8 @@ import (
 	"time"
 
 	"github.com/riyanhossain/clientoutreach/internal/config"
+	"github.com/riyanhossain/clientoutreach/internal/secrets"
+	"github.com/riyanhossain/clientoutreach/internal/settings"
 	"github.com/riyanhossain/clientoutreach/internal/store"
 )
 
@@ -201,6 +203,57 @@ func TestSummarySetupNeedsKeyModelsAndMailbox(t *testing.T) {
 			e := newEnv(t)
 			e.secrets = c.secrets
 			e.set(t, "llm_models", c.models)
+
+			got := e.now(t).Setup
+
+			if got.Model != c.model || got.Sender != c.sender {
+				t.Errorf("Setup = %+v, want model %v, sender %v", got, c.model, c.sender)
+			}
+		})
+	}
+}
+
+func TestSummarySetupReflectsStore(t *testing.T) {
+	const address = "outreach@example.com"
+	models := map[string]string{"score": "example/model", "draft": "example/model"}
+	onScreen := settings.Mailbox{Way: "gmail", Address: address, Login: address,
+		IMAPAddr: "imap.gmail.com:993", SMTPAddr: "smtp.gmail.com:587"}
+	cases := []struct {
+		name          string
+		file          config.Secrets
+		storeKey      bool   // the model key is set on screen
+		baseURL       string // "" keeps OpenRouter's
+		mailbox       settings.Mailbox
+		storePassword bool // a password is kept for the on-screen address
+		model, sender bool
+	}{
+		{name: "key set on screen", storeKey: true, model: true},
+		{name: "local provider needs no key", baseURL: "http://localhost:11434/v1", model: true},
+		{name: "mailbox and password set on screen", mailbox: onScreen, storePassword: true, sender: true},
+		{name: "mailbox set on screen without its password", mailbox: onScreen,
+			file: config.Secrets{EmailAddress: "old@example.com", EmailAppPassword: "example"}},
+		{name: "on-screen mailbox keeps the file's password for the same address", mailbox: onScreen,
+			file: config.Secrets{EmailAddress: address, EmailAppPassword: "example"}, sender: true},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			e := newEnv(t)
+			e.secrets = c.file
+			e.set(t, "llm_models", models)
+			e.set(t, "mailbox", c.mailbox)
+			if c.baseURL != "" {
+				e.set(t, "llm_base_url", c.baseURL)
+			}
+			if c.storeKey {
+				if err := e.store.Set("model_key", "sk-example"); err != nil {
+					t.Fatalf("setting the key: %v", err)
+				}
+			}
+			if c.storePassword {
+				if err := e.store.Set(secrets.Name("mailbox:"+address), "example"); err != nil {
+					t.Fatalf("setting the password: %v", err)
+				}
+			}
 
 			got := e.now(t).Setup
 

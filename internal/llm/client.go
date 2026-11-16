@@ -1,6 +1,7 @@
 // Package llm is the only way the bot calls a language model. Every call goes
-// to OpenRouter with the model the owner set for its task, is logged with its
-// tokens and cost, and is refused once the day's budget is spent.
+// to the owner's provider, OpenRouter unless llm_base_url names another that
+// speaks the same interface, with the model the owner set for its task. It is
+// logged with its tokens and cost, and refused once the day's budget is spent.
 //
 // Prompts belong to the packages that use them; this package knows nothing
 // about scoring or drafting.

@@ -28,17 +28,21 @@ const botIDPrefix = "outreach."
 // the server definitely did not accept the message; any other error means
 // the outcome is unknown.
 func (c *Channel) Send(ctx context.Context, o channel.Outbound) (string, error) {
-	if !c.configured() {
-		return "", fmt.Errorf("email send: %w: %w", errNotConfigured, channel.ErrNotSent)
-	}
-	rcpt, err := c.validate(o)
+	cur, err := c.current(ctx)
 	if err != nil {
 		return "", fmt.Errorf("email send: %w: %w", err, channel.ErrNotSent)
 	}
-	id, msg := c.compose(o, rcpt)
+	if !cur.configured() {
+		return "", fmt.Errorf("email send: %w: %w", errNotConfigured, channel.ErrNotSent)
+	}
+	rcpt, err := cur.validate(o)
+	if err != nil {
+		return "", fmt.Errorf("email send: %w: %w", err, channel.ErrNotSent)
+	}
+	id, msg := cur.compose(o, rcpt)
 	ctx, cancel := context.WithTimeout(ctx, ioTimeout)
 	defer cancel()
-	if err := c.submit(ctx, rcpt, msg); err != nil {
+	if err := cur.submit(ctx, rcpt, msg); err != nil {
 		return "", err
 	}
 	return id, nil

@@ -47,7 +47,7 @@ func newFleetFixture(t *testing.T) fixture {
 	q := jobs.New(db, clk, log)
 	srv := httptest.NewServer(web.New(web.Deps{DB: db, Settings: st, Log: log, Jobs: q, Clock: clk, Guard: g,
 		Approvals: approval.New(db, st, log, clk), Notifier: n, Version: "1.2.3",
-		FleetToken: fleetToken, BotSlot: 2, Summary: summary.New(db, st, g, clk, config.Secrets{})}).Handler())
+		FleetToken: fleetToken, BotSlot: 2, Summary: summary.New(db, st, g, clk, config.Secrets{}, nil)}).Handler())
 	t.Cleanup(srv.Close)
 	return fixture{db: db, clk: clk, settings: st, log: log, jobs: q, srv: srv}
 }

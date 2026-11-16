@@ -6,7 +6,7 @@
 
 {{define "content"}}
 <div class="title-row"><div><h1>Your profile</h1><p class="sub"><b>The bot may only state facts from this page</b> and from what it saw on a lead's own site. Anything else, it asks you.</p></div></div>
-<nav class="tabs" aria-label="Settings areas"><a href="/settings">Sending</a><a href="/settings/profile" aria-current="page">Your profile</a><a href="/settings/countries">Countries</a></nav>
+<nav class="tabs" aria-label="Settings areas"><a href="/settings">Sending</a><a href="/settings/connections">Connections</a><a href="/settings/profile" aria-current="page">Your profile</a><a href="/settings/countries">Countries</a></nav>
 {{- with .Missing}}
 <div class="notice" role="status" style="justify-content:flex-start;align-items:flex-start;margin-bottom:8px"><div><b style="font-weight:500">Drafting can't start until these are filled in:</b>
   <ul style="margin:6px 0 0;padding-left:20px">{{range .}}<li>{{.}}</li>{{end}}</ul></div></div>

@@ -30,7 +30,7 @@ func TestSettingsFormShowsDefaults(t *testing.T) {
 		`name="follow_up_days" value="60"`,
 		`name="model.review" value=""`,
 		"Needs approval",
-		"secrets.env",
+		"set under <a href=\"/settings/connections\"",
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("settings page lacks %q", want)
