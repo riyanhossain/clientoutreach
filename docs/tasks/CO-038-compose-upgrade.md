@@ -10,7 +10,7 @@ difficulty: D3
 profile: claude-high
 reviewers: []
 depends_on: [CO-036]
-owns: [docker-compose.yml, .env.example, .gitignore, deploy/**, scripts/fleet/**, install.sh, docs/guide/**, docs/runbooks/fleet-install.md]
+owns: [docker-compose.yml, internal/fleet/web/server.go, internal/fleet/web/healthz_test.go, internal/fleet/app/app.go, internal/fleet/app/app_test.go, .env.example, .gitignore, deploy/**, scripts/fleet/**, install.sh, docs/guide/**, docs/runbooks/fleet-install.md]
 ---
 
 ## Context
