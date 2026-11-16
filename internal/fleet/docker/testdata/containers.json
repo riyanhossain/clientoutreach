@@ -1,0 +1,6 @@
+[
+  {"Id": "1111", "Names": ["/bot-1"], "State": "running", "Labels": {"outreach.role": "bot", "outreach.slot": "1"}},
+  {"Id": "2222", "Names": ["/fleet"], "State": "running", "Labels": {"outreach.role": "fleet"}},
+  {"Id": "3333", "Names": ["/stranger"], "State": "running", "Labels": {"com.example.app": "web"}},
+  {"Id": "4444", "Names": ["/bot-2"], "State": "exited", "Labels": {"outreach.role": "bot", "outreach.slot": "2"}}
+]

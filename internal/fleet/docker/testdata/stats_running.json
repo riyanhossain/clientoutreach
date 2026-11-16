@@ -1,0 +1,12 @@
+{
+  "name": "/bot-1",
+  "read": "2026-11-16T09:00:01.5Z",
+  "preread": "2026-11-16T09:00:00.5Z",
+  "cpu_stats": {"cpu_usage": {"total_usage": 400000000}, "system_cpu_usage": 10000000000, "online_cpus": 4},
+  "precpu_stats": {"cpu_usage": {"total_usage": 200000000}, "system_cpu_usage": 9000000000, "online_cpus": 4},
+  "memory_stats": {"usage": 104857600, "limit": 2147483648, "stats": {"anon": 73400320, "file": 31457280, "inactive_file": 20971520}},
+  "networks": {
+    "eth0": {"rx_bytes": 1000, "tx_bytes": 200},
+    "eth1": {"rx_bytes": 500, "tx_bytes": 50}
+  }
+}
