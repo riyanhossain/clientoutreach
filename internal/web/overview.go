@@ -88,7 +88,11 @@ func (s *Server) overviewView(ctx context.Context, days int) (overviewView, erro
 	since := today.AddDate(0, 0, 1-days)
 	v := overviewView{Days: days, Updated: now.Format("15:04"), FlightLegend: legend("Sent", "Planned", "Reply", "Cancelled")}
 
-	if v.Funnel, err = s.funnel(ctx, since); err != nil {
+	goal, err := s.d.Settings.BotGoal(ctx)
+	if err != nil {
+		return overviewView{}, err
+	}
+	if v.Funnel, err = s.funnel(ctx, since, goal); err != nil {
 		return overviewView{}, err
 	}
 	v.Replied = v.Funnel[3]
@@ -112,7 +116,7 @@ func (s *Server) overviewView(ctx context.Context, days int) (overviewView, erro
 
 // funnel counts the leads that reached each stage since since: found from
 // lead.found, the rest from lead.stage_changed.
-func (s *Server) funnel(ctx context.Context, since time.Time) ([]funnelRow, error) {
+func (s *Server) funnel(ctx context.Context, since time.Time, goal string) ([]funnelRow, error) {
 	rows, err := s.d.DB.QueryContext(ctx, `SELECT
 			CASE WHEN type = ? THEN 'found' ELSE json_extract(detail_json, '$.to') END AS stage,
 			COUNT(DISTINCT lead_id)
@@ -139,7 +143,7 @@ func (s *Server) funnel(ctx context.Context, since time.Time) ([]funnelRow, erro
 	out := make([]funnelRow, len(funnelStages))
 	for i, st := range funnelStages {
 		n := counts[string(st)]
-		out[i] = funnelRow{Label: stageLabel(st), Count: n, Width: "0%"}
+		out[i] = funnelRow{Label: goalStageLabel(st, goal), Count: n, Width: "0%"}
 		if found > 0 {
 			out[i].Width = fmt.Sprintf("%.1f%%", min(float64(n)*100/float64(found), 100))
 		}
