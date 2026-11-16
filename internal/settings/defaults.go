@@ -39,6 +39,10 @@ func lookupKey(key string) (keySpec, bool) {
 		return keySpec{func() any { return new(int) }, `60`}, true
 	case "owner_profile":
 		return keySpec{func() any { return new(OwnerProfile) }, `{}`}, true
+	case "bot_name":
+		return keySpec{func() any { return new(string) }, `""`}, true
+	case "bot_goal":
+		return keySpec{func() any { return new(string) }, `"book_calls"`}, true
 	}
 	return keySpec{}, false
 }

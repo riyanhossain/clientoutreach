@@ -9,6 +9,8 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"os"
+	"strconv"
 	"time"
 
 	"github.com/riyanhossain/clientoutreach/internal/actionlog"
@@ -31,6 +33,7 @@ import (
 	"github.com/riyanhossain/clientoutreach/internal/sitecheck"
 	"github.com/riyanhossain/clientoutreach/internal/sources/osm"
 	"github.com/riyanhossain/clientoutreach/internal/store"
+	"github.com/riyanhossain/clientoutreach/internal/summary"
 	"github.com/riyanhossain/clientoutreach/internal/web"
 )
 
@@ -129,9 +132,17 @@ func build(ctx context.Context, cfg config.Config, o Options) (a *App, err error
 	a.jobs.Schedule("sequence.tick", "sequence.tick", 5*time.Minute)
 
 	a.approvals, a.guard = approvals, guard
+	fleetSummary := summary.New(db, a.settings, guard, c, secrets)
+	botSlot := 0
+	if v := os.Getenv("OUTREACH_BOT_SLOT"); v != "" {
+		if botSlot, err = strconv.Atoi(v); err != nil {
+			return nil, fmt.Errorf("OUTREACH_BOT_SLOT %q is not a slot number: %w", v, err)
+		}
+	}
 	a.web = web.New(web.Deps{DB: db, Settings: a.settings, Log: a.log, Jobs: a.jobs, Clock: c,
 		Leads: a.leads, Guard: guard, Approvals: approvals, Notifier: a.notify, Messages: messages,
 		Campaigns: campaigns, OSM: osmSource, Email: emailChannel,
-		Container: cfg.Container, Version: cfg.Version})
+		Container: cfg.Container, Version: cfg.Version,
+		FleetToken: os.Getenv("OUTREACH_FLEET_TOKEN"), BotSlot: botSlot, Summary: fleetSummary})
 	return a, nil
 }
