@@ -10,7 +10,7 @@ difficulty: D4
 profile: claude-xhigh
 reviewers: []
 depends_on: [CO-043]
-owns: [internal/web/origin.go, internal/web/origin_test.go, internal/config/**, internal/fleet/web/**, cmd/outreach/fleet.go, cmd/outreach/fleet_test.go, docker-compose.yml, .env.example, install.sh, scripts/fleet/**, deploy/**, docs/runbooks/fleet-install.md, docs/guide/**]
+owns: [internal/fleetclient/client.go, internal/web/origin.go, internal/web/origin_test.go, internal/config/**, internal/fleet/web/**, cmd/outreach/fleet.go, cmd/outreach/fleet_test.go, docker-compose.yml, .env.example, install.sh, scripts/fleet/**, deploy/**, docs/runbooks/fleet-install.md, docs/guide/**]
 ---
 
 ## Context
@@ -26,6 +26,7 @@ owns: [internal/web/origin.go, internal/web/origin_test.go, internal/config/**, 
 4. **First open.** `install.sh` prints the one link the owner opens. The gate exchanges a key carried in a link for the agreed credential and redirects at once to the same page without it. The fleet's "Open dashboard" links reach each bot the same way. `scripts/fleet/open.sh` prints the link again.
 5. **Without the key**, the page says in plain words how to open the fleet again, with no container names or file paths.
 6. Record the mechanism and the new variables in architecture-fleet §2, §3 and invariant 14 in this PR.
+7. Correct `fleetclient.New`'s doc comment: since CO-043 the token is this bot's own, not a shared one. No code change there.
 
 ## Interfaces
 - **Consumes:** CO-043's tokens and Compose layout.
