@@ -10,7 +10,7 @@ difficulty: D3
 profile: claude-high
 reviewers: []
 depends_on: [CO-031, CO-033]
-owns: [internal/summary/**, internal/web/fleetapi.go, internal/web/fleetapi_test.go, internal/web/origin.go, internal/web/origin_test.go, internal/settings/bot.go, internal/settings/bot_test.go, internal/web/leads.go, internal/web/leads_test.go, internal/web/channels.go, internal/web/channels_test.go]
+owns: [internal/summary/**, internal/web/fleetapi.go, internal/web/fleetapi_test.go, internal/web/origin.go, internal/web/origin_test.go, internal/settings/bot.go, internal/settings/bot_test.go, internal/safety/capat.go, internal/safety/capat_test.go, internal/web/leads.go, internal/web/leads_test.go, internal/web/channels.go, internal/web/channels_test.go]
 ---
 
 ## Context
@@ -20,13 +20,13 @@ The fleet screen shows each bot's work, cost and state, and the owner creates an
 `internal/summary/`, `internal/web/fleetapi.go`, `internal/web/origin.go`, `internal/settings/bot.go`.
 
 ## Change
-1. **Settings.** Keys `bot_name` and `bot_goal` with the defaults in architecture-fleet §8, and helpers `BotName(ctx)`, `BotGoal(ctx)`, `SetBot(ctx, name string, goal fleetclient.Goal)`. An unknown goal is rejected.
+1. **Settings.** Keys `bot_name` and `bot_goal` with the defaults in architecture-fleet §8, and helpers `BotName(ctx)`, `BotGoal(ctx)`, `SetBot(ctx, name, goal string)` (plain strings: `fleetclient` imports `settings`). An unknown goal is rejected.
 2. **`summary.Service.Now`** fills every field of `fleetclient.Summary` from the instance's own database:
    - `State`: `paused` when the `paused` setting is true, otherwise `running`.
    - `Today`: counts since the start of the owner's local day. `EmailCapacity` is `safety.Guard.EffectiveCap` for `email/first_contact`.
    - `NeedsYou`: pending approvals, urgent ones, inbound messages whose reply item is pending, unread alerts, unresolved sends.
    - `TokensToday`, `CostTodayMicros`, `Cost30dMicros` from `llm_calls`; `BudgetMicros` from settings.
-   - `LeadSupply`: qualified leads with no enrolment, and tomorrow's effective cap.
+   - `LeadSupply`: qualified leads with no enrolment, and tomorrow's effective cap, from `Guard.EffectiveCapAt` (new file `internal/safety/capat.go`; no other safety file changes).
    - `Senders`: until the sending pool exists (R3), the one email channel counts as `Healthy` when its state is `ok` and its ramp is finished, `Ramping` when `ok` and still ramping, `Paused` when stopped; zero when email is not set up.
    - `Setup`: `Model` is true when a model key is set and a model is chosen for scoring and drafting; `Sender` is true when the email channel has an address and a password. Until CO-040 lands, both read version 1's secrets file.
    - `LastError`: the newest `job.dead` or `channel.stopped` action in 24 hours, with a one-line text that contains no address or name.

@@ -136,8 +136,19 @@ func (c *Client) Stop(ctx, name string) error
 func (c *Client) Restart(ctx, name string) error
 
 // summary
-func New(db *sql.DB, st *settings.Store, g *safety.Guard, c clock.Clock) *Service
+func New(db *sql.DB, st *settings.Store, g *safety.Guard, c clock.Clock, sec config.Secrets) *Service // CO-040 swaps sec for the secrets store
 func (s *Service) Now(ctx) (fleetclient.Summary, error)
+
+// safety (added for the summary): the same single cap formula as EffectiveCap, for at's local day
+func (g *Guard) EffectiveCapAt(ctx, channel, action string, at time.Time) (limit int, ramping bool, err error)
+
+// settings (instance): plain strings, because fleetclient imports settings; web converts to fleetclient.Goal
+func (s *Store) BotName(ctx) (string, error)
+func (s *Store) BotGoal(ctx) (string, error)
+func (s *Store) SetBot(ctx, name, goal string) error // an unknown goal is refused
+
+// web (instance): web.Deps also gains FleetToken string, BotSlot int and Summary *summary.Service;
+// wire.go reads OUTREACH_FLEET_TOKEN and OUTREACH_BOT_SLOT from the environment.
 
 // config (instance and fleet). Version is set by main from -ldflags (main.version), never by Load.
 type Config struct{ DataDir, DBPath, SecretsPath, Addr string; Container bool; Version string }
@@ -231,7 +242,7 @@ A bot whose container is not running has state `stopped` on the fleet screen; th
 | Key | Type | Default |
 |---|---|---|
 | `bot_name` | string | empty |
-| `bot_goal` | `fleetclient.Goal` | `book_calls` |
+| `bot_goal` | string, one of the `fleetclient.Goal` values | `book_calls` |
 | `fleet_suppression_cursor` | id of the last local suppression sent to the fleet | `0` |
 
 | `llm_base_url` | The model provider's address, any service that speaks the OpenAI chat-completions interface | OpenRouter's |

@@ -23,7 +23,7 @@ What version 2 changes in the constraints below:
 - **Cost:** a rented server and domains for mail are optional, for volume. Everything on the owner's machine is free and open source.
 - **One container per bot,** each running the existing service with its own database. A bot never reads another bot's data.
 - **Ask the fleet first:** with a fleet configured, nothing is sent without the fleet's "allowed" for that message; if the fleet cannot be reached, nothing is sent.
-- **Shared registry files** now also include `internal/fleet/web/routes.go` and `internal/fleet/app/wire.go`, once CO-036 and CO-037 create them.
+- **Shared registry files** now also include `internal/settings/defaults.go` (each task appends the `lookupKey` cases for its own architecture-fleet §8 keys), and `internal/fleet/web/routes.go` and `internal/fleet/app/wire.go` once CO-036 and CO-037 create them.
 - **Standalone still works:** an instance with no fleet configured behaves exactly as version 1, and every version 1 test keeps passing.
 
 R2's review focus, each pinned in the task named:
