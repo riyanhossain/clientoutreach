@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/netip"
 	"strings"
 	"time"
 
@@ -100,7 +101,27 @@ func (a *App) listContainers(ctx context.Context) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.containers = states
+	for _, ct := range cts {
+		if ct.Labels["outreach.role"] == "bot" {
+			for _, ip := range ct.IPs {
+				a.botAddrs[ip] = true
+			}
+		}
+	}
 	return nil
+}
+
+// IsBotAddr reports whether ip has belonged to a bot container in any
+// listing since the fleet started. The main screen refuses such requests:
+// bots share networks with the fleet and could otherwise drive its screens
+// with a forged Host and Origin. Addresses are never forgotten, so a bot
+// restarted between listings is refused at once; only bot-N and the fleet
+// hold addresses on bot-N-net, and published-port traffic arrives from the
+// network's gateway, so a remembered address never belongs to the owner.
+func (a *App) IsBotAddr(ip netip.Addr) bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.botAddrs[ip]
 }
 
 func (a *App) containerState(name string) string {

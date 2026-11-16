@@ -1,0 +1,107 @@
+#!/bin/sh
+# Installs, upgrades or removes the outreach fleet on macOS or Linux.
+#
+#   sh install.sh               install, or rebuild and restart in place
+#   sh install.sh --uninstall   stop and remove the containers, keep the data
+#
+# It never overwrites an existing file and never deletes a volume, so it is
+# safe to run any number of times.
+
+set -eu
+
+# The image's user (Dockerfile); the bots must be able to read their secrets.
+bot_uid=65532
+# A tiny image for a file job the product image has no tools for.
+helper=busybox:1.37.0
+address=http://127.0.0.1:7878
+
+say() { printf '%s\n' "$*"; }
+die() {
+	printf '%s\n' "$*" >&2
+	exit 1
+}
+
+case $0 in */*) cd "${0%/*}" ;; esac
+
+system=$(uname -s)
+case $system in
+Darwin | Linux) ;;
+*) die "This installer runs on macOS and Linux; this machine reports $system." ;;
+esac
+
+if ! command -v docker >/dev/null 2>&1; then
+	if [ "$system" = Darwin ]; then
+		die "Docker is not installed: get Docker Desktop (https://docs.docker.com/desktop/setup/install/mac-install/) or OrbStack (https://orbstack.dev), open it once, then run this line again."
+	fi
+	die "Docker is not installed: install Docker Engine for your distribution (https://docs.docker.com/engine/install/), then run this line again."
+fi
+if ! docker compose version >/dev/null 2>&1; then
+	if [ "$system" = Darwin ]; then
+		die "Docker Compose is missing: update Docker Desktop or OrbStack, which include it, then run this line again."
+	fi
+	die "The Docker Compose plugin is missing: install the docker-compose-plugin package (https://docs.docker.com/compose/install/linux/), then run this line again."
+fi
+if ! docker info >/dev/null 2>&1; then
+	die "Docker is installed but not answering: start it (or ask whoever manages this machine to let you use it), then run this line again."
+fi
+
+if [ "${1:-}" = --uninstall ]; then
+	docker compose down
+	say "The containers are removed. Your data is still in these Docker volumes:"
+	docker volume ls --quiet --filter label=com.docker.compose.project=outreach
+	say "Run sh install.sh to start again with the same data."
+	exit 0
+fi
+if [ $# -gt 0 ]; then
+	die "usage: sh install.sh [--uninstall]"
+fi
+
+# The settings: the machine's time zone and a private token the fleet and its
+# bots share. Created once; a later run keeps them.
+if [ ! -e .env ]; then
+	zone=$(readlink /etc/localtime 2>/dev/null | sed -n 's|.*/zoneinfo/||p')
+	if [ -z "$zone" ] && [ -r /etc/timezone ]; then
+		zone=$(cat /etc/timezone)
+	fi
+	token=$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')
+	(
+		umask 077
+		printf 'TZ=%s\nOUTREACH_FLEET_TOKEN=%s\n' "${zone:-UTC}" "$token" >.env
+	)
+	say "Created .env (time zone ${zone:-UTC})."
+fi
+
+# One optional secrets file per bot; keys are normally entered on screen.
+mkdir -p secrets
+chmod 700 secrets
+for n in 1 2 3 4 5; do
+	if [ ! -e "secrets/bot-$n.env" ]; then
+		(
+			umask 077
+			: >"secrets/bot-$n.env"
+		)
+	fi
+done
+
+# Some runtimes show a container the files it mounts as its own; Docker Engine
+# on Linux shows their real owner, so there they are handed to the bots' user.
+if ! docker run --rm --user "$bot_uid:$bot_uid" -v "$PWD/secrets/bot-1.env:/s:ro" "$helper" cat /s >/dev/null 2>&1; then
+	docker run --rm -v "$PWD/secrets:/s" "$helper" chown "$bot_uid:$bot_uid" /s/bot-1.env /s/bot-2.env /s/bot-3.env /s/bot-4.env /s/bot-5.env
+fi
+
+# Recreating every container restarts the fleet after the bots, so it stops
+# the containers of empty slots again. Volumes are never recreated.
+docker compose up --detach --build --force-recreate
+
+say "Waiting for the fleet to start..."
+fleet=$(docker compose ps --quiet fleet)
+tries=0
+until [ "$(docker inspect --format '{{.State.Health.Status}}' "$fleet")" = healthy ]; do
+	tries=$((tries + 1))
+	if [ "$tries" -gt 90 ]; then
+		die "The fleet did not start within three minutes. To see why, run: docker compose logs fleet"
+	fi
+	sleep 2
+done
+
+say "The fleet is running. Open $address in your browser."

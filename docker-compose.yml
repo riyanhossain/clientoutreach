@@ -1,0 +1,136 @@
+# The fleet: one main screen, up to five bots and a Docker proxy
+# (architecture-fleet §3). install.sh creates .env and secrets/ and starts it.
+#
+# Every published port is on 127.0.0.1 only (invariant 13). Each bot has its
+# own network shared only with the fleet, so bots never reach each other or
+# the Docker proxy (invariants 11 and 12).
+
+name: outreach
+
+x-hardened: &hardened
+  restart: unless-stopped
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+
+x-app: &app
+  <<: *hardened
+  build: .
+  image: outreach:local
+  mem_limit: 256m
+  tmpfs: [/tmp]
+  healthcheck:
+    interval: 30s
+    start_period: 60s
+    start_interval: 2s
+
+x-env: &env
+  TZ: ${TZ:?run install.sh first; .env has no TZ}
+  OUTREACH_FLEET_TOKEN: ${OUTREACH_FLEET_TOKEN:?run install.sh first; .env has no OUTREACH_FLEET_TOKEN}
+
+x-bot-env: &bot-env
+  <<: *env
+  OUTREACH_FLEET_URL: http://fleet:7870
+  OUTREACH_SECRETS: /run/secrets/outreach.env
+
+services:
+  fleet:
+    <<: *app
+    command: [fleet]
+    environment:
+      <<: *env
+      OUTREACH_FLEET_ADDR: 0.0.0.0:7878
+    ports: ["127.0.0.1:7878:7878"]
+    volumes: ["fleet-data:/data"]
+    labels: {outreach.role: fleet}
+    networks: [control, bot-1-net, bot-2-net, bot-3-net, bot-4-net, bot-5-net]
+    # The fleet stops the containers of empty slots when it starts, so it
+    # starts after them.
+    depends_on: [docker-proxy, bot-1, bot-2, bot-3, bot-4, bot-5]
+
+  bot-1:
+    <<: *app
+    container_name: bot-1
+    command: [serve]
+    environment: {<<: *bot-env, OUTREACH_BOT_SLOT: "1"}
+    ports: ["127.0.0.1:7801:7878"]
+    volumes: ["bot-1-data:/data", "./secrets/bot-1.env:/run/secrets/outreach.env:ro"]
+    labels: {outreach.role: bot, outreach.slot: "1"}
+    networks: [bot-1-net]
+
+  bot-2:
+    <<: *app
+    container_name: bot-2
+    command: [serve]
+    environment: {<<: *bot-env, OUTREACH_BOT_SLOT: "2"}
+    ports: ["127.0.0.1:7802:7878"]
+    volumes: ["bot-2-data:/data", "./secrets/bot-2.env:/run/secrets/outreach.env:ro"]
+    labels: {outreach.role: bot, outreach.slot: "2"}
+    networks: [bot-2-net]
+
+  bot-3:
+    <<: *app
+    container_name: bot-3
+    command: [serve]
+    environment: {<<: *bot-env, OUTREACH_BOT_SLOT: "3"}
+    ports: ["127.0.0.1:7803:7878"]
+    volumes: ["bot-3-data:/data", "./secrets/bot-3.env:/run/secrets/outreach.env:ro"]
+    labels: {outreach.role: bot, outreach.slot: "3"}
+    networks: [bot-3-net]
+
+  bot-4:
+    <<: *app
+    container_name: bot-4
+    command: [serve]
+    environment: {<<: *bot-env, OUTREACH_BOT_SLOT: "4"}
+    ports: ["127.0.0.1:7804:7878"]
+    volumes: ["bot-4-data:/data", "./secrets/bot-4.env:/run/secrets/outreach.env:ro"]
+    labels: {outreach.role: bot, outreach.slot: "4"}
+    networks: [bot-4-net]
+
+  bot-5:
+    <<: *app
+    container_name: bot-5
+    command: [serve]
+    environment: {<<: *bot-env, OUTREACH_BOT_SLOT: "5"}
+    ports: ["127.0.0.1:7805:7878"]
+    volumes: ["bot-5-data:/data", "./secrets/bot-5.env:/run/secrets/outreach.env:ro"]
+    labels: {outreach.role: bot, outreach.slot: "5"}
+    networks: [bot-5-net]
+
+  # wollomatic/socket-proxy answers only the fleet, and only the calls in
+  # internal/fleet/docker: list, inspect and stats (GET), start, stop and
+  # restart (POST). Every other request is refused.
+  docker-proxy:
+    <<: *hardened
+    image: wollomatic/socket-proxy:1.13.2
+    # Root with every capability dropped: the socket's group differs from one
+    # machine to the next, but its owner is root on every runtime.
+    user: "0:0"
+    mem_limit: 64m
+    environment:
+      TZ: ${TZ:?run install.sh first; .env has no TZ}
+    command:
+      - -listenip=0.0.0.0
+      - -allowfrom=fleet
+      - -allowGET=/v1\.[0-9]+/containers/(json|[a-zA-Z0-9_.-]+/(json|stats))
+      - -allowPOST=/v1\.[0-9]+/containers/[a-zA-Z0-9_.-]+/(start|stop|restart)
+    volumes: ["/var/run/docker.sock:/var/run/docker.sock:ro"]
+    labels: {outreach.role: service}
+    networks: [control]
+
+networks:
+  control:
+  bot-1-net:
+  bot-2-net:
+  bot-3-net:
+  bot-4-net:
+  bot-5-net:
+
+volumes:
+  fleet-data:
+  bot-1-data:
+  bot-2-data:
+  bot-3-data:
+  bot-4-data:
+  bot-5-data:

@@ -4,6 +4,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"slices"
@@ -38,6 +39,37 @@ func TestListReturnsOnlyLabelledContainers(t *testing.T) {
 	for _, r := range e.seen() {
 		if strings.Contains(r, "stranger") {
 			t.Errorf("request %q reads an unlabelled container", r)
+		}
+	}
+}
+
+func TestListReturnsEachContainersAddressOnEveryNetwork(t *testing.T) {
+	c := serve(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/containers/json") {
+			_, _ = w.Write([]byte(`[
+				{"Names":["/fleet"],"State":"running","Labels":{"outreach.role":"fleet"},"NetworkSettings":{"Networks":{
+					"outreach_control":{"IPAddress":"172.20.0.2"},"outreach_bot-1-net":{"IPAddress":"172.21.0.2"}}}},
+				{"Names":["/bot-1"],"State":"running","Labels":{"outreach.role":"bot"},"NetworkSettings":{"Networks":{
+					"outreach_bot-1-net":{"IPAddress":"172.21.0.3"}}}},
+				{"Names":["/bot-2"],"State":"exited","Labels":{"outreach.role":"bot"},"NetworkSettings":{"Networks":{
+					"outreach_bot-2-net":{"IPAddress":""}}}}]`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"State":{"StartedAt":"2026-11-16T08:00:00Z"}}`))
+	}))
+
+	got, err := c.List(t.Context())
+	if err != nil {
+		t.Fatalf("List: %v", err)
+	}
+	want := map[string][]netip.Addr{
+		"fleet": {netip.MustParseAddr("172.20.0.2"), netip.MustParseAddr("172.21.0.2")},
+		"bot-1": {netip.MustParseAddr("172.21.0.3")},
+		"bot-2": nil,
+	}
+	for _, ct := range got {
+		if !slices.Equal(ct.IPs, want[ct.Name]) {
+			t.Errorf("%s IPs = %v, want %v", ct.Name, ct.IPs, want[ct.Name])
 		}
 	}
 }

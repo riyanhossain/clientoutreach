@@ -72,8 +72,10 @@ func (a *App) prepare(ctx context.Context) error {
 }
 
 // registerBotOne makes version 1's data bot 1: on an empty register, a
-// running bot-1 that answers its summary is registered in slot 1 under its
-// own name and goal.
+// running bot-1 that answers its summary and has a model or a sender is
+// registered in slot 1 under its own name and goal. Compose also starts a
+// fresh bot-1 beside the fleet; it has neither, and stays an empty slot so
+// the first run can create bot 1.
 func (a *App) registerBotOne(ctx context.Context) error {
 	bots, err := a.store.Bots(ctx)
 	if err != nil || len(bots) > 0 {
@@ -91,6 +93,9 @@ func (a *App) registerBotOne(ctx context.Context) error {
 	sum, err := a.readSummary(ctx, name)
 	if err != nil {
 		slog.WarnContext(ctx, "bot-1 did not answer its summary; not registering it", "err", err)
+		return nil
+	}
+	if !sum.Setup.Model && !sum.Setup.Sender {
 		return nil
 	}
 	if sum.Name == "" {

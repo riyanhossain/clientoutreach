@@ -7,8 +7,10 @@ package web
 import (
 	"context"
 	"embed"
+	"fmt"
 	"log/slog"
 	"net/http"
+	"net/netip"
 	"time"
 
 	"github.com/riyanhossain/clientoutreach/internal/clock"
@@ -35,6 +37,7 @@ type App interface {
 	ResumeBot(ctx context.Context, slot int) error
 	PauseAll(ctx context.Context) error
 	ResumeAll(ctx context.Context) error
+	IsBotAddr(ip netip.Addr) bool
 }
 
 type server struct {
@@ -57,7 +60,29 @@ func New(app App, c clock.Clock) http.Handler {
 	mux.HandleFunc("POST /resume-all", s.resumeAll)
 	mux.HandleFunc("GET /needs-you", s.needsYouPage)
 	mux.HandleFunc("GET /resources", s.resourcesPage)
-	return dashboard.Gate(mux)
+	mux.HandleFunc("GET /healthz", healthz)
+	return refuseBots(app, dashboard.Gate(mux))
+}
+
+// refuseBots answers 403 to a request from a bot container's address. The
+// fleet shares a network with every bot, and web.Gate trusts the Host and
+// Origin headers, which a bot can forge (architecture-fleet §3). A source
+// that cannot be read is refused too.
+func refuseBots(app App, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		src, err := netip.ParseAddrPort(r.RemoteAddr)
+		if err != nil || app.IsBotAddr(src.Addr().Unmap()) {
+			http.Error(w, "Forbidden: bots cannot use the fleet's main screen.", http.StatusForbidden)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// healthz answers the image's HEALTHCHECK, which asks the main screen.
+func healthz(w http.ResponseWriter, _ *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	fmt.Fprintln(w, `{"ok":true}`)
 }
 
 // frame is what the fleet's base template draws around every screen.

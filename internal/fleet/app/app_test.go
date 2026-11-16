@@ -3,7 +3,9 @@ package app_test
 import (
 	"context"
 	"net/http"
+	"net/netip"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -38,8 +40,8 @@ func TestExistingBotOneIsRegisteredOnFirstStart(t *testing.T) {
 		summary            fleetclient.Summary
 		wantName, wantGoal string
 	}{
-		{"named", fleetclient.Summary{Slot: 1, Name: "Dentist leads", Goal: "get_signups"}, "Dentist leads", "get_signups"},
-		{"unnamed", fleetclient.Summary{Slot: 1}, "Bot 1", "book_calls"},
+		{"named, with a model", withSetup(fleetclient.Summary{Slot: 1, Name: "Dentist leads", Goal: "get_signups"}, true, false), "Dentist leads", "get_signups"},
+		{"unnamed, with a sender", withSetup(fleetclient.Summary{Slot: 1}, false, true), "Bot 1", "book_calls"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -61,6 +63,29 @@ func TestExistingBotOneIsRegisteredOnFirstStart(t *testing.T) {
 				t.Error("bot-1 was stopped as an empty slot")
 			}
 		})
+	}
+}
+
+// withSetup marks which connections a summary reports.
+func withSetup(s fleetclient.Summary, model, sender bool) fleetclient.Summary {
+	s.Setup.Model, s.Setup.Sender = model, sender
+	return s
+}
+
+// A fresh bot-1 that Compose started beside the fleet has neither a model
+// nor a sender; adopting it would skip the first run.
+func TestFreshBotOneIsNotRegistered(t *testing.T) {
+	w := newWorld(t)
+	w.bot(1).setSummary(fleetclient.Summary{Slot: 1})
+	w.engine.set("bot-1", "running")
+
+	a := w.started()
+
+	if n := len(snapshot(t, a)); n != 0 {
+		t.Errorf("snapshot has %d bots, want none", n)
+	}
+	if w.engine.state("bot-1") != "exited" {
+		t.Error("the fresh bot-1 was not stopped as an empty slot")
 	}
 }
 
@@ -159,5 +184,50 @@ func TestSamplesReadsTheStoredHistoryOfAContainer(t *testing.T) {
 	}
 	if len(got) != 1 || got[0].MemBytes != 2 {
 		t.Errorf("Samples = %+v, want bot-1's one sample in the last hour", got)
+	}
+}
+
+func TestIsBotAddrKnowsEveryBotAddressSeenThisRun(t *testing.T) {
+	w := newWorld(t)
+	w.engine.set("fleet", "running")
+	// The world's engine reports no networks; this one answers the listing
+	// with addresses and hands every other call to it. After the first
+	// listing bot-1 is stopped and has no address.
+	listings := 0
+	w.addrs["docker-proxy:2375"] = w.serve(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		if !strings.HasSuffix(r.URL.Path, "/containers/json") {
+			w.engine.ServeHTTP(rw, r)
+			return
+		}
+		bot := `{"Names":["/bot-1"],"State":"running","Labels":{"outreach.role":"bot","outreach.slot":"1"},
+			 "NetworkSettings":{"Networks":{"n1":{"IPAddress":"172.21.0.3"}}}}`
+		if listings++; listings > 1 {
+			bot = `{"Names":["/bot-1"],"State":"exited","Labels":{"outreach.role":"bot","outreach.slot":"1"}}`
+		}
+		_, _ = rw.Write([]byte(`[
+			{"Names":["/fleet"],"State":"running","Labels":{"outreach.role":"fleet"},
+			 "NetworkSettings":{"Networks":{"c":{"IPAddress":"172.20.0.2"},"n1":{"IPAddress":"172.21.0.2"}}}},
+			` + bot + `,
+			{"Names":["/docker-proxy"],"State":"running","Labels":{"outreach.role":"service"},
+			 "NetworkSettings":{"Networks":{"c":{"IPAddress":"172.20.0.4"}}}}]`))
+	}))
+	a := w.newApp()
+
+	for range 2 {
+		if err := app.Prepare(context.Background(), a); err != nil {
+			t.Fatalf("start steps: %v", err)
+		}
+	}
+
+	for addr, want := range map[string]bool{
+		"172.21.0.3": true,  // bot-1, though the latest listing shows it stopped
+		"172.21.0.2": false, // the fleet itself
+		"172.20.0.4": false, // docker-proxy
+		"127.0.0.1":  false, // the published port
+		"10.9.9.9":   false, // unknown
+	} {
+		if got := a.IsBotAddr(netip.MustParseAddr(addr)); got != want {
+			t.Errorf("IsBotAddr(%s) = %v, want %v", addr, got, want)
+		}
 	}
 }

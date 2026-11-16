@@ -11,7 +11,9 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -30,6 +32,7 @@ type Container struct {
 	Name, State string
 	Labels      map[string]string
 	StartedAt   time.Time
+	IPs         []netip.Addr // its address on each network, sorted; none while stopped
 }
 
 // Client talks to one Docker Engine.
@@ -72,9 +75,12 @@ func New(host string, hc *http.Client) *Client {
 // the latest List returned.
 func (c *Client) List(ctx context.Context) ([]Container, error) {
 	var summaries []struct {
-		Names  []string
-		State  string
-		Labels map[string]string
+		Names           []string
+		State           string
+		Labels          map[string]string
+		NetworkSettings struct {
+			Networks map[string]struct{ IPAddress string }
+		}
 	}
 	q := url.Values{"all": {"1"}, "filters": {`{"label":["` + roleLabel + `"]}`}}
 	if err := c.get(ctx, "/containers/json?"+q.Encode(), &summaries); err != nil {
@@ -87,6 +93,12 @@ func (c *Client) List(ctx context.Context) ([]Container, error) {
 			continue
 		}
 		ct := Container{Name: strings.TrimPrefix(s.Names[0], "/"), State: s.State, Labels: s.Labels}
+		for _, n := range s.NetworkSettings.Networks {
+			if ip, err := netip.ParseAddr(n.IPAddress); err == nil {
+				ct.IPs = append(ct.IPs, ip)
+			}
+		}
+		slices.SortFunc(ct.IPs, netip.Addr.Compare)
 		var inspect struct{ State struct{ StartedAt time.Time } }
 		if err := c.get(ctx, "/containers/"+url.PathEscape(ct.Name)+"/json", &inspect); err != nil {
 			return nil, fmt.Errorf("inspecting %s: %w", ct.Name, err)
