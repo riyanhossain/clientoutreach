@@ -10,7 +10,7 @@ difficulty: D4
 profile: claude-xhigh
 reviewers: []
 depends_on: [CO-032]
-owns: [internal/secrets/**, internal/summary/**, internal/llm/**, internal/channel/email/**, internal/web/connections.go, internal/web/connections_test.go, internal/web/fleetconnect.go, internal/web/fleetconnect_test.go, internal/web/settings.go, internal/web/settings_test.go, internal/web/templates/settings/**]
+owns: [internal/secrets/**, internal/summary/**, internal/settings/mailbox.go, internal/settings/mailbox_test.go, internal/web/fleetapi_test.go, internal/llm/**, internal/channel/email/**, internal/web/connections.go, internal/web/connections_test.go, internal/web/fleetconnect.go, internal/web/fleetconnect_test.go, internal/web/settings.go, internal/web/settings_test.go, internal/web/templates/settings/**]
 ---
 
 ## Context
