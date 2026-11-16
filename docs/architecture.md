@@ -292,6 +292,7 @@ type Item struct{ ID int64; Kind /* "sequence"|"reply" */ string; EnrollmentID, 
 // Item.Status: "pending" | "approved" | "rejected" | "snoozed"
 func New(db *sql.DB, st *settings.Store, l *actionlog.Log, c clock.Clock) *Service
 func (s *Service) Submit(ctx, it Item, messageIDs []int64) (int64, error)
+func (s *Service) SubmitTx(ctx, tx *sql.Tx, it Item, messageIDs []int64) (int64, error) // Submit inside the caller's transaction (CO-018, CO-021)
 func (s *Service) Pending(ctx) ([]Item, error)
 func (s *Service) Approve(ctx, itemID int64) error
 func (s *Service) EditMessage(ctx, messageID int64, subject, body string) error

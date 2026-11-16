@@ -10,7 +10,7 @@ difficulty: D3
 profile: claude-high
 reviewers: []
 depends_on: [CO-006, CO-013, CO-016, CO-017, CO-027]
-owns: [internal/drafting/**]
+owns: [internal/drafting/**, internal/approval/approval.go, internal/approval/approval_test.go]
 ---
 
 ## Context
@@ -35,7 +35,7 @@ For each enrolled lead the bot writes the whole email sequence from the campaign
 6. **Outcomes.**
    - `missing_facts` is not empty → record `draft.escalated` with the list, raise a `needs_review` alert naming the lead and the missing facts, stop the enrolment with reason `draft_invalid`, return nil. Nothing is submitted.
    - Problems found → make **one** more call with the problems listed, and check again. Still failing → record `draft.escalated` with the problems, stop the enrolment with reason `draft_invalid`, return nil.
-   - Clean → in one transaction: insert one `draft` message per step (channel `email`, `To` the recipient, `Body` = the model's body followed by `message.Footer`, with `PromptID`, `PromptVersion` and `Model`), submit one `sequence` approval item (not urgent), set the enrolment to `pending_approval`, and record `draft.created` per message.
+   - Clean → in one transaction: insert one `draft` message per step (channel `email`, `To` the recipient, `Body` = the model's body followed by `message.Footer`, with `PromptID`, `PromptVersion` and `Model`), submit one `sequence` approval item (not urgent) with `approval.SubmitTx`, set the enrolment to `pending_approval`, and record `draft.created` per message.
    - A transport, budget or missing-model error is returned so the queue retries.
 7. Register the handler in `wire.go`.
 
