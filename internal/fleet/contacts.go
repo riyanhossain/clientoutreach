@@ -1,0 +1,140 @@
+package fleet
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/riyanhossain/clientoutreach/internal/fleetclient"
+	"github.com/riyanhossain/clientoutreach/internal/leads"
+)
+
+// holdFor is how long a bot holds a lead after its last message to it. A lead
+// that replied is held for good.
+const holdFor = 30 * 24 * time.Hour
+
+// Check answers whether the bot in r.Slot may write to r.To, by the rules of
+// architecture-fleet §6, first match wins:
+//
+//  1. r.To, or its domain when that is not a free-mail domain, is on the
+//     do-not-contact list: "suppressed".
+//  2. r.To or r.Domain is held by another slot whose lead replied or whose
+//     last_at is under 30 days ago: "held", with that slot.
+//  3. Otherwise allowed.
+//
+// A refusal records send.refused; Check writes nothing else. r.Name is ignored.
+func (s *Store) Check(ctx context.Context, r fleetclient.CheckRequest) (fleetclient.CheckResult, error) {
+	email := leads.NormalizeEmail(r.To)
+	if !validSlot(r.Slot) || email == "" {
+		return fleetclient.CheckResult{}, fmt.Errorf("checking a send for slot %d: %w", r.Slot, ErrInvalid)
+	}
+	domain := leads.NormalizeDomain(r.Domain)
+
+	var res fleetclient.CheckResult
+	err := s.inTx(ctx, func(tx *sql.Tx) error {
+		var err error
+		if res, err = s.check(ctx, tx, r.Slot, email, domain); err != nil || res.Allowed {
+			return err
+		}
+		return s.recordEvent(ctx, tx, "send.refused", r.Slot,
+			map[string]any{"reason": res.Reason, "holder_slot": res.HolderSlot})
+	})
+	if err != nil {
+		return fleetclient.CheckResult{}, fmt.Errorf("checking a send for slot %d: %w", r.Slot, err)
+	}
+	return res, nil
+}
+
+// check applies Check's rules to a normalised address and business domain.
+func (s *Store) check(ctx context.Context, tx *sql.Tx, slot int, email, domain string) (fleetclient.CheckResult, error) {
+	// Strangers share a free-mail domain, so only the address itself counts.
+	_, emailDomain, _ := strings.Cut(email, "@")
+	if leads.IsFreeMail(emailDomain) {
+		emailDomain = ""
+	}
+	var suppressed bool
+	err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM suppressions
+		WHERE (kind = 'email' AND value = ?) OR (kind = 'domain' AND value = ?))`, email, emailDomain).Scan(&suppressed)
+	if err != nil {
+		return fleetclient.CheckResult{}, err
+	}
+	if suppressed {
+		return fleetclient.CheckResult{Reason: "suppressed"}, nil
+	}
+	holder, held, err := s.holder(ctx, tx, slot, email, domain)
+	if err != nil || !held {
+		return fleetclient.CheckResult{Allowed: true}, err
+	}
+	return fleetclient.CheckResult{Reason: "held", HolderSlot: holder}, nil
+}
+
+// holder returns the slot, other than slot, that holds email or domain: its
+// lead replied, or it wrote less than holdFor ago. An empty domain matches
+// nothing, since the register never stores one.
+func (s *Store) holder(ctx context.Context, tx *sql.Tx, slot int, email, domain string) (int, bool, error) {
+	var holder int
+	err := tx.QueryRowContext(ctx, `SELECT holder_slot FROM contacts
+		WHERE ((kind = 'email' AND value = ?) OR (kind = 'domain' AND value = ?))
+			AND holder_slot != ? AND (replied = 1 OR last_at > ?)
+		LIMIT 1`, email, domain, slot, ms(s.clock.Now().Add(-holdFor))).Scan(&holder)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, false, nil
+	}
+	if err != nil {
+		return 0, false, err
+	}
+	return holder, true, nil
+}
+
+// Claim records that the bot in c.Slot wrote to c.Email, and to the business
+// at c.Domain unless it is empty or free-mail, at c.At, or heard back when
+// c.Replied. It
+// is refused as "held" when another slot holds either value; otherwise the
+// caller becomes or stays the holder, last_at moves to c.At unless it is
+// already later, and replied, once set, stays set. A claim records
+// contact.claimed; a refusal writes nothing.
+func (s *Store) Claim(ctx context.Context, c fleetclient.Claim) (fleetclient.CheckResult, error) {
+	email := leads.NormalizeEmail(c.Email)
+	if !validSlot(c.Slot) || c.At.IsZero() || email == "" {
+		return fleetclient.CheckResult{}, fmt.Errorf("claiming for slot %d: %w", c.Slot, ErrInvalid)
+	}
+	domain := leads.NormalizeDomain(c.Domain)
+	if leads.IsFreeMail(domain) {
+		// Strangers share it: it is never a business one bot can hold.
+		domain = ""
+	}
+
+	var res fleetclient.CheckResult
+	err := s.inTx(ctx, func(tx *sql.Tx) error {
+		holder, held, err := s.holder(ctx, tx, c.Slot, email, domain)
+		if err != nil {
+			return err
+		}
+		if held {
+			res = fleetclient.CheckResult{Reason: "held", HolderSlot: holder}
+			return nil
+		}
+		for _, v := range []struct{ kind, value string }{{"email", email}, {"domain", domain}} {
+			if v.value == "" {
+				continue
+			}
+			// first_at is set once, when the register first sees the value.
+			if _, err := tx.ExecContext(ctx, `INSERT INTO contacts (kind, value, holder_slot, first_at, last_at, replied)
+				VALUES (?, ?, ?, ?, ?, ?)
+				ON CONFLICT (kind, value) DO UPDATE SET holder_slot = excluded.holder_slot,
+					last_at = MAX(last_at, excluded.last_at), replied = MAX(replied, excluded.replied)`,
+				v.kind, v.value, c.Slot, ms(c.At), ms(c.At), c.Replied); err != nil {
+				return err
+			}
+		}
+		res = fleetclient.CheckResult{Allowed: true}
+		return s.recordEvent(ctx, tx, "contact.claimed", c.Slot, map[string]any{"replied": c.Replied})
+	})
+	if err != nil {
+		return fleetclient.CheckResult{}, fmt.Errorf("claiming for slot %d: %w", c.Slot, err)
+	}
+	return res, nil
+}
