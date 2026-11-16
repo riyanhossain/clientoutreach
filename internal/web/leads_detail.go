@@ -94,11 +94,14 @@ func (s *Server) renderLead(w http.ResponseWriter, r *http.Request, id int64, st
 		s.fail(w, r, err)
 		return
 	}
-	v := leadView{Lead: l, Sub: leadPlace(l), Stage: stageLabel(l.Stage), StageClass: stageClass(l.Stage),
-		StageError: stageError, Scored: l.Score > 0 || l.ScoreReason != "", Legend: legend("Bot", "You", "Reply", "Cancelled")}
-	for _, st := range allStages {
-		v.Stages = append(v.Stages, option{Value: string(st), Label: stageLabel(st), Selected: st == l.Stage})
+	goal, err := s.d.Settings.BotGoal(ctx)
+	if err != nil {
+		s.fail(w, r, err)
+		return
 	}
+	v := leadView{Lead: l, Sub: leadPlace(l), Stage: goalStageLabel(l.Stage, goal), StageClass: stageClass(l.Stage),
+		Stages:     stageOptions(string(l.Stage), goal),
+		StageError: stageError, Scored: l.Score > 0 || l.ScoreReason != "", Legend: legend("Bot", "You", "Reply", "Cancelled")}
 	if v.Identities, err = s.d.Leads.Identities(ctx, id); err != nil {
 		s.fail(w, r, err)
 		return
@@ -130,15 +133,15 @@ func (s *Server) renderLead(w http.ResponseWriter, r *http.Request, id int64, st
 		s.fail(w, r, err)
 		return
 	}
-	v.Timeline = timeline(actions, msgs, now)
+	v.Timeline = timeline(actions, msgs, now, goal)
 	s.render(w, r, "leads/detail", v)
 }
 
 // timeline merges a lead's actions and messages, newest first.
-func timeline(actions []actionlog.Entry, msgs []message.Message, now time.Time) []timelineRow {
+func timeline(actions []actionlog.Entry, msgs []message.Message, now time.Time, goal string) []timelineRow {
 	var rows []timelineRow
 	for _, e := range actions {
-		title, note, kind := describeAction(e)
+		title, note, kind := describeAction(e, goal)
 		rows = append(rows, timelineRow{at: e.At, Title: title, Note: note, Result: string(e.Result), Mark: markIcon(kind)})
 	}
 	for _, m := range msgs {
@@ -165,7 +168,7 @@ func timeline(actions []actionlog.Entry, msgs []message.Message, now time.Time) 
 }
 
 // describeAction is an action in the owner's words, with the mark it gets.
-func describeAction(e actionlog.Entry) (title, note, kind string) {
+func describeAction(e actionlog.Entry, goal string) (title, note, kind string) {
 	note, kind = e.Reason, markSent
 	switch e.Type {
 	case actionlog.LeadFound:
@@ -175,7 +178,7 @@ func describeAction(e actionlog.Entry) (title, note, kind string) {
 	case actionlog.LeadStageChanged:
 		to, _ := e.Detail["to"].(string)
 		cause, _ := e.Detail["cause"].(string)
-		title, note = "Moved to "+strings.ToLower(stageLabel(leads.Stage(to))), cause
+		title, note = "Moved to "+strings.ToLower(goalStageLabel(leads.Stage(to), goal)), cause
 		if strings.HasPrefix(cause, "manual:") {
 			kind = markYou
 		}

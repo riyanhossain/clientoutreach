@@ -63,6 +63,32 @@ func TestOverviewFunnelCountsStageChangesInPeriod(t *testing.T) {
 	}
 }
 
+func TestOverviewFunnelLabelsLastStageByGoal(t *testing.T) {
+	cases := []struct{ goal, want, not string }{
+		{"book_calls", "Call booked", "Signed up"},
+		{"get_signups", "Signed up", "Call booked"},
+	}
+	for _, c := range cases {
+		t.Run(c.goal, func(t *testing.T) {
+			f := newScreenFixture(t)
+			if err := f.settings.SetBot(t.Context(), "Example bot", c.goal); err != nil {
+				t.Fatalf("SetBot: %v", err)
+			}
+			f.found(t, 1, t0.Add(-day))
+			f.moved(t, 1, "call_booked", t0.Add(-day))
+
+			body := f.get(t, "/")
+
+			if got, _ := funnelRow(t, body, c.want); got != "1" {
+				t.Errorf("%s = %s, want 1", c.want, got)
+			}
+			if strings.Contains(strings.ToLower(body), strings.ToLower(c.not)) {
+				t.Errorf("with goal %s the Overview should never say %q:\n%s", c.goal, c.not, body)
+			}
+		})
+	}
+}
+
 func TestOverviewHidesPercentageBelowTwentyLeads(t *testing.T) {
 	cases := []struct {
 		name             string
