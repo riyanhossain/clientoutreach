@@ -8,6 +8,8 @@ type navEntry struct{ Label, Path string }
 
 func navEntries() []navEntry {
 	return []navEntry{
+		{Label: "Overview", Path: "/"},
+		{Label: "Leads", Path: "/leads"},
 		{Label: "Costs", Path: "/costs"},
 		{Label: "System", Path: "/system"},
 		{Label: "Settings", Path: "/settings"},

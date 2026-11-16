@@ -1,6 +1,7 @@
 // wire.go is an append-only registry. Each task adds its own constructor call,
 // job handlers and schedules to build, and never reorders or removes existing
-// lines, so parallel tasks merge cleanly.
+// lines, so parallel tasks merge cleanly. The dashboard reads every package,
+// so web.New stays the last line of build: append new constructors ABOVE it.
 
 package app
 
@@ -11,12 +12,14 @@ import (
 	"time"
 
 	"github.com/riyanhossain/clientoutreach/internal/actionlog"
+	"github.com/riyanhossain/clientoutreach/internal/approval"
 	"github.com/riyanhossain/clientoutreach/internal/campaign"
 	"github.com/riyanhossain/clientoutreach/internal/clock"
 	"github.com/riyanhossain/clientoutreach/internal/config"
 	"github.com/riyanhossain/clientoutreach/internal/jobs"
 	"github.com/riyanhossain/clientoutreach/internal/leads"
 	"github.com/riyanhossain/clientoutreach/internal/llm"
+	"github.com/riyanhossain/clientoutreach/internal/message"
 	"github.com/riyanhossain/clientoutreach/internal/notify"
 	"github.com/riyanhossain/clientoutreach/internal/safety"
 	"github.com/riyanhossain/clientoutreach/internal/scoring"
@@ -71,7 +74,6 @@ func build(ctx context.Context, cfg config.Config, c clock.Clock, notifyOpts ...
 	// until the owner adds the key.
 	a.llm = llm.NewOpenRouter(secrets.OpenRouterAPIKey, db, a.settings, c, a.log)
 	a.notify = notify.New(db, c, notifyOpts...)
-	a.web = web.New(web.Deps{DB: db, Settings: a.settings, Log: a.log, Jobs: a.jobs, Clock: c})
 	osmSource := osm.New(leads.New(db, a.log, c), a.jobs, c)
 	a.leads = leads.New(db, a.log, c)
 	guard := safety.New(db, a.settings, a.log, a.notify, c)
@@ -87,5 +89,11 @@ func build(ctx context.Context, cfg config.Config, c clock.Clock, notifyOpts ...
 	a.jobs.Schedule("system.heartbeat", "system.heartbeat", time.Minute)
 	a.jobs.Schedule("campaign.source", "campaign.source", 24*time.Hour)
 	a.jobs.Schedule("campaign.enroll", "campaign.enroll", time.Hour)
+
+	approvals := approval.New(db, a.settings, a.log, c)
+	messages := message.New(db, c)
+
+	a.web = web.New(web.Deps{DB: db, Settings: a.settings, Log: a.log, Jobs: a.jobs, Clock: c,
+		Leads: a.leads, Guard: guard, Approvals: approvals, Notifier: a.notify, Messages: messages})
 	return a, nil
 }

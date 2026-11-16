@@ -130,3 +130,20 @@ func TestImportCSVSharedPlatformRowsStaySeparate(t *testing.T) {
 		t.Errorf("source refs = %v, want %v", refs, want)
 	}
 }
+
+func TestSourceRefPrefersEmailThenWebsite(t *testing.T) {
+	cases := []struct{ name, email, website, want string }{
+		{"email wins", " Info@Example.COM ", "https://example.com", "info@example.com"},
+		{"website domain", "", "https://www.Example.com/contact", "example.com"},
+		{"shared platform keeps the path", "", "http://Facebook.com/JoesPizza/#about", "facebook.com/joespizza"},
+		{"not a web address", "", "not a site", ""},
+		{"nothing", "", "", ""},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := leads.SourceRef(c.email, c.website); got != c.want {
+				t.Errorf("SourceRef(%q, %q) = %q, want %q", c.email, c.website, got, c.want)
+			}
+		})
+	}
+}

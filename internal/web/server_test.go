@@ -46,22 +46,6 @@ func TestListenStopsWhenContextEnds(t *testing.T) {
 	}
 }
 
-func TestRootRedirectsToSystem(t *testing.T) {
-	f := newFixture(t)
-	client := f.srv.Client()
-	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-
-	resp, err := client.Get(f.srv.URL + "/")
-	if err != nil {
-		t.Fatalf("GET /: %v", err)
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode != http.StatusSeeOther || resp.Header.Get("Location") != "/system" {
-		t.Errorf("GET / = %d to %q, want %d to /system", resp.StatusCode, resp.Header.Get("Location"), http.StatusSeeOther)
-	}
-}
-
 func TestPageFrameMarksCurrentScreenInNavigation(t *testing.T) {
 	f := newFixture(t)
 

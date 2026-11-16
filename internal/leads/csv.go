@@ -143,13 +143,22 @@ func (row csvRow) newLead() (NewLead, error) {
 	n := NewLead{
 		Kind: kindBusiness, Name: v["name"], Website: v["website"],
 		Country: v["country"], City: v["city"], Segment: v["segment"],
-		Source: csvSource, SourceRef: websiteRef(v["website"]),
+		Source: csvSource, SourceRef: SourceRef(v["email"], v["website"]),
 	}
 	if v["email"] != "" {
-		n.SourceRef = NormalizeEmail(v["email"])
 		n.Identities = []Identity{{Channel: "email", Kind: identityEmail, Value: v["email"]}}
 	}
 	return n, nil
+}
+
+// SourceRef is the source_ref a lead added by hand or from a file is stored
+// under: the normalised email when there is one, else websiteRef(website).
+// It is "" when neither gives one.
+func SourceRef(email, website string) string {
+	if email != "" {
+		return NormalizeEmail(email)
+	}
+	return websiteRef(website)
 }
 
 // websiteRef is a website's normalised domain, or on a shared platform its

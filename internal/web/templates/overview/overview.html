@@ -1,0 +1,38 @@
+{{define "title"}}Overview{{end}}
+
+{{define "content"}}
+<div class="title-row"><div><h1>Overview</h1><p class="sub">{{if .Pending}}<b>{{.Pending}} waiting on you.</b>{{if .Urgent}} {{.Urgent}} urgent.{{end}}{{else}}<b>Nothing is waiting on you.</b>{{end}}</p></div>
+  {{- if .Pending}}<div class="actions"><a class="btn primary" href="/approvals">Review drafts</a></div>{{end}}</div>
+<div class="scope-row"><div class="seg" role="group" aria-label="Period"><a href="/?days=7"><span aria-pressed="{{eq .Days 7}}">7 days</span></a><a href="/?days=30"><span aria-pressed="{{eq .Days 30}}">30 days</span></a></div><span class="stamp">Updated {{.Updated}}</span></div>
+<div class="cols" style="grid-template-columns:minmax(0,1fr) 384px">
+  <div class="stack">
+    <div class="kpis" style="grid-template-columns:repeat(3,minmax(0,1fr))">
+      <div class="kpi lead"><div class="k">Waiting on you</div><div class="v">{{.Pending}}</div><div class="c">{{.Urgent}} urgent</div></div>
+      <div class="kpi"><div class="k">Replies, {{.Days}} days</div><div class="v">{{.Replied.Count}}</div><div class="c">{{.Replied.Conv}}</div></div>
+      <div class="kpi"><div class="k">Model spend today</div><div class="v money">{{.SpendToday}}<small>of {{.Budget}}</small></div><div class="c">{{.SpendPeriod}} in {{.Days}} days</div></div>
+    </div>
+    <section class="card"><div class="card-h"><h2>Pipeline, last {{.Days}} days</h2><span class="small muted">Leads that reached each stage</span></div><div class="card-b"><div class="funnel">
+      {{- range .Funnel}}<span>{{.Label}}</span><span><i class="bar" style="width:{{.Width}}"></i></span><span class="n">{{.Count}}</span><span class="conv">{{.Conv}}</span>{{end -}}
+    </div></div></section>
+    <section class="card"><div class="card-h"><h2>Channels</h2><span class="small muted">Last {{.Days}} days</span></div><div class="card-b flush">
+      {{- if .Channels}}<table><thead><tr><th>Channel</th><th class="num">Contacted</th><th class="num">Replied</th><th class="num">Positive</th><th>Status</th><th class="num">First contacts today</th></tr></thead><tbody>
+      {{- range .Channels}}<tr><td class="id">{{.Name}}</td><td class="num">{{.Contacted}}</td><td class="num">{{.Replied}}</td><td class="num">{{.Positive}}</td><td><span class="pill {{.StatusClass}}">{{.Status}}</span>{{with .Reason}} <span class="small muted">{{.}}</span>{{end}}</td><td class="num">{{.Today}}</td></tr>{{end}}
+      </tbody></table>
+      {{- else}}<p class="muted" style="padding:var(--card-pad)">No channel is turned on yet.</p>{{end}}
+    </div></section>
+  </div>
+  <div class="stack">
+    <section class="card"><div class="card-h"><h2>Needs you</h2></div><div class="card-b flush">
+      {{- if .NeedsYou}}<div class="rows">
+      {{- range .NeedsYou}}<a href="{{.Href}}"><span><b style="font-weight:500">{{.Title}}</b><br><span class="small muted">{{.Note}}</span></span><span class="end btn outline sm">{{.Button}}</span></a>{{end}}
+      </div>
+      {{- else}}<p class="muted" style="padding:var(--card-pad)">Nothing needs you right now.</p>{{end}}
+    </div></section>
+    {{- if .Flights}}
+    <section class="card"><div class="card-h"><h2>Sequences in flight</h2><span class="small muted">10 days each</span></div><div class="card-b flush"><div style="padding:0 var(--card-pad) 8px"><div class="legend">{{range .FlightLegend}}<span>{{.Icon}}{{.Label}}</span>{{end}}</div></div><div class="rows">
+      {{- range .Flights}}<a href="/leads/{{.ID}}" style="border-top:1px solid var(--rule)"><span class="clip">{{.Name}}</span><span class="end" style="flex:none">{{.Strip}}</span></a>{{end}}
+    </div></div></section>
+    {{- end}}
+  </div>
+</div>
+{{end}}

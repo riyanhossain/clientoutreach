@@ -9,8 +9,13 @@ import (
 	"net/http"
 
 	"github.com/riyanhossain/clientoutreach/internal/actionlog"
+	"github.com/riyanhossain/clientoutreach/internal/approval"
 	"github.com/riyanhossain/clientoutreach/internal/clock"
 	"github.com/riyanhossain/clientoutreach/internal/jobs"
+	"github.com/riyanhossain/clientoutreach/internal/leads"
+	"github.com/riyanhossain/clientoutreach/internal/message"
+	"github.com/riyanhossain/clientoutreach/internal/notify"
+	"github.com/riyanhossain/clientoutreach/internal/safety"
 	"github.com/riyanhossain/clientoutreach/internal/settings"
 )
 
@@ -21,11 +26,17 @@ type Deps struct {
 	Log      *actionlog.Log
 	Jobs     *jobs.Queue
 	Clock    clock.Clock
+
+	Leads     *leads.Service
+	Guard     *safety.Guard
+	Approvals *approval.Service
+	Notifier  *notify.Notifier
+	Messages  *message.Store
 }
 
 func (s *Server) routes(mux *http.ServeMux) {
 	mux.Handle("GET /static/", http.FileServerFS(staticFS))
-	mux.Handle("GET /{$}", http.RedirectHandler("/system", http.StatusSeeOther)) // until CO-022 adds Overview
+	mux.HandleFunc("GET /{$}", s.overview)
 	mux.HandleFunc("GET /system", s.system)
 	mux.HandleFunc("GET /costs", s.costs)
 	mux.HandleFunc("POST /pause", s.pause)
@@ -36,4 +47,9 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /settings/profile", s.saveProfile)
 	mux.HandleFunc("GET /settings/countries", s.countriesPage)
 	mux.HandleFunc("POST /settings/countries/{code}", s.saveCountry)
+	mux.HandleFunc("GET /leads", s.leadsPage)
+	mux.HandleFunc("POST /leads", s.addLead)
+	mux.HandleFunc("POST /leads/import", s.importLeads)
+	mux.HandleFunc("GET /leads/{id}", s.leadPage)
+	mux.HandleFunc("POST /leads/{id}/stage", s.moveLead)
 }

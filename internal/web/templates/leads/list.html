@@ -1,0 +1,48 @@
+{{define "title"}}Leads{{end}}
+
+{{define "content"}}
+<div class="title-row"><div><h1>Leads</h1><p class="sub"><b>{{.Summary}}</b></p></div><div class="actions"><a class="btn outline" href="#import">Import CSV</a><a class="btn secondary" href="#add">Add lead</a></div></div>
+<form class="scope-row" method="get" action="/leads">
+  <div style="display:flex;gap:8px;flex-wrap:wrap">
+    <input class="input search" type="search" name="q" value="{{.Query}}" placeholder="Search name or website" aria-label="Search name or website">
+    <select class="select" name="stage" aria-label="Stage" style="width:150px"><option value="">Any stage</option>{{range .Stages}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select>
+    <select class="select" name="segment" aria-label="Segment" style="width:150px"><option value="">Any segment</option>{{range .Segments}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select>
+    <select class="select" name="country" aria-label="Country" style="width:150px"><option value="">Any country</option>{{range .Countries}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select>
+    <button class="btn outline">Filter</button>
+  </div>
+  <span class="stamp num">{{.Range}}</span>
+</form>
+<section class="card">
+  {{- if .Rows}}<table><thead><tr><th>Lead</th><th class="opt">Country</th><th class="opt">Segment</th><th>Stage</th><th class="num">Score</th><th class="opt">Source</th><th class="num opt">Updated</th></tr></thead><tbody>
+  {{- range .Rows}}<tr><td class="id"><a href="/leads/{{.ID}}">{{.Name}}</a>{{with .Domain}}<span class="two">{{.}}</span>{{end}}</td><td class="opt">{{.Country}}</td><td class="opt">{{.Segment}}</td><td><span class="pill {{.StageClass}}">{{.Stage}}</span></td><td class="num">{{.Score}}</td><td class="opt"><span class="muted">{{.Source}}</span></td><td class="num opt">{{.Updated}}</td></tr>{{end}}
+  </tbody></table>
+  {{- else}}<p class="muted" style="padding:var(--card-pad)">No leads match.</p>{{end}}
+  <div class="bar-actions"><span class="small muted">Newest first, 50 per page</span><span class="spacer"></span>{{with .Prev}}<a class="btn outline sm" href="{{.}}">Previous 50</a>{{end}}{{with .Next}}<a class="btn outline sm" href="{{.}}">Next 50</a>{{end}}</div>
+</section>
+
+<div class="cols" style="grid-template-columns:1fr 1fr;margin-top:20px">
+  <section class="card" id="add"><div class="card-h"><h2>Add a lead</h2></div><div class="card-b">
+    <form method="post" action="/leads" class="stack">
+      {{with .AddError}}<p class="small" role="alert" style="color:var(--negative)">{{.}}</p>{{end}}
+      <div class="field"><label for="name">Name</label><input class="input" id="name" name="name" value="{{.Add.Get "name"}}" required></div>
+      <div class="grid2">
+        <div class="field"><label for="website">Website</label><input class="input" id="website" name="website" value="{{.Add.Get "website"}}" spellcheck="false"></div>
+        <div class="field"><label for="email">Email</label><input class="input" id="email" name="email" type="email" value="{{.Add.Get "email"}}" spellcheck="false"></div>
+      </div>
+      <div class="grid3">
+        <div class="field"><label for="country">Country</label><input class="input" id="country" name="country" value="{{.Add.Get "country"}}" placeholder="US" maxlength="2"></div>
+        <div class="field"><label for="city">City</label><input class="input" id="city" name="city" value="{{.Add.Get "city"}}"></div>
+        <div class="field"><label for="segment">Segment</label><input class="input" id="segment" name="segment" value="{{.Add.Get "segment"}}"></div>
+      </div>
+      <div style="display:flex;justify-content:flex-end"><button class="btn secondary">Add lead</button></div>
+    </form>
+  </div></section>
+  <section class="card" id="import"><div class="card-h"><h2>Import a CSV file</h2></div><div class="card-b">
+    <form method="post" action="/leads/import" enctype="multipart/form-data" class="stack">
+      <p class="small muted">The first row names the columns: name (required), website, email, country, city and segment. Each row needs an email or a website. Up to 5 MB.</p>
+      <div class="field"><label for="file">File</label><input class="input" id="file" name="file" type="file" accept=".csv,text/csv" required></div>
+      <div style="display:flex;justify-content:flex-end"><button class="btn outline">Import</button></div>
+    </form>
+  </div></section>
+</div>
+{{end}}
