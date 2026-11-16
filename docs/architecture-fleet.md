@@ -244,6 +244,7 @@ A bot whose container is not running has state `stopped` on the fleet screen; th
 | `bot_name` | string | empty |
 | `bot_goal` | string, one of the `fleetclient.Goal` values | `book_calls` |
 | `fleet_suppression_cursor` | id of the last local suppression sent to the fleet | `0` |
+| `fleet_claim_cursor` | id of the last `send.succeeded` or `reply.received` action whose claim got a definite answer (allowed or held) from the fleet | `0` |
 
 | `llm_base_url` | The model provider's address, any service that speaks the OpenAI chat-completions interface | OpenRouter's |
 | `setup_done_json` | Which first-run steps this bot has finished: `{"model":bool,"sender":bool}` | both false |
@@ -274,7 +275,9 @@ Architecture §9 invariant 1 gains one step. With a fleet configured, `safety.Gu
 - not allowed → the send is blocked with reason `fleet_suppressed` or `fleet_held`; `fleet_suppressed` also adds the address to the local list;
 - the fleet cannot be reached → blocked with reason `fleet_unreachable` and a retry time five minutes on. **A bot never sends without the fleet's answer.**
 
-After a send is confirmed, the instance claims the address and the lead's domain. When a reply arrives, it claims again with `Replied` true.
+After a send is confirmed, the instance claims the address and the lead's domain. When a reply arrives, it claims again with `Replied` true. The `fleet.sync` job also walks `send.succeeded` and `reply.received` actions after `fleet_claim_cursor` and claims each one, so a claim lost while the fleet was down is made later; repeating a claim is harmless.
+
+`Begin` asks the fleet again at its start, before its transaction: the instance database has one connection, so an HTTP call inside the transaction would stall it. A refusal or an unreachable fleet there is `ErrNotNow`. In the sequence runner, `fleet_suppressed` ends the enrolment as `suppressed`, `fleet_held` ends it with reason `fleet_held`, and `fleet_unreachable` waits for its retry time.
 
 `Guard.Suppress` also sends email and domain entries to the fleet. Entries made while the fleet was down, and every entry that existed before the instance joined a fleet, are sent at start and every five minutes, in id order from `fleet_suppression_cursor`.
 

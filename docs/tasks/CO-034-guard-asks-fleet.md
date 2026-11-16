@@ -10,7 +10,7 @@ difficulty: D4
 profile: claude-xhigh
 reviewers: []
 depends_on: [CO-031, CO-033]
-owns: [internal/safety/**, internal/app/fleet.go, internal/app/fleet_test.go, docs/architecture.md]
+owns: [internal/safety/**, internal/app/fleet.go, internal/app/fleet_test.go, internal/sequence/send.go, internal/sequence/refused_test.go, docs/architecture.md]
 ---
 
 ## Context
