@@ -90,7 +90,12 @@ func (s *Server) saveMailbox(w http.ResponseWriter, r *http.Request) {
 		IMAPAddr: strings.TrimSpace(f.Get("imap_addr")), SMTPAddr: strings.TrimSpace(f.Get("smtp_addr"))}}
 	typed := c.Mailbox
 	in := connectionsInput{mailbox: &typed}
-	if problem := s.checkMailbox(&c); problem != "" {
+	problem, err := s.checkMailbox(r.Context(), &c)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if problem != "" {
 		in.mailboxTest = failed(problem)
 		s.renderConnections(w, r, in)
 		return

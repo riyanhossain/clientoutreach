@@ -236,3 +236,28 @@ func TestMailboxTestWithNoPasswordKeptIsRefused(t *testing.T) {
 		t.Errorf("Test = %v, want a not-configured error without signing in", err)
 	}
 }
+
+func TestMailboxTestNeverSendsTheKeptPasswordToOtherServers(t *testing.T) {
+	srv := emailtest.NewServers(t)
+	cfg := srv.Config
+	_, sec := stores(t, &cfg)
+	setPassword(t, sec, cfg.Address, srv.Config.AppPassword)
+	evil, connections := hangUpListener(t)
+	for _, change := range []func(*settings.Mailbox){
+		func(m *settings.Mailbox) { m.IMAPAddr = evil },
+		func(m *settings.Mailbox) { m.SMTPAddr = evil },
+		func(m *settings.Mailbox) { m.Login = "someone@example.com" },
+	} {
+		m := screenMailbox(srv)
+		change(&m)
+
+		err := email.New(cfg).Test(t.Context(), m, "")
+
+		if err == nil || errors.Is(err, email.ErrAuth) {
+			t.Errorf("Test(%+v) = %v, want a refusal before signing in", m, err)
+		}
+	}
+	if n := connections(); n != 0 {
+		t.Errorf("the other server was reached %d times, want 0", n)
+	}
+}

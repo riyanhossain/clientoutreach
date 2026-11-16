@@ -21,6 +21,9 @@ import (
 )
 
 const (
+	// openRouterURL is OpenRouter's address, llm_base_url's default. The
+	// secrets file's key is an OpenRouter key and is sent nowhere else.
+	openRouterURL  = "https://openrouter.ai/api/v1"
 	requestTimeout = 60 * time.Second
 	maxReplyBytes  = 4 << 20
 
@@ -44,7 +47,7 @@ func WithSecrets(st *secrets.Store) Option {
 }
 
 type openRouter struct {
-	apiKey   string // from the secrets file; the secrets store's wins
+	apiKey   string // the secrets file's OpenRouter key; the secrets store's wins
 	secrets  *secrets.Store
 	http     *http.Client
 	db       *sql.DB
@@ -56,7 +59,8 @@ type openRouter struct {
 // NewOpenRouter returns a Client that calls the chat-completions endpoint at
 // the llm_base_url setting, OpenRouter's by default, and logs every call to
 // llm_calls and the action log. The address and the key are read on every
-// call, so a change on screen takes effect without a restart.
+// call, so a change on screen takes effect without a restart. apiKey is
+// version 1's OpenRouter key, sent only to OpenRouter's address.
 func NewOpenRouter(apiKey string, db *sql.DB, s *settings.Store, c clock.Clock, l *actionlog.Log, opts ...Option) Client {
 	o := &openRouter{
 		apiKey: apiKey, http: &http.Client{},
@@ -99,9 +103,9 @@ func (o *openRouter) Complete(ctx context.Context, r Request) (Response, error) 
 	if err := o.settings.Get(ctx, "llm_base_url", &baseURL); err != nil {
 		return Response{}, err
 	}
-	key := o.apiKey
-	if v, ok := o.secrets.Get("model_key"); ok {
-		key = v
+	key, ok := o.secrets.Get("model_key")
+	if !ok && strings.TrimSuffix(baseURL, "/") == openRouterURL {
+		key = o.apiKey
 	}
 
 	c := call{at: o.clock.Now(), status: statusOK}

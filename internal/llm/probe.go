@@ -11,8 +11,12 @@ const (
 	probeMaxTokens = 8
 )
 
-// probeClient is shared so repeated tests reuse connections.
-var probeClient = &http.Client{Timeout: probeTimeout}
+// probeClient follows no redirect, so a test reaches only the address the
+// owner typed.
+var probeClient = &http.Client{
+	Timeout:       probeTimeout,
+	CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+}
 
 // Probe asks model at baseURL one tiny question with key, which may be empty,
 // and returns the provider's HTTP status. It is the connection test run

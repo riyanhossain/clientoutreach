@@ -37,14 +37,6 @@ func (h *harness) authHeaders() []string {
 	return append([]string(nil), h.server.auth...)
 }
 
-func (h *harness) baseURL(t *testing.T) string {
-	t.Helper()
-	var base string
-	if err := h.settings.Get(t.Context(), "llm_base_url", &base); err != nil {
-		t.Fatalf("reading base url: %v", err)
-	}
-	return base
-}
 
 func TestStoreValueWinsOverSecretsFile(t *testing.T) {
 	h := newHarness(t, monday)
@@ -102,11 +94,27 @@ func TestCustomBaseURLIsCalled(t *testing.T) {
 
 func TestLocalProviderSendsNoAuthorizationHeader(t *testing.T) {
 	h := newHarness(t, monday)
+	if err := h.settings.Set(t.Context(), "llm_base_url", h.fakeURL); err != nil {
+		t.Fatalf("setting base url: %v", err)
+	}
 
 	h.complete(t, h.newClient("")) // no key in the file or the store
 
 	if got := h.authHeaders(); len(got) != 1 || got[0] != "" {
 		t.Errorf("Authorization = %q, want no header without a key", got)
+	}
+}
+
+func TestSecretsFileKeyIsSentOnlyToOpenRouter(t *testing.T) {
+	h := newHarness(t, monday) // the file holds testAPIKey, an OpenRouter key
+	if err := h.settings.Set(t.Context(), "llm_base_url", h.fakeURL); err != nil {
+		t.Fatalf("setting base url: %v", err)
+	}
+
+	h.complete(t, h.client)
+
+	if got := h.authHeaders(); len(got) != 1 || got[0] != "" {
+		t.Errorf("Authorization = %q, want the OpenRouter key kept from another provider", got)
 	}
 }
 
@@ -142,7 +150,7 @@ func TestStoreKeyNeverAppearsInLogsOrErrors(t *testing.T) {
 func TestProbeAsksOneTinyQuestionAndLogsNothing(t *testing.T) {
 	h := newHarness(t, monday)
 
-	status, err := llm.Probe(t.Context(), h.baseURL(t), storeKey, "example/draft-model")
+	status, err := llm.Probe(t.Context(), h.fakeURL, storeKey, "example/draft-model")
 
 	if err != nil || status != http.StatusOK {
 		t.Fatalf("Probe = %d, %v; want 200, nil", status, err)
@@ -165,7 +173,7 @@ func TestProbeAsksOneTinyQuestionAndLogsNothing(t *testing.T) {
 func TestProbeWithoutKeySendsNoAuthorizationHeader(t *testing.T) {
 	h := newHarness(t, monday)
 
-	if _, err := llm.Probe(t.Context(), h.baseURL(t), "", "example/local-model"); err != nil {
+	if _, err := llm.Probe(t.Context(), h.fakeURL, "", "example/local-model"); err != nil {
 		t.Fatalf("Probe: %v", err)
 	}
 
@@ -178,10 +186,25 @@ func TestProbeReturnsTheProvidersRefusal(t *testing.T) {
 	h := newHarness(t, monday)
 	h.server.answer(http.StatusUnauthorized, `{"error":{"code":401,"message":"No auth credentials found"}}`)
 
-	status, err := llm.Probe(t.Context(), h.baseURL(t), storeKey, scoreModel)
+	status, err := llm.Probe(t.Context(), h.fakeURL, storeKey, scoreModel)
 
 	if err != nil || status != http.StatusUnauthorized {
 		t.Errorf("Probe = %d, %v; want 401, nil", status, err)
+	}
+}
+
+func TestProbeFollowsNoRedirect(t *testing.T) {
+	h := newHarness(t, monday)
+	redirect := httptest.NewServer(http.RedirectHandler(h.fakeURL+"/chat/completions", http.StatusTemporaryRedirect))
+	t.Cleanup(redirect.Close)
+
+	status, err := llm.Probe(t.Context(), redirect.URL, storeKey, scoreModel)
+
+	if err != nil || status != http.StatusTemporaryRedirect {
+		t.Errorf("Probe = %d, %v; want the redirect itself, not followed", status, err)
+	}
+	if n := len(h.server.requests()); n != 0 {
+		t.Errorf("the redirect's target saw %d requests, want 0", n)
 	}
 }
 

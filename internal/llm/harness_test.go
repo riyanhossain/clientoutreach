@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"sync"
 	"testing"
 	"time"
@@ -93,8 +94,22 @@ type harness struct {
 	log      *actionlog.Log
 	secrets  *secrets.Store // empty: the key comes from the secrets file
 	server   *fakeServer
-	http     *http.Client
-	client   llm.Client // built with testAPIKey as the secrets file's key
+	fakeURL  string       // the fake's own address, for a provider other than OpenRouter
+	http     *http.Client // carries OpenRouter's address to the fake
+	client   llm.Client   // built with testAPIKey as the secrets file's key
+}
+
+// toFake sends requests for OpenRouter to the fake server, so the default
+// llm_base_url can be tested without reaching the network. Every other
+// address is called as it is.
+type toFake struct{ fake *url.URL }
+
+func (t toFake) RoundTrip(r *http.Request) (*http.Response, error) {
+	if r.URL.Host == "openrouter.ai" {
+		r = r.Clone(r.Context())
+		r.URL.Scheme, r.URL.Host = t.fake.Scheme, t.fake.Host
+	}
+	return http.DefaultTransport.RoundTrip(r)
 }
 
 func newHarness(t *testing.T, start time.Time) *harness {
@@ -108,14 +123,16 @@ func newHarness(t *testing.T, start time.Time) *harness {
 	fs := &fakeServer{t: t, clock: clk, status: http.StatusOK, reply: completion(`{"score":7}`, 120, 30, 0.00042)}
 	srv := httptest.NewServer(fs)
 	t.Cleanup(srv.Close)
-	if err := s.Set(t.Context(), "llm_base_url", srv.URL); err != nil {
-		t.Fatalf("setting base url: %v", err)
+	fake, err := url.Parse(srv.URL)
+	if err != nil {
+		t.Fatalf("parsing the fake's address: %v", err)
 	}
 	sec, err := secrets.Open(t.TempDir())
 	if err != nil {
 		t.Fatalf("opening secrets store: %v", err)
 	}
-	h := &harness{db: db, clock: clk, settings: s, log: actionlog.New(db, clk), secrets: sec, server: fs, http: srv.Client()}
+	h := &harness{db: db, clock: clk, settings: s, log: actionlog.New(db, clk), secrets: sec, server: fs,
+		fakeURL: srv.URL, http: &http.Client{Transport: toFake{fake: fake}}}
 	h.client = h.newClient(testAPIKey)
 	return h
 }

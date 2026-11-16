@@ -15,6 +15,7 @@ import (
 
 	"github.com/riyanhossain/clientoutreach/internal/actionlog"
 	"github.com/riyanhossain/clientoutreach/internal/channel/email"
+	"github.com/riyanhossain/clientoutreach/internal/config"
 	"github.com/riyanhossain/clientoutreach/internal/llm"
 	"github.com/riyanhossain/clientoutreach/internal/secrets"
 	"github.com/riyanhossain/clientoutreach/internal/settings"
@@ -72,8 +73,9 @@ func checkModel(c *modelConnection) string {
 }
 
 // checkMailbox fills in Gmail's servers and login, and returns why c cannot
-// be tested, or "".
-func (s *Server) checkMailbox(c *mailboxConnection) string {
+// be tested, or "". A kept password is used only for the unchanged saved
+// mailbox, so it never goes to a server the owner did not save it for.
+func (s *Server) checkMailbox(ctx context.Context, c *mailboxConnection) (string, error) {
 	if c.Way == "gmail" {
 		// Google shows an app password in groups of four; it signs in without the spaces.
 		c.Password = strings.ReplaceAll(c.Password, " ", "")
@@ -82,12 +84,20 @@ func (s *Server) checkMailbox(c *mailboxConnection) string {
 		c.SMTPAddr = cmpOr(c.SMTPAddr, "smtp.gmail.com:587")
 	}
 	if err := c.Validate(); err != nil {
-		return err.Error()
+		return err.Error(), nil
 	}
-	if c.Password == "" && !s.keepsPassword(c.Address) {
-		return "Enter the password."
+	if c.Password != "" {
+		return "", nil
 	}
-	return ""
+	cur, err := s.currentMailbox(ctx)
+	if err != nil {
+		return "", err
+	}
+	if cur.Address != c.Address || cur.Login != c.Login || cur.IMAPAddr != c.IMAPAddr || cur.SMTPAddr != c.SMTPAddr ||
+		!s.keepsPassword(c.Address) {
+		return "Enter the password. A kept password is used only with the mailbox and servers it was saved for.", nil
+	}
+	return "", nil
 }
 
 func cmpOr(v, fallback string) string {
@@ -98,15 +108,16 @@ func cmpOr(v, fallback string) string {
 }
 
 // testModelConnection asks every model in use one tiny question at c's
-// address. An empty key means the kept one, read here only to hand to the
-// provider for the test.
+// address. An empty key means the kept one for that address, read here only
+// to hand to the provider for the test.
 func (s *Server) testModelConnection(ctx context.Context, c modelConnection) (testResult, error) {
 	key := c.Key
 	if key == "" {
-		key = s.d.SecretsFile.OpenRouterAPIKey
-		if v, ok := s.d.Secrets.Get("model_key"); ok {
-			key = v
+		var saved string
+		if err := s.d.Settings.Get(ctx, "llm_base_url", &saved); err != nil {
+			return testResult{}, err
 		}
+		key = keptModelKey(c.BaseURL, saved, s.d.Secrets, s.d.SecretsFile)
 	}
 	models, err := s.mergedModels(ctx, c.Models)
 	if err != nil {
@@ -131,6 +142,19 @@ func (s *Server) testModelConnection(ctx context.Context, c modelConnection) (te
 		res.Lines = append(res.Lines, line)
 	}
 	return res, nil
+}
+
+// keptModelKey is the key the model client sends to baseURL: the one set on
+// screen when baseURL is the saved address, else version 1's OpenRouter key
+// when baseURL is OpenRouter's. A kept key never goes to another address.
+func keptModelKey(baseURL, saved string, sec *secrets.Store, file config.Secrets) string {
+	if v, ok := sec.Get("model_key"); ok && baseURL == saved {
+		return v
+	}
+	if baseURL == openRouterURL {
+		return file.OpenRouterAPIKey
+	}
+	return ""
 }
 
 // probeLine says what one model's test found. The provider's own text is
@@ -184,8 +208,21 @@ func (s *Server) testMailboxConnection(ctx context.Context, c mailboxConnection)
 }
 
 // storeModel keeps c once its test passed: the key in the secrets store,
-// the address and models in settings.
+// the address and models in settings. A kept key belongs to the address it
+// was saved with, so a new address without a new key drops it.
 func (s *Server) storeModel(ctx context.Context, c modelConnection) error {
+	var saved string
+	if err := s.d.Settings.Get(ctx, "llm_base_url", &saved); err != nil {
+		return err
+	}
+	if c.Key == "" && c.BaseURL != saved && s.d.Secrets.Has("model_key") {
+		if err := s.d.Secrets.Delete("model_key"); err != nil {
+			return err
+		}
+		if err := s.recordSecretChange(ctx, "model_key"); err != nil {
+			return err
+		}
+	}
 	changes := []setting{{"llm_base_url", c.BaseURL}}
 	if len(c.Models) > 0 {
 		models, err := s.mergedModels(ctx, c.Models)
@@ -227,6 +264,12 @@ func (s *Server) storeSecret(ctx context.Context, name secrets.Name, label, valu
 	if err := s.d.Secrets.Set(name, value); err != nil {
 		return err
 	}
+	return s.recordSecretChange(ctx, label)
+}
+
+// recordSecretChange records that the secret called label changed, by its
+// label only.
+func (s *Server) recordSecretChange(ctx context.Context, label string) error {
 	_, err := s.d.Log.Record(ctx, actionlog.Entry{Type: actionlog.SettingsChanged, Detail: map[string]any{"key": label}})
 	return err
 }
@@ -288,7 +331,12 @@ func (s *Server) fleetConnectMailbox(w http.ResponseWriter, r *http.Request) {
 	c := mailboxConnection{Password: body.Password, Mailbox: settings.Mailbox{Way: body.Way,
 		Address: strings.TrimSpace(body.Address), Login: strings.TrimSpace(body.Login),
 		IMAPAddr: strings.TrimSpace(body.IMAPAddr), SMTPAddr: strings.TrimSpace(body.SMTPAddr)}}
-	if problem := s.checkMailbox(&c); problem != "" {
+	problem, err := s.checkMailbox(r.Context(), &c)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if problem != "" {
 		answerConnect(w, r, http.StatusBadRequest, connectAnswer{Detail: problem})
 		return
 	}

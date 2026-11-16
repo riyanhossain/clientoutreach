@@ -24,7 +24,10 @@ const ioTimeout = 60 * time.Second
 // together with channel.ErrNotSent.
 var ErrAuth = errors.New("login rejected")
 
-var errNotConfigured = errors.New("email address, login or app password is not set")
+var (
+	errNotConfigured  = errors.New("email address, login or app password is not set")
+	errPasswordNeeded = errors.New("the kept password belongs to the saved mailbox; enter the password")
+)
 
 // Config is what the channel needs to reach the owner's mailbox. The mailbox
 // fields are version 1's secrets file; Settings and Secrets, when set, are
@@ -89,11 +92,20 @@ func (c *Channel) Health(ctx context.Context) channel.Health {
 
 // Test signs in to m over IMAP and then over SMTP and signs out, sending
 // nothing, so a mailbox can be checked before it is saved. An empty password
-// means the one already kept for m's address. An error wrapping ErrAuth means
-// a server refused the login; every error names the server that failed.
+// means the kept one, and only for the mailbox it is kept for: it is never
+// sent to another login or server. An error wrapping ErrAuth means a server
+// refused the login; every error names the server that failed.
 func (c *Channel) Test(ctx context.Context, m settings.Mailbox, password string) error {
 	if password == "" {
-		password = c.password(m.Address)
+		cur, err := c.current(ctx)
+		if err != nil {
+			return err
+		}
+		k := cur.cfg
+		if k.Address != m.Address || k.Login != m.Login || k.IMAPAddr != m.IMAPAddr || k.SMTPAddr != m.SMTPAddr {
+			return errPasswordNeeded
+		}
+		password = k.AppPassword
 	}
 	t := &Channel{cfg: c.cfg}
 	t.cfg.Address, t.cfg.Login, t.cfg.AppPassword = m.Address, m.Login, password

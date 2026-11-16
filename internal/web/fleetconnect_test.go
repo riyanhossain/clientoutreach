@@ -1,8 +1,11 @@
 package web_test
 
 import (
+	"bytes"
 	"encoding/json"
+	"log/slog"
 	"net/http"
+	"os"
 	"strings"
 	"testing"
 
@@ -165,5 +168,78 @@ func TestFleetConnectionRoutesNeedToken(t *testing.T) {
 	}
 	if _, models := f.provider.seen(); len(models) != 0 {
 		t.Error("a refused call still ran a test")
+	}
+}
+
+func TestSecretsNeverAppearInLogsActionsOrErrors(t *testing.T) {
+	var logs bytes.Buffer
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug})))
+	t.Cleanup(func() { slog.SetDefault(prev) })
+	f := newConnFixture(t, fileSecrets("outreach@example.com"))
+	f.provider.refuse(http.StatusUnauthorized) // and echoes the key it was sent
+	f.mail.RejectLogin()
+
+	var answers []string
+	keep := func(resp *http.Response) {
+		answers = append(answers, readAll(t, resp), resp.Header.Get("Location"))
+	}
+	keep(f.postForm(t, "/settings/connections/model", f.modelForm(knownKey)))
+	keep(f.postForm(t, "/settings/connections/model/test", f.modelForm(knownKey)))
+	keep(f.postForm(t, "/settings/connections/model/test", f.modelForm(""))) // no key goes to a new address
+	keep(f.postForm(t, "/settings/connections/mailboxes", f.mailboxForm(knownPassword)))
+	keep(f.postForm(t, "/settings/connections/mailboxes/1/test", nil)) // the file's password
+	keep(f.fleetCall(t, http.MethodPost, "/fleet/v1/connections/model", "Bearer "+fleetToken, "",
+		`{"base_url":"`+f.provider.url()+`","key":"`+knownKey+`"}`))
+	keep(f.fleetCall(t, http.MethodPost, "/fleet/v1/connections/mailbox", "Bearer "+fleetToken, "",
+		`{"way":"other","address":"outreach@example.com","login":"owner@example.com","password":"`+knownPassword+
+			`","imap_addr":"`+f.mail.Config.IMAPAddr+`","smtp_addr":"`+f.mail.Config.SMTPAddr+`"}`))
+
+	for i, a := range answers {
+		if found := leaks(a); len(found) > 0 {
+			t.Errorf("answer %d carries %v: %s", i, found, a)
+		}
+	}
+	if found := leaks(logs.String()); len(found) > 0 {
+		t.Errorf("logs carry %v:\n%s", found, logs.String())
+	}
+	for _, a := range f.actions(t) {
+		raw, _ := json.Marshal(a)
+		if found := leaks(string(raw)); len(found) > 0 {
+			t.Errorf("action %s carries %v", raw, found)
+		}
+	}
+	if auth, _ := f.provider.seen(); len(auth) < 3 {
+		t.Errorf("provider saw %d calls; the model tests did not run, so the test proves nothing", len(auth))
+	}
+}
+
+func TestUnwritableSecretsStoreSavesNothingAndLeaksNothing(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root ignores directory permissions")
+	}
+	var logs bytes.Buffer
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+	t.Cleanup(func() { slog.SetDefault(prev) })
+	f := newConnFixture(t, config.Secrets{})
+	if err := os.Chmod(f.secretsDir, 0o500); err != nil {
+		t.Fatalf("making the data dir read-only: %v", err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(f.secretsDir, 0o700) })
+
+	model := f.postForm(t, "/settings/connections/model", f.modelForm(knownKey))
+	mailbox := f.postForm(t, "/settings/connections/mailboxes", f.mailboxForm(f.mail.Config.AppPassword))
+
+	for _, resp := range []*http.Response{model, mailbox} {
+		if body := readAll(t, resp); resp.StatusCode != http.StatusInternalServerError || len(leaks(body)) > 0 {
+			t.Errorf("status %d, body %q; want 500 without a secret", resp.StatusCode, body)
+		}
+	}
+	if found := leaks(logs.String()); len(found) > 0 || strings.Contains(logs.String(), f.mail.Config.AppPassword) {
+		t.Errorf("logs carry a secret:\n%s", logs.String())
+	}
+	if f.baseURL(t) != "https://openrouter.ai/api/v1" || f.mailboxSetting(t) != (settings.Mailbox{}) || len(f.actions(t)) != 0 {
+		t.Error("settings changed although the secret could not be stored")
 	}
 }
