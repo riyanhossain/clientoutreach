@@ -15,11 +15,12 @@ type Health struct {
 	LastSuccess time.Time
 }
 
-// Outbound is one message to send.
+// Outbound is one message to send. FromName is the owner's name as the
+// profile has it at send time; when it is empty the channel uses its own.
 type Outbound struct {
-	MessageID                    int64
-	To, Subject, Body, InReplyTo string
-	References                   []string
+	MessageID                              int64
+	To, Subject, Body, InReplyTo, FromName string
+	References                             []string
 }
 
 // Inbound is one message read from a channel. FromOwner marks a message the

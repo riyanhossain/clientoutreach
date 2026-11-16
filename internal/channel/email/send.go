@@ -50,7 +50,7 @@ func (c *Channel) validate(o channel.Outbound) (string, error) {
 	if strings.TrimSpace(o.Body) == "" {
 		return "", errors.New("empty body")
 	}
-	for _, v := range append([]string{o.To, o.Subject, o.InReplyTo, c.cfg.OwnerName}, o.References...) {
+	for _, v := range append([]string{o.To, o.Subject, o.InReplyTo, o.FromName, c.cfg.OwnerName}, o.References...) {
 		if strings.ContainsAny(v, "\r\n") {
 			return "", errors.New("header value contains a line break")
 		}
@@ -63,12 +63,17 @@ func (c *Channel) validate(o channel.Outbound) (string, error) {
 }
 
 // compose builds the plain-text message. Quoted-printable keeps every line
-// short and 7-bit, whatever the body holds.
+// short and 7-bit, whatever the body holds; mail.Address quotes the sender's
+// name or encodes it per RFC 2047 for the same reason.
 func (c *Channel) compose(o channel.Outbound, rcpt string) (id string, msg []byte) {
 	id = botIDPrefix + strings.ToLower(rand.Text()) + "@" + c.domain()
 	var b bytes.Buffer
 	header := func(k, v string) { fmt.Fprintf(&b, "%s: %s\r\n", k, v) }
-	header("From", (&mail.Address{Name: c.cfg.OwnerName, Address: c.cfg.Address}).String())
+	name := o.FromName
+	if name == "" {
+		name = c.cfg.OwnerName
+	}
+	header("From", (&mail.Address{Name: name, Address: c.cfg.Address}).String())
 	header("To", rcpt)
 	header("Subject", mime.QEncoding.Encode("utf-8", o.Subject))
 	header("Date", c.cfg.Clock.Now().Format(time.RFC1123Z))
