@@ -30,7 +30,7 @@ Every package has its own tests; nothing yet proves they work together. This tas
    6. a reply is delivered to the fake inbox; the next poll stops the sequence and classifies it `interested`;
    7. the lead is `positive`, a `hot_lead` alert exists, an urgent reply item is pending, and advancing the clock 14 days sends **no** follow-up.
 
-   Assert the action log contains, in order: `lead.found`, `sitecheck.done`, `lead.scored`, `enrollment.created`, `draft.created`, `approval.submitted`, `approval.approved`, `send.attempted`, `send.succeeded`, `reply.received`, `enrollment.stopped`, `reply.classified`.
+   Assert the action log contains, in order: `lead.found`, `sitecheck.done`, `lead.scored`, `enrollment.created`, `draft.created`, `approval.submitted`, `approval.approved`, `send.attempted`, `send.succeeded`, `enrollment.stopped`, `reply.received`, `reply.classified`. (Amended 2026-11-16: the inbox stops the sequence before recording the reply, so a slow model can never let a follow-up go out.)
 3. **Scenario 2, stop.** As above, but the reply says "please remove me". The address, lead and domain are suppressed; the lead is `do_not_contact`; a second business found later at the same domain is merged or blocked and never emailed.
 4. **Scenario 3, sleep.** Ten sequences approved; the clock jumps three days with no ticks; the following ticks send at most one message each, inside working hours, within the day's cap.
 5. **Scenario 4, unknown outcome.** The fake SMTP server drops the connection after the message data. The message stays `sending`, is not resent across further ticks, an alert is raised once, and it appears in `guard.Unresolved`.
@@ -39,7 +39,7 @@ Every package has its own tests; nothing yet proves they work together. This tas
 8. **Fix what the scenarios expose** in `wire.go` (missing handler registrations, the inbox not passed as the `Refresher`, `IsBotThread` not wired into the email channel). A defect inside another package is not yours to fix: report it to the PM as a follow-up with the failing scenario.
 9. **`docs/runbooks/go-live-email.md`,** written for the owner, in order:
    1. **Before you start:** create the Gmail alias and confirm you can send from it by hand; turn on 2-Step Verification; create an app password; put the key names from [architecture §2](../architecture.md#2-runtime) in `secrets.env` with mode `600`.
-   2. **In the dashboard:** complete the owner profile; set a model for each task; set the daily budget; check working hours; use Test connection on the Channels screen.
+   2. **In the dashboard:** complete the owner profile; set a model for each task; set the daily budget; check working hours; use Test connection on the Channels screen, then **Turn on email** (sending can't start until the owner does; follow-up #90).
    3. **Dry run to yourself:** add one lead by hand whose email is a second address you control, in a campaign of its own; approve its sequence; confirm the email arrives from the alias, is plain text, ends with your name, business, address and the opt-out line; reply "interested" and confirm the alert and the drafted reply; reply "stop" from another test lead and confirm it is suppressed.
    4. **First real campaign:** one city, one category, US only, daily cap 5. Read every draft before approving for the first two weeks.
    5. **Every day:** the Overview's "Needs you" line; bounces and stop requests; anything under unresolved sends.
