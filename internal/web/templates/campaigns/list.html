@@ -1,0 +1,24 @@
+{{define "title"}}Campaigns{{end}}
+
+{{define "content"}}
+<div class="title-row"><div><h1>Campaigns</h1><p class="sub"><b>Where to hunt, who to contact and what to say.</b> Each campaign enrols the leads that fit it, up to its daily number.</p></div>
+  <div class="actions"><a class="btn primary" href="/campaigns/new">New campaign</a></div></div>
+<section class="card" style="margin-top:16px">
+{{- if .Campaigns}}
+<table>
+  <thead><tr><th>Campaign</th><th>Status</th><th>Leads enrolled</th></tr></thead>
+  <tbody>
+  {{- range .Campaigns}}
+  <tr>
+    <td class="id"><a href="/campaigns/{{.ID}}">{{.Name}}</a></td>
+    <td><span class="pill{{if eq .Status "Active"}} pos{{end}}">{{.Status}}</span></td>
+    <td>{{range $i, $e := .Enrolments}}{{if $i}}, {{end}}{{$e}}{{else}}<span class="muted">None yet</span>{{end}}</td>
+  </tr>
+  {{- end}}
+  </tbody>
+</table>
+{{- else}}
+<div class="card-b"><p class="muted">No campaigns yet. Start one to tell the bot where to hunt and what to say.</p></div>
+{{- end}}
+</section>
+{{end}}

@@ -14,6 +14,7 @@ import (
 	"github.com/riyanhossain/clientoutreach/internal/actionlog"
 	"github.com/riyanhossain/clientoutreach/internal/approval"
 	"github.com/riyanhossain/clientoutreach/internal/campaign"
+	"github.com/riyanhossain/clientoutreach/internal/channel/email"
 	"github.com/riyanhossain/clientoutreach/internal/clock"
 	"github.com/riyanhossain/clientoutreach/internal/config"
 	"github.com/riyanhossain/clientoutreach/internal/drafting"
@@ -90,13 +91,17 @@ func build(ctx context.Context, cfg config.Config, c clock.Clock, notifyOpts ...
 	a.jobs.Schedule("system.heartbeat", "system.heartbeat", time.Minute)
 	a.jobs.Schedule("campaign.source", "campaign.source", 24*time.Hour)
 	a.jobs.Schedule("campaign.enroll", "campaign.enroll", time.Hour)
-
 	approvals := approval.New(db, a.settings, a.log, c)
 	messages := message.New(db, c)
 	drafts := drafting.New(db, a.llm, a.settings, campaigns, a.leads, messages, approvals, a.notify, a.log, c)
 	a.jobs.Register("draft.sequence", drafts.HandleSequence)
+	// Empty secrets leave the channel "disabled"; it reaches no server until
+	// the owner fills in secrets.env.
+	emailChannel := email.New(email.Config{Address: secrets.EmailAddress, Login: secrets.EmailLogin,
+		AppPassword: secrets.EmailAppPassword, IMAPAddr: secrets.IMAPAddr, SMTPAddr: secrets.SMTPAddr, Clock: c})
 
 	a.web = web.New(web.Deps{DB: db, Settings: a.settings, Log: a.log, Jobs: a.jobs, Clock: c,
-		Leads: a.leads, Guard: guard, Approvals: approvals, Notifier: a.notify, Messages: messages})
+		Leads: a.leads, Guard: guard, Approvals: approvals, Notifier: a.notify, Messages: messages,
+		Campaigns: campaigns, OSM: osmSource, Email: emailChannel})
 	return a, nil
 }

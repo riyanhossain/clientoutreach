@@ -13,5 +13,7 @@ func navEntries() []navEntry {
 		{Label: "Costs", Path: "/costs"},
 		{Label: "System", Path: "/system"},
 		{Label: "Settings", Path: "/settings"},
+		{Label: "Campaigns", Path: "/campaigns"},
+		{Label: "Channels", Path: "/channels"},
 	}
 }
