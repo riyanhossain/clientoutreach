@@ -10,7 +10,7 @@ difficulty: D2
 profile: claude-high
 reviewers: []
 depends_on: [CO-008, CO-017, CO-021]
-owns: [internal/web/approvals*.go, internal/web/inbox*.go, internal/web/templates/approvals/**, internal/web/templates/inbox/**]
+owns: [internal/web/approvals*.go, internal/web/inbox*.go, internal/web/templates/approvals/**, internal/web/templates/inbox/**, internal/web/render.go, internal/web/templates/base.html]
 ---
 
 ## Context
