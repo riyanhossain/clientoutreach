@@ -66,8 +66,8 @@ func (s *Server) frame(r *http.Request) (frame, error) {
 		return frame{}, err
 	}
 	f := frame{Paused: paused, Business: profile.BusinessName}
-	for _, e := range navEntries() {
-		f.Nav = append(f.Nav, navLink{navEntry: e, Current: e.Path == r.URL.Path})
+	if err := s.navLinks(r, &f); err != nil {
+		return frame{}, err
 	}
 	now, err := s.now(ctx)
 	if err != nil {
@@ -81,6 +81,25 @@ func (s *Server) frame(r *http.Request) (frame, error) {
 		f.RunningSince = when(since, now)
 	}
 	return f, nil
+}
+
+// navLinks fills the sidebar, with the number of items waiting for a
+// decision beside Approvals and of replies waiting for an answer beside Inbox.
+func (s *Server) navLinks(r *http.Request, f *frame) error {
+	pending, _, err := s.d.Approvals.Counts(r.Context())
+	if err != nil {
+		return err
+	}
+	waiting, err := s.inboxWaiting(r.Context())
+	if err != nil {
+		return err
+	}
+	counts := map[string]int{"/approvals": pending, "/inbox": waiting}
+	for _, e := range navEntries() {
+		e.Count = counts[e.Path]
+		f.Nav = append(f.Nav, navLink{navEntry: e, Current: e.Path == r.URL.Path})
+	}
+	return nil
 }
 
 // fail logs err once, at the boundary, and answers 500.

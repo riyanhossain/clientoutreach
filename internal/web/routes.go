@@ -67,4 +67,10 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /channels/{name}/resume", s.resumeChannel)
 	mux.HandleFunc("POST /channels/unresolved/{id}/sent", s.resolveSent)
 	mux.HandleFunc("POST /channels/unresolved/{id}/not-sent", s.resolveNotSent)
+	mux.HandleFunc("GET /approvals", s.approvalsPage)
+	mux.HandleFunc("POST /approvals/{id}/approve", s.approveItem)
+	mux.HandleFunc("POST /approvals/{id}/reject", s.rejectItem)
+	mux.HandleFunc("POST /approvals/{id}/snooze", s.snoozeItem)
+	mux.HandleFunc("POST /messages/{id}/edit", s.editMessage)
+	mux.HandleFunc("GET /inbox", s.inboxPage)
 }

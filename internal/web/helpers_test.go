@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/riyanhossain/clientoutreach/internal/actionlog"
+	"github.com/riyanhossain/clientoutreach/internal/approval"
 	"github.com/riyanhossain/clientoutreach/internal/clock"
 	"github.com/riyanhossain/clientoutreach/internal/jobs"
 	"github.com/riyanhossain/clientoutreach/internal/settings"
@@ -41,7 +42,8 @@ func newFixture(t *testing.T) fixture {
 	}
 	log := actionlog.New(db, clk)
 	q := jobs.New(db, clk, log)
-	srv := httptest.NewServer(web.New(web.Deps{DB: db, Settings: st, Log: log, Jobs: q, Clock: clk}).Handler())
+	srv := httptest.NewServer(web.New(web.Deps{DB: db, Settings: st, Log: log, Jobs: q, Clock: clk,
+		Approvals: approval.New(db, st, log, clk)}).Handler())
 	t.Cleanup(srv.Close)
 	return fixture{db: db, clk: clk, settings: st, log: log, jobs: q, srv: srv}
 }

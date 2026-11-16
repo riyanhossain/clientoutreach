@@ -3,12 +3,18 @@
 
 package web
 
-// navEntry is one link in the sidebar.
-type navEntry struct{ Label, Path string }
+// navEntry is one link in the sidebar. Count, when not zero, is shown
+// beside it; frame fills it in.
+type navEntry struct {
+	Label, Path string
+	Count       int
+}
 
 func navEntries() []navEntry {
 	return []navEntry{
 		{Label: "Overview", Path: "/"},
+		{Label: "Approvals", Path: "/approvals"},
+		{Label: "Inbox", Path: "/inbox"},
 		{Label: "Leads", Path: "/leads"},
 		{Label: "Costs", Path: "/costs"},
 		{Label: "System", Path: "/system"},

@@ -1,0 +1,73 @@
+{{define "title"}}Approvals{{end}}
+
+{{define "content"}}
+<div class="title-row"><div><h1>Approvals</h1><p class="sub">{{if .Total}}<b>{{.Total}} {{if eq .Total 1}}item{{else}}items{{end}} to decide.</b> The oldest has waited {{.Oldest}}.{{else}}<b>Nothing to decide.</b> New drafts appear here before anything is sent.{{end}}</p></div></div>
+<div class="scope-row"><div class="seg" role="group" aria-label="Kind">{{range .Kinds}}<a href="{{.Href}}"><span aria-pressed="{{.Current}}">{{.Label}} {{.Count}}</span></a>{{end}}</div><span class="stamp">Nothing is sent until you approve it</span></div>
+{{- if .Item}}
+<div class="panes">
+  <nav class="card queue" aria-label="Waiting for a decision">
+    {{- range .Queue}}<a id="queue-{{.ID}}" href="/approvals?item={{.ID}}"{{if .Current}} aria-current="true"{{end}}><span class="l1"><b>{{.Name}}</b>{{if .Urgent}}<span class="pill warn">Urgent</span>{{end}}<span class="when num">{{.When}}</span></span><span class="l2">{{.Line}}</span></a>{{end -}}
+  </nav>
+  {{template "item" .Item}}
+</div>
+{{- end}}
+{{end}}
+
+{{- /* One item: the context, the drafts and the decisions. Every action
+       answers with this block, or with "decided", swapped in place. */ -}}
+{{define "item"}}
+<section class="card" id="item-{{.ID}}">
+  <div class="card-h" style="align-items:flex-start"><div><h2>{{.Name}}</h2><p class="muted">{{.Place}}</p></div></div>
+  <div class="card-b">
+    {{- with .Problem}}<p class="notice" role="alert" style="margin-bottom:12px">{{.}}</p>{{end}}
+    <dl class="kv">
+      {{- with .To}}<dt>To</dt><dd>{{.}}</dd>{{end}}
+      <dt>What the bot found</dt><dd>{{if not .Checked}}<span class="muted">Not checked yet.</span>{{else if .Findings}}<span class="chips">{{range .Findings}}<span class="pill" title="{{.Detail}}">{{.Label}}</span>{{end}}</span><br><span class="small muted">{{range $i, $f := .Findings}}{{if $i}}; {{end}}{{$f.Detail}}{{end}}</span>{{else}}<span class="muted">No problems found.</span>{{end}}</dd>
+      <dt>Score</dt><dd>{{if .Scored}}<span class="num">{{.Score}}</span> <span class="muted">{{.ScoreReason}}</span>{{else}}<span class="muted">Not scored yet.</span>{{end}}</dd>
+      {{- if .Reply}}{{with .Inbound}}
+      <dt>They wrote</dt><dd><span class="pill {{.ClassPill}}">{{.ClassLabel}}</span> <span class="small muted">{{.When}}, from {{.From}}</span>{{with .Summary}}<br><span class="muted">{{.}}</span>{{end}}</dd>
+      {{- end}}{{else}}
+      <dt>Campaign</dt><dd>{{.Campaign}} <span class="muted">with the angle “{{.Variant}}”</span></dd>
+      <dt>Planned</dt><dd style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">{{.Strip}}<span class="muted">{{.Planned}}</span></dd>
+      {{- end}}
+    </dl>
+  </div>
+  {{- if .Reply}}{{with .Inbound}}
+  <div style="border-top:1px solid var(--border)"><article class="msg"><div class="msg-h"><h3>Their reply <span class="muted" style="font-weight:400">{{.When}}</span></h3></div>
+    <div class="msg-body" style="white-space:pre-line">{{.Body}}</div></article></div>
+  {{- end}}{{end}}
+  <div style="border-top:1px solid var(--border)">
+    {{- range .Messages}}
+    <article class="msg"><div class="msg-h"><h3>{{.Heading}}{{with .Planned}} <span class="muted" style="font-weight:400">{{.}}</span>{{end}}</h3><span class="small muted num">{{.Words}} words</span></div>
+      {{- if .Locked}}
+      <p class="notice" role="status" style="margin-bottom:10px">The profile changed after this was drafted. Reject it so it's redrafted.</p>
+      <p style="font-weight:500;margin-bottom:8px">{{.Subject}}</p><div class="msg-body" style="white-space:pre-line">{{.Body}}</div>
+      {{- else}}
+      <form class="stack" style="gap:8px" method="post" action="/messages/{{.ID}}/edit" hx-post="/messages/{{.ID}}/edit" hx-target="#item-{{$.ID}}" hx-swap="outerHTML">
+        <input class="input" name="subject" value="{{.Subject}}" aria-label="Subject of {{.Heading}}">
+        <textarea class="area" name="body" rows="7" aria-label="Body of {{.Heading}}">{{.Body}}</textarea>
+        {{- range .Problems}}<p class="small" role="alert" style="color:var(--negative)">{{.}}</p>{{end}}
+        <div class="actions"><button class="btn outline sm">Save changes</button>{{if .Saved}}<span class="small muted" role="status" style="align-self:center">Saved.{{if not .Problems}} No problems found.{{end}}</span>{{end}}</div>
+      </form>
+      {{- with .Footer}}<div class="msg-foot" style="white-space:pre-line">{{.}}</div><p class="small muted" style="margin-top:6px">Added by the bot. It can't be edited.</p>{{end}}
+      {{- end}}
+    </article>
+    {{- end}}
+  </div>
+  <div class="bar-actions" style="flex-wrap:wrap">
+    <form class="actions" style="flex-wrap:wrap;align-items:center" hx-post="/approvals/{{.ID}}/reject" hx-target="#item-{{.ID}}" hx-swap="outerHTML">
+      {{- range .Picks}}<button class="btn outline sm" name="pick" value="{{.}}">{{.}}</button>{{end}}
+      <input class="input" name="note" placeholder="Or say why" aria-label="Why reject" style="width:180px;min-height:28px;padding:4px 10px">
+      <button class="btn text danger">Reject</button>
+    </form>
+    <span class="spacer"></span>
+    <form class="actions" hx-post="/approvals/{{.ID}}/snooze" hx-target="#item-{{.ID}}" hx-swap="outerHTML"><span class="small muted" style="align-self:center">Snooze</span><button class="btn outline sm" name="for" value="1d">1 day</button><button class="btn outline sm" name="for" value="3d">3 days</button><button class="btn outline sm" name="for" value="1w">1 week</button></form>
+    <button class="btn primary" hx-post="/approvals/{{.ID}}/approve" hx-target="#item-{{.ID}}" hx-swap="outerHTML"{{if .Blocked}} disabled title="Fix the problems first"{{end}}>{{if .Reply}}Approve reply{{else}}Approve sequence{{end}}</button>
+  </div>
+</section>
+{{end}}
+
+{{define "decided"}}
+<section class="card" id="item-{{.ID}}"><div class="card-b"><p role="status">{{.Text}}</p><p style="margin-top:12px"><a class="btn outline sm" href="/approvals">Next item</a></p></div></section>
+<a id="queue-{{.ID}}" hx-swap-oob="delete"></a>
+{{end}}
