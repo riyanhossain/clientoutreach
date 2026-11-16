@@ -139,6 +139,9 @@ func (c *Client) Restart(ctx, name string) error
 func (a *App) Run(ctx, screen http.Handler) error
 func (a *App) Samples(ctx, container string, since time.Time) ([]fleet.Sample, error) // resource history for the screens
 
+// settings: the countries a bot may target (the New bot picker and code validation)
+func TargetCountries() []Country
+
 // fleet/web: App is a small interface declared here (the app methods the screens use), satisfied by *fleet/app.App
 func New(app App, c clock.Clock) http.Handler
 
