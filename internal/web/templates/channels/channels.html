@@ -4,9 +4,11 @@
 <div class="title-row"><div><h1>Channels</h1>
   <p class="sub">{{if eq .Status "ok"}}<b>Email is working.</b> {{.FirstSent}} of {{.FirstCap}} first contacts sent today.
   {{- else if eq .Status "stopped"}}<b>Email is stopped.</b> {{.Reason}}
-  {{- else}}<b>Email is not set up.</b> Add the mailbox details to secrets.env, then test the connection.{{end}}</p></div>
+  {{- else if .TurnOn}}<b>Email is off.</b> The connection works. Turn email on when you are ready to send.
+  {{- else}}<b>Email is not set up.</b> Fill in secrets.env, then use Test connection.{{end}}</p></div>
   <div class="actions">
     {{- if eq .Status "stopped"}}<form method="post" action="/channels/email/resume"><button class="btn secondary">Resume email</button></form>{{end}}
+    {{- if .TurnOn}}<form method="post" action="/channels/email/resume"><button class="btn primary">Turn on email</button></form>{{end}}
     <form method="post" action="/channels/email/test"><button class="btn outline">Test connection</button></form></div></div>
 {{- with .Test}}
 <p class="small" role="status" style="margin-top:12px;color:var({{if .OK}}--positive{{else}}--negative{{end}})">{{.Message}}</p>

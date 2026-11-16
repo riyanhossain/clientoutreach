@@ -2,15 +2,19 @@ package web_test
 
 import (
 	"fmt"
+	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/riyanhossain/clientoutreach/internal/approval"
+	"github.com/riyanhossain/clientoutreach/internal/channel/email"
 	"github.com/riyanhossain/clientoutreach/internal/message"
 	"github.com/riyanhossain/clientoutreach/internal/safety"
 	"github.com/riyanhossain/clientoutreach/internal/settings"
 	"github.com/riyanhossain/clientoutreach/internal/store"
+	"github.com/riyanhossain/clientoutreach/internal/web"
 )
 
 func TestChannelsShowsEffectiveCapDuringRamp(t *testing.T) {
@@ -158,6 +162,79 @@ func TestResumeChannel(t *testing.T) {
 	if err != nil || state.Status != "ok" {
 		t.Errorf("email state after resume: %+v, %v; want ok", state, err)
 	}
+}
+
+func TestTurnOnEmailShownWhenDisabledAndHealthy(t *testing.T) {
+	f := newCampaignFixture(t)
+
+	before := f.get(t, "/channels")
+	tested := okBody(t, f.postForm(t, "/channels/email/test", "/channels", nil))
+
+	if strings.Contains(before, "Turn on email") {
+		t.Errorf("an untested disabled channel offers Turn on email:\n%s", text(before))
+	}
+	if !strings.Contains(text(before), "Fill in secrets.env, then use Test connection.") {
+		t.Errorf("an untested disabled channel lacks the secrets.env line:\n%s", text(before))
+	}
+	if !strings.Contains(tested, `<form method="post" action="/channels/email/resume"><button class="btn primary">Turn on email</button></form>`) {
+		t.Errorf("a healthy disabled channel has no Turn on email posting to /channels/email/resume:\n%s", tested)
+	}
+}
+
+func TestTurnOnEmailMakesChannelOK(t *testing.T) {
+	f := newCampaignFixture(t)
+	send := safety.Send{Channel: "email", Action: "first_contact", LeadID: f.addLead(t, 0), To: "owner@dental.example.com"}
+	send.MessageID = f.outbound(t, send.LeadID)
+	if d := f.authorize(t, send); d.Reason != "channel_stopped" {
+		t.Fatalf("before turning email on, Authorize says %+v; want channel_stopped", d)
+	}
+
+	if where := redirectTo(t, f.postForm(t, "/channels/email/resume", "/channels", url.Values{})); where != "/channels" {
+		t.Errorf("redirected to %q, want /channels", where)
+	}
+
+	if state, err := f.guard.ChannelState(t.Context(), "email"); err != nil || state.Status != "ok" {
+		t.Errorf("email state after turning it on: %+v, %v; want ok", state, err)
+	}
+	if d := f.authorize(t, send); d.Reason == "channel_stopped" {
+		t.Errorf("after turning email on, Authorize still refuses with channel_stopped")
+	}
+}
+
+func TestTurnOnEmailRefusedWithoutHealthyChannel(t *testing.T) {
+	f := newCampaignFixture(t).withEmail(t, email.Config{}) // secrets.env is empty
+
+	page := text(okBody(t, f.postForm(t, "/channels/email/resume", "/channels", url.Values{})))
+
+	if !strings.Contains(page, "Email was not turned on: email address, login or app password is not set.") {
+		t.Errorf("a refused turn-on reads:\n%s", page)
+	}
+	if strings.Contains(page, "Turn on email") {
+		t.Errorf("an unconfigured channel offers Turn on email:\n%s", page)
+	}
+	if state, err := f.guard.ChannelState(t.Context(), "email"); err != nil || state.Status != "disabled" {
+		t.Errorf("email state after a refused turn-on: %+v, %v; want disabled", state, err)
+	}
+}
+
+// withEmail returns f served by a dashboard whose email channel uses cfg.
+func (f campaignFixture) withEmail(t *testing.T, cfg email.Config) campaignFixture {
+	t.Helper()
+	cfg.Clock = f.clk
+	f.srv = httptest.NewServer(web.New(web.Deps{DB: f.db, Settings: f.settings, Log: f.log, Jobs: f.jobs, Clock: f.clk,
+		Campaigns: f.campaigns, Email: email.New(cfg), Guard: f.guard, Messages: f.messages,
+		Approvals: approval.New(f.db, f.settings, f.log, f.clk)}).Handler())
+	t.Cleanup(f.srv.Close)
+	return f
+}
+
+func (f campaignFixture) authorize(t *testing.T, s safety.Send) safety.Decision {
+	t.Helper()
+	d, err := f.guard.Authorize(t.Context(), s)
+	if err != nil {
+		t.Fatalf("authorizing: %v", err)
+	}
+	return d
 }
 
 // confirmedSend stores a first contact to the i-th lead whose send began
