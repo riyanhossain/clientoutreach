@@ -20,9 +20,9 @@ During the email ramp, `safety` enforces a lower first-contact cap than the conf
 `internal/safety/caps.go`, `internal/web/overview.go`, `internal/web/channels.go`.
 
 ## Change
-1. **`func (g *Guard) EffectiveCap(ctx context.Context, channel, action string) (int, error)`**: today's cap exactly as `Authorize` and `Begin` enforce it, including the email ramp. It's computed by the same code they use; refactor so all three share one function, with no second formula.
+1. **`func (g *Guard) EffectiveCap(ctx context.Context, channel, action string) (limit int, ramping bool, err error)`**: today's cap exactly as `Authorize` and `Begin` enforce it, including the email ramp. It's computed by the same code they use; refactor so all three share one function, with no second formula.
 2. **Overview:** the cap cell uses `Guard.EffectiveCap`.
-3. **Channels:** remove the copied ramp formula and use `Guard.EffectiveCap`. While the effective cap is below `settings.CapFor`, show "Ramping up: N of M per day" (N effective, M configured); afterwards show the cap alone.
+3. **Channels:** remove the copied ramp formula and use `Guard.EffectiveCap`. While `ramping` is true, show "Ramping up: N of M per day" (N effective, M configured); afterwards show the cap alone.
 
 ## Interfaces
 - **Consumes:** `safety.Guard`, `settings.Store.CapFor`.
@@ -30,7 +30,7 @@ During the email ramp, `safety` enforces a lower first-contact cap than the conf
 
 ## Constraints
 - No ramp or cap arithmetic outside `internal/safety`.
-- No change to what `Authorize` or `Begin` allow.
+- `Authorize` and `Begin` change only in that `email/first_contact` is now `min(ramp, CapFor)` (PM decision, 2026-11-16).
 
 ## Ownership
 May edit `internal/safety/caps.go` and its test, and `internal/web/overview*.go` and `internal/web/channels*.go`.
