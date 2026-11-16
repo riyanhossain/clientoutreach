@@ -13,7 +13,7 @@
     <a class="brand" href="/">{{template "mark"}}<b>Outreach</b></a>
     {{with .Business}}<p class="scope small muted">{{.}}</p>{{end}}
     <nav class="nav" aria-label="Main">
-      {{- range .Nav}}<a href="{{.Path}}"{{if .Current}} aria-current="page"{{end}}>{{template "icon" .Path}}<span>{{.Label}}</span></a>{{end -}}
+      {{- range .Nav}}<a href="{{.Path}}"{{if .Current}} aria-current="page"{{end}}>{{template "icon" .Path}}<span>{{.Label}}</span>{{with .Count}}<span class="count">{{.}}</span>{{end}}</a>{{end -}}
     </nav>
     <div class="side-foot">
       {{- if .Paused}}

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/riyanhossain/clientoutreach/internal/actionlog"
+	"github.com/riyanhossain/clientoutreach/internal/approval"
 	"github.com/riyanhossain/clientoutreach/internal/campaign"
 	"github.com/riyanhossain/clientoutreach/internal/channel/email"
 	"github.com/riyanhossain/clientoutreach/internal/channel/email/emailtest"
@@ -86,7 +87,8 @@ func newCampaignFixture(t *testing.T) campaignFixture {
 	messages := message.New(db, clk)
 
 	srv := httptest.NewServer(web.New(web.Deps{DB: db, Settings: st, Log: log, Jobs: q, Clock: clk,
-		Campaigns: campaigns, OSM: src, Email: email.New(cfg), Guard: g, Messages: messages}).Handler())
+		Campaigns: campaigns, OSM: src, Email: email.New(cfg), Guard: g, Messages: messages,
+		Approvals: approval.New(db, st, log, clk)}).Handler())
 	t.Cleanup(srv.Close)
 	return campaignFixture{
 		fixture:   fixture{db: db, clk: clk, settings: st, log: log, jobs: q, srv: srv},
