@@ -1,0 +1,97 @@
+// Package app builds the fleet service: it serves the internal API and the
+// main screen, samples the containers, polls every bot's summary and runs the
+// bot lifecycle (architecture-fleet §4).
+package app
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net"
+	"net/http"
+	"net/netip"
+	"os"
+	"path/filepath"
+	"sync"
+	"time"
+
+	"github.com/riyanhossain/clientoutreach/internal/clock"
+	"github.com/riyanhossain/clientoutreach/internal/fleet"
+	"github.com/riyanhossain/clientoutreach/internal/fleet/docker"
+	"github.com/riyanhossain/clientoutreach/internal/fleet/sampler"
+)
+
+// healthWait is how long CreateBot waits for a new bot's /healthz.
+const healthWait = 60 * time.Second
+
+// Config is what the fleet service runs with (architecture-fleet §2).
+type Config struct {
+	Addr       string // OUTREACH_FLEET_ADDR: the main screen
+	APIAddr    string // OUTREACH_FLEET_API_ADDR: the internal API
+	DataDir    string // OUTREACH_FLEET_DATA_DIR: where fleet.db lives
+	Token      string // OUTREACH_FLEET_TOKEN: shared with every instance
+	DockerHost string // DOCKER_HOST: the Docker Engine API, through docker-proxy
+	Container  bool   // OUTREACH_CONTAINER=1: the main screen may listen beyond loopback
+}
+
+// App is the fleet service.
+type App struct {
+	cfg     Config
+	clock   clock.Clock
+	hc      *http.Client
+	store   *fleet.Store
+	docker  *docker.Client
+	sampler *sampler.Sampler
+
+	healthWait, healthEvery time.Duration
+
+	// lifecycle makes lifecycle calls run one at a time, so two creates never
+	// take the same free slot.
+	lifecycle sync.Mutex
+
+	mu         sync.Mutex
+	containers map[string]string      // container name → Docker's state, as last listed
+	instances  map[int]*instanceState // by slot: what the poller last heard
+}
+
+// New opens fleet.db in cfg.DataDir and builds the fleet service. hc reaches
+// both the Docker Engine API and the instances; it needs no timeout, since
+// every call sets its own.
+func New(ctx context.Context, cfg Config, c clock.Clock, hc *http.Client) (*App, error) {
+	if cfg.Token == "" {
+		return nil, errors.New("OUTREACH_FLEET_TOKEN is not set; the fleet and its bots need a shared token")
+	}
+	if !cfg.Container && !isLoopback(cfg.Addr) {
+		return nil, fmt.Errorf("main screen address %q: must be a loopback host and port, such as 127.0.0.1:7878", cfg.Addr)
+	}
+	if err := os.MkdirAll(cfg.DataDir, 0o700); err != nil {
+		return nil, fmt.Errorf("creating the fleet's data directory: %w", err)
+	}
+	st, err := fleet.Open(ctx, filepath.Join(cfg.DataDir, "fleet.db"), c)
+	if err != nil {
+		return nil, err
+	}
+	dc := docker.New(cfg.DockerHost, hc)
+	return &App{
+		cfg: cfg, clock: c, hc: hc, store: st, docker: dc,
+		sampler:    sampler.New(st, dc, c),
+		healthWait: healthWait, healthEvery: time.Second,
+		containers: map[string]string{},
+		instances:  map[int]*instanceState{},
+	}, nil
+}
+
+// Close closes fleet.db.
+func (a *App) Close() error { return a.store.Close() }
+
+func isLoopback(addr string) bool {
+	host, _, err := net.SplitHostPort(addr)
+	if err != nil {
+		return false
+	}
+	if host == "localhost" {
+		return true
+	}
+	ip, err := netip.ParseAddr(host)
+	return err == nil && ip.IsLoopback()
+}
