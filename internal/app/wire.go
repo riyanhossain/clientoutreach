@@ -26,6 +26,7 @@ import (
 	"github.com/riyanhossain/clientoutreach/internal/notify"
 	"github.com/riyanhossain/clientoutreach/internal/safety"
 	"github.com/riyanhossain/clientoutreach/internal/scoring"
+	"github.com/riyanhossain/clientoutreach/internal/sequence"
 	"github.com/riyanhossain/clientoutreach/internal/settings"
 	"github.com/riyanhossain/clientoutreach/internal/sitecheck"
 	"github.com/riyanhossain/clientoutreach/internal/sources/osm"
@@ -109,6 +110,11 @@ func build(ctx context.Context, cfg config.Config, c clock.Clock, notifyOpts ...
 	a.jobs.Register("inbox.classify", inboxService.HandleClassify)
 	a.jobs.Register("inbox.followup", inboxService.HandleFollowUp)
 	a.jobs.Schedule("inbox.poll", "inbox.poll", 5*time.Minute)
+	sequences := sequence.New(db, a.settings, messages, campaigns, a.leads, guard, emailChannel, a.jobs, a.notify,
+		a.log, c, inboxService)
+	a.jobs.Register("sequence.tick", sequences.HandleTick)
+	a.jobs.Register("message.send", sequences.HandleSend)
+	a.jobs.Schedule("sequence.tick", "sequence.tick", 5*time.Minute)
 
 	a.web = web.New(web.Deps{DB: db, Settings: a.settings, Log: a.log, Jobs: a.jobs, Clock: c,
 		Leads: a.leads, Guard: guard, Approvals: approvals, Notifier: a.notify, Messages: messages,
