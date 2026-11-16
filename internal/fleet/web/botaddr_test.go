@@ -8,13 +8,15 @@ import (
 
 	"github.com/riyanhossain/clientoutreach/internal/clock"
 	"github.com/riyanhossain/clientoutreach/internal/fleet"
+	fleetapp "github.com/riyanhossain/clientoutreach/internal/fleet/app"
 	"github.com/riyanhossain/clientoutreach/internal/fleet/web"
 )
 
 // A bot shares a network with the fleet and can forge Host and Origin, so
 // the main screen judges a request by its source address first.
 func TestMainScreenRefusesBotAddresses(t *testing.T) {
-	app := &fakeApp{samples: map[string][]fleet.Sample{}, bot: netip.MustParseAddr("172.21.0.3")}
+	app := &fakeApp{slots: []fleetapp.Slot{live(1, "Accounting firm leads", nil)}, samples: map[string][]fleet.Sample{},
+		bot: netip.MustParseAddr("172.21.0.3")}
 	h := web.New(app, clock.NewFake(now))
 
 	tests := []struct {
