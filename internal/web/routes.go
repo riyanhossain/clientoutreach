@@ -12,12 +12,15 @@ import (
 	"github.com/riyanhossain/clientoutreach/internal/approval"
 	"github.com/riyanhossain/clientoutreach/internal/campaign"
 	"github.com/riyanhossain/clientoutreach/internal/channel"
+	"github.com/riyanhossain/clientoutreach/internal/channel/email"
 	"github.com/riyanhossain/clientoutreach/internal/clock"
+	"github.com/riyanhossain/clientoutreach/internal/config"
 	"github.com/riyanhossain/clientoutreach/internal/jobs"
 	"github.com/riyanhossain/clientoutreach/internal/leads"
 	"github.com/riyanhossain/clientoutreach/internal/message"
 	"github.com/riyanhossain/clientoutreach/internal/notify"
 	"github.com/riyanhossain/clientoutreach/internal/safety"
+	"github.com/riyanhossain/clientoutreach/internal/secrets"
 	"github.com/riyanhossain/clientoutreach/internal/settings"
 	"github.com/riyanhossain/clientoutreach/internal/sources/osm"
 	"github.com/riyanhossain/clientoutreach/internal/summary"
@@ -50,6 +53,12 @@ type Deps struct {
 	// reaches it, set only in a fleet: the frame then shows the bot's name
 	// and an "All bots" link there.
 	FleetPublicURL string
+	// Secrets is the store the connections screen writes keys and passwords
+	// to; it only ever asks whether one is set. SecretsFile is version 1's
+	// file, shown as the fallback. Mailbox tests a mailbox before it is saved.
+	Secrets     *secrets.Store
+	SecretsFile config.Secrets
+	Mailbox     *email.Channel
 }
 
 func (s *Server) routes(mux *http.ServeMux) {
@@ -88,5 +97,11 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /healthz", s.healthz)
 	if s.d.FleetToken != "" {
 		s.fleetRoutes(mux)
+		s.fleetConnectRoutes(mux)
 	}
+	mux.HandleFunc("GET /settings/connections", s.connectionsPage)
+	mux.HandleFunc("POST /settings/connections/model", s.saveModel)
+	mux.HandleFunc("POST /settings/connections/model/test", s.testModel)
+	mux.HandleFunc("POST /settings/connections/mailboxes", s.saveMailbox)
+	mux.HandleFunc("POST /settings/connections/mailboxes/{id}/test", s.testSavedMailbox)
 }

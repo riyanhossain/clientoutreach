@@ -1,0 +1,64 @@
+{{define "title"}}Connections{{end}}
+
+{{define "result"}}{{with .}}<div role="status" class="{{if .OK}}small{{else}}notice{{end}}" style="{{if .OK}}color:var(--positive){{else}}display:block{{end}}">{{range .Lines}}<p>{{.}}</p>{{end}}</div>{{end}}{{end}}
+
+{{define "content"}}
+{{- /* The way cards and the provider address show or hide with :has, so the
+       page needs no script. Every field is sent; the handler reads the ones
+       the chosen way uses. */ -}}
+<style>
+.way { position: relative; cursor: pointer; }
+.way input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.way:has(input:checked) { border-color: var(--text); }
+.way:has(input:focus-visible) { outline: 2px solid var(--text); outline-offset: 2px; }
+.way:has(input:disabled) { cursor: not-allowed; opacity: 0.6; }
+.other-only, .other-address { display: none; }
+.panel:has(input[name="way"][value="other"]:checked) .other-only { display: grid; }
+.panel:has(option[value="other"]:checked) .other-address { display: flex; }
+</style>
+<div class="title-row"><div><h1>Connections</h1><p class="sub"><b>{{.Summary}}</b>{{with .CapNote}} {{.}}{{end}}</p></div></div>
+<nav class="tabs" aria-label="Settings areas"><a href="/settings">Sending</a><a href="/settings/connections" aria-current="page">Connections</a><a href="/settings/profile">Your profile</a><a href="/settings/countries">Countries</a></nav>
+
+<section class="set"><div><h2>The model</h2><p class="desc">Used for sorting, scoring and writing. Change which model does which job under Sending.</p><p class="desc">Any provider that speaks the same interface as OpenRouter works, including a model on your own machine, which needs no key.</p></div>
+  <form class="panel" method="post" action="/settings/connections/model">
+    <div class="grid2">
+      <div class="field"><label for="provider">Provider</label><select class="select" id="provider" name="provider"><option value="openrouter"{{if eq .Provider "openrouter"}} selected{{end}}>OpenRouter</option><option value="other"{{if eq .Provider "other"}} selected{{end}}>Other</option></select></div>
+      <div class="field"><label for="key">Key <span class="small muted" style="font-weight:400">{{.KeyState}}</span></label><input class="input" type="password" id="key" name="key" autocomplete="off" spellcheck="false" placeholder="{{if eq .KeyState "Not set"}}Paste the key{{else}}Paste a new key to replace it{{end}}"></div>
+    </div>
+    <div class="field other-address"><label for="base_url">Provider address</label><input class="input mono" id="base_url" name="base_url" value="{{.BaseURL}}" placeholder="The address that ends in /v1, such as localhost:11434/v1 on this machine" spellcheck="false"></div>
+    {{template "result" .ModelTest}}
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><span class="small muted">{{.ModelNote}}</span><span style="display:flex;gap:8px"><button class="btn outline" formaction="/settings/connections/model/test">Test</button><button class="btn secondary">Save</button></span></div>
+  </form></section>
+
+<section class="set"><div><h2>Mailbox</h2><p class="desc">Where this bot sends from and reads replies. It has its own daily cap and warms up slowly.</p></div>
+  <div class="panel" style="padding:0;gap:0">
+  {{- with .Row}}
+    <table><thead><tr><th>Mailbox</th><th class="opt">Way</th><th>State</th><th class="num">Sent today</th><th class="num opt">Checked</th></tr></thead>
+    <tbody><tr><td class="id">{{.Address}}</td><td class="opt"><span class="muted">{{.Way}}</span></td><td><span class="pill {{.StateClass}}">{{.State}}</span></td><td class="num">{{.Sent}}</td><td class="num opt">{{.Checked}}</td></tr></tbody></table>
+    <div class="bar-actions"><div>{{template "result" $.SavedTest}}</div><span class="spacer"></span><form method="post" action="/settings/connections/mailboxes/1/test"><button class="btn outline sm">Test sign-in</button></form></div>
+  {{- else}}
+    <p class="empty" style="margin:var(--card-pad)">No mailbox yet. Set one up below.</p>
+    {{with .SavedTest}}<div style="padding:0 var(--card-pad) var(--card-pad)">{{template "result" .}}</div>{{end}}
+  {{- end}}
+  </div></section>
+
+<section class="set"><div><h2>{{if .Row}}Replace the mailbox{{else}}Set up the mailbox{{end}}</h2><p class="desc">Pick the way that fits. The connection is tested before it is saved, and the password is never shown again.</p></div>
+  <form class="panel" method="post" action="/settings/connections/mailboxes">
+    <fieldset class="grid3" style="border:0;padding:0;margin:0"><legend class="lbl" style="margin-bottom:8px">How this bot sends</legend>
+      <label class="input way"><input type="radio" name="way" value="gmail"{{if ne .Form.Way "other"}} checked{{end}}><span><b style="font-weight:500">Gmail or Google Workspace</b><br><span class="small muted">Works in two minutes. About 20 to 30 new contacts a day; Google may suspend a mailbox used for more.</span><br><span class="small" style="display:inline-block;margin-top:6px">Needs an app password</span></span></label>
+      <label class="input way"><input type="radio" name="way" value="other"{{if eq .Form.Way "other"}} checked{{end}}><span><b style="font-weight:500">Another mailbox</b><br><span class="small muted">Business email you already have elsewhere. The same daily cap applies.</span><br><span class="small" style="display:inline-block;margin-top:6px">Needs its IMAP and SMTP details</span></span></label>
+      <label class="input way"><input type="radio" name="way" value="own_server" disabled><span><b style="font-weight:500">Your own mail server</b><br><span class="small muted">For volume: about 30 a day per mailbox, across many.</span><br><span class="small" style="display:inline-block;margin-top:6px">Needs a rented server and a domain. Arrives in a later release.</span></span></label>
+    </fieldset>
+    <div class="grid2">
+      <div class="field"><label for="address">Address</label><input class="input" type="email" id="address" name="address" value="{{.Form.Address}}" placeholder="you@gmail.com" autocomplete="off" spellcheck="false"></div>
+      <div class="field"><label for="password">Password <span class="small muted" style="font-weight:400">for Gmail, an app password</span></label><input class="input" type="password" id="password" name="password" autocomplete="new-password" spellcheck="false" placeholder="{{if .PasswordKept}}Kept. Leave empty to keep it{{else}}Paste the password{{end}}"></div>
+    </div>
+    <div class="grid3 other-only">
+      <div class="field"><label for="login">Login</label><input class="input" id="login" name="login" value="{{.Form.Login}}" placeholder="Often the address itself" autocomplete="off" spellcheck="false"></div>
+      <div class="field"><label for="imap_addr">IMAP server</label><input class="input mono" id="imap_addr" name="imap_addr" value="{{if eq .Form.Way "other"}}{{.Form.IMAPAddr}}{{end}}" placeholder="imap.example.com:993" spellcheck="false"></div>
+      <div class="field"><label for="smtp_addr">SMTP server</label><input class="input mono" id="smtp_addr" name="smtp_addr" value="{{if eq .Form.Way "other"}}{{.Form.SMTPAddr}}{{end}}" placeholder="smtp.example.com:587" spellcheck="false"></div>
+    </div>
+    {{template "result" .MailboxTest}}
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><span class="small muted">{{.RampNote}}</span><span style="display:flex;gap:8px"><button class="btn outline" name="test" value="1">Test connection</button><button class="btn secondary">Save mailbox</button></span></div>
+  </form></section>
+{{end}}

@@ -15,12 +15,12 @@ import (
 
 	"github.com/riyanhossain/clientoutreach/internal/actionlog"
 	"github.com/riyanhossain/clientoutreach/internal/clock"
+	"github.com/riyanhossain/clientoutreach/internal/secrets"
 	"github.com/riyanhossain/clientoutreach/internal/settings"
 	"github.com/riyanhossain/clientoutreach/internal/store"
 )
 
 const (
-	defaultBaseURL = "https://openrouter.ai/api/v1"
 	requestTimeout = 60 * time.Second
 	maxReplyBytes  = 4 << 20
 
@@ -32,19 +32,20 @@ const (
 // Option configures the client returned by NewOpenRouter.
 type Option func(*openRouter)
 
-// WithBaseURL sends requests to url instead of OpenRouter, for tests.
-func WithBaseURL(url string) Option {
-	return func(o *openRouter) { o.baseURL = strings.TrimSuffix(url, "/") }
-}
-
 // WithHTTPClient sends requests through c.
 func WithHTTPClient(c *http.Client) Option {
 	return func(o *openRouter) { o.http = c }
 }
 
+// WithSecrets reads the key from st on every call. A key there wins over the
+// one NewOpenRouter was given, which is version 1's secrets file.
+func WithSecrets(st *secrets.Store) Option {
+	return func(o *openRouter) { o.secrets = st }
+}
+
 type openRouter struct {
-	apiKey   string
-	baseURL  string
+	apiKey   string // from the secrets file; the secrets store's wins
+	secrets  *secrets.Store
 	http     *http.Client
 	db       *sql.DB
 	settings *settings.Store
@@ -52,11 +53,13 @@ type openRouter struct {
 	log      *actionlog.Log
 }
 
-// NewOpenRouter returns a Client that calls OpenRouter's chat-completions
-// endpoint with apiKey and logs every call to llm_calls and the action log.
+// NewOpenRouter returns a Client that calls the chat-completions endpoint at
+// the llm_base_url setting, OpenRouter's by default, and logs every call to
+// llm_calls and the action log. The address and the key are read on every
+// call, so a change on screen takes effect without a restart.
 func NewOpenRouter(apiKey string, db *sql.DB, s *settings.Store, c clock.Clock, l *actionlog.Log, opts ...Option) Client {
 	o := &openRouter{
-		apiKey: apiKey, baseURL: defaultBaseURL, http: &http.Client{},
+		apiKey: apiKey, http: &http.Client{},
 		db: db, settings: s, clock: c, log: l,
 	}
 	for _, opt := range opts {
@@ -92,8 +95,17 @@ func (o *openRouter) Complete(ctx context.Context, r Request) (Response, error) 
 		})
 	}
 
+	var baseURL string
+	if err := o.settings.Get(ctx, "llm_base_url", &baseURL); err != nil {
+		return Response{}, err
+	}
+	key := o.apiKey
+	if v, ok := o.secrets.Get("model_key"); ok {
+		key = v
+	}
+
 	c := call{at: o.clock.Now(), status: statusOK}
-	c.resp, c.costUnknown, c.err = o.send(ctx, model, r)
+	c.resp, c.costUnknown, c.err = o.send(ctx, baseURL, key, model, r)
 	c.duration = o.clock.Now().Sub(c.at)
 	if c.err == nil {
 		c.err = validate(r.JSON, c.resp.Text)
@@ -138,7 +150,7 @@ type chatReply struct {
 
 // send makes one chat-completions request. The returned Response always
 // carries the model; costUnknown is true when a reply came back without a cost.
-func (o *openRouter) send(ctx context.Context, model string, r Request) (resp Response, costUnknown bool, err error) {
+func (o *openRouter) send(ctx context.Context, baseURL, key, model string, r Request) (resp Response, costUnknown bool, err error) {
 	resp.Model = model
 	body := chatRequest{
 		Model:     model,
@@ -148,36 +160,19 @@ func (o *openRouter) send(ctx context.Context, model string, r Request) (resp Re
 	if r.JSON {
 		body.ResponseFormat = &responseFormat{Type: "json_object"}
 	}
-	raw, err := json.Marshal(body)
-	if err != nil {
-		return resp, false, fmt.Errorf("encoding openrouter request: %w", err)
-	}
-
 	ctx, cancel := context.WithTimeout(ctx, requestTimeout)
 	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, o.baseURL+"/chat/completions", bytes.NewReader(raw))
+	status, raw, err := post(ctx, o.http, baseURL, key, body)
 	if err != nil {
-		return resp, false, fmt.Errorf("building openrouter request: %w", err)
+		return resp, false, err
 	}
-	req.Header.Set("Authorization", "Bearer "+o.apiKey)
-	req.Header.Set("Content-Type", "application/json")
-
-	res, err := o.http.Do(req)
-	if err != nil {
-		return resp, false, fmt.Errorf("calling openrouter: %w", err)
-	}
-	defer res.Body.Close()
-	raw, err = io.ReadAll(io.LimitReader(res.Body, maxReplyBytes))
-	if err != nil {
-		return resp, false, fmt.Errorf("reading openrouter reply: %w", err)
-	}
-	if res.StatusCode != http.StatusOK {
-		return resp, false, o.apiError(res.StatusCode, raw)
+	if status != http.StatusOK {
+		return resp, false, apiError(status, raw, key)
 	}
 
 	var reply chatReply
 	if err := json.Unmarshal(raw, &reply); err != nil {
-		return resp, false, fmt.Errorf("decoding openrouter reply: %w", err)
+		return resp, false, fmt.Errorf("decoding the model provider's reply: %w", err)
 	}
 	if len(reply.Choices) > 0 {
 		resp.Text = reply.Choices[0].Message.Content
@@ -191,9 +186,39 @@ func (o *openRouter) send(ctx context.Context, model string, r Request) (resp Re
 	return resp, false, nil
 }
 
+// post sends body to baseURL's chat-completions endpoint and returns the
+// status and the reply. Without a key no Authorization header is sent, as a
+// model on the owner's own machine needs none.
+func post(ctx context.Context, hc *http.Client, baseURL, key string, body chatRequest) (int, []byte, error) {
+	raw, err := json.Marshal(body)
+	if err != nil {
+		return 0, nil, fmt.Errorf("encoding the model request: %w", err)
+	}
+	url := strings.TrimSuffix(baseURL, "/") + "/chat/completions"
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(raw))
+	if err != nil {
+		return 0, nil, fmt.Errorf("building the model request: %w", err)
+	}
+	if key != "" {
+		req.Header.Set("Authorization", "Bearer "+key)
+	}
+	req.Header.Set("Content-Type", "application/json")
+
+	res, err := hc.Do(req)
+	if err != nil {
+		return 0, nil, fmt.Errorf("calling the model provider: %w", err)
+	}
+	defer res.Body.Close()
+	raw, err = io.ReadAll(io.LimitReader(res.Body, maxReplyBytes))
+	if err != nil {
+		return 0, nil, fmt.Errorf("reading the model provider's reply: %w", err)
+	}
+	return res.StatusCode, raw, nil
+}
+
 // apiError describes a non-200 reply. The server's message is external text,
-// so the API key is scrubbed from it in case the server echoes it back.
-func (o *openRouter) apiError(status int, body []byte) error {
+// so the key is scrubbed from it in case the server echoes it back.
+func apiError(status int, body []byte, key string) error {
 	var reply struct {
 		Error struct {
 			Message string `json:"message"`
@@ -203,10 +228,10 @@ func (o *openRouter) apiError(status int, body []byte) error {
 	if err := json.Unmarshal(body, &reply); err == nil && reply.Error.Message != "" {
 		msg = reply.Error.Message
 	}
-	if o.apiKey != "" {
-		msg = strings.ReplaceAll(msg, o.apiKey, "[redacted]")
+	if key != "" {
+		msg = strings.ReplaceAll(msg, key, "[redacted]")
 	}
-	return fmt.Errorf("openrouter: HTTP %d: %s", status, msg)
+	return fmt.Errorf("model provider: HTTP %d: %s", status, msg)
 }
 
 // validate rejects an empty reply, and a reply that is not a JSON object when

@@ -6,7 +6,7 @@
 
 {{define "content"}}
 <div class="title-row"><div><h1>Sending</h1><p class="sub"><b>{{.Summary}}</b> with every draft approved by you first.</p></div></div>
-<nav class="tabs" aria-label="Settings areas"><a href="/settings" aria-current="page">Sending</a><a href="/settings/profile">Your profile</a><a href="/settings/countries">Countries</a></nav>
+<nav class="tabs" aria-label="Settings areas"><a href="/settings" aria-current="page">Sending</a><a href="/settings/connections">Connections</a><a href="/settings/profile">Your profile</a><a href="/settings/countries">Countries</a></nav>
 <form method="post" action="/settings">
 <section class="set"><div><h2>Working hours</h2><p class="desc">The bot only sends inside these hours, spread through the day with uneven gaps. Hunting, checking and drafting run at any time.</p></div>
   <div class="panel">
@@ -53,5 +53,5 @@
     {{- range .Approvals}}<div><span>{{.Label}}</span><span class="end small muted">{{if .Auto}}Sends without approval{{else}}Needs approval{{end}}</span><span class="toggle{{if .Auto}} on{{end}}" aria-hidden="true"></span></div>{{end -}}
   </div></div></section>
 </form>
-<p class="small muted" style="margin-top:12px;max-width:720px">The model key and the mailbox password are not set here. They live in <span class="mono">secrets.env</span> in the data folder, and the dashboard never shows them.</p>
+<p class="small muted" style="margin-top:12px;max-width:720px">The model key and the mailbox password are set under <a href="/settings/connections" style="text-decoration:underline">Connections</a>. The dashboard never shows them again.</p>
 {{end}}

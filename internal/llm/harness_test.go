@@ -13,6 +13,7 @@ import (
 	"github.com/riyanhossain/clientoutreach/internal/actionlog"
 	"github.com/riyanhossain/clientoutreach/internal/clock"
 	"github.com/riyanhossain/clientoutreach/internal/llm"
+	"github.com/riyanhossain/clientoutreach/internal/secrets"
 	"github.com/riyanhossain/clientoutreach/internal/settings"
 	"github.com/riyanhossain/clientoutreach/internal/store/storetest"
 )
@@ -90,8 +91,10 @@ type harness struct {
 	clock    *clock.Fake
 	settings *settings.Store
 	log      *actionlog.Log
+	secrets  *secrets.Store // empty: the key comes from the secrets file
 	server   *fakeServer
-	client   llm.Client
+	http     *http.Client
+	client   llm.Client // built with testAPIKey as the secrets file's key
 }
 
 func newHarness(t *testing.T, start time.Time) *harness {
@@ -105,11 +108,22 @@ func newHarness(t *testing.T, start time.Time) *harness {
 	fs := &fakeServer{t: t, clock: clk, status: http.StatusOK, reply: completion(`{"score":7}`, 120, 30, 0.00042)}
 	srv := httptest.NewServer(fs)
 	t.Cleanup(srv.Close)
-	l := actionlog.New(db, clk)
-	return &harness{
-		db: db, clock: clk, settings: s, log: l, server: fs,
-		client: llm.NewOpenRouter(testAPIKey, db, s, clk, l, llm.WithBaseURL(srv.URL), llm.WithHTTPClient(srv.Client())),
+	if err := s.Set(t.Context(), "llm_base_url", srv.URL); err != nil {
+		t.Fatalf("setting base url: %v", err)
 	}
+	sec, err := secrets.Open(t.TempDir())
+	if err != nil {
+		t.Fatalf("opening secrets store: %v", err)
+	}
+	h := &harness{db: db, clock: clk, settings: s, log: actionlog.New(db, clk), secrets: sec, server: fs, http: srv.Client()}
+	h.client = h.newClient(testAPIKey)
+	return h
+}
+
+// newClient returns a client whose secrets file holds fileKey, which may be
+// empty, and whose store is the harness's.
+func (h *harness) newClient(fileKey string) llm.Client {
+	return llm.NewOpenRouter(fileKey, h.db, h.settings, h.clock, h.log, llm.WithSecrets(h.secrets), llm.WithHTTPClient(h.http))
 }
 
 func scoreRequest() llm.Request {

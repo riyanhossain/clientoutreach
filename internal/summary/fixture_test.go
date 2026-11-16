@@ -11,6 +11,7 @@ import (
 	"github.com/riyanhossain/clientoutreach/internal/fleetclient"
 	"github.com/riyanhossain/clientoutreach/internal/notify"
 	"github.com/riyanhossain/clientoutreach/internal/safety"
+	"github.com/riyanhossain/clientoutreach/internal/secrets"
 	"github.com/riyanhossain/clientoutreach/internal/settings"
 	"github.com/riyanhossain/clientoutreach/internal/store"
 	"github.com/riyanhossain/clientoutreach/internal/store/storetest"
@@ -31,8 +32,9 @@ type env struct {
 	settings *settings.Store
 	guard    *safety.Guard
 	notify   *notify.Notifier
-	secrets  config.Secrets
-	leads    int // how many leads were added, for unique source refs
+	secrets  config.Secrets // version 1's secrets file
+	store    *secrets.Store // the keys and passwords set on screen
+	leads    int            // how many leads were added, for unique source refs
 }
 
 // newEnv returns an empty instance whose working hours, and so whose day,
@@ -43,7 +45,11 @@ func newEnv(t *testing.T) *env {
 	c := clock.NewFake(t0)
 	st := settings.New(db)
 	n := notify.New(db, c, notify.WithRunner(func(string, ...string) error { return nil }))
-	e := &env{db: db, clock: c, settings: st, notify: n,
+	sec, err := secrets.Open(t.TempDir())
+	if err != nil {
+		t.Fatalf("opening secrets store: %v", err)
+	}
+	e := &env{db: db, clock: c, settings: st, notify: n, store: sec,
 		guard: safety.New(db, st, actionlog.New(db, c), n, c)}
 	e.set(t, "working_hours", settings.WorkingHours{Timezone: "UTC", StartHour: 9, EndHour: 17,
 		Weekdays: []time.Weekday{time.Monday, time.Tuesday, time.Wednesday, time.Thursday, time.Friday}})
@@ -60,7 +66,7 @@ func (e *env) set(t *testing.T, key string, value any) {
 // now builds the summary over the env as it stands.
 func (e *env) now(t *testing.T) fleetclient.Summary {
 	t.Helper()
-	s, err := summary.New(e.db, e.settings, e.guard, e.clock, e.secrets).Now(t.Context())
+	s, err := summary.New(e.db, e.settings, e.guard, e.clock, e.secrets, e.store).Now(t.Context())
 	if err != nil {
 		t.Fatalf("Now: %v", err)
 	}

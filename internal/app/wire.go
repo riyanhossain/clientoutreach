@@ -28,6 +28,7 @@ import (
 	"github.com/riyanhossain/clientoutreach/internal/notify"
 	"github.com/riyanhossain/clientoutreach/internal/safety"
 	"github.com/riyanhossain/clientoutreach/internal/scoring"
+	"github.com/riyanhossain/clientoutreach/internal/secrets"
 	"github.com/riyanhossain/clientoutreach/internal/sequence"
 	"github.com/riyanhossain/clientoutreach/internal/settings"
 	"github.com/riyanhossain/clientoutreach/internal/sitecheck"
@@ -60,7 +61,11 @@ type App struct {
 // database is closed again.
 func build(ctx context.Context, cfg config.Config, o Options) (a *App, err error) {
 	c := o.Clock
-	secrets, err := config.LoadSecrets(cfg.SecretsPath)
+	file, err := config.LoadSecrets(cfg.SecretsPath)
+	if err != nil {
+		return nil, err
+	}
+	sec, err := secrets.Open(cfg.DataDir)
 	if err != nil {
 		return nil, err
 	}
@@ -85,7 +90,7 @@ func build(ctx context.Context, cfg config.Config, o Options) (a *App, err error
 	// until the owner adds the key.
 	a.llm = o.Model
 	if a.llm == nil {
-		a.llm = llm.NewOpenRouter(secrets.OpenRouterAPIKey, db, a.settings, c, a.log)
+		a.llm = llm.NewOpenRouter(file.OpenRouterAPIKey, db, a.settings, c, a.log, llm.WithSecrets(sec))
 	}
 	a.notify = notify.New(db, c, o.Notify...)
 	osmSource := osm.New(leads.New(db, a.log, c), a.jobs, c, o.osmOptions()...)
@@ -118,12 +123,13 @@ func build(ctx context.Context, cfg config.Config, o Options) (a *App, err error
 	// the owner's sent mail, and the inbox reads mail through the channel,
 	// so the inbox is set after the channel is built.
 	var inboxService *inbox.Service
-	emailConfig := email.Config{Address: secrets.EmailAddress, Login: secrets.EmailLogin,
-		AppPassword: secrets.EmailAppPassword, IMAPAddr: secrets.IMAPAddr, SMTPAddr: secrets.SMTPAddr}
+	emailConfig := email.Config{Address: file.EmailAddress, Login: file.EmailLogin,
+		AppPassword: file.EmailAppPassword, IMAPAddr: file.IMAPAddr, SMTPAddr: file.SMTPAddr}
 	if o.Email != nil {
 		emailConfig = *o.Email
 	}
 	emailConfig.Clock = c
+	emailConfig.Settings, emailConfig.Secrets = a.settings, sec
 	emailConfig.IsBotThread = func(ctx context.Context, ids []string) bool { return inboxService.IsBotThread(ctx, ids) }
 	emailChannel := email.New(emailConfig)
 	inboxService = inbox.New(db, emailChannel, messages, a.leads, campaigns, guard, approvals, a.llm, a.settings, a.notify,
@@ -139,7 +145,7 @@ func build(ctx context.Context, cfg config.Config, o Options) (a *App, err error
 	a.jobs.Schedule("sequence.tick", "sequence.tick", 5*time.Minute)
 
 	a.approvals, a.guard = approvals, guard
-	fleetSummary := summary.New(db, a.settings, guard, c, secrets)
+	fleetSummary := summary.New(db, a.settings, guard, c, file, sec)
 	botSlot := 0
 	if v := os.Getenv("OUTREACH_BOT_SLOT"); v != "" {
 		if botSlot, err = strconv.Atoi(v); err != nil {
@@ -158,6 +164,7 @@ func build(ctx context.Context, cfg config.Config, o Options) (a *App, err error
 		Campaigns: campaigns, OSM: osmSource, Email: emailChannel,
 		Container: cfg.Container, Version: cfg.Version,
 		FleetToken: os.Getenv("OUTREACH_FLEET_TOKEN"), BotSlot: botSlot, Summary: fleetSummary,
-		FleetPublicURL: fleetPublicURL})
+		FleetPublicURL: fleetPublicURL,
+		Secrets:        sec, SecretsFile: file, Mailbox: emailChannel})
 	return a, nil
 }
