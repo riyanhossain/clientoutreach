@@ -26,6 +26,11 @@ var t0 = time.Date(2026, 11, 16, 11, 42, 0, 0, time.UTC)
 // noDesktop stands in for osascript so tests never post a real notification.
 func noDesktop(string, ...string) error { return nil }
 
+// testOptions runs the app on c, posting no desktop notifications.
+func testOptions(c clock.Clock) Options {
+	return Options{Clock: c, Notify: []notify.Option{notify.WithRunner(noDesktop)}}
+}
+
 func testConfig(t *testing.T) config.Config {
 	t.Helper()
 	dir := t.TempDir()
@@ -66,7 +71,7 @@ func startApp(t *testing.T, cfg config.Config) *running {
 	ctx, cancel := context.WithCancel(t.Context())
 	r := &running{cfg: cfg, cancel: cancel, done: make(chan struct{})}
 	go func() {
-		r.err = run(ctx, cfg, clock.NewFake(t0), notify.WithRunner(noDesktop))
+		r.err = run(ctx, cfg, testOptions(clock.NewFake(t0)))
 		close(r.done)
 	}()
 	t.Cleanup(func() {
@@ -208,7 +213,7 @@ func TestSecondInstanceIsRefused(t *testing.T) {
 
 	second := cfg
 	second.Addr = freeAddr(t)
-	err := run(t.Context(), second, clock.NewFake(t0), notify.WithRunner(noDesktop))
+	err := run(t.Context(), second, testOptions(clock.NewFake(t0)))
 
 	if err == nil || !strings.Contains(err.Error(), "already running") {
 		t.Fatalf("second run returned %v, want an \"already running\" error", err)

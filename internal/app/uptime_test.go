@@ -13,7 +13,7 @@ import (
 // newApp builds the app on a temporary data directory without running it.
 func newApp(t *testing.T, clk *clock.Fake) *App {
 	t.Helper()
-	a, err := build(t.Context(), testConfig(t), clk, notify.WithRunner(noDesktop))
+	a, err := build(t.Context(), testConfig(t), testOptions(clk))
 	if err != nil {
 		t.Fatalf("build: %v", err)
 	}

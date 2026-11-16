@@ -12,7 +12,6 @@ import (
 	"github.com/riyanhossain/clientoutreach/internal/actionlog"
 	"github.com/riyanhossain/clientoutreach/internal/clock"
 	"github.com/riyanhossain/clientoutreach/internal/config"
-	"github.com/riyanhossain/clientoutreach/internal/notify"
 	"github.com/riyanhossain/clientoutreach/internal/store"
 )
 
@@ -20,17 +19,17 @@ import (
 // job queue and the dashboard until ctx is cancelled. Cancellation is a
 // normal shutdown, so it returns nil.
 func Run(ctx context.Context, cfg config.Config) error {
-	return run(ctx, cfg, clock.Real{})
+	return run(ctx, cfg, Options{Clock: clock.Real{}})
 }
 
-func run(ctx context.Context, cfg config.Config, c clock.Clock, notifyOpts ...notify.Option) error {
+func run(ctx context.Context, cfg config.Config, o Options) error {
 	lock, err := lockDataDir(cfg.DataDir)
 	if err != nil {
 		return err
 	}
 	defer lock.Close()
 
-	a, err := build(ctx, cfg, c, notifyOpts...)
+	a, err := build(ctx, cfg, o)
 	if err != nil {
 		return fmt.Errorf("building app: %w", err)
 	}
