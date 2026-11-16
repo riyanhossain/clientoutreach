@@ -39,11 +39,24 @@ var ErrFreeMailDomain = errors.New("a free-mail domain cannot be suppressed")
 
 // Suppress adds s to the do-not-contact list with its value normalised, and
 // records suppression.added. An entry already on the list is left as it is
-// and records nothing. Entries are permanent; nothing removes one.
+// and records nothing. Entries are permanent; nothing removes one. In a
+// fleet, an email or domain entry then goes to the fleet's shared list too;
+// one the fleet misses is sent by SyncFleet.
 func (g *Guard) Suppress(ctx context.Context, s Suppression) error {
+	value, err := g.addSuppression(ctx, s)
+	if err != nil {
+		return err
+	}
+	g.shareSuppression(ctx, s.Kind, value, s.Reason)
+	return nil
+}
+
+// addSuppression is Suppress without the fleet, for an entry the fleet
+// already has. It returns the value as stored.
+func (g *Guard) addSuppression(ctx context.Context, s Suppression) (string, error) {
 	value, err := normalizeSuppression(s)
 	if err != nil {
-		return fmt.Errorf("suppressing %s: %w", s.Kind, err)
+		return "", fmt.Errorf("suppressing %s: %w", s.Kind, err)
 	}
 	err = store.InTx(ctx, g.db, func(tx *sql.Tx) error {
 		res, err := tx.ExecContext(ctx, `INSERT INTO suppressions
@@ -63,9 +76,9 @@ func (g *Guard) Suppress(ctx context.Context, s Suppression) error {
 		return err
 	})
 	if err != nil {
-		return fmt.Errorf("suppressing %s: %w", s.Kind, err)
+		return "", fmt.Errorf("suppressing %s: %w", s.Kind, err)
 	}
-	return nil
+	return value, nil
 }
 
 // normalizeSuppression returns s's value in the form Suppressed compares.

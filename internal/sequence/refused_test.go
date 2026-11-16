@@ -1,12 +1,72 @@
 package sequence_test
 
 import (
+	"context"
 	"testing"
 	"time"
 
+	"github.com/riyanhossain/clientoutreach/internal/channel/email"
+	"github.com/riyanhossain/clientoutreach/internal/fleetclient"
 	"github.com/riyanhossain/clientoutreach/internal/message"
 	"github.com/riyanhossain/clientoutreach/internal/safety"
+	"github.com/riyanhossain/clientoutreach/internal/sequence"
 )
+
+// fleetAnswer is a fleet that gives every call the same answer, or err.
+type fleetAnswer struct {
+	res fleetclient.CheckResult
+	err error
+}
+
+func (f fleetAnswer) Check(context.Context, fleetclient.CheckRequest) (fleetclient.CheckResult, error) {
+	return f.res, f.err
+}
+
+func (f fleetAnswer) Suppress(context.Context, fleetclient.Suppression) error { return f.err }
+
+func (f fleetAnswer) Claim(context.Context, fleetclient.Claim) (fleetclient.CheckResult, error) {
+	return f.res, f.err
+}
+
+// joinFleet rebuilds e's guard and runner so the guard asks f before every
+// send.
+func (e *env) joinFleet(f safety.Fleet) {
+	e.guard = safety.New(e.db, e.settings, e.log, e.notify, e.clock, safety.WithFleet(f))
+	cfg := e.mail.Config
+	cfg.Clock = e.clock
+	e.runner = sequence.New(e.db, e.settings, e.messages, e.campaigns, e.leads, e.guard, email.New(cfg), e.jobs,
+		e.notify, e.log, e.clock, e.refresher)
+}
+
+func TestFleetRefusalsStopTheEnrollment(t *testing.T) {
+	tests := []struct{ answer, wantReason string }{
+		{"suppressed", "suppressed"},
+		{"held", "fleet_held"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.answer, func(t *testing.T) {
+			e := newEnv(t)
+			e.joinFleet(fleetAnswer{res: fleetclient.CheckResult{Reason: tt.answer, HolderSlot: 2}})
+			s := e.approvedSequence(t, "smile")
+			e.schedule(t, s.steps[0], t0)
+
+			e.mustSend(t, s.steps[0])
+
+			assertStoppedUnsent(t, e, s, tt.wantReason)
+		})
+	}
+}
+
+func TestFleetUnreachableIsRetriedInFiveMinutes(t *testing.T) {
+	e := newEnv(t)
+	e.joinFleet(fleetAnswer{err: fleetclient.ErrUnreachable})
+	s := e.approvedSequence(t, "smile")
+	e.schedule(t, s.steps[0], t0)
+
+	e.mustSend(t, s.steps[0])
+
+	assertRescheduledUnsent(t, e, s.steps[0], t0.Add(5*time.Minute))
+}
 
 func TestBlockedWithRetryAtIsRescheduled(t *testing.T) {
 	t.Run("outside working hours", func(t *testing.T) {
