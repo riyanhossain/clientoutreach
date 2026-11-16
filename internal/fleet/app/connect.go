@@ -49,16 +49,15 @@ func (a *App) ConnectMailbox(ctx context.Context, slot int, c MailboxConnection)
 // the path, never the body. Once a connection is kept the bot's summary is
 // read again, because the screens show which steps are done from its Setup.
 func (a *App) connect(ctx context.Context, slot int, path string, body any, testOnly bool) (ConnectResult, error) {
-	b, err := a.bot(ctx, slot)
-	if err != nil {
+	if _, err := a.bot(ctx, slot); err != nil {
 		return ConnectResult{}, err
 	}
 	var res ConnectResult
-	if err := a.call(ctx, http.MethodPost, b.Container, path, body, &res); err != nil {
+	if err := a.call(ctx, http.MethodPost, slot, path, body, &res); err != nil {
 		return ConnectResult{}, err
 	}
 	if res.OK && !testOnly {
-		sum, err := a.readSummary(ctx, b.Container)
+		sum, err := a.readSummary(ctx, slot)
 		a.recordRead(ctx, slot, sum, err)
 	}
 	return res, nil

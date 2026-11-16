@@ -21,12 +21,13 @@ type composeConfig struct {
 }
 
 type service struct {
-	Privileged bool              `json:"privileged"`
-	CapAdd     []string          `json:"cap_add"`
-	Labels     map[string]string `json:"labels"`
-	Ports      []port            `json:"ports"`
-	Volumes    []volume          `json:"volumes"`
-	Networks   map[string]any    `json:"networks"`
+	Privileged  bool              `json:"privileged"`
+	CapAdd      []string          `json:"cap_add"`
+	Labels      map[string]string `json:"labels"`
+	Ports       []port            `json:"ports"`
+	Volumes     []volume          `json:"volumes"`
+	Networks    map[string]any    `json:"networks"`
+	Environment map[string]string `json:"environment"`
 }
 
 type port struct {
@@ -98,12 +99,23 @@ func botProblems(cfg composeConfig, bot string) []string {
 	return out
 }
 
-func TestComposePublishesOnlyLoopback(t *testing.T) {
+// sharedToken is the one token an older install wrote to .env for every bot.
+const sharedToken = "old-shared-token"
+
+func botToken(slot int) string { return fmt.Sprintf("compose-bot-%d-token", slot) }
+
+// loadCompose reads docker-compose.yml as Compose does, with .env holding a
+// time zone, each bot's own token and an older install's shared token.
+func loadCompose(t *testing.T) composeConfig {
+	t.Helper()
 	if _, err := exec.LookPath("docker"); err != nil {
 		t.Skip("docker is not installed; CI runs this test")
 	}
 	cmd := exec.Command("docker", "compose", "--project-directory", "..", "-f", "../docker-compose.yml", "config", "--format", "json")
-	cmd.Env = append(os.Environ(), "TZ=UTC", "OUTREACH_FLEET_TOKEN=test-token")
+	cmd.Env = append(os.Environ(), "TZ=UTC", "OUTREACH_FLEET_TOKEN="+sharedToken)
+	for slot := 1; slot <= 5; slot++ {
+		cmd.Env = append(cmd.Env, fmt.Sprintf("OUTREACH_BOT_%d_TOKEN=%s", slot, botToken(slot)))
+	}
 	out, err := cmd.Output()
 	if err != nil {
 		t.Fatalf("docker compose config: %v", err)
@@ -112,6 +124,11 @@ func TestComposePublishesOnlyLoopback(t *testing.T) {
 	if err := json.Unmarshal(out, &cfg); err != nil {
 		t.Fatalf("reading the config: %v", err)
 	}
+	return cfg
+}
+
+func TestComposePublishesOnlyLoopback(t *testing.T) {
+	cfg := loadCompose(t)
 
 	if p := problems(cfg); len(p) > 0 {
 		t.Errorf("docker-compose.yml:\n%s", strings.Join(p, "\n"))
@@ -181,5 +198,28 @@ func TestComposeChecksCatchEveryUnsafeChange(t *testing.T) {
 				t.Errorf("problems = %q, want one containing %q", got, tt.want)
 			}
 		})
+	}
+}
+
+func TestComposeGivesEachBotOnlyItsOwnToken(t *testing.T) {
+	cfg := loadCompose(t)
+	isToken := map[string]bool{sharedToken: true}
+	want := map[string]map[string]string{"fleet": {}}
+	for slot := 1; slot <= 5; slot++ {
+		isToken[botToken(slot)] = true
+		want["fleet"][fmt.Sprintf("OUTREACH_BOT_%d_TOKEN", slot)] = botToken(slot)
+		want[fmt.Sprintf("bot-%d", slot)] = map[string]string{"OUTREACH_FLEET_TOKEN": botToken(slot)}
+	}
+
+	for _, name := range slices.Sorted(maps.Keys(cfg.Services)) {
+		got := map[string]string{}
+		for key, value := range cfg.Services[name].Environment {
+			if isToken[value] || strings.Contains(key, "TOKEN") {
+				got[key] = value
+			}
+		}
+		if !maps.Equal(got, want[name]) {
+			t.Errorf("%s gets the tokens %v, want %v", name, got, want[name])
+		}
 	}
 }

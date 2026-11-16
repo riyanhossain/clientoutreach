@@ -16,6 +16,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/riyanhossain/clientoutreach/internal/fleet/app"
 	"github.com/riyanhossain/clientoutreach/internal/fleet/web"
@@ -28,6 +29,13 @@ const (
 	refused       = "refused-secret-9c1e"
 )
 
+// notAProvider is a model address the bot refuses as invalid input, with a
+// 400 and refusalDetail.
+const (
+	notAProvider  = "https://example.com/not-a-provider"
+	refusalDetail = "That address does not answer like a model provider. Check it ends in /v1."
+)
+
 // connecting plays a bot's two connection calls in front of an instance. It
 // records every body by path and answers ok unless the key or password is
 // refused; a kept connection shows in the instance's Summary.Setup.
@@ -35,13 +43,19 @@ type connecting struct {
 	in    *instance
 	mu    sync.Mutex
 	calls map[string][]map[string]any
-	down  bool // every connection call answers 503
+	down  bool          // every connection call answers 503
+	slow  time.Duration // every call, of any kind, answers after this long
 }
 
 func (c *connecting) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	c.mu.Lock()
-	down := c.down
+	down, slow := c.down, c.slow
 	c.mu.Unlock()
+	select {
+	case <-time.After(slow):
+	case <-r.Context().Done():
+		return
+	}
 	which, ok := strings.CutPrefix(r.URL.Path, "/fleet/v1/connections/")
 	if ok && down {
 		http.Error(w, "starting", http.StatusServiceUnavailable)
@@ -51,7 +65,13 @@ func (c *connecting) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		c.in.ServeHTTP(w, r)
 		return
 	}
-	if r.Header.Get("Authorization") != "Bearer "+token {
+	c.in.mu.Lock()
+	own := r.Header.Get("Authorization") == "Bearer "+c.in.token
+	if !own {
+		c.in.badTokens++
+	}
+	c.in.mu.Unlock()
+	if !own {
 		http.Error(w, "unauthorized", http.StatusUnauthorized)
 		return
 	}
@@ -64,6 +84,12 @@ func (c *connecting) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	c.calls[which] = append(c.calls[which], body)
 	c.mu.Unlock()
 
+	if body["base_url"] == notAProvider {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusBadRequest)
+		_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "detail": refusalDetail})
+		return
+	}
 	answer := map[string]any{"ok": true, "detail": "Both models answered."}
 	if body["key"] == refused || body["password"] == refused {
 		answer = map[string]any{"ok": false, "detail": "That key was refused. Check it was copied whole."}
@@ -84,7 +110,7 @@ func (c *connecting) received(which string) []map[string]any {
 
 // connectingBot gives slot an instance that also answers the connection calls.
 func (w *world) connectingBot(slot int) *connecting {
-	c := &connecting{in: &instance{}, calls: map[string][]map[string]any{}}
+	c := &connecting{in: &instance{token: tokenOf(slot)}, calls: map[string][]map[string]any{}}
 	c.in.summary.Slot, c.in.summary.State = slot, "running"
 	addr := w.serve(c)
 	w.mu.Lock()

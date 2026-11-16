@@ -3,6 +3,7 @@
 package api
 
 import (
+	"context"
 	"crypto/subtle"
 	"encoding/json"
 	"errors"
@@ -19,14 +20,19 @@ import (
 const maxBodyBytes = 64 << 10
 
 type handler struct {
-	store *fleet.Store
-	token string
+	store  *fleet.Store
+	tokens [5]string // tokens[n-1] is bot n's own
 }
 
-// New returns the internal API over st. Every request must carry
-// "Authorization: Bearer <token>"; any other is 401.
-func New(st *fleet.Store, token string) http.Handler {
-	h := &handler{store: st, token: token}
+// slotKey carries the slot whose token a request bears.
+type slotKey struct{}
+
+// New returns the internal API over st. tokens[n-1] is bot n's own token.
+// Every request must carry "Authorization: Bearer <a bot's token>", which
+// says which bot is calling; any other is 401. A body whose Slot is another
+// bot's is 403 and writes nothing.
+func New(st *fleet.Store, tokens [5]string) http.Handler {
+	h := &handler{store: st, tokens: tokens}
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /api/v1/check", h.check)
 	mux.HandleFunc("POST /api/v1/suppressions", h.suppress)
@@ -36,19 +42,46 @@ func New(st *fleet.Store, token string) http.Handler {
 
 func (h *handler) requireToken(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		got, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-		// An empty token would let every caller in, so it lets none in.
-		if !ok || h.token == "" || subtle.ConstantTimeCompare([]byte(got), []byte(h.token)) != 1 {
+		slot := h.slotOf(r.Header.Get("Authorization"))
+		if slot == 0 {
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return
 		}
-		next.ServeHTTP(w, r)
+		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), slotKey{}, slot)))
 	})
+}
+
+// slotOf returns the slot whose token auth bears, or 0. Every token is
+// compared in constant time, so how long the answer takes does not tell a
+// caller which bot's token it came close to.
+func (h *handler) slotOf(auth string) int {
+	got, ok := strings.CutPrefix(auth, "Bearer ")
+	if !ok {
+		return 0
+	}
+	slot := 0
+	for i, tok := range h.tokens {
+		// An empty token would let every caller in, so it lets none in.
+		if tok != "" && subtle.ConstantTimeCompare([]byte(got), []byte(tok)) == 1 {
+			slot = i + 1
+		}
+	}
+	return slot
+}
+
+// ownSlot reports whether slot is the one the request's token names, and
+// answers 403 when it is not: a bot may speak only for itself.
+func ownSlot(w http.ResponseWriter, r *http.Request, slot int) bool {
+	if slot != r.Context().Value(slotKey{}).(int) {
+		http.Error(w, "this token is another slot's", http.StatusForbidden)
+		return false
+	}
+	return true
 }
 
 func (h *handler) check(w http.ResponseWriter, r *http.Request) {
 	var req fleetclient.CheckRequest
-	if !decode(w, r, &req) {
+	if !decode(w, r, &req) || !ownSlot(w, r, req.Slot) {
 		return
 	}
 	res, err := h.store.Check(r.Context(), req)
@@ -61,7 +94,7 @@ func (h *handler) check(w http.ResponseWriter, r *http.Request) {
 
 func (h *handler) suppress(w http.ResponseWriter, r *http.Request) {
 	var e fleetclient.Suppression
-	if !decode(w, r, &e) {
+	if !decode(w, r, &e) || !ownSlot(w, r, e.Slot) {
 		return
 	}
 	if _, err := h.store.Suppress(r.Context(), e); err != nil {
@@ -73,7 +106,7 @@ func (h *handler) suppress(w http.ResponseWriter, r *http.Request) {
 
 func (h *handler) claim(w http.ResponseWriter, r *http.Request) {
 	var c fleetclient.Claim
-	if !decode(w, r, &c) {
+	if !decode(w, r, &c) || !ownSlot(w, r, c.Slot) {
 		return
 	}
 	res, err := h.store.Claim(r.Context(), c)

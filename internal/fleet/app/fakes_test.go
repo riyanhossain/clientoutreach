@@ -21,7 +21,9 @@ import (
 	"github.com/riyanhossain/clientoutreach/internal/fleetclient"
 )
 
-const token = "test-fleet-token"
+// tokenOf is the token of the bot in slot. Each bot's differs, so a call
+// with another bot's token is refused as a stranger's would be.
+func tokenOf(slot int) string { return fmt.Sprintf("test-bot-%d-token", slot) }
 
 var start = time.Date(2026, 11, 16, 9, 0, 0, 0, time.UTC)
 
@@ -113,8 +115,10 @@ func (e *engine) controlCalls() []string {
 	return append([]string(nil), e.calls...)
 }
 
-// instance plays one bot's /healthz and /fleet/v1/ routes.
+// instance plays one bot's /healthz and /fleet/v1/ routes. It accepts only
+// its own token and counts the calls that carry another.
 type instance struct {
+	token      string
 	mu         sync.Mutex
 	summary    fleetclient.Summary
 	failing    bool // the summary answers 500
@@ -135,7 +139,7 @@ func (in *instance) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte(`{"ok":true,"version":"test"}`))
 		return
 	}
-	if r.Header.Get("Authorization") != "Bearer "+token {
+	if r.Header.Get("Authorization") != "Bearer "+in.token {
 		in.badTokens++
 		http.Error(w, "unauthorized", http.StatusUnauthorized)
 		return
@@ -219,7 +223,7 @@ func (w *world) serve(h http.Handler) string {
 
 // bot gives slot an instance answering on bot-<slot>:7878.
 func (w *world) bot(slot int) *instance {
-	in := &instance{summary: fleetclient.Summary{Slot: slot, State: "running"}}
+	in := &instance{token: tokenOf(slot), summary: fleetclient.Summary{Slot: slot, State: "running"}}
 	addr := w.serve(in)
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -244,8 +248,11 @@ func (w *world) client() *http.Client {
 }
 
 func (w *world) config() app.Config {
-	return app.Config{Addr: "127.0.0.1:0", APIAddr: "127.0.0.1:0", DataDir: w.dir, Token: token,
-		DockerHost: "tcp://docker-proxy:2375"}
+	cfg := app.Config{Addr: "127.0.0.1:0", APIAddr: "127.0.0.1:0", DataDir: w.dir, DockerHost: "tcp://docker-proxy:2375"}
+	for i := range cfg.Tokens {
+		cfg.Tokens[i] = tokenOf(i + 1)
+	}
+	return cfg
 }
 
 // newApp builds the fleet service against w without running it.

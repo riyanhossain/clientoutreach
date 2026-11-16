@@ -41,12 +41,12 @@ func (a *App) CreateBot(ctx context.Context, name string, goal fleetclient.Goal,
 	if err := a.start(ctx, b); err != nil {
 		return b, fmt.Errorf("bot %d is saved, but its container did not start: %w", slot, err)
 	}
-	if err := a.waitHealthy(ctx, b.Container); err != nil {
+	if err := a.waitHealthy(ctx, slot); err != nil {
 		return b, fmt.Errorf("bot %d is saved and its container started, but it did not become healthy within %v: %w",
 			slot, a.healthWait, err)
 	}
 	c := fleetclient.Configure{Name: name, Goal: goal, Identity: identity, BudgetMicros: budgetMicros, Countries: countries}
-	if err := a.call(ctx, http.MethodPost, b.Container, "/fleet/v1/configure", c, nil); err != nil {
+	if err := a.call(ctx, http.MethodPost, slot, "/fleet/v1/configure", c, nil); err != nil {
 		return b, fmt.Errorf("bot %d is saved and running, but configuring it failed: %w", slot, err)
 	}
 	return b, nil
@@ -65,14 +65,14 @@ func (a *App) StopBot(ctx context.Context, slot int) error {
 // PauseBot sets the paused setting of the bot in slot.
 func (a *App) PauseBot(ctx context.Context, slot int) error {
 	return a.withBot(ctx, slot, func(ctx context.Context, b fleet.Bot) error {
-		return a.call(ctx, http.MethodPost, b.Container, "/fleet/v1/pause", nil, nil)
+		return a.call(ctx, http.MethodPost, b.Slot, "/fleet/v1/pause", nil, nil)
 	})
 }
 
 // ResumeBot clears the paused setting of the bot in slot.
 func (a *App) ResumeBot(ctx context.Context, slot int) error {
 	return a.withBot(ctx, slot, func(ctx context.Context, b fleet.Bot) error {
-		return a.call(ctx, http.MethodPost, b.Container, "/fleet/v1/resume", nil, nil)
+		return a.call(ctx, http.MethodPost, b.Slot, "/fleet/v1/resume", nil, nil)
 	})
 }
 
@@ -114,7 +114,7 @@ func (a *App) everyRunningBot(ctx context.Context, path string) error {
 		if a.containerState(b.Container) != "running" {
 			continue
 		}
-		errs = append(errs, a.call(ctx, http.MethodPost, b.Container, path, nil, nil))
+		errs = append(errs, a.call(ctx, http.MethodPost, b.Slot, path, nil, nil))
 	}
 	return errors.Join(errs...)
 }
