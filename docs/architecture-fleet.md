@@ -135,6 +135,9 @@ func (c *Client) Start(ctx, name string) error
 func (c *Client) Stop(ctx, name string) error
 func (c *Client) Restart(ctx, name string) error
 
+// fleet/app: the main screen is passed in, because fleet/web imports fleet/app
+func (a *App) Run(ctx, screen http.Handler) error
+
 // summary
 func New(db *sql.DB, st *settings.Store, g *safety.Guard, c clock.Clock, file config.Secrets, sec *secrets.Store) *Service // the store wins; file is version 1's fallback
 func (s *Service) Now(ctx) (fleetclient.Summary, error)

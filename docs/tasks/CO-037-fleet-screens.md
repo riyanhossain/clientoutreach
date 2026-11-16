@@ -10,7 +10,7 @@ difficulty: D2
 profile: claude-high
 reviewers: []
 depends_on: [CO-036]
-owns: [internal/fleet/web/**, internal/web/templates/base.html, internal/web/render.go, internal/web/render_test.go, internal/web/origin.go, internal/web/origin_test.go]
+owns: [internal/fleet/web/**, cmd/outreach/fleet.go, cmd/outreach/fleet_test.go, internal/web/templates/base.html, internal/web/render.go, internal/web/render_test.go, internal/web/origin.go, internal/web/origin_test.go]
 ---
 
 ## Context
@@ -20,7 +20,7 @@ The main screen of version 2 answers: is every bot alive, what did each get done
 `internal/fleet/web/`, and the product mark area of the instance's `base.html`.
 
 ## Change
-1. **Server.** `web.New(app *fleetapp.App, …)` with the routes in architecture-fleet §11 except `/welcome` (CO-041), and the same stylesheet and fonts: reuse the instance's embedded static files; do not copy them.
+1. **Server.** In `cmd/outreach/fleet.go`, pass the fleet's screens to `app.Run(ctx, screen)` in place of CO-036's placeholder, and change nothing else in that file. `web.New(app *fleetapp.App, …)` with the routes in architecture-fleet §11 except `/welcome` (CO-041), and the same stylesheet and fonts: reuse the instance's embedded static files; do not copy them.
    - **One gate (invariant 14).** Export the instance's origin middleware as `web.Gate` without changing what it does, and put every fleet route behind it. No fleet handler decides for itself who may see it.
 2. **`GET /`** as `design/out/fleet.html`: the title line with the fleet's one finding, the five-figure strip, the Bots table (one row per bot, a last row offering a free place), "Needs you" across bots, the stack-memory chart for 24 hours, and the Containers table with its total row.
    - Every figure comes from `app.Snapshot()`; totals are summed from the rows shown.
