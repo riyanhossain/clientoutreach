@@ -53,28 +53,44 @@ func (s *Service) classify(ctx context.Context, m message.Message) (verdict, err
 		promptVersion: classifyPromptVersion, model: resp.Model}, nil
 }
 
-// ownText is the part of a reply above the original it quotes, so that
-// words in the bot's own quoted email, such as its opt-out line, are never
-// read as the lead's.
+// ownText is a reply without the original it quotes, so that words in the
+// bot's own quoted email, such as its opt-out line, are never read as the
+// lead's. Quoted lines are dropped wherever they are, so text written below
+// or between them still counts; an Outlook-style "Original Message" quote
+// has no markers, so everything after it is dropped.
 func ownText(body string) string {
 	lines := strings.Split(body, "\n")
-	for i, line := range lines {
-		l := strings.TrimSpace(line)
-		if strings.HasPrefix(l, ">") || strings.HasPrefix(l, "-----Original Message-----") || quoteHeader(lines, i) {
-			return strings.TrimSpace(strings.Join(lines[:i], "\n"))
+	var own []string
+	for i := 0; i < len(lines); i++ {
+		l := strings.TrimSpace(lines[i])
+		if strings.HasPrefix(l, "-----Original Message-----") {
+			break
+		}
+		if n := quoteHeaderLines(lines, i); n > 0 {
+			i += n - 1
+			continue
+		}
+		if !strings.HasPrefix(l, ">") {
+			own = append(own, lines[i])
 		}
 	}
-	return strings.TrimSpace(body)
+	return strings.TrimSpace(strings.Join(own, "\n"))
 }
 
-// quoteHeader reports whether line i starts an "On <date>, <name> wrote:"
-// header, which mail clients often wrap onto a second line.
-func quoteHeader(lines []string, i int) bool {
+// quoteHeaderLines returns how many lines, from line i, an "On <date>,
+// <name> wrote:" header takes: mail clients often wrap it onto a second
+// line. It returns 0 when line i starts no such header.
+func quoteHeaderLines(lines []string, i int) int {
 	l := strings.TrimSpace(lines[i])
-	if !strings.HasPrefix(l, "On ") {
-		return false
+	switch {
+	case !strings.HasPrefix(l, "On "):
+		return 0
+	case strings.HasSuffix(l, "wrote:"):
+		return 1
+	case i+1 < len(lines) && strings.HasSuffix(strings.TrimSpace(lines[i+1]), "wrote:"):
+		return 2
 	}
-	return strings.HasSuffix(l, "wrote:") || (i+1 < len(lines) && strings.HasSuffix(strings.TrimSpace(lines[i+1]), "wrote:"))
+	return 0
 }
 
 // isStopRequest reports whether text is just "stop" or contains a stop
