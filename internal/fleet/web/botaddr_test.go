@@ -17,7 +17,7 @@ import (
 func TestMainScreenRefusesBotAddresses(t *testing.T) {
 	app := &fakeApp{slots: []fleetapp.Slot{live(1, "Accounting firm leads", nil)}, samples: map[string][]fleet.Sample{},
 		bot: netip.MustParseAddr("172.21.0.3")}
-	h := web.New(app, clock.NewFake(now))
+	h := web.New(app, clock.NewFake(now), web.Keys{}, nil)
 
 	tests := []struct {
 		name, remote, path string

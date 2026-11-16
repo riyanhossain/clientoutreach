@@ -9,12 +9,12 @@ If a task file and this document disagree, this document wins; tell the coordina
 ```
  Mac (Docker Compose)                                          rented server
  ┌───────────────────────────────────────────────────────┐     ┌──────────────┐
- │  fleet  ── main screen 127.0.0.1:7878                  │     │ mail server  │
+ │  fleet  ── every screen: 127.0.0.1:7878, 7801…7805     │     │ mail server  │
  │    │       shared lists, bot register, resource samples│     │ (R3)         │
  │    │ internal API :7870          Docker Engine API     │     └──────▲───────┘
  │    ▼                                  ▲                │            │ SMTP/IMAP
  │  bot-1 … bot-5   each: the version 1 service,          │────────────┘
- │    own database, own secrets, 127.0.0.1:7801…7805      │
+ │    own database, own secrets, screen via the fleet     │
  │  docker-proxy    limits what fleet may ask Docker      │
  └───────────────────────────────────────────────────────┘
 ```
@@ -33,6 +33,8 @@ If a task file and this document disagree, this document wins; tell the coordina
 | `OUTREACH_FLEET_URL` | instance | Base URL of the fleet's internal API, for example `http://fleet:7870` | unset |
 | `OUTREACH_FLEET_TOKEN` | instance | This bot's own bearer token for calls between it and the fleet (Compose gives `bot-N` the value of `OUTREACH_BOT_N_TOKEN`) | unset |
 | `OUTREACH_BOT_1_TOKEN` … `OUTREACH_BOT_5_TOKEN` | fleet | Each bot's own token; the fleet holds all five, a bot only its own | unset |
+| `OUTREACH_OWNER_KEY` | both | This service's own owner key (§3, invariant 14). Set, every screen needs it; unset, as in version 1, none does. Compose gives the fleet the value of `OUTREACH_FLEET_OWNER_KEY` and `bot-N` the value of `OUTREACH_BOT_N_OWNER_KEY`; the fleet refuses to start without it | unset |
+| `OUTREACH_BOT_1_OWNER_KEY` … `OUTREACH_BOT_5_OWNER_KEY` | fleet | Each bot's owner key, which the fleet sends to that bot's dashboard; the fleet holds all five and refuses to start without any of them, a bot holds only its own | unset |
 | `OUTREACH_FLEET_ADDR` | fleet | Main screen | `127.0.0.1:7878` |
 | `OUTREACH_FLEET_API_ADDR` | fleet | Internal API, reachable only on the Compose network | `0.0.0.0:7870` |
 | `OUTREACH_FLEET_PUBLIC_URL` | instance | The fleet's main screen as the owner's browser reaches it, for the "All bots" link | `http://127.0.0.1:7878/` |
@@ -44,7 +46,9 @@ If a task file and this document disagree, this document wins; tell the coordina
 
 **Standalone mode.** An instance with no `OUTREACH_FLEET_URL` behaves exactly as version 1. Every fleet feature in an instance is switched on by that variable.
 
-**Ports on the Mac**, all bound to `127.0.0.1` only: the fleet on `7878`; bot *n* on `7800 + n`. Inside its container every instance listens on `7878`.
+**Ports on the Mac**, all bound to `127.0.0.1` only and all published by the fleet: the main screen on `7878`; bot *n*'s dashboard on `7800 + n`, which the fleet passes to that bot (§3). No bot publishes a port. Inside its container every instance, and the fleet's screens, listen on `7878`.
+
+**`.env`**, written by `install.sh` and kept on a re-run, which only adds what is missing: `TZ`, `OUTREACH_BOT_1_TOKEN` … `OUTREACH_BOT_5_TOKEN`, `OUTREACH_FLEET_OWNER_KEY` and `OUTREACH_BOT_1_OWNER_KEY` … `OUTREACH_BOT_5_OWNER_KEY`, each token and key 32 random bytes in hex.
 
 ## 3. Containers
 
@@ -59,8 +63,10 @@ If a task file and this document disagree, this document wins; tell the coordina
 - All five bot containers are defined. The fleet stops the containers of empty slots and starts one when a bot is created in its slot.
 - Each bot's secrets file is mounted read-only from `./secrets/bot-N.env` on the Mac to the path in `OUTREACH_SECRETS`.
 - Every service restarts unless stopped.
-- **Networks.** `control` joins `fleet` and `docker-proxy` only. Each bot has its own network, `bot-N-net`, shared only with `fleet`. A bot reaches the fleet's internal API and the internet, never another bot or the Docker proxy (invariants 11 and 12). Networks are defence in depth, not the boundary: on Docker Desktop and OrbStack a container can reach the host's `127.0.0.1`-published ports through `host.docker.internal`, with any `Host` it likes. Bots are kept apart by credentials: each bot holds only its own token (CO-043), and every dashboard needs an owner key that only the owner's browser holds (CO-044).
-- **The fleet's main screen refuses bots.** The fleet joins every `bot-N-net`, so its main screen is reachable from bots, where a forged `Host` and `Origin` would pass `web.Gate`. The main screen therefore answers 403 to any request whose source address belongs to a bot container (from the Docker listing; `fleet/app.IsBotAddr`). Published-port traffic never comes from a bot's address, and every bot service drops all capabilities (`cap_drop: [ALL]`), so a bot cannot forge its source address.
+- **Networks.** `control` joins `fleet` and `docker-proxy` only. Each bot has its own network, `bot-N-net`, shared only with `fleet`. A bot reaches the fleet's internal API and the internet, never another bot or the Docker proxy (invariants 11 and 12). Networks are defence in depth, not the boundary: on Docker Desktop and OrbStack a container can reach the host's `127.0.0.1`-published ports through `host.docker.internal`, with any `Host` it likes. Bots are kept apart by credentials: each bot holds only its own token (CO-043), and every screen needs the fleet's owner key, which only the owner's browser holds (CO-044).
+- **Only the fleet receives the owner's browser (CO-044).** A browser sends a host's cookies to every port of that host (RFC 6265bis §8.5), and every `*.localhost` name resolves to this machine, so any service that answered the browser on some port would collect its keys. Compose therefore publishes `127.0.0.1:7878` and `127.0.0.1:7801` … `7805` all on the fleet's one listener, and no bot publishes a port. The fleet tells the screens apart by the port in `Host`: `780n` goes to bot *n*'s dashboard at `http://bot-n:7878`, anything else to the main screen. On a bot's port the fleet answers `/healthz` itself, never passes on `/fleet/v1/` (404), keeps the browser's `Host` and `Origin` so the bot's own `web.Gate` judges them as before, drops the browser's `Cookie` and sends `outreach_owner=<bot n's key>` instead, drops `Set-Cookie` from the bot's answer, and shows "This bot is stopped. Start it from the fleet." when the bot does not answer.
+- **The owner key.** The browser holds one credential: the cookie `outreach_owner` (`web.OwnerCookie`) holding the fleet's key, `HttpOnly`, `SameSite=Strict`, `Path=/`, for 400 days. It gets it from the one link `install.sh` prints, `http://127.0.0.1:7878/?key=<OUTREACH_FLEET_OWNER_KEY>`, which `scripts/fleet/open.sh` prints again: on a `GET` with `key`, `web.Gate` sets the cookie when the key is right (a constant-time compare) and answers 303 to the same path and query without it. The cookie opens every port, all of them the fleet's, and "Open its dashboard" carries no key. A bot sees only its own key, from the fleet; a bot reaching the published ports through `host.docker.internal` with a forged `Host` holds no key that opens a screen. Without the key the page says, in plain words, how to get the link again.
+- **The fleet's screens refuse bots.** The fleet joins every `bot-N-net`, so its listener is reachable from bots, where a forged `Host` and `Origin` would pass the loopback and same-origin rules. On every port it therefore answers 403 to any request whose source address belongs to a bot container (from the Docker listing; `fleet/app.IsBotAddr`). Published-port traffic never comes from a bot's address, and every bot service drops all capabilities (`cap_drop: [ALL]`), so a bot cannot forge its source address.
 - Later releases add containers with roles `service` (search, page reading, publishing) and `env` (browsers).
 
 ## 4. Packages
@@ -147,7 +153,13 @@ func (a *App) Samples(ctx, container string, since time.Time) ([]fleet.Sample, e
 func TargetCountries() []Country
 
 // fleet/web: App is a small interface declared here (the app methods the screens use), satisfied by *fleet/app.App
-func New(app App, c clock.Clock) http.Handler // also answers GET /healthz with 200 {"ok":true} for the image's HEALTHCHECK
+func New(app App, c clock.Clock, keys Keys, rt http.RoundTripper) http.Handler // also answers GET /healthz with 200 {"ok":true} for the image's HEALTHCHECK;
+// on ports 7801…7805 it passes the owner's requests to that bot's dashboard through rt (§3)
+type Keys struct { Fleet string; Bots [5]string } // OUTREACH_OWNER_KEY and OUTREACH_BOT_N_OWNER_KEY
+
+// web (instance and fleet): the one gate (invariant 14); web.Deps also gains OwnerKey string, from OUTREACH_OWNER_KEY
+func Gate(key string, next http.Handler) http.Handler
+const OwnerCookie = "outreach_owner"
 
 // web (instance): web.Deps also gains FleetPublicURL string, set only when OUTREACH_FLEET_URL is set
 // (from OUTREACH_FLEET_PUBLIC_URL, default http://127.0.0.1:7878/); the frame shows the bot's name and "All bots" only then.
@@ -322,7 +334,7 @@ These join architecture §9.
 11. **Bots are strangers.** A bot's database, secrets and network identity are never read by another bot; the fleet reads counts only. No bot holds a credential that opens another bot or the fleet's screens.
 12. **The fleet controls containers through the proxy only**, and only containers carrying an `outreach.role` label.
 13. **Everything still binds to the machine itself.** Published ports are on `127.0.0.1`; the internal API is not published at all.
-14. **One gate.** Every screen of the fleet and of every instance passes through one exported middleware, `web.Gate` (today: this machine only, and same-origin for changes). Running the product on a rented server later replaces that one function with a sign-in; no handler makes its own decision about who may see it.
+14. **One gate.** Every screen of the fleet and of every instance passes through one exported middleware, `web.Gate(key, next)`: this machine only, the owner's key when one is set (the `outreach_owner` cookie, §3), same-origin for changes, and never framed (`X-Frame-Options: DENY`, `Content-Security-Policy: frame-ancestors 'none'`). Running the product on a rented server later replaces that one function with a sign-in; no handler makes its own decision about who may see it.
 15. **Guardrails are not settings.** No screen, file, variable or flag turns off the opt-out line, the do-not-contact lists, the caps, the country rules or the stop-on-challenge rule.
 
 ## 11. Fleet screens
@@ -342,7 +354,7 @@ Served by `fleet/web` on `OUTREACH_FLEET_ADDR`, with the same origin rule as an 
 
 An instance adds one screen for its keys and senders: `GET /settings/connections`, `POST /settings/connections/model`, `POST /settings/connections/model/test`, `POST /settings/connections/mailboxes`, `POST /settings/connections/mailboxes/{id}/test` (design file `connections.html`).
 
-"Open its dashboard" links to the bot's own address, `http://127.0.0.1:780N/`. An instance in a fleet shows its bot's name under the product mark and an "All bots" link to the fleet's address.
+"Open its dashboard" links to the bot's own address, `http://127.0.0.1:780N/`, which the fleet answers and passes to that bot (§3); the link carries no key. An instance in a fleet shows its bot's name under the product mark and an "All bots" link to the fleet's address.
 
 ## 12. Upgrading from version 1
 

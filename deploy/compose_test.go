@@ -33,6 +33,7 @@ type service struct {
 type port struct {
 	HostIP    string `json:"host_ip"`
 	Published string `json:"published"`
+	Target    int    `json:"target"`
 }
 
 type volume struct {
@@ -42,8 +43,9 @@ type volume struct {
 }
 
 // problems lists every way cfg breaks invariants 11 to 13: a port published
-// beyond loopback, a privileged service, a bot without its own /data volume,
-// or a bot sharing a network with another bot or with docker-proxy.
+// beyond loopback, a bot publishing a port of its own, a privileged service,
+// a bot without its own /data volume, or a bot sharing a network with another
+// bot or with docker-proxy.
 func problems(cfg composeConfig) []string {
 	var out []string
 	for _, name := range slices.Sorted(maps.Keys(cfg.Services)) {
@@ -61,6 +63,12 @@ func problems(cfg composeConfig) []string {
 		}
 		if s.Labels["outreach.role"] == "bot" {
 			out = append(out, botProblems(cfg, name)...)
+		}
+		// Every port of 127.0.0.1 shares the browser's cookies, so only the
+		// fleet, which holds every owner key, may receive the browser's
+		// requests (architecture-fleet §3).
+		if s.Labels["outreach.role"] == "bot" && len(s.Ports) > 0 {
+			out = append(out, name+" publishes a port; the fleet publishes the bots' ports")
 		}
 	}
 	return out
@@ -104,6 +112,10 @@ const sharedToken = "old-shared-token"
 
 func botToken(slot int) string { return fmt.Sprintf("compose-bot-%d-token", slot) }
 
+const fleetOwnerKey = "compose-fleet-owner-key"
+
+func botOwnerKey(slot int) string { return fmt.Sprintf("compose-bot-%d-owner-key", slot) }
+
 // loadCompose reads docker-compose.yml as Compose does, with .env holding a
 // time zone, each bot's own token and an older install's shared token.
 func loadCompose(t *testing.T) composeConfig {
@@ -112,9 +124,10 @@ func loadCompose(t *testing.T) composeConfig {
 		t.Skip("docker is not installed; CI runs this test")
 	}
 	cmd := exec.Command("docker", "compose", "--project-directory", "..", "-f", "../docker-compose.yml", "config", "--format", "json")
-	cmd.Env = append(os.Environ(), "TZ=UTC", "OUTREACH_FLEET_TOKEN="+sharedToken)
+	cmd.Env = append(os.Environ(), "TZ=UTC", "OUTREACH_FLEET_TOKEN="+sharedToken, "OUTREACH_FLEET_OWNER_KEY="+fleetOwnerKey)
 	for slot := 1; slot <= 5; slot++ {
-		cmd.Env = append(cmd.Env, fmt.Sprintf("OUTREACH_BOT_%d_TOKEN=%s", slot, botToken(slot)))
+		cmd.Env = append(cmd.Env, fmt.Sprintf("OUTREACH_BOT_%d_TOKEN=%s", slot, botToken(slot)),
+			fmt.Sprintf("OUTREACH_BOT_%d_OWNER_KEY=%s", slot, botOwnerKey(slot)))
 	}
 	out, err := cmd.Output()
 	if err != nil {
@@ -145,15 +158,15 @@ func safeConfig() composeConfig {
 	bot := func(n string) service {
 		return service{
 			Labels:   map[string]string{"outreach.role": "bot"},
-			Ports:    []port{{HostIP: "127.0.0.1", Published: "780" + n}},
 			Volumes:  []volume{{Type: "volume", Source: "bot-" + n + "-data", Target: "/data"}},
 			Networks: map[string]any{"bot-" + n + "-net": nil},
 		}
 	}
 	return composeConfig{Services: map[string]service{
 		"fleet": {
-			Labels:   map[string]string{"outreach.role": "fleet"},
-			Ports:    []port{{HostIP: "127.0.0.1", Published: "7878"}},
+			Labels: map[string]string{"outreach.role": "fleet"},
+			Ports: []port{{HostIP: "127.0.0.1", Published: "7878"}, {HostIP: "127.0.0.1", Published: "7801"},
+				{HostIP: "127.0.0.1", Published: "7802"}},
 			Volumes:  []volume{{Type: "volume", Source: "fleet-data", Target: "/data"}},
 			Networks: map[string]any{"control": nil, "bot-1-net": nil, "bot-2-net": nil},
 		},
@@ -177,7 +190,10 @@ func TestComposeChecksCatchEveryUnsafeChange(t *testing.T) {
 		change func(c composeConfig)
 		want   string
 	}{
-		{"port on every address", func(c composeConfig) { c.Services["bot-1"].Ports[0].HostIP = "0.0.0.0" }, `bot-1 publishes 7801 on "0.0.0.0"`},
+		{"port on every address", func(c composeConfig) { c.Services["fleet"].Ports[1].HostIP = "0.0.0.0" }, `fleet publishes 7801 on "0.0.0.0"`},
+		{"bot publishing its own port", func(c composeConfig) {
+			edit(c, "bot-1", func(s *service) { s.Ports = []port{{HostIP: "127.0.0.1", Published: "7801"}} })
+		}, "bot-1 publishes a port"},
 		{"port with no address", func(c composeConfig) { c.Services["fleet"].Ports[0].HostIP = "" }, `fleet publishes 7878 on ""`},
 		{"privileged service", func(c composeConfig) { edit(c, "fleet", func(s *service) { s.Privileged = true }) }, "fleet is privileged"},
 		{"added capability", func(c composeConfig) { edit(c, "bot-2", func(s *service) { s.CapAdd = []string{"NET_ADMIN"} }) }, "bot-2 is privileged"},
@@ -220,6 +236,46 @@ func TestComposeGivesEachBotOnlyItsOwnToken(t *testing.T) {
 		}
 		if !maps.Equal(got, want[name]) {
 			t.Errorf("%s gets the tokens %v, want %v", name, got, want[name])
+		}
+	}
+}
+
+// The owner's browser reaches every screen through the fleet's one listener:
+// the main screen on 7878 and bot n's dashboard on 7800+n.
+func TestComposePublishesEveryScreenOnTheFleet(t *testing.T) {
+	cfg := loadCompose(t)
+	var got []string
+	for _, p := range cfg.Services["fleet"].Ports {
+		got = append(got, fmt.Sprintf("%s:%s:%d", p.HostIP, p.Published, p.Target))
+	}
+	want := []string{"127.0.0.1:7878:7878", "127.0.0.1:7801:7878", "127.0.0.1:7802:7878", "127.0.0.1:7803:7878",
+		"127.0.0.1:7804:7878", "127.0.0.1:7805:7878"}
+	if !slices.Equal(got, want) {
+		t.Errorf("the fleet publishes %v, want %v", got, want)
+	}
+}
+
+// Each service gets only its own owner key; the fleet also holds each bot's,
+// to pass to that bot's dashboard.
+func TestComposeGivesEachServiceOnlyItsOwnOwnerKey(t *testing.T) {
+	cfg := loadCompose(t)
+	isKey := map[string]bool{fleetOwnerKey: true}
+	want := map[string]map[string]string{"fleet": {"OUTREACH_OWNER_KEY": fleetOwnerKey}}
+	for slot := 1; slot <= 5; slot++ {
+		isKey[botOwnerKey(slot)] = true
+		want["fleet"][fmt.Sprintf("OUTREACH_BOT_%d_OWNER_KEY", slot)] = botOwnerKey(slot)
+		want[fmt.Sprintf("bot-%d", slot)] = map[string]string{"OUTREACH_OWNER_KEY": botOwnerKey(slot)}
+	}
+
+	for _, name := range slices.Sorted(maps.Keys(cfg.Services)) {
+		got := map[string]string{}
+		for key, value := range cfg.Services[name].Environment {
+			if isKey[value] || strings.Contains(key, "OWNER_KEY") {
+				got[key] = value
+			}
+		}
+		if !maps.Equal(got, want[name]) {
+			t.Errorf("%s gets the owner keys %v, want %v", name, got, want[name])
 		}
 	}
 }

@@ -1,6 +1,7 @@
 package deploy
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -21,6 +22,22 @@ func tokens(env string) (slots string, values []string) {
 }
 
 func newToken(v string) bool { return regexp.MustCompile(`^[0-9a-f]{64}$`).MatchString(v) }
+
+// ownerKeyLine is one service's owner key in .env: FLEET, or BOT_n.
+var ownerKeyLine = regexp.MustCompile(`(?m)^OUTREACH_(FLEET|BOT_[1-5])_OWNER_KEY=(.*)$`)
+
+// ownerKeys returns the services and values of env's owner keys, in order.
+func ownerKeys(env string) (services []string, values []string) {
+	for _, m := range ownerKeyLine.FindAllStringSubmatch(env, -1) {
+		services = append(services, m[1])
+		values = append(values, m[2])
+	}
+	return services, values
+}
+
+// ownerLink is the link install.sh and open.sh print: the main screen with
+// the fleet's owner key, which the fleet exchanges for a cookie.
+var ownerLink = regexp.MustCompile(`http://127\.0\.0\.1:7878/\?key=([0-9a-f]{64})`)
 
 func TestInstallScriptIsPortable(t *testing.T) {
 	tests := []struct {
@@ -51,8 +68,8 @@ func TestInstallScriptIsPortable(t *testing.T) {
 		t.Run(uname+" installs", func(t *testing.T) {
 			s := newScript(t, "install.sh", uname, true)
 			out, ok := s.run()
-			if !ok || !strings.Contains(out, "Open http://127.0.0.1:7878 in your browser.") {
-				t.Fatalf("install.sh failed or printed no address:\n%s", out)
+			if !ok || !ownerLink.MatchString(out) {
+				t.Fatalf("install.sh failed or printed no link:\n%s", out)
 			}
 		})
 	}
@@ -80,6 +97,16 @@ func TestInstallTwiceCreatesEachFileOnceAndKeepsVolumes(t *testing.T) {
 	}
 	if strings.Contains(env, "OUTREACH_FLEET_TOKEN") {
 		t.Error("a new .env holds a token shared by every bot")
+	}
+	services, keys := ownerKeys(env)
+	if strings.Join(services, " ") != "FLEET BOT_1 BOT_2 BOT_3 BOT_4 BOT_5" {
+		t.Fatalf(".env has owner keys for %v, want the fleet's and each bot's", services)
+	}
+	for i, v := range keys {
+		if !newToken(v) || seen[v] {
+			t.Errorf("%s's owner key is not 64 new hex digits", services[i])
+		}
+		seen[v] = true
 	}
 	s.write(s.repo+"/secrets/bot-2.env", "KEY=kept\n")
 	if out, ok := s.run(); !ok {
@@ -174,5 +201,58 @@ func TestUninstallRemovesContainersAndKeepsVolumes(t *testing.T) {
 	calls := strings.Join(s.calls(), "\n")
 	if !strings.Contains(calls, "compose down\n") || strings.Contains(calls, "down -v") || strings.Contains(calls, "--volumes") || strings.Contains(calls, "volume rm") {
 		t.Errorf("calls = %q, want compose down without removing volumes", calls)
+	}
+}
+
+// The one link the owner opens carries the fleet's own key: never a bot's.
+func TestInstallPrintsTheOwnersLinkWithTheFleetsKey(t *testing.T) {
+	s := newScript(t, "install.sh", "Darwin", true)
+	out, ok := s.run()
+	if !ok {
+		t.Fatalf("install.sh failed:\n%s", out)
+	}
+	services, keys := ownerKeys(s.read(".env"))
+	m := ownerLink.FindStringSubmatch(out)
+	if m == nil || len(services) == 0 || services[0] != "FLEET" || m[1] != keys[0] {
+		t.Fatalf("install.sh printed %q, want the link with the fleet's owner key", out)
+	}
+	for _, k := range keys[1:] {
+		if strings.Contains(out, k) {
+			t.Errorf("install.sh printed a bot's owner key:\n%s", out)
+		}
+	}
+	if !strings.Contains(out, "sh scripts/fleet/open.sh") {
+		t.Errorf("install.sh did not say how to print the link again:\n%s", out)
+	}
+}
+
+// An install from before owner keys gains them on its next run, and keeps
+// every line it already had.
+func TestInstallAddsMissingOwnerKeysAndKeepsTheRest(t *testing.T) {
+	s := newScript(t, "install.sh", "Linux", true)
+	older := "TZ=Europe/Berlin\n"
+	for n := 1; n <= 5; n++ {
+		older += fmt.Sprintf("OUTREACH_BOT_%d_TOKEN=%s\n", n, strings.Repeat(fmt.Sprintf("%d", n), 64))
+	}
+	older += "OUTREACH_BOT_3_OWNER_KEY=" + strings.Repeat("ef", 32) + "\n"
+	if err := os.WriteFile(filepath.Join(s.repo, ".env"), []byte(older), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if out, ok := s.run(); !ok {
+		t.Fatalf("install.sh failed:\n%s", out)
+	}
+
+	env := s.read(".env")
+	if !strings.HasPrefix(env, older) {
+		t.Fatalf(".env = %q; install.sh changed what it already held", env)
+	}
+	services, keys := ownerKeys(strings.TrimPrefix(env, older))
+	if strings.Join(services, " ") != "FLEET BOT_1 BOT_2 BOT_4 BOT_5" {
+		t.Fatalf("install.sh added owner keys for %v, want the fleet and bots 1, 2, 4 and 5", services)
+	}
+	for _, v := range keys {
+		if !newToken(v) {
+			t.Errorf("an added owner key %q is not 64 hex digits", v)
+		}
 	}
 }
