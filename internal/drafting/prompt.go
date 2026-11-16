@@ -154,6 +154,11 @@ func problems(r draftReply, steps []campaign.Step, p settings.OwnerProfile, lead
 			out = append(out, fmt.Sprintf("step %d: subject is empty", s.StepNo))
 		case utf8.RuneCountInString(subject) > maxSubjectChars:
 			out = append(out, fmt.Sprintf("step %d: subject is over %d characters", s.StepNo, maxSubjectChars))
+		default:
+			// The subject is sent too, so it may state no more than the body may.
+			for _, problem := range message.Validate(subject, p, leadWebsite) {
+				out = append(out, fmt.Sprintf("step %d: subject: %s", s.StepNo, problem))
+			}
 		}
 		for _, problem := range message.Validate(s.Body, p, leadWebsite) {
 			out = append(out, fmt.Sprintf("step %d: %s", s.StepNo, problem))

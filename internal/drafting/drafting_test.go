@@ -240,8 +240,10 @@ func TestBadSubjectsAreRejected(t *testing.T) {
 	cases := map[string]struct {
 		subject, problem string
 	}{
-		"empty":    {"", "step 2: subject is empty"},
-		"too long": {strings.Repeat("s", 81), "step 2: subject is over 80 characters"},
+		"empty":          {"", "step 2: subject is empty"},
+		"too long":       {strings.Repeat("s", 81), "step 2: subject is over 80 characters"},
+		"invented price": {"A new site for $499", "step 2: subject: body states a price that is not in the profile: $499"},
+		"unknown link":   {"See https://unknown.example.org", "step 2: subject: body links to https://unknown.example.org"},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
