@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"unicode"
 
 	"github.com/riyanhossain/clientoutreach/internal/channel"
 	"github.com/riyanhossain/clientoutreach/internal/channel/email"
@@ -40,6 +41,16 @@ func onlySent(t *testing.T, srv *emailtest.Servers) (emailtest.RawMessage, *mail
 	return sent[0], m
 }
 
+// assertFrom checks that m's From line decodes to the one address addr with
+// the display name name.
+func assertFrom(t *testing.T, m *mail.Message, name, addr string) {
+	t.Helper()
+	from, err := m.Header.AddressList("From")
+	if err != nil || len(from) != 1 || from[0].Name != name || from[0].Address != addr {
+		t.Errorf("From = %q (%v), want %q <%s>", m.Header.Get("From"), err, name, addr)
+	}
+}
+
 func TestSendProducesExpectedHeadersAndPlainText(t *testing.T) {
 	srv := emailtest.NewServers(t)
 	cfg := srv.Config
@@ -56,10 +67,7 @@ func TestSendProducesExpectedHeadersAndPlainText(t *testing.T) {
 	if raw.From != cfg.Address || !slices.Equal(raw.To, []string{"lead@example.com"}) {
 		t.Errorf("envelope = %q -> %q, want %q -> [lead@example.com]", raw.From, raw.To, cfg.Address)
 	}
-	from, err := m.Header.AddressList("From")
-	if err != nil || len(from) != 1 || from[0].Name != "Example Owner" || from[0].Address != cfg.Address {
-		t.Errorf("From = %q (%v), want Example Owner <%s>", m.Header.Get("From"), err, cfg.Address)
-	}
+	assertFrom(t, m, "Example Owner", cfg.Address)
 	if got := m.Header.Get("To"); got != "lead@example.com" {
 		t.Errorf("To = %q, want lead@example.com", got)
 	}
@@ -100,6 +108,60 @@ func TestSendProducesExpectedHeadersAndPlainText(t *testing.T) {
 	}
 }
 
+func TestSendUsesFromName(t *testing.T) {
+	srv := emailtest.NewServers(t) // its config names Example Owner, which FromName overrides
+	o := firstContact()
+	o.FromName = "Pat Example"
+
+	if _, err := email.New(srv.Config).Send(t.Context(), o); err != nil {
+		t.Fatalf("Send: %v", err)
+	}
+
+	_, m := onlySent(t, srv)
+	assertFrom(t, m, "Pat Example", srv.Config.Address)
+}
+
+func TestSendEncodesNonASCIIFromName(t *testing.T) {
+	for _, name := range []string{"Zoë Example", `Zoë "Zo" O'Example`} {
+		t.Run(name, func(t *testing.T) {
+			srv := emailtest.NewServers(t)
+			o := firstContact()
+			o.FromName = name
+
+			if _, err := email.New(srv.Config).Send(t.Context(), o); err != nil {
+				t.Fatalf("Send: %v", err)
+			}
+
+			_, m := onlySent(t, srv)
+			if raw := m.Header.Get("From"); strings.ContainsFunc(raw, func(r rune) bool { return r > unicode.MaxASCII }) {
+				t.Errorf("From = %q, want the name RFC 2047 encoded as 7-bit ASCII", raw)
+			}
+			assertFrom(t, m, name, srv.Config.Address)
+		})
+	}
+}
+
+func TestSendFallsBackToConfigOwnerNameThenBareAddress(t *testing.T) {
+	cases := []struct{ name, ownerName, want string }{
+		{"config owner name", "Example Owner", "Example Owner"},
+		{"bare address", "", ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := emailtest.NewServers(t)
+			cfg := srv.Config
+			cfg.OwnerName = tc.ownerName
+
+			if _, err := email.New(cfg).Send(t.Context(), firstContact()); err != nil {
+				t.Fatalf("Send: %v", err)
+			}
+
+			_, m := onlySent(t, srv)
+			assertFrom(t, m, tc.want, cfg.Address)
+		})
+	}
+}
+
 func TestReplySetsInReplyToAndReferences(t *testing.T) {
 	srv := emailtest.NewServers(t)
 	o := firstContact()
@@ -132,6 +194,7 @@ func TestSendRejectsHeaderInjection(t *testing.T) {
 			o.References = []string{"a@example.com\rBcc: x@example.com"}
 		}},
 		{"owner name", func(cfg *email.Config, _ *channel.Outbound) { cfg.OwnerName = "Owner\nBcc: x@example.com" }},
+		{"from name", func(_ *email.Config, o *channel.Outbound) { o.FromName = "Owner\nBcc: x@example.com" }},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

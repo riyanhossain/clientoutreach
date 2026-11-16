@@ -2,6 +2,7 @@ package sequence_test
 
 import (
 	"errors"
+	"net/mail"
 	"strings"
 	"testing"
 	"time"
@@ -9,6 +10,7 @@ import (
 	"github.com/riyanhossain/clientoutreach/internal/message"
 	"github.com/riyanhossain/clientoutreach/internal/notify"
 	"github.com/riyanhossain/clientoutreach/internal/safety"
+	"github.com/riyanhossain/clientoutreach/internal/settings"
 )
 
 func TestRefreshFindingAReplyPreventsTheSend(t *testing.T) {
@@ -255,6 +257,62 @@ func TestMessageCancelledAfterTheEnrollmentCheckIsNotSent(t *testing.T) {
 	e.clock.Advance(5 * time.Minute)
 	if open, err := e.guard.Unresolved(t.Context()); err != nil || len(open) != 0 {
 		t.Errorf("unresolved sends = %v (%v), want none: the intent must be closed as failed", open, err)
+	}
+}
+
+func TestMessageSendUsesProfileNameAtSendTime(t *testing.T) {
+	e := newEnv(t)
+	s := e.approvedSequence(t, "smile")
+	rename := func(name string) {
+		t.Helper()
+		if err := e.settings.SetProfile(t.Context(), settings.OwnerProfile{Name: name}); err != nil {
+			t.Fatalf("saving the profile: %v", err)
+		}
+	}
+	rename("Pat Example")
+	e.schedule(t, s.steps[0], t0)
+	e.mustSend(t, s.steps[0])
+
+	// The owner edits the profile in the dashboard while the app runs.
+	rename("Zoë Example")
+	e.clock.Advance(4 * 24 * time.Hour)
+	e.schedule(t, s.steps[1], e.clock.Now())
+	e.mustSend(t, s.steps[1])
+
+	sent := e.mail.Sent()
+	if len(sent) != 2 {
+		t.Fatalf("the server received %d messages, want 2", len(sent))
+	}
+	for i, want := range []string{"Pat Example", "Zoë Example"} {
+		from, err := mail.ParseAddress(header(t, sent[i], "From"))
+		if err != nil || from.Name != want {
+			t.Errorf("step %d is from %q (%v), want the name %q", i+1, header(t, sent[i], "From"), err, want)
+		}
+	}
+}
+
+func TestUnreadableProfileSendsNothing(t *testing.T) {
+	e := newEnv(t)
+	s := e.approvedSequence(t, "smile")
+	e.schedule(t, s.steps[0], t0)
+	e.exec(t, `INSERT INTO settings (key, value_json, updated_at) VALUES ('owner_profile', '"not a profile"', 0)`)
+
+	if err := e.send(t, s.steps[0]); err == nil {
+		t.Error("message.send returned nil, want an error so the queue retries it")
+	}
+
+	if n := len(e.mail.Sent()); n != 0 {
+		t.Errorf("the server received %d messages, want 0", n)
+	}
+	if m := e.message(t, s.steps[0]); m.Status != message.StatusScheduled {
+		t.Errorf("step 1 is %q, want still scheduled", m.Status)
+	}
+	var ledgerRows int
+	if err := e.db.QueryRow(`SELECT COUNT(*) FROM send_ledger WHERE message_id = ?`, s.steps[0]).Scan(&ledgerRows); err != nil {
+		t.Fatalf("reading the ledger: %v", err)
+	}
+	if ledgerRows != 0 {
+		t.Errorf("the ledger has %d rows for step 1, want 0: nothing was begun", ledgerRows)
 	}
 }
 

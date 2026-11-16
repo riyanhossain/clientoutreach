@@ -22,12 +22,12 @@ import (
 // maxFailures is how many definite send failures end a message.
 const maxFailures = 3
 
-// HandleSend runs message.send {message_id}: it re-reads the mailbox, asks
-// the guard, records the intent, sends, and records the outcome. It returns
-// an error only when nothing was sent, such as when the mailbox could not be
-// re-read. Every outcome of the send itself returns nil, because the queue
-// must never retry a send blindly: a definite failure is retried here an
-// hour later, and an unknown outcome is left for the owner.
+// HandleSend runs message.send {message_id}: it re-reads the mailbox and the
+// owner's name, asks the guard, records the intent, sends, and records the
+// outcome. It returns an error only when nothing was sent, such as when the
+// mailbox could not be re-read. Every outcome of the send itself returns nil,
+// because the queue must never retry a send blindly: a definite failure is
+// retried here an hour later, and an unknown outcome is left for the owner.
 func (r *Runner) HandleSend(ctx context.Context, payload json.RawMessage) error {
 	var p sendPayload
 	if err := json.Unmarshal(payload, &p); err != nil {
@@ -51,6 +51,13 @@ func (r *Runner) HandleSend(ctx context.Context, payload json.RawMessage) error 
 	if ok, err := r.enrolled(ctx, m); err != nil || !ok {
 		return err
 	}
+	// Read on every send, not once at startup, because the owner edits the
+	// profile in the dashboard while the app runs. Failing here, before the
+	// guard records an intent, leaves nothing for the owner to resolve.
+	profile, err := r.settings.Profile(ctx)
+	if err != nil {
+		return fmt.Errorf("reading the owner profile before sending message %d: %w", m.ID, err)
+	}
 	s := safety.Send{Channel: m.Channel, Action: action(m), LeadID: m.LeadID, MessageID: m.ID, To: m.To}
 	d, err := r.guard.Authorize(ctx, s)
 	if err != nil {
@@ -71,7 +78,7 @@ func (r *Runner) HandleSend(ctx context.Context, payload json.RawMessage) error 
 	case err != nil:
 		return err
 	}
-	return r.deliver(ctx, m, ledgerID)
+	return r.deliver(ctx, m, profile.Name, ledgerID)
 }
 
 // enrolled reports whether m's enrolment still lets it go out. A reply has
@@ -117,9 +124,9 @@ func (r *Runner) stop(ctx context.Context, m message.Message, reason string) err
 	return nil
 }
 
-// deliver marks m sending and sends it; the ledger holds its intent as
-// ledgerID.
-func (r *Runner) deliver(ctx context.Context, m message.Message, ledgerID int64) error {
+// deliver marks m sending and sends it in fromName; the ledger holds its
+// intent as ledgerID.
+func (r *Runner) deliver(ctx context.Context, m message.Message, fromName string, ledgerID int64) error {
 	res, err := r.db.ExecContext(ctx, `UPDATE messages SET status = 'sending' WHERE id = ? AND status = 'scheduled'`, m.ID)
 	if err != nil {
 		return fmt.Errorf("marking message %d sending: %w", m.ID, err)
@@ -132,7 +139,7 @@ func (r *Runner) deliver(ctx context.Context, m message.Message, ledgerID int64)
 		// A stop cancelled the message after its enrolment was checked.
 		return r.guard.Fail(ctx, ledgerID, "cancelled before sending")
 	}
-	o := channel.Outbound{MessageID: m.ID, To: m.To, Subject: m.Subject, Body: m.Body}
+	o := channel.Outbound{MessageID: m.ID, To: m.To, Subject: m.Subject, Body: m.Body, FromName: fromName}
 	if m.InReplyTo != "" {
 		o.InReplyTo, o.References = m.InReplyTo, []string{m.InReplyTo}
 	}
