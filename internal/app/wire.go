@@ -14,9 +14,11 @@ import (
 	"github.com/riyanhossain/clientoutreach/internal/actionlog"
 	"github.com/riyanhossain/clientoutreach/internal/approval"
 	"github.com/riyanhossain/clientoutreach/internal/campaign"
+	"github.com/riyanhossain/clientoutreach/internal/channel/email"
 	"github.com/riyanhossain/clientoutreach/internal/clock"
 	"github.com/riyanhossain/clientoutreach/internal/config"
 	"github.com/riyanhossain/clientoutreach/internal/drafting"
+	"github.com/riyanhossain/clientoutreach/internal/inbox"
 	"github.com/riyanhossain/clientoutreach/internal/jobs"
 	"github.com/riyanhossain/clientoutreach/internal/leads"
 	"github.com/riyanhossain/clientoutreach/internal/llm"
@@ -95,6 +97,20 @@ func build(ctx context.Context, cfg config.Config, c clock.Clock, notifyOpts ...
 	messages := message.New(db, c)
 	drafts := drafting.New(db, a.llm, a.settings, campaigns, a.leads, messages, approvals, a.notify, a.log, c)
 	a.jobs.Register("draft.sequence", drafts.HandleSequence)
+
+	// The channel asks the inbox which threads are the bot's before reading
+	// the owner's sent mail, and the inbox reads mail through the channel,
+	// so the inbox is set after the channel is built.
+	var inboxService *inbox.Service
+	emailChannel := email.New(email.Config{Address: secrets.EmailAddress, Login: secrets.EmailLogin,
+		AppPassword: secrets.EmailAppPassword, IMAPAddr: secrets.IMAPAddr, SMTPAddr: secrets.SMTPAddr, Clock: c,
+		IsBotThread: func(ctx context.Context, ids []string) bool { return inboxService.IsBotThread(ctx, ids) }})
+	inboxService = inbox.New(db, emailChannel, messages, a.leads, campaigns, guard, approvals, a.llm, a.settings, a.notify,
+		a.jobs, a.log, c)
+	a.jobs.Register("inbox.poll", inboxService.HandlePoll)
+	a.jobs.Register("inbox.classify", inboxService.HandleClassify)
+	a.jobs.Register("inbox.followup", inboxService.HandleFollowUp)
+	a.jobs.Schedule("inbox.poll", "inbox.poll", 5*time.Minute)
 
 	a.web = web.New(web.Deps{DB: db, Settings: a.settings, Log: a.log, Jobs: a.jobs, Clock: c,
 		Leads: a.leads, Guard: guard, Approvals: approvals, Notifier: a.notify, Messages: messages})
