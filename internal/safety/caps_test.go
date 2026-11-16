@@ -52,6 +52,39 @@ func TestRampCap(t *testing.T) {
 	}
 }
 
+func TestEffectiveCapDuringRampMatchesAuthorize(t *testing.T) {
+	e := newEnv(t)
+	e.set(t, "ramp_started_at", t0.AddDate(0, 0, -10)) // day 10 of the default 21-day ramp
+	l := e.lead(t, "Example Dental", "example.com", "US")
+
+	got, err := e.guard.EffectiveCap(t.Context(), "email", "first_contact")
+	if err != nil {
+		t.Fatalf("EffectiveCap: %v", err)
+	}
+
+	if want := capacity(t, e, l); got != want {
+		t.Errorf("EffectiveCap = %d, but Authorize allowed %d first contacts before refusing for the cap", got, want)
+	}
+}
+
+func TestEffectiveCapAfterRampIsConfiguredCap(t *testing.T) {
+	e := newEnv(t)
+	e.set(t, "ramp_started_at", t0.AddDate(0, 0, -21)) // the default ramp lasts 21 days
+	configured, err := e.settings.CapFor(t.Context(), "email", "first_contact")
+	if err != nil {
+		t.Fatalf("CapFor: %v", err)
+	}
+
+	got, err := e.guard.EffectiveCap(t.Context(), "email", "first_contact")
+	if err != nil {
+		t.Fatalf("EffectiveCap: %v", err)
+	}
+
+	if got != configured {
+		t.Errorf("EffectiveCap = %d after the ramp, want the configured cap %d", got, configured)
+	}
+}
+
 func TestCapCountsUnresolvedButNotFailed(t *testing.T) {
 	e := newEnv(t)
 	e.setCap(t, "email", "follow_up", 2)

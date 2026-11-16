@@ -12,7 +12,7 @@ import (
 	"github.com/riyanhossain/clientoutreach/internal/store"
 )
 
-func TestChannelsPageShowsStatusAndRampCap(t *testing.T) {
+func TestChannelsShowsEffectiveCapDuringRamp(t *testing.T) {
 	f := newCampaignFixture(t)
 	if err := f.guard.ResumeChannel(t.Context(), "email"); err != nil {
 		t.Fatalf("resuming email: %v", err)
@@ -28,10 +28,24 @@ func TestChannelsPageShowsStatusAndRampCap(t *testing.T) {
 
 	page := text(f.get(t, "/channels"))
 
-	for _, want := range []string{"Email is working.", "3 of 10 first contacts sent today", "10 ramp day 7 of 21"} {
+	for _, want := range []string{"Email is working. 3 of 10 first contacts sent today.",
+		"Today's cap 10 Ramping up: 10 of 20 per day"} {
 		if !strings.Contains(page, want) {
 			t.Errorf("page lacks %q:\n%s", want, page)
 		}
+	}
+}
+
+func TestChannelsShowsCapAloneAfterRamp(t *testing.T) {
+	f := newCampaignFixture(t)
+	if err := f.settings.Set(t.Context(), "ramp_started_at", t0.AddDate(0, 0, -21)); err != nil {
+		t.Fatalf("setting ramp start: %v", err)
+	}
+
+	page := text(f.get(t, "/channels"))
+
+	if !strings.Contains(page, "Today's cap 20 ") || strings.Contains(page, "Ramping up") {
+		t.Errorf("page should show the cap of 20 with no ramp-up note:\n%s", page)
 	}
 }
 

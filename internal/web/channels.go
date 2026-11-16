@@ -211,7 +211,7 @@ func (s *Server) addTodaysSends(ctx context.Context, v *channelsView, now time.T
 		return fmt.Errorf("counting today's email sends: %w", err)
 	}
 	v.FirstSent = sent["first_contact"]
-	if v.FirstCap, v.Ramp, err = s.rampCap(ctx, now); err != nil {
+	if v.FirstCap, v.Ramp, err = s.firstContactCap(ctx); err != nil {
 		return err
 	}
 	for _, a := range []struct{ action, label string }{{"follow_up", "Follow-ups today"}, {"reply", "Replies today"}} {
@@ -224,27 +224,22 @@ func (s *Server) addTodaysSends(ctx context.Context, v *channelsView, now time.T
 	return nil
 }
 
-// rampCap is today's first-contact cap and where the ramp-up stands. It
-// follows the rule safety.Guard enforces: the start value until the first
-// live send, then a straight line to the end value over the ramp's days.
-func (s *Server) rampCap(ctx context.Context, now time.Time) (int, string, error) {
-	var ramp struct{ StartPerDay, EndPerDay, Days int }
-	if err := s.d.Settings.Get(ctx, "email_ramp", &ramp); err != nil {
+// firstContactCap is today's email first-contact cap as safety.Guard enforces
+// it and, while the ramp-up holds it below the configured cap, a note saying
+// so. The guard computes the cap, so the screen cannot drift from it.
+func (s *Server) firstContactCap(ctx context.Context) (int, string, error) {
+	limit, err := s.d.Guard.EffectiveCap(ctx, "email", "first_contact")
+	if err != nil {
 		return 0, "", err
 	}
-	var started time.Time
-	if err := s.d.Settings.Get(ctx, "ramp_started_at", &started); err != nil {
+	configured, err := s.d.Settings.CapFor(ctx, "email", "first_contact")
+	if err != nil {
 		return 0, "", err
 	}
-	if started.IsZero() {
-		return ramp.StartPerDay, "ramp-up starts with the first send", nil
+	if limit < configured {
+		return limit, fmt.Sprintf("Ramping up: %d of %d per day", limit, configured), nil
 	}
-	day := daysBetween(started, now)
-	if day >= ramp.Days {
-		return ramp.EndPerDay, "", nil
-	}
-	limit := ramp.StartPerDay + (ramp.EndPerDay-ramp.StartPerDay)*day/ramp.Days
-	return limit, fmt.Sprintf("ramp day %d of %d", day, ramp.Days), nil
+	return limit, "", nil
 }
 
 // daysBetween is how many calendar days b is after a, in b's location.

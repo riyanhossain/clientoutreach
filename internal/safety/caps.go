@@ -93,9 +93,25 @@ func usage(ctx context.Context, q querier, st *settings.Store, channel, action s
 	return used, limit, nil
 }
 
+// EffectiveCap returns today's cap for channel and action exactly as
+// Authorize and Begin enforce it, the email ramp included, so the screens
+// show the cap that applies rather than the configured one.
+func (g *Guard) EffectiveCap(ctx context.Context, channel, action string) (int, error) {
+	h, err := loadHours(ctx, g.settings)
+	if err != nil {
+		return 0, fmt.Errorf("reading today's %s/%s cap: %w", channel, action, err)
+	}
+	limit, err := dailyCap(ctx, g.settings, channel, action, h, g.clock.Now())
+	if err != nil {
+		return 0, fmt.Errorf("reading today's %s/%s cap: %w", channel, action, err)
+	}
+	return limit, nil
+}
+
 // dailyCap returns the cap for channel and action on now's local day: the
 // caps setting, except email first contacts, which follow the ramp from the
-// day of the first confirmed email.
+// day of the first confirmed email. It is the only cap formula: Authorize,
+// Begin and EffectiveCap all read the cap here.
 func dailyCap(ctx context.Context, st *settings.Store, channel, action string, h hours, now time.Time) (int, error) {
 	if channel != "email" || action != "first_contact" {
 		return st.CapFor(ctx, channel, action)
