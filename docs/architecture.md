@@ -301,6 +301,9 @@ func (s *Service) Snooze(ctx, itemID int64, until time.Time) error
 // Approve sets the item's messages to "approved" and, for a "sequence" item, the enrolment to "active".
 // Reject sets them to "rejected" and the enrolment to "stopped". These are the only writes approval makes
 // to enrollments, done in SQL in the same transaction.
+// sequence likewise sets an enrolment `completed` and moves message status conditionally (WHERE status = …) in SQL,
+// so a concurrent campaign.Stop is never overwritten (CO-020). Approved messages with no enrolment are reply
+// items' messages; sequence sends them with action `reply`.
 
 // channel
 type Health struct{ Status string /* "ok"|"stopped"|"disabled" */; Reason string; LastSuccess time.Time }
