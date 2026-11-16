@@ -5,7 +5,6 @@ package app
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"net"
 	"net/http"
@@ -26,12 +25,12 @@ const healthWait = 60 * time.Second
 
 // Config is what the fleet service runs with (architecture-fleet §2).
 type Config struct {
-	Addr       string // OUTREACH_FLEET_ADDR: the main screen
-	APIAddr    string // OUTREACH_FLEET_API_ADDR: the internal API
-	DataDir    string // OUTREACH_FLEET_DATA_DIR: where fleet.db lives
-	Token      string // OUTREACH_FLEET_TOKEN: shared with every instance
-	DockerHost string // DOCKER_HOST: the Docker Engine API, through docker-proxy
-	Container  bool   // OUTREACH_CONTAINER=1: the main screen may listen beyond loopback
+	Addr       string    // OUTREACH_FLEET_ADDR: the main screen
+	APIAddr    string    // OUTREACH_FLEET_API_ADDR: the internal API
+	DataDir    string    // OUTREACH_FLEET_DATA_DIR: where fleet.db lives
+	Tokens     [5]string // OUTREACH_BOT_1_TOKEN … OUTREACH_BOT_5_TOKEN: Tokens[n-1] is bot n's own
+	DockerHost string    // DOCKER_HOST: the Docker Engine API, through docker-proxy
+	Container  bool      // OUTREACH_CONTAINER=1: the main screen may listen beyond loopback
 }
 
 // App is the fleet service.
@@ -44,6 +43,9 @@ type App struct {
 	sampler *sampler.Sampler
 
 	healthWait, healthEvery time.Duration
+	// instanceTimeout bounds a call to an instance; connectTimeout bounds a
+	// connection call, which tests a model or a mailbox.
+	instanceTimeout, connectTimeout time.Duration
 
 	// lifecycle makes lifecycle calls run one at a time, so two creates never
 	// take the same free slot.
@@ -59,8 +61,10 @@ type App struct {
 // both the Docker Engine API and the instances; it needs no timeout, since
 // every call sets its own.
 func New(ctx context.Context, cfg Config, c clock.Clock, hc *http.Client) (*App, error) {
-	if cfg.Token == "" {
-		return nil, errors.New("OUTREACH_FLEET_TOKEN is not set; the fleet and its bots need a shared token")
+	for i, tok := range cfg.Tokens {
+		if tok == "" {
+			return nil, fmt.Errorf("OUTREACH_BOT_%d_TOKEN is not set; the fleet needs each bot's own token", i+1)
+		}
 	}
 	if !cfg.Container && !isLoopback(cfg.Addr) {
 		return nil, fmt.Errorf("main screen address %q: must be a loopback host and port, such as 127.0.0.1:7878", cfg.Addr)
@@ -77,6 +81,7 @@ func New(ctx context.Context, cfg Config, c clock.Clock, hc *http.Client) (*App,
 		cfg: cfg, clock: c, hc: hc, store: st, docker: dc,
 		sampler:    sampler.New(st, dc, c),
 		healthWait: healthWait, healthEvery: time.Second,
+		instanceTimeout: instanceTimeout, connectTimeout: connectTimeout,
 		containers: map[string]string{},
 		instances:  map[int]*instanceState{},
 		botAddrs:   map[netip.Addr]bool{},

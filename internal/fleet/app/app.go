@@ -34,7 +34,7 @@ func (a *App) Run(ctx context.Context, screen http.Handler) error {
 	wg.Go(func() { a.poll(ctx) })
 
 	done := make(chan error, 2)
-	go func() { done <- serve(ctx, a.cfg.APIAddr, api.New(a.store, a.cfg.Token), "internal API") }()
+	go func() { done <- serve(ctx, a.cfg.APIAddr, api.New(a.store, a.cfg.Tokens), "internal API") }()
 	go func() { done <- serve(ctx, a.cfg.Addr, screen, "main screen") }()
 	err := <-done
 	cancel()
@@ -81,16 +81,15 @@ func (a *App) registerBotOne(ctx context.Context) error {
 	if err != nil || len(bots) > 0 {
 		return err
 	}
-	name := containerName(1)
-	if a.containerState(name) != "running" {
+	if a.containerState(containerName(1)) != "running" {
 		return nil
 	}
 	// bot-1 may still be starting beside the fleet.
-	if err := a.waitHealthy(ctx, name); err != nil {
+	if err := a.waitHealthy(ctx, 1); err != nil {
 		slog.WarnContext(ctx, "bot-1 did not answer; not registering it", "err", err)
 		return nil
 	}
-	sum, err := a.readSummary(ctx, name)
+	sum, err := a.readSummary(ctx, 1)
 	if err != nil {
 		slog.WarnContext(ctx, "bot-1 did not answer its summary; not registering it", "err", err)
 		return nil

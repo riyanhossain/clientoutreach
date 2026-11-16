@@ -1,10 +1,26 @@
 package deploy
 
 import (
+	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
 )
+
+// tokenLine is one bot's token in .env, by slot; install.sh writes 64 hex digits.
+var tokenLine = regexp.MustCompile(`(?m)^OUTREACH_BOT_([1-5])_TOKEN=(.*)$`)
+
+// tokens returns the slots and values of env's bot tokens, in order.
+func tokens(env string) (slots string, values []string) {
+	for _, m := range tokenLine.FindAllStringSubmatch(env, -1) {
+		slots += m[1]
+		values = append(values, m[2])
+	}
+	return slots, values
+}
+
+func newToken(v string) bool { return regexp.MustCompile(`^[0-9a-f]{64}$`).MatchString(v) }
 
 func TestInstallScriptIsPortable(t *testing.T) {
 	tests := []struct {
@@ -48,8 +64,22 @@ func TestInstallTwiceCreatesEachFileOnceAndKeepsVolumes(t *testing.T) {
 		t.Fatalf("first run failed:\n%s", out)
 	}
 	env := s.read(".env")
-	if !regexp.MustCompile(`(?m)^TZ=\S+$`).MatchString(env) || !regexp.MustCompile(`(?m)^OUTREACH_FLEET_TOKEN=[0-9a-f]{64}$`).MatchString(env) {
-		t.Fatalf(".env = %q, want a time zone and a 64-digit token", env)
+	if !regexp.MustCompile(`(?m)^TZ=\S+$`).MatchString(env) {
+		t.Fatalf(".env = %q, want a time zone", env)
+	}
+	slots, values := tokens(env)
+	if slots != "12345" {
+		t.Fatalf(".env has tokens for slots %q, want one for each of 1 to 5", slots)
+	}
+	seen := map[string]bool{}
+	for i, v := range values {
+		if !newToken(v) || seen[v] {
+			t.Errorf("bot %d's token is not 64 new hex digits", i+1)
+		}
+		seen[v] = true
+	}
+	if strings.Contains(env, "OUTREACH_FLEET_TOKEN") {
+		t.Error("a new .env holds a token shared by every bot")
 	}
 	s.write(s.repo+"/secrets/bot-2.env", "KEY=kept\n")
 	if out, ok := s.run(); !ok {
@@ -87,6 +117,32 @@ func TestInstallTwiceCreatesEachFileOnceAndKeepsVolumes(t *testing.T) {
 	}
 	if ups != 2 {
 		t.Errorf("install.sh rebuilt and restarted %d times in two runs, want 2; calls:\n%s", ups, strings.Join(s.calls(), "\n"))
+	}
+}
+
+func TestInstallAddsMissingBotTokensAndKeepsTheRest(t *testing.T) {
+	s := newScript(t, "install.sh", "Linux", true)
+	older := "TZ=Europe/Berlin\nOUTREACH_FLEET_TOKEN=" + strings.Repeat("ab", 32) +
+		"\nOUTREACH_BOT_2_TOKEN=" + strings.Repeat("cd", 32) + "\n"
+	if err := os.WriteFile(filepath.Join(s.repo, ".env"), []byte(older), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if out, ok := s.run(); !ok {
+		t.Fatalf("install.sh failed:\n%s", out)
+	}
+
+	env := s.read(".env")
+	if !strings.HasPrefix(env, older) {
+		t.Fatalf(".env = %q; install.sh changed what it already held", env)
+	}
+	slots, values := tokens(strings.TrimPrefix(env, older))
+	if slots != "1345" {
+		t.Fatalf("install.sh added tokens for slots %q, want 1, 3, 4 and 5", slots)
+	}
+	for _, v := range values {
+		if !newToken(v) {
+			t.Errorf("an added token %q is not 64 hex digits", v)
+		}
 	}
 }
 

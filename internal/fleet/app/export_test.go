@@ -19,3 +19,15 @@ func SetHealthWait(a *App, wait, every time.Duration) { a.healthWait, a.healthEv
 
 // Store gives tests the fleet's register.
 func Store(a *App) *fleet.Store { return a.store }
+
+// SetInstanceTimeouts shortens how long a call to an instance, and a
+// connection test, may take, so a test of a slow bot takes milliseconds.
+func SetInstanceTimeouts(a *App, call, connect time.Duration) {
+	a.instanceTimeout, a.connectTimeout = call, connect
+}
+
+// InstanceTimeouts returns how long a call to an instance, and a connection
+// test, may take.
+func InstanceTimeouts(a *App) (call, connect time.Duration) {
+	return a.instanceTimeout, a.connectTimeout
+}

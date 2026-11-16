@@ -14,29 +14,34 @@ import (
 	"github.com/riyanhossain/clientoutreach/internal/fleetclient"
 )
 
-// instanceTimeout bounds one call to an instance.
-const instanceTimeout = 5 * time.Second
+// instanceTimeout bounds one call to an instance. connectTimeout bounds a
+// connection call instead: a real model or mailbox test can take several
+// seconds per model.
+const (
+	instanceTimeout = 5 * time.Second
+	connectTimeout  = 60 * time.Second
+)
 
 // Every instance listens on this port inside its container (architecture-fleet §2).
 const instancePort = "7878"
 
 func containerName(slot int) string { return fmt.Sprintf("bot-%d", slot) }
 
-func (a *App) readSummary(ctx context.Context, container string) (fleetclient.Summary, error) {
+func (a *App) readSummary(ctx context.Context, slot int) (fleetclient.Summary, error) {
 	var s fleetclient.Summary
-	err := a.call(ctx, http.MethodGet, container, "/fleet/v1/summary", nil, &s)
+	err := a.call(ctx, http.MethodGet, slot, "/fleet/v1/summary", nil, &s)
 	return s, err
 }
 
-// waitHealthy asks the instance's /healthz until it answers 200 or
-// a.healthWait passes, and then returns the last failure.
-func (a *App) waitHealthy(ctx context.Context, container string) error {
+// waitHealthy asks the instance of the bot in slot for /healthz until it
+// answers 200 or a.healthWait passes, and then returns the last failure.
+func (a *App) waitHealthy(ctx context.Context, slot int) error {
 	ctx, cancel := context.WithTimeout(ctx, a.healthWait)
 	defer cancel()
 	ticker := time.NewTicker(a.healthEvery)
 	defer ticker.Stop()
 	for {
-		err := a.call(ctx, http.MethodGet, container, "/healthz", nil, nil)
+		err := a.call(ctx, http.MethodGet, slot, "/healthz", nil, nil)
 		if err == nil {
 			return nil
 		}
@@ -48,13 +53,21 @@ func (a *App) waitHealthy(ctx context.Context, container string) error {
 	}
 }
 
-// call sends body as JSON to the instance in container with the fleet's
-// token, and decodes the answer into answer when it is not nil. Errors carry
-// the URL and status, never the token.
-func (a *App) call(ctx context.Context, method, container, path string, body, answer any) error {
-	ctx, cancel := context.WithTimeout(ctx, instanceTimeout)
+// call sends body as JSON to the instance of the bot in slot with that bot's
+// own token, and decodes the answer into answer when it is not nil. A
+// connection call may take a.connectTimeout, and the bot's 400 with
+// {ok, detail} is its answer too: its refusal of the details, in the owner's
+// words. Errors carry the URL and status, never the token or the body.
+func (a *App) call(ctx context.Context, method string, slot int, path string, body, answer any) error {
+	connection := strings.HasPrefix(path, "/fleet/v1/connections/")
+	timeout := a.instanceTimeout
+	if connection {
+		timeout = a.connectTimeout
+	}
+	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
+	container := containerName(slot)
 	var r io.Reader
 	if body != nil {
 		b, err := json.Marshal(body)
@@ -67,7 +80,7 @@ func (a *App) call(ctx context.Context, method, container, path string, body, an
 	if err != nil {
 		return fmt.Errorf("%s %s: %w", container, path, err)
 	}
-	req.Header.Set("Authorization", "Bearer "+a.cfg.Token)
+	req.Header.Set("Authorization", "Bearer "+a.cfg.Tokens[slot-1])
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
@@ -76,7 +89,8 @@ func (a *App) call(ctx context.Context, method, container, path string, body, an
 		return fmt.Errorf("%s %s: %w", container, path, err)
 	}
 	defer resp.Body.Close()
-	if resp.StatusCode/100 != 2 {
+	refused := connection && resp.StatusCode == http.StatusBadRequest
+	if resp.StatusCode/100 != 2 && !refused {
 		msg, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
 		return fmt.Errorf("%s %s answered %s: %s", container, path, resp.Status, strings.TrimSpace(string(msg)))
 	}

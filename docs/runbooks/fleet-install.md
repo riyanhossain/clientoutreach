@@ -56,6 +56,12 @@ docker compose logs bot-1
 
 It starts with an `outreach started` line showing `"data_dir":"/data"`. Errors are the lines with `"level":"ERROR"`.
 
+## Each bot's token
+
+`install.sh` gives each bot a private token of its own in `.env`: `OUTREACH_BOT_1_TOKEN` to `OUTREACH_BOT_5_TOKEN`. A bot proves with it that a call between it and the fleet comes from that bot. The fleet holds all five; each bot holds only its own, so a bot cannot act as another or change another bot's settings. Never copy one bot's token to another bot's line.
+
+Running `sh install.sh` again keeps the tokens already in `.env` and adds only missing ones. If you installed the fleet before bots had tokens of their own, run `sh install.sh` once: it adds the five tokens and restarts every container with them. Until then, `docker compose up` stops with `.env has no OUTREACH_BOT_1_TOKEN`. The older `OUTREACH_FLEET_TOKEN` line in `.env` is no longer used; you can leave it or delete it.
+
 ## Reading logs
 
 Each container writes one JSON object per line, and Docker keeps them. Version 1's log file under `logs/` in the old data folder is no longer written.

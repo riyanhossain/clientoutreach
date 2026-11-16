@@ -56,20 +56,27 @@ if [ $# -gt 0 ]; then
 	die "usage: sh install.sh [--uninstall]"
 fi
 
-# The settings: the machine's time zone and a private token the fleet and its
-# bots share. Created once; a later run keeps them.
+# The settings: the machine's time zone, and each bot's own private token,
+# which proves a call between the fleet and that bot comes from one of them.
+# Each is created once; a later run keeps them and adds only what is missing.
+# The one token an older install shared between all bots stays, unused.
 if [ ! -e .env ]; then
 	zone=$(readlink /etc/localtime 2>/dev/null | sed -n 's|.*/zoneinfo/||p')
 	if [ -z "$zone" ] && [ -r /etc/timezone ]; then
 		zone=$(cat /etc/timezone)
 	fi
-	token=$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')
 	(
 		umask 077
-		printf 'TZ=%s\nOUTREACH_FLEET_TOKEN=%s\n' "${zone:-UTC}" "$token" >.env
+		printf 'TZ=%s\n' "${zone:-UTC}" >.env
 	)
 	say "Created .env (time zone ${zone:-UTC})."
 fi
+for n in 1 2 3 4 5; do
+	if ! grep -q "^OUTREACH_BOT_${n}_TOKEN=" .env; then
+		token=$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')
+		printf 'OUTREACH_BOT_%s_TOKEN=%s\n' "$n" "$token" >>.env
+	fi
+done
 
 # One optional secrets file per bot; keys are normally entered on screen.
 mkdir -p secrets

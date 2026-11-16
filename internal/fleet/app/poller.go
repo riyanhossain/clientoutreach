@@ -98,7 +98,7 @@ func (a *App) pollRound(ctx context.Context) {
 		if a.containerState(b.Container) != "running" {
 			continue
 		}
-		sum, err := a.readSummary(ctx, b.Container)
+		sum, err := a.readSummary(ctx, b.Slot)
 		a.recordRead(ctx, b.Slot, sum, err)
 	}
 }
