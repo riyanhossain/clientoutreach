@@ -40,6 +40,10 @@ const SHARED_PATHS = [
   /^internal\/app\/wire\.go$/,
   /^internal\/web\/routes\.go$/,
   /^internal\/web\/nav\.go$/,
+  // R2 (docs/tasks/README.md): settings keys, and the fleet's own registries once CO-036/CO-037 create them.
+  /^internal\/settings\/defaults\.go$/,
+  /^internal\/fleet\/web\/routes\.go$/,
+  /^internal\/fleet\/app\/wire\.go$/,
 ];
 
 const args = process.argv.slice(2);
