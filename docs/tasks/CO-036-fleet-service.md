@@ -26,8 +26,9 @@ This task assembles the fleet service: the command that starts it, the loop that
    - `CreateBot(ctx, name, goal, brief, identity, budget, countries)`: take a free slot, save the bot, start its container, wait up to 60 seconds for `/healthz`, then `POST /fleet/v1/configure`. If the container never becomes healthy, the bot stays in the register and the error says so; nothing is rolled back silently.
    - `StartBot`, `StopBot` (container), `PauseBot`, `ResumeBot` (the instance's `paused` setting), `PauseAll`, `ResumeAll`.
    - `ArchiveBot`: stop the container, archive the row. Its volume is left untouched.
-4. **Empty slots.** At start, containers of slots with no bot in the register are stopped.
-5. **First bot on upgrade.** If the register is empty and `bot-1`'s `/fleet/v1/summary` answers, slot 1 is registered from that summary's name and goal ("Bot 1" and `book_calls` when empty). This is how version 1's data becomes bot 1.
+4. **Docker client.** Use one `docker.Client` for the sampler and the lifecycle calls, and call its `List` once at start: `Start`, `Stop` and `Restart` refuse a name the last `List` did not return (CO-035).
+5. **Empty slots.** At start, containers of slots with no bot in the register are stopped.
+6. **First bot on upgrade.** If the register is empty and `bot-1`'s `/fleet/v1/summary` answers, slot 1 is registered from that summary's name and goal ("Bot 1" and `book_calls` when empty). This is how version 1's data becomes bot 1.
 
 ## Interfaces
 - **Consumes:** `fleet.Store`, `fleet/api`, `fleet/docker`, `fleet/sampler`, `fleetclient.Summary`, `fleetclient.Configure`.
