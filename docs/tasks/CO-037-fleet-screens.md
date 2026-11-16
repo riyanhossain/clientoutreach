@@ -10,7 +10,7 @@ difficulty: D2
 profile: claude-high
 reviewers: []
 depends_on: [CO-036]
-owns: [internal/fleet/web/**, cmd/outreach/fleet.go, cmd/outreach/fleet_test.go, internal/web/templates/base.html, internal/web/render.go, internal/web/render_test.go, internal/web/origin.go, internal/web/origin_test.go]
+owns: [internal/fleet/web/**, cmd/outreach/fleet.go, cmd/outreach/fleet_test.go, internal/fleet/app/poller.go, internal/fleet/app/app_test.go, internal/web/templates/base.html, internal/web/render.go, internal/web/render_test.go, internal/web/origin.go, internal/web/origin_test.go]
 ---
 
 ## Context
