@@ -1,6 +1,7 @@
 package approval_test
 
 import (
+	"database/sql"
 	"errors"
 	"slices"
 	"testing"
@@ -299,5 +300,60 @@ func TestActingTwiceReturnsErrNotPending(t *testing.T) {
 				t.Errorf("actions = %d, want %d", got, actions)
 			}
 		})
+	}
+}
+
+func TestSubmitTxSeesDraftsInsertedInTheSameTransaction(t *testing.T) {
+	f := newFixture(t)
+	var itemID int64
+	err := store.InTx(t.Context(), f.db, func(tx *sql.Tx) error {
+		id, err := f.messages.InsertTx(t.Context(), tx, message.Message{
+			LeadID: f.leadID, EnrollmentID: f.enrollmentID, Channel: "email", Direction: message.DirectionOut,
+			StepNo: 1, To: "info@example.com", Subject: "Step subject", Body: "Body.", Status: message.StatusDraft,
+		})
+		if err != nil {
+			return err
+		}
+		itemID, err = f.svc.SubmitTx(t.Context(), tx, f.sequenceItem(), []int64{id})
+		return err
+	})
+	if err != nil {
+		t.Fatalf("InTx: %v", err)
+	}
+	if got := f.item(t, itemID).Status; got != "pending" {
+		t.Errorf("item status = %q, want pending", got)
+	}
+	if n := len(f.actions(t, actionlog.ApprovalSubmitted)); n != 1 {
+		t.Errorf("approval.submitted actions = %d, want 1", n)
+	}
+}
+
+func TestSubmitTxRollsBackWithTheCallersTransaction(t *testing.T) {
+	f := newFixture(t)
+	if err := f.settings.Set(t.Context(), "auto_mode", map[string]bool{"email/first_contact": true}); err != nil {
+		t.Fatalf("Set: %v", err)
+	}
+	id := f.draft(t, 1, "Body.")
+	callerErr := errors.New("caller failed after submitting")
+
+	err := store.InTx(t.Context(), f.db, func(tx *sql.Tx) error {
+		if _, err := f.svc.SubmitTx(t.Context(), tx, f.sequenceItem(), []int64{id}); err != nil {
+			return err
+		}
+		return callerErr
+	})
+	if !errors.Is(err, callerErr) {
+		t.Fatalf("InTx error = %v, want %v", err, callerErr)
+	}
+	for _, table := range []string{"approval_items", "approval_messages", "actions"} {
+		if n := f.count(t, table); n != 0 {
+			t.Errorf("%s rows = %d, want 0", table, n)
+		}
+	}
+	if got := f.message(t, id).Status; got != message.StatusDraft {
+		t.Errorf("message status = %q, want draft", got)
+	}
+	if status, _ := f.enrollment(t); status != "pending_approval" {
+		t.Errorf("enrollment status = %q, want pending_approval", status)
 	}
 }

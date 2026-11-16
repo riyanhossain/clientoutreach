@@ -64,66 +64,87 @@ func New(db *sql.DB, st *settings.Store, l *actionlog.Log, c clock.Clock) *Servi
 // is on for the channel and action of every message, the item is approved at
 // once.
 func (s *Service) Submit(ctx context.Context, it Item, messageIDs []int64) (int64, error) {
-	if it.Kind != kindSequence && it.Kind != kindReply {
-		return 0, fmt.Errorf("submitting approval item: unknown kind %q", it.Kind)
-	}
-	if len(messageIDs) == 0 {
-		return 0, errors.New("submitting approval item: no messages")
-	}
-	auto, err := s.checkDrafts(ctx, it.Kind, messageIDs)
-	if err != nil {
-		return 0, fmt.Errorf("submitting approval item: %w", err)
-	}
-
 	var id int64
-	err = store.InTx(ctx, s.db, func(tx *sql.Tx) error {
-		res, err := tx.ExecContext(ctx, `INSERT INTO approval_items
-			(kind, enrollment_id, lead_id, urgent, status, reject_reason, created_at)
-			VALUES (?, ?, ?, ?, ?, '', ?)`,
-			it.Kind, nullID(it.EnrollmentID), it.LeadID, it.Urgent, statusPending, store.Ms(s.clock.Now()))
-		if err != nil {
-			return fmt.Errorf("inserting item: %w", err)
-		}
-		if id, err = res.LastInsertId(); err != nil {
-			return fmt.Errorf("reading item id: %w", err)
-		}
-		for _, mid := range messageIDs {
-			if _, err := tx.ExecContext(ctx,
-				`INSERT INTO approval_messages (item_id, message_id) VALUES (?, ?)`, id, mid); err != nil {
-				return fmt.Errorf("linking message %d: %w", mid, err)
-			}
-		}
-		if _, err := s.log.RecordTx(ctx, tx, actionlog.Entry{
-			Type: actionlog.ApprovalSubmitted, LeadID: it.LeadID,
-			Detail: map[string]any{"item_id": id, "kind": it.Kind, "message_ids": messageIDs},
-		}); err != nil {
-			return err
-		}
-		if auto {
-			return s.approve(ctx, tx, id, "auto")
-		}
-		return nil
+	err := store.InTx(ctx, s.db, func(tx *sql.Tx) error {
+		var err error
+		id, err = s.SubmitTx(ctx, tx, it, messageIDs)
+		return err
 	})
+	return id, err
+}
+
+// SubmitTx is Submit run on the caller's tx, so drafts inserted in tx can be
+// queued with them and everything commits or rolls back together.
+func (s *Service) SubmitTx(ctx context.Context, tx *sql.Tx, it Item, messageIDs []int64) (int64, error) {
+	id, err := s.submit(ctx, tx, it, messageIDs)
 	if err != nil {
 		return 0, fmt.Errorf("submitting approval item: %w", err)
 	}
 	return id, nil
 }
 
+func (s *Service) submit(ctx context.Context, tx *sql.Tx, it Item, messageIDs []int64) (int64, error) {
+	if it.Kind != kindSequence && it.Kind != kindReply {
+		return 0, fmt.Errorf("unknown kind %q", it.Kind)
+	}
+	if len(messageIDs) == 0 {
+		return 0, errors.New("no messages")
+	}
+	auto, err := s.checkDrafts(ctx, tx, it.Kind, messageIDs)
+	if err != nil {
+		return 0, err
+	}
+	res, err := tx.ExecContext(ctx, `INSERT INTO approval_items
+		(kind, enrollment_id, lead_id, urgent, status, reject_reason, created_at)
+		VALUES (?, ?, ?, ?, ?, '', ?)`,
+		it.Kind, nullID(it.EnrollmentID), it.LeadID, it.Urgent, statusPending, store.Ms(s.clock.Now()))
+	if err != nil {
+		return 0, fmt.Errorf("inserting item: %w", err)
+	}
+	id, err := res.LastInsertId()
+	if err != nil {
+		return 0, fmt.Errorf("reading item id: %w", err)
+	}
+	for _, mid := range messageIDs {
+		if _, err := tx.ExecContext(ctx,
+			`INSERT INTO approval_messages (item_id, message_id) VALUES (?, ?)`, id, mid); err != nil {
+			return 0, fmt.Errorf("linking message %d: %w", mid, err)
+		}
+	}
+	if _, err := s.log.RecordTx(ctx, tx, actionlog.Entry{
+		Type: actionlog.ApprovalSubmitted, LeadID: it.LeadID,
+		Detail: map[string]any{"item_id": id, "kind": it.Kind, "message_ids": messageIDs},
+	}); err != nil {
+		return 0, err
+	}
+	if auto {
+		if err := s.approve(ctx, tx, id, "auto"); err != nil {
+			return 0, err
+		}
+	}
+	return id, nil
+}
+
 // checkDrafts confirms every message is an outbound draft, and reports
-// whether auto mode covers all of them.
-func (s *Service) checkDrafts(ctx context.Context, kind string, messageIDs []int64) (bool, error) {
+// whether auto mode covers all of them. It reads through tx because the
+// drafts may have been inserted in it, and the pool's one connection is
+// held by tx.
+func (s *Service) checkDrafts(ctx context.Context, tx *sql.Tx, kind string, messageIDs []int64) (bool, error) {
+	st := s.settings.WithTx(tx)
 	auto := true
 	for _, id := range messageIDs {
-		m, err := s.messages.Get(ctx, id)
+		var channel, direction, status string
+		var stepNo sql.NullInt64
+		err := tx.QueryRowContext(ctx, `SELECT channel, direction, status, step_no FROM messages WHERE id = ?`, id).
+			Scan(&channel, &direction, &status, &stepNo)
 		if err != nil {
-			return false, err
+			return false, fmt.Errorf("reading message %d: %w", id, err)
 		}
-		if m.Direction != message.DirectionOut || m.Status != message.StatusDraft {
+		if direction != message.DirectionOut || status != message.StatusDraft {
 			return false, fmt.Errorf("message %d is %s with status %q, not an outbound draft",
-				id, m.Direction, m.Status)
+				id, direction, status)
 		}
-		on, err := s.settings.AutoMode(ctx, m.Channel, action(kind, m.StepNo))
+		on, err := st.AutoMode(ctx, channel, action(kind, int(stepNo.Int64)))
 		if err != nil {
 			return false, err
 		}
