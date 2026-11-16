@@ -272,15 +272,18 @@ func TestClaimNeverMovesLastAtBack(t *testing.T) {
 	wantContact(t, s, "email", "info@example.com", contact{holder: 1, firstAt: start, lastAt: start})
 }
 
-func TestClaimWithoutDomainClaimsOnlyTheAddress(t *testing.T) {
-	s, clk := newStore(t)
+func TestClaimWithoutABusinessDomainClaimsOnlyTheAddress(t *testing.T) {
+	// Strangers share a free-mail domain, so it is never held as a business.
+	for _, domain := range []string{"", "Gmail.com"} {
+		s, clk := newStore(t)
 
-	claim(t, s, fleetclient.Claim{Slot: 1, Email: "sam@gmail.com", At: clk.Now()})
+		claim(t, s, fleetclient.Claim{Slot: 1, Email: "sam@gmail.com", Domain: domain, At: clk.Now()})
 
-	if n := count(t, s, "contacts"); n != 1 {
-		t.Errorf("%d contacts, want only the address", n)
+		if n := count(t, s, "contacts"); n != 1 {
+			t.Errorf("domain %q: %d contacts, want only the address", domain, n)
+		}
+		wantContact(t, s, "email", "sam@gmail.com", contact{holder: 1, firstAt: start, lastAt: start})
 	}
-	wantContact(t, s, "email", "sam@gmail.com", contact{holder: 1, firstAt: start, lastAt: start})
 }
 
 func TestClaimRefusesInvalidRequests(t *testing.T) {

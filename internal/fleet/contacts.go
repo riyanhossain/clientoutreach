@@ -90,7 +90,8 @@ func (s *Store) holder(ctx context.Context, tx *sql.Tx, slot int, email, domain 
 }
 
 // Claim records that the bot in c.Slot wrote to c.Email, and to the business
-// at c.Domain when it is not empty, at c.At, or heard back when c.Replied. It
+// at c.Domain unless it is empty or free-mail, at c.At, or heard back when
+// c.Replied. It
 // is refused as "held" when another slot holds either value; otherwise the
 // caller becomes or stays the holder, last_at moves to c.At unless it is
 // already later, and replied, once set, stays set. A claim records
@@ -101,6 +102,10 @@ func (s *Store) Claim(ctx context.Context, c fleetclient.Claim) (fleetclient.Che
 		return fleetclient.CheckResult{}, fmt.Errorf("claiming for slot %d: %w", c.Slot, ErrInvalid)
 	}
 	domain := leads.NormalizeDomain(c.Domain)
+	if leads.IsFreeMail(domain) {
+		// Strangers share it: it is never a business one bot can hold.
+		domain = ""
+	}
 
 	var res fleetclient.CheckResult
 	err := s.inTx(ctx, func(tx *sql.Tx) error {
