@@ -418,7 +418,8 @@ func (c *Checker) Blocklists(ctx, ipv4 string) ([]Listing, error)
 
 // safety:  Send.MailboxID; WithPool(p); MailboxCap(ctx, id, action, at); NextSlotFor(ctx, id, action); action "preflight_test"
 // channel: Outbound.MailboxID; Inbound.MailboxID, Inbound.Refused, Inbound.RefusedIPs
-// email:   Config.Pool; FetchMailbox(ctx, id, since); SendTest(ctx, id, to)
+// email:   Config.Pool; FetchMailbox(ctx, id, since)   // a preflight test is an ordinary Outbound with MailboxID
+// sequence: (*Runner).SendPreflightTest(ctx, mailboxID, to) // runs Authorize(preflight_test) -> Begin -> Send -> Confirm (invariant 1)
 // approval: SetTrust(ctx, campaignID, level, cause); ReviewAll(ctx, cause); Trust(ctx, campaignID) (level string, streak int, err error); Item.FactsMatched
 ```
 
@@ -444,7 +445,7 @@ func (c *Checker) Blocklists(ctx, ipv4 string) ([]Listing, error)
 - **Resume.** Only `pool.Resume`, from the owner's button. **A paused mailbox sends nothing, replies included**; waiting replies stay visible.
 - **Trust after a pause.** A pause for stop requests returns that bot's campaigns to review all. A pause for bounces does not.
 - **Preflight.** An own_server mailbox is not Ready until its domain has `dns_ok` (MX, SPF, DKIM, DMARC, and a PTR that resolves back to the server) and `test_passed_at`.
-  - The owner presses "Send a test". `email.SendTest` sends one message through `safety.Guard` with action `preflight_test`, which is allowed only to an address the owner types that belongs to no lead and is not suppressed.
+  - The owner presses "Send a test". `sequence.Runner.SendPreflightTest` sends one message through `safety.Guard` with action `preflight_test`, which is allowed only to an address the owner types that belongs to no lead and is not suppressed.
   - The test is outside the caps, limited to one per domain per hour, and recorded in the ledger.
   - The owner confirms on screen that it arrived.
   - Invariant 1 therefore holds for test messages too.
