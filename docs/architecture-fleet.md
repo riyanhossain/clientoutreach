@@ -423,7 +423,9 @@ func (c *Checker) Blocklists(ctx, ipv4 string) ([]Listing, error)
 // safety:  Send.MailboxID; WithPool(p); MailboxCap(ctx, id, action, at); NextSlotFor(ctx, id, action); action "preflight_test"
 // channel: Outbound.MailboxID; Inbound.MailboxID, Inbound.Refused, Inbound.RefusedIPs
 // email:   Config.Pool; FetchMailbox(ctx, id, since)   // a preflight test is an ordinary Outbound with MailboxID
-//          HealthMailbox(ctx, id) channel.Health; Health covers the pool when Config.Pool is set (ok while any sendable mailbox signs in) (CO-061)
+//          HealthMailbox(ctx, id) channel.Health; Health covers the pool when Config.Pool is set: ok while any mailbox
+//          with status ok (Ready or waiting only for its preflight) signs in, so a bot whose mailboxes are all own_server
+//          can turn email on and send its preflight test; sends from a mailbox that isn't Ready stay refused (mailbox_not_ready) (CO-061)
 // fleetclient: Summary.NeedsYou.SpotChecks int; paused mailboxes come from Summary.Senders.Paused (CO-061)
 // web (instance): Deps.Pool *pool.Service, Deps.Sequences *sequence.Runner (CO-061)
 // sequence: (*Runner).SendPreflightTest(ctx, mailboxID, to) // runs Authorize(preflight_test) -> Begin -> Send -> Confirm (invariant 1)
