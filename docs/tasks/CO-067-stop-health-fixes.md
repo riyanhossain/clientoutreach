@@ -10,7 +10,7 @@ difficulty: D4
 profile: claude-xhigh
 reviewers: []
 depends_on: [CO-059]
-owns: [internal/inbox/health.go, internal/inbox/health_test.go, internal/inbox/fixture_test.go]
+owns: [internal/inbox/health.go, internal/inbox/health_test.go, internal/inbox/fixture_test.go, internal/pool/health.go, internal/pool/health_test.go]
 ---
 
 ## Context
@@ -22,7 +22,7 @@ Found by the security review on CO-059 (#212), after it merged.
 `internal/inbox/health.go` (`recordStop`).
 
 ## Change
-1. **Count people.** Record a `stop` event only when that lead has no `stop` event against that mailbox yet, checked in the same transaction as the record.
+1. **Count people.** Inside `pool.Record`'s own transaction, a `stop` event is skipped when that mailbox already has a `stop` event from a message with the same lead. The database has one connection and the job runner handles several jobs at once, so only a check inside `Record` is atomic.
 2. **Always return trust.** Whenever the mailbox is paused for `stop_requests` after handling a stop, including when the event was already recorded by an earlier attempt, call `approval.ReviewAll` (it's idempotent), so a retry always completes it.
 
 ## Interfaces
