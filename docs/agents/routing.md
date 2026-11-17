@@ -64,7 +64,8 @@ Notes:
 
 | Difficulty → profile | Tasks |
 |---|---|
-| **D4 → `claude-xhigh`** (1) | CO-045 A lapsed hold lets the waiting bot write after all (#150): it decides when a second bot may contact a person |
+| **D4 → `claude-xhigh`** (2) | CO-045 A lapsed hold lets the waiting bot write after all (#150): it decides when a second bot may contact a person · CO-048 companies_only sends only to a clearly company lead (#61): a wrong country rule has legal consequences |
+| **D2 → `claude-high`** (1) | CO-047 Drafts can't name an unapproved site without a link (#76) |
 | **D1 → `claude-sonnet`** (1) | CO-046 The fleet's own row shows its CPU and memory (#153) |
 
 CO-033 and CO-034 are D4 because they decide whether someone who opted out, or who another bot is already talking to, gets contacted. CO-040 is D4 because it handles keys and passwords. CO-043 and CO-044 are D4 because they are what keeps one bot from reaching another (invariant 11).
