@@ -137,7 +137,8 @@ var blocklistNames = []string{"spamhaus", "spamcop", "barracuda", "sorbs", "abus
 // any recipient was refused and the IPv4 addresses those refusals name. What
 // can't be read is not a refusal, because a false one can pause a server.
 func readRefusal(r io.Reader) (bool, []string) {
-	tp := textproto.NewReader(bufio.NewReader(r))
+	// A real report is a few kilobytes; the cap keeps a crafted one cheap.
+	tp := textproto.NewReader(bufio.NewReader(io.LimitReader(r, 64<<10)))
 	refused := false
 	var ips []string
 	for {

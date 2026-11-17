@@ -280,7 +280,6 @@ Final-Recipient: rfc822;lead@example.org
 Action: failed
 Status: 5.7.1
 Diagnostic-Code: smtp;550 5.7.1 Service unavailable, Client host [198.51.100.7] blocked using Spamhaus. To request removal from this list see https://www.spamhaus.org/query/ip/198.51.100.7 (AS3130). [AM0PR01MB0001.eurprd01.prod.example.org 2026-11-16T10:00:00.000Z 08DD0000000000]
-Remote-MTA: dns;AM0PR01MB0001.eurprd01.prod.example.org
 --_000_ms_
 Content-Type: text/rfc822-headers
 
@@ -351,8 +350,7 @@ func TestUnknownUserIsNotARefusal(t *testing.T) {
 	}
 }
 
-// TestRefusalNeedsAPermanentSpamPolicyOrBlocklistReason holds the rule to
-// wording the providers publish, because a false refusal can pause a server.
+// A false refusal can pause a server, so the rule is held to published wording.
 func TestRefusalNeedsAPermanentSpamPolicyOrBlocklistReason(t *testing.T) {
 	cases := []struct {
 		name, status, diagnostic string
@@ -365,6 +363,8 @@ func TestRefusalNeedsAPermanentSpamPolicyOrBlocklistReason(t *testing.T) {
 		{"full mailbox", "5.2.2", "smtp; 552-5.2.2 The recipient's inbox is out of storage space and inactive.", false},
 		{"temporary", "4.7.0", "smtp; 421-4.7.0 [203.0.113.9] This message is suspicious due to the very low reputation of the sending IP address.", false},
 		{"unknown user that says listed", "5.1.1", "smtp; 550 5.1.1 User nobody@example.net not listed in Domino Directory", false},
+		{"unknown user behind a named filter", "5.1.1", "smtp; 550 5.1.1 <nobody@example.net>: Recipient address rejected: User unknown (Barracuda)", false},
+		{"refusal words outside 5.7", "5.3.0", "smtp; 554 5.3.0 Attachment type blocked by the recipient's file policy", false},
 		{"no status", "", "smtp; 550 5.7.1 spam", false},
 	}
 	for _, tc := range cases {
