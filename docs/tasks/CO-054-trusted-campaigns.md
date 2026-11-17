@@ -10,7 +10,7 @@ difficulty: D4
 profile: claude-xhigh
 reviewers: []
 depends_on: [CO-049]
-owns: [internal/approval/**, internal/campaign/campaign.go, internal/campaign/campaign_test.go]
+owns: [internal/approval/**, internal/campaign/campaign.go, internal/campaign/campaign_test.go, internal/campaign/trust.go]
 ---
 
 ## Context
