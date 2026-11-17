@@ -17,19 +17,24 @@ type Health struct {
 
 // Outbound is one message to send. FromName is the owner's name as the
 // profile has it at send time; when it is empty the channel uses its own.
+// MailboxID is the mailbox it goes out from.
 type Outbound struct {
-	MessageID                              int64
+	MessageID, MailboxID                   int64
 	To, Subject, Body, InReplyTo, FromName string
 	References                             []string
 }
 
 // Inbound is one message read from a channel. FromOwner marks a message the
 // owner sent by hand in a thread the bot started; its Body is always empty.
+// MailboxID is the mailbox it arrived at. Refused marks a bounce whose report
+// says the receiving server turned the message away as spam, by policy or for
+// a blocklist; RefusedIPs are the IPv4 addresses that refusal names.
 type Inbound struct {
+	MailboxID                                      int64
 	ExternalID, From, To, Subject, Body, InReplyTo string
-	References                                     []string
+	References, RefusedIPs                         []string
 	ReceivedAt                                     time.Time
-	Bounce, AutoReply, FromOwner                   bool
+	Bounce, AutoReply, FromOwner, Refused          bool
 }
 
 // ErrNotSent is wrapped by Send when the server definitely did not accept the
