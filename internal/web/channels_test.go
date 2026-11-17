@@ -173,8 +173,8 @@ func TestTurnOnEmailShownWhenDisabledAndHealthy(t *testing.T) {
 	if strings.Contains(before, "Turn on email") {
 		t.Errorf("an untested disabled channel offers Turn on email:\n%s", text(before))
 	}
-	if !strings.Contains(text(before), "Fill in secrets.env, then use Test connection.") {
-		t.Errorf("an untested disabled channel lacks the secrets.env line:\n%s", text(before))
+	if !strings.Contains(text(before), "Add a mailbox on the Connections screen, then use Test connection.") {
+		t.Errorf("an untested disabled channel lacks the Connections line:\n%s", text(before))
 	}
 	if !strings.Contains(tested, `<form method="post" action="/channels/email/resume"><button class="btn primary">Turn on email</button></form>`) {
 		t.Errorf("a healthy disabled channel has no Turn on email posting to /channels/email/resume:\n%s", tested)
@@ -214,6 +214,47 @@ func TestTurnOnEmailRefusedWithoutHealthyChannel(t *testing.T) {
 	}
 	if state, err := f.guard.ChannelState(t.Context(), "email"); err != nil || state.Status != "disabled" {
 		t.Errorf("email state after a refused turn-on: %+v, %v; want disabled", state, err)
+	}
+}
+
+func TestChannelsLinksToConnections(t *testing.T) {
+	f := newCampaignFixture(t).withEmail(t, email.Config{})
+	link := `<a href="/settings/connections">Connections</a>`
+
+	for name, page := range map[string]string{
+		"page":            f.get(t, "/channels"),
+		"test connection": okBody(t, f.postForm(t, "/channels/email/test", "/channels", nil)),
+	} {
+		if !strings.Contains(page, link) {
+			t.Errorf("the %s of an email that is not set up has no link to the Connections screen:\n%s", name, text(page))
+		}
+	}
+	if page := text(okBody(t, f.postForm(t, "/channels/email/test", "/channels", nil))); !strings.Contains(page, "Mailboxes are added and tested on the Connections screen.") {
+		t.Errorf("the test-connection message for an unset-up email reads:\n%s", page)
+	}
+}
+
+func TestChannelsNeverMentionsAFile(t *testing.T) {
+	f := newCampaignFixture(t).withEmail(t, email.Config{})
+	if err := f.guard.StopChannel(t.Context(), "email", "Too many bounces today"); err != nil {
+		t.Fatalf("stopping email: %v", err)
+	}
+	healthy := newCampaignFixture(t)
+
+	pages := map[string]string{
+		"stopped page":    f.get(t, "/channels"),
+		"test connection": okBody(t, f.postForm(t, "/channels/email/test", "/channels", nil)),
+		"refused turn-on": okBody(t, f.postForm(t, "/channels/email/resume", "/channels", url.Values{})),
+		"untested page":   healthy.get(t, "/channels"),
+		"healthy test":    okBody(t, healthy.postForm(t, "/channels/email/test", "/channels", nil)),
+	}
+	for name, page := range pages {
+		if strings.Contains(page, "secrets.env") {
+			t.Errorf("the %s mentions secrets.env:\n%s", name, text(page))
+		}
+	}
+	if page := text(pages["untested page"]); !strings.Contains(page, "Passwords are kept in the bot's own store and are never shown.") {
+		t.Errorf("the password line reads:\n%s", page)
 	}
 }
 
