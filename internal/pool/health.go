@@ -1,0 +1,96 @@
+package pool
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"time"
+
+	"github.com/riyanhossain/clientoutreach/internal/store"
+)
+
+// healthWindow is how far back a mailbox's health looks, unless the owner
+// resumed it more recently (PRD-v2 §9.3).
+const healthWindow = 7 * 24 * time.Hour
+
+// Event is what came back about one message of a mailbox: a bounce, a stop
+// request, or a refusal as spam or blocklisted. NamesServer marks a refusal
+// that names the owner's mail server's address.
+type Event struct {
+	MailboxID   int64
+	Kind        string // "bounce", "stop" or "refusal"
+	MessageID   int64
+	NamesServer bool
+}
+
+// Record adds e to its mailbox's history and, in the same transaction,
+// applies the health rules (architecture-fleet §13.3) to the window from the
+// later of 7 days ago and the mailbox's last resume. A refusal that names the
+// server pauses every own_server mailbox. It returns the pause reason when e
+// paused a mailbox, after telling the owner, and "" when it did not. The
+// same event recorded again is ignored.
+func (s *Service) Record(ctx context.Context, e Event) (pausedFor string, err error) {
+	var paused []Mailbox
+	err = store.InTx(ctx, s.db, func(tx *sql.Tx) error {
+		res, err := tx.ExecContext(ctx, `INSERT INTO mailbox_events (mailbox_id, kind, message_id, names_server, at)
+			VALUES (?, ?, ?, ?, ?) ON CONFLICT (kind, message_id) DO NOTHING`,
+			e.MailboxID, e.Kind, e.MessageID, e.NamesServer, store.Ms(s.clock.Now()))
+		if err != nil {
+			return fmt.Errorf("recording a %s for mailbox %d: %w", e.Kind, e.MailboxID, err)
+		}
+		if n, err := res.RowsAffected(); err != nil || n == 0 {
+			return err
+		}
+		if e.Kind == "refusal" && e.NamesServer {
+			pausedFor = "server_refused"
+			paused, err = s.pauseTx(ctx, tx, pausedFor, `way = 'own_server' OR id = ?`, e.MailboxID)
+			return err
+		}
+		if pausedFor, err = s.verdict(ctx, tx, e.MailboxID); err != nil || pausedFor == "" {
+			return err
+		}
+		paused, err = s.pauseTx(ctx, tx, pausedFor, `id = ?`, e.MailboxID)
+		return err
+	})
+	if err != nil || len(paused) == 0 {
+		return "", err
+	}
+	return pausedFor, s.alertPaused(ctx, paused, pausedFor)
+}
+
+// verdict returns the pause reason mailbox id's health window calls for, or
+// "" when it is healthy.
+func (s *Service) verdict(ctx context.Context, tx *sql.Tx, id int64) (string, error) {
+	var resumedAt int64
+	if err := tx.QueryRowContext(ctx, `SELECT COALESCE(resumed_at, 0) FROM mailboxes WHERE id = ?`, id).
+		Scan(&resumedAt); err != nil {
+		return "", fmt.Errorf("reading mailbox %d: %w", id, err)
+	}
+	since := max(store.Ms(s.clock.Now().Add(-healthWindow)), resumedAt)
+
+	var bounces, stops, refusals, sends, people int
+	err := tx.QueryRowContext(ctx, `SELECT COALESCE(SUM(kind = 'bounce'), 0), COALESCE(SUM(kind = 'stop'), 0),
+		COALESCE(SUM(kind = 'refusal'), 0) FROM mailbox_events WHERE mailbox_id = ? AND at >= ?`, id, since).
+		Scan(&bounces, &stops, &refusals)
+	if err != nil {
+		return "", fmt.Errorf("counting mailbox %d's events: %w", id, err)
+	}
+	err = tx.QueryRowContext(ctx, `SELECT COUNT(*), COUNT(DISTINCT to_addr) FROM send_ledger
+		WHERE mailbox_id = ? AND confirmed_at >= ?`, id, since).Scan(&sends, &people)
+	if err != nil {
+		return "", fmt.Errorf("counting mailbox %d's sends: %w", id, err)
+	}
+
+	// The minimum counts keep a new mailbox, which contacts only a few dozen
+	// people a week, from pausing on one bounce. Stop requests come before
+	// bounces because their pause also sends campaigns back to review all.
+	switch {
+	case refusals > 0:
+		return "refused", nil
+	case stops >= 5 && stops*100 > people*3:
+		return "stop_requests", nil
+	case bounces >= 5 && bounces*100 > sends*5:
+		return "bounces", nil
+	}
+	return "", nil
+}
