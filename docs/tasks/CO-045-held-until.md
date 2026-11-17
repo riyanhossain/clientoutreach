@@ -10,7 +10,7 @@ difficulty: D4
 profile: claude-xhigh
 reviewers: []
 depends_on: [CO-039]
-owns: [internal/fleetclient/types.go, internal/fleet/contacts.go, internal/fleet/contacts_test.go, internal/safety/fleet.go, internal/safety/fleet_test.go, internal/sequence/refused_test.go, internal/e2e/fleet_test.go, docs/architecture-fleet.md]
+owns: [internal/fleetclient/types.go, internal/fleet/contacts.go, internal/fleet/contacts_test.go, internal/fleet/api/api_test.go, internal/safety/fleet.go, internal/safety/fleet_test.go, internal/sequence/refused_test.go, internal/e2e/fleet_test.go, docs/architecture-fleet.md]
 ---
 
 ## Context
