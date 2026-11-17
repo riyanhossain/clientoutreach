@@ -17,16 +17,17 @@ import (
 	"github.com/riyanhossain/clientoutreach/internal/leads"
 	"github.com/riyanhossain/clientoutreach/internal/message"
 	"github.com/riyanhossain/clientoutreach/internal/notify"
+	"github.com/riyanhossain/clientoutreach/internal/pool"
 	"github.com/riyanhossain/clientoutreach/internal/safety"
 	"github.com/riyanhossain/clientoutreach/internal/settings"
 	"github.com/riyanhossain/clientoutreach/internal/store"
 )
 
-// Refresher reads the mailbox now, so a reply that arrived since the last
-// poll stops its enrolment before the next step goes out. The inbox
-// implements it.
+// Refresher reads mailbox id of the pool now, so a reply that arrived there
+// since the last poll stops its enrolment before the next message goes out
+// from it. The inbox implements it.
 type Refresher interface {
-	Refresh(ctx context.Context) error
+	RefreshMailbox(ctx context.Context, id int64) error
 }
 
 // Runner runs the sequence.tick and message.send jobs.
@@ -43,15 +44,17 @@ type Runner struct {
 	log       *actionlog.Log
 	clock     clock.Clock
 	refresher Refresher
+	pool      *pool.Service
 }
 
-// New returns a Runner that sends through s and re-reads the mailbox with r
-// before every send.
+// New returns a Runner that sends through s from the mailboxes of p, which
+// g must count (safety.WithPool), and re-reads each mailbox with r before
+// sending from it.
 func New(db *sql.DB, st *settings.Store, ms *message.Store, cs *campaign.Service, ld *leads.Service,
 	g *safety.Guard, s channel.Sender, q *jobs.Queue, n *notify.Notifier, l *actionlog.Log, c clock.Clock,
-	r Refresher) *Runner {
+	r Refresher, p *pool.Service) *Runner {
 	return &Runner{db: db, settings: st, messages: ms, campaigns: cs, leads: ld, guard: g, sender: s, jobs: q,
-		notify: n, log: l, clock: c, refresher: r}
+		notify: n, log: l, clock: c, refresher: r, pool: p}
 }
 
 // action names m's send for the guard's caps and pacing: a reply has no

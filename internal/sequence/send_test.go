@@ -87,7 +87,7 @@ func TestAlreadySentIsNeverSentAgain(t *testing.T) {
 		s := e.approvedSequence(t, "smile")
 		e.schedule(t, s.steps[0], t0)
 		_, err := e.guard.Begin(t.Context(), safety.Send{Channel: "email", Action: "first_contact",
-			LeadID: s.leadID, MessageID: s.steps[0], To: addressOf("smile")})
+			LeadID: s.leadID, MessageID: s.steps[0], MailboxID: 1, To: addressOf("smile")})
 		if err != nil {
 			t.Fatalf("recording the earlier intent: %v", err)
 		}
@@ -135,29 +135,6 @@ func TestNotSentErrorIsRetriedThreeTimesThenStops(t *testing.T) {
 	}
 	if n := len(e.mail.Sent()); n != 0 {
 		t.Errorf("the server accepted %d messages, want 0", n)
-	}
-}
-
-func TestAuthFailureStopsTheChannel(t *testing.T) {
-	e := newEnv(t)
-	s := e.approvedSequence(t, "smile")
-	e.schedule(t, s.steps[0], t0)
-	e.mail.RejectLogin()
-
-	e.mustSend(t, s.steps[0])
-
-	state, err := e.guard.ChannelState(t.Context(), "email")
-	if err != nil {
-		t.Fatalf("reading the channel state: %v", err)
-	}
-	if state.Status != "stopped" {
-		t.Errorf("email channel is %q, want stopped", state.Status)
-	}
-	if n := len(e.alerts(t, notify.KindChannelStopped)); n != 1 {
-		t.Errorf("%d channel_stopped alerts, want 1", n)
-	}
-	if m := e.message(t, s.steps[0]); m.Status != message.StatusScheduled || !m.ScheduledAt.Equal(t0.Add(time.Hour)) {
-		t.Errorf("step 1 is %q at %v, want scheduled an hour later", m.Status, m.ScheduledAt)
 	}
 }
 

@@ -96,9 +96,15 @@ func build(ctx context.Context, cfg config.Config, o Options) (a *App, err error
 		a.llm = llm.NewOpenRouter(file.OpenRouterAPIKey, db, a.settings, c, a.log, llm.WithSecrets(sec))
 	}
 	a.notify = notify.New(db, c, o.Notify...)
-	// Version 1's mailbox becomes mailbox 1 before anything can send.
+	// Version 1's mailbox becomes mailbox 1 before anything can send: the one
+	// the email channel is built with, which Options.Email replaces.
 	mailboxes := pool.New(db, a.settings, a.log, a.notify, c)
-	if err := mailboxes.Adopt(ctx, file); err != nil {
+	adoptFrom := file
+	if o.Email != nil {
+		adoptFrom.EmailAddress, adoptFrom.EmailLogin = o.Email.Address, o.Email.Login
+		adoptFrom.IMAPAddr, adoptFrom.SMTPAddr = o.Email.IMAPAddr, o.Email.SMTPAddr
+	}
+	if err := mailboxes.Adopt(ctx, adoptFrom); err != nil {
 		return nil, fmt.Errorf("adopting version 1's mailbox: %w", err)
 	}
 	osmSource := osm.New(leads.New(db, a.log, c), a.jobs, c, o.osmOptions()...)
@@ -107,7 +113,7 @@ func build(ctx context.Context, cfg config.Config, o Options) (a *App, err error
 	if err != nil {
 		return nil, err
 	}
-	guard := safety.New(db, a.settings, a.log, a.notify, c, fleetOpts...)
+	guard := safety.New(db, a.settings, a.log, a.notify, c, append(fleetOpts, safety.WithPool(mailboxes))...)
 	if len(fleetOpts) > 0 {
 		scheduleFleetSync(a.jobs, guard)
 	}
@@ -138,6 +144,7 @@ func build(ctx context.Context, cfg config.Config, o Options) (a *App, err error
 	}
 	emailConfig.Clock = c
 	emailConfig.Settings, emailConfig.Secrets = a.settings, sec
+	emailConfig.Pool = mailboxes
 	emailConfig.IsBotThread = func(ctx context.Context, ids []string) bool { return inboxService.IsBotThread(ctx, ids) }
 	emailChannel := email.New(emailConfig)
 	inboxService = inbox.New(db, emailChannel, messages, a.leads, campaigns, guard, approvals, a.llm, a.settings, a.notify,
@@ -147,7 +154,7 @@ func build(ctx context.Context, cfg config.Config, o Options) (a *App, err error
 	a.jobs.Register("inbox.followup", inboxService.HandleFollowUp)
 	a.jobs.Schedule("inbox.poll", "inbox.poll", 5*time.Minute)
 	sequences := sequence.New(db, a.settings, messages, campaigns, a.leads, guard, emailChannel, a.jobs, a.notify,
-		a.log, c, inboxService)
+		a.log, c, inboxService, mailboxes)
 	a.jobs.Register("sequence.tick", sequences.HandleTick)
 	a.jobs.Register("message.send", sequences.HandleSend)
 	a.jobs.Schedule("sequence.tick", "sequence.tick", 5*time.Minute)

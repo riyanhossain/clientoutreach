@@ -12,6 +12,7 @@ import (
 	"github.com/riyanhossain/clientoutreach/internal/jobs"
 	"github.com/riyanhossain/clientoutreach/internal/message"
 	"github.com/riyanhossain/clientoutreach/internal/notify"
+	"github.com/riyanhossain/clientoutreach/internal/settings"
 	"github.com/riyanhossain/clientoutreach/internal/store"
 )
 
@@ -25,7 +26,7 @@ type sendPayload struct {
 
 // HandleTick runs sequence.tick, in order: it schedules the next approved
 // message of every active enrolment and every approved reply, enqueues
-// message.send for at most one due message per channel, and alerts the owner
+// message.send for at most one due message per mailbox, and alerts the owner
 // to each send whose outcome is unknown.
 func (r *Runner) HandleTick(ctx context.Context, _ json.RawMessage) error {
 	if err := r.schedule(ctx); err != nil {
@@ -41,15 +42,15 @@ func (r *Runner) HandleTick(ctx context.Context, _ json.RawMessage) error {
 // lowest-numbered approved step of an active enrolment, with the status and
 // send time of the step before it.
 type candidate struct {
-	msg        message.Message // ID, Channel, EnrollmentID and StepNo
+	msg        message.Message // ID, LeadID, Channel, EnrollmentID, StepNo and MailboxID
 	campaignID int64
 	prevStatus sql.NullString
 	prevSentAt sql.NullInt64
 }
 
 const candidatesQuery = `
-SELECT m.id, m.channel, coalesce(m.enrollment_id, 0), coalesce(m.step_no, 0), coalesce(e.campaign_id, 0),
-	p.status, p.sent_at
+SELECT m.id, m.lead_id, m.channel, coalesce(m.enrollment_id, 0), coalesce(m.step_no, 0),
+	coalesce(m.mailbox_id, 0), coalesce(e.campaign_id, 0), p.status, p.sent_at
 FROM messages m
 LEFT JOIN enrollments e ON e.id = m.enrollment_id
 LEFT JOIN messages p ON p.enrollment_id = m.enrollment_id AND p.direction = 'out' AND p.step_no = m.step_no - 1
@@ -82,8 +83,8 @@ func (r *Runner) candidates(ctx context.Context) ([]candidate, error) {
 	var cands []candidate
 	for rows.Next() {
 		var c candidate
-		err := rows.Scan(&c.msg.ID, &c.msg.Channel, &c.msg.EnrollmentID, &c.msg.StepNo, &c.campaignID,
-			&c.prevStatus, &c.prevSentAt)
+		err := rows.Scan(&c.msg.ID, &c.msg.LeadID, &c.msg.Channel, &c.msg.EnrollmentID, &c.msg.StepNo,
+			&c.msg.MailboxID, &c.campaignID, &c.prevStatus, &c.prevSentAt)
 		if err != nil {
 			return nil, fmt.Errorf("listing approved messages: %w", err)
 		}
@@ -95,13 +96,18 @@ func (r *Runner) candidates(ctx context.Context) ([]candidate, error) {
 	return cands, nil
 }
 
-// scheduleOne schedules a reply or a first step at the guard's next slot,
-// and a later step, once the step before it is sent, the difference in their
-// day offsets after that send.
+// scheduleOne schedules a reply or a first step, once it has a mailbox, at
+// that mailbox's next slot, and a later step, once the step before it is
+// sent, the difference in their day offsets after that send. A later step
+// already has its mailbox: its first step's.
 func (r *Runner) scheduleOne(ctx context.Context, c candidate) error {
 	m := c.msg
 	if m.EnrollmentID == 0 || m.StepNo == 1 {
-		t, err := r.guard.NextSlot(ctx, m.Channel, action(m))
+		mailboxID, ok, err := r.mailboxFor(ctx, m)
+		if err != nil || !ok {
+			return err
+		}
+		t, err := r.guard.NextSlotFor(ctx, mailboxID, action(m))
 		if err != nil {
 			return err
 		}
@@ -131,13 +137,9 @@ func (r *Runner) scheduleOne(ctx context.Context, c candidate) error {
 // shift it, moved to the start of the next working window if it falls
 // outside one.
 func (r *Runner) laterStepTime(ctx context.Context, sentAt time.Time, days int) (time.Time, error) {
-	w, err := r.settings.WorkingHours(ctx)
+	w, loc, err := r.workingHours(ctx)
 	if err != nil {
 		return time.Time{}, err
-	}
-	loc, err := time.LoadLocation(w.Timezone)
-	if err != nil {
-		return time.Time{}, fmt.Errorf("loading the working hours time zone: %w", err)
 	}
 	t := sentAt.In(loc).AddDate(0, 0, days)
 	y, mo, d := t.Date()
@@ -155,30 +157,49 @@ func (r *Runner) laterStepTime(ctx context.Context, sentAt time.Time, days int) 
 	return time.Time{}, fmt.Errorf("working hours have no valid weekday in %v", w.Weekdays)
 }
 
+// workingHours returns the owner's working hours and their time zone.
+func (r *Runner) workingHours(ctx context.Context) (settings.WorkingHours, *time.Location, error) {
+	w, err := r.settings.WorkingHours(ctx)
+	if err != nil {
+		return settings.WorkingHours{}, nil, err
+	}
+	loc, err := time.LoadLocation(w.Timezone)
+	if err != nil {
+		return settings.WorkingHours{}, nil, fmt.Errorf("loading the working hours time zone: %w", err)
+	}
+	return w, loc, nil
+}
+
 const dueQuery = `
-SELECT m.id, m.channel, coalesce(m.enrollment_id, 0), coalesce(m.step_no, 0)
+SELECT m.id, m.channel, coalesce(m.enrollment_id, 0), coalesce(m.step_no, 0), coalesce(m.mailbox_id, 0)
 FROM messages m LEFT JOIN enrollments e ON e.id = m.enrollment_id
 WHERE m.direction = 'out' AND m.status = 'scheduled' AND m.scheduled_at <= ?
 	AND (m.enrollment_id IS NULL OR e.status = 'active')
 ORDER BY m.scheduled_at, m.id`
 
-// dispatch enqueues message.send for the oldest due message of each channel
+// dispatch enqueues message.send for the oldest due message of each mailbox
 // and gives every other due message a new slot, so messages that fell due
-// while the computer slept go out one at a time at the normal pace.
+// while the computer slept go out one at a time per mailbox at the normal
+// pace.
 func (r *Runner) dispatch(ctx context.Context) error {
 	due, err := r.due(ctx)
 	if err != nil {
 		return err
 	}
-	taken := map[string]bool{}
+	type sender struct {
+		channel   string
+		mailboxID int64
+	}
+	taken := map[sender]bool{}
 	for _, m := range due {
-		if taken[m.Channel] {
+		from := sender{m.Channel, m.MailboxID}
+		if taken[from] {
 			if err := r.reslot(ctx, m); err != nil {
 				return err
 			}
 			continue
 		}
-		taken[m.Channel] = true
+		taken[from] = true
 		_, err := r.jobs.Enqueue(ctx, sendKind, sendPayload{MessageID: m.ID}, jobs.DedupeKey(fmt.Sprintf("send:%d", m.ID)))
 		if err != nil {
 			return err
@@ -188,7 +209,7 @@ func (r *Runner) dispatch(ctx context.Context) error {
 }
 
 // due returns the scheduled messages due now, oldest first. A message whose
-// enrolment is no longer active is left out, so it cannot take its channel's
+// enrolment is no longer active is left out, so it cannot take its mailbox's
 // one send of the tick.
 func (r *Runner) due(ctx context.Context) ([]message.Message, error) {
 	rows, err := r.db.QueryContext(ctx, dueQuery, store.Ms(r.clock.Now()))
@@ -199,7 +220,7 @@ func (r *Runner) due(ctx context.Context) ([]message.Message, error) {
 	var due []message.Message
 	for rows.Next() {
 		var m message.Message
-		if err := rows.Scan(&m.ID, &m.Channel, &m.EnrollmentID, &m.StepNo); err != nil {
+		if err := rows.Scan(&m.ID, &m.Channel, &m.EnrollmentID, &m.StepNo, &m.MailboxID); err != nil {
 			return nil, fmt.Errorf("listing due messages: %w", err)
 		}
 		due = append(due, m)
@@ -210,10 +231,10 @@ func (r *Runner) due(ctx context.Context) ([]message.Message, error) {
 	return due, nil
 }
 
-// reslot moves scheduled message m to the guard's next slot for its channel
+// reslot moves scheduled message m to the guard's next slot for its mailbox
 // and action.
 func (r *Runner) reslot(ctx context.Context, m message.Message) error {
-	t, err := r.guard.NextSlot(ctx, m.Channel, action(m))
+	t, err := r.guard.NextSlotFor(ctx, m.MailboxID, action(m))
 	if err != nil {
 		return err
 	}
