@@ -290,3 +290,57 @@ func TestFindByExternalID(t *testing.T) {
 		})
 	}
 }
+
+func TestMessageMailboxIDRoundTrips(t *testing.T) {
+	f := newFixture(t)
+	res, err := f.db.ExecContext(t.Context(), `INSERT INTO mailboxes (way, address, login, imap_addr,
+		smtp_addr, domain, cap_per_day, status, pause_reason, created_at)
+		VALUES ('gmail', 'hello@example.net', 'hello@example.net', 'imap.example.net:993',
+			'smtp.example.net:587', 'example.net', 20, 'ok', '', 0)`)
+	if err != nil {
+		t.Fatalf("inserting mailbox: %v", err)
+	}
+	mailboxID, err := res.LastInsertId()
+	if err != nil {
+		t.Fatalf("reading mailbox id: %v", err)
+	}
+
+	tests := []struct {
+		name              string
+		inserted, updated int64
+	}{
+		{"inserted with a mailbox, updated to none", mailboxID, 0},
+		{"inserted with none, updated to a mailbox", 0, mailboxID},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			m := f.draft()
+			m.MailboxID = tt.inserted
+			m.ID = f.insert(t, m)
+			f.wantMailboxID(t, m.ID, tt.inserted)
+
+			m.MailboxID = tt.updated
+			if err := f.store.Update(t.Context(), m); err != nil {
+				t.Fatalf("Update: %v", err)
+			}
+			f.wantMailboxID(t, m.ID, tt.updated)
+		})
+	}
+}
+
+// wantMailboxID checks that message id reads back with want as its MailboxID
+// and holds it in mailbox_id, where 0 is NULL.
+func (f fixture) wantMailboxID(t *testing.T, id, want int64) {
+	t.Helper()
+	if got := f.get(t, id).MailboxID; got != want {
+		t.Errorf("MailboxID = %d, want %d", got, want)
+	}
+	var stored sql.NullInt64
+	err := f.db.QueryRowContext(t.Context(), `SELECT mailbox_id FROM messages WHERE id = ?`, id).Scan(&stored)
+	if err != nil {
+		t.Fatalf("reading mailbox_id: %v", err)
+	}
+	if stored != (sql.NullInt64{Int64: want, Valid: want != 0}) {
+		t.Errorf("mailbox_id = %+v, want %d with 0 as NULL", stored, want)
+	}
+}
