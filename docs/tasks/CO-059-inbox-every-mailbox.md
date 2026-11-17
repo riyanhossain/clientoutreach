@@ -20,7 +20,8 @@ Replies are read from every mailbox in the pool (PRD-v2 §9.1), and what arrives
 1. Poll every mailbox that isn't removed, each with its own `inbox_cursor_at` and the same 24-hour overlap.
 2. **A bounce** does what it does today, plus `pool.Record` of a `bounce` against the mailbox that sent it. With `Inbound.Refused`, record a `refusal`, with `NamesServer` when `RefusedIPs` contains `mail_server.IPv4`.
 3. **A stop request** also records `stop`. When that pauses the mailbox for `stop_requests`, call `approval.ReviewAll`.
-4. A reply draft uses the mailbox the inbound message arrived at.
+4. A reply draft uses the mailbox the inbound message arrived at (until then CO-058 falls back to the lead's latest sent message's mailbox).
+5. **`RefreshMailbox(ctx, id)`** in `refreshmailbox.go`: CO-058 adds it delegating to `Refresh`. Rewrite it to read only that mailbox with its own cursor. On a rebase conflict, keep your version.
 
 ## Interfaces
 - **Consumes and produces:** the names in architecture-fleet §13.2 for this task's packages.
