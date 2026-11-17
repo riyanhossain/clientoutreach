@@ -133,11 +133,12 @@ Five failure modes the PRD implies but does not spell out. Each is pinned by a t
 | CO-058 | Sequences spread across the pool | R3 | 20 | D4 | 055, 056 |
 | CO-059 | The inbox reads every mailbox and feeds health | R3 | 20 | D3 | 054, 056, 057 |
 | CO-060 | A second model pass checks every fact | R3 | 20 | D3 | 054 |
-| CO-061 | Mailboxes and preflight on screen | R3 | 21 | D4 | 053, 055, 056, 057, 058 |
+| CO-061 | Mailboxes and preflight on screen | R3 | 21 | D4 | 053, 055, 056, 057, 058, 059 |
 | CO-062 | Trust and spot checks on screen | R3 | 20 | D2 | 053, 054 |
 | CO-063 | One mail server shared by the fleet | R3 | 22 | D4 | 055, 061 |
 | CO-064 | R3 end to end | R3 | 23 | D3 | 058, 059, 060, 061, 062, 063 |
 | CO-065 | Messages carry their mailbox; the pool saves each inbox cursor (micro-task) | R3 | 20 | D4 | 049 |
+| CO-066 | The two-megabyte cut-off test doesn't depend on machine load (follow-up #200) | R3 | 20 | D1 | 048 |
 | CO-026 | Integration pass and go-live runbook | R1 | 8 | D3 | 010, 014, 015, 018, 020, 021, 022, 023, 024, 025 |
 
 A task's wave is one more than the highest wave among its dependencies. Tasks in the same wave can run in parallel.

@@ -9,7 +9,7 @@ area: web
 difficulty: D4
 profile: claude-xhigh
 reviewers: []
-depends_on: [CO-053, CO-055, CO-056, CO-057, CO-058]
+depends_on: [CO-053, CO-055, CO-056, CO-057, CO-058, CO-059]
 owns: [internal/channel/email/email.go, internal/channel/email/email_test.go, internal/web/connections*.go, internal/web/fleetconnect*.go, internal/web/templates/settings/connections.html, internal/summary/**, internal/fleetclient/types.go, internal/fleet/web/needs*.go]
 ---
 
