@@ -20,7 +20,8 @@ type needsView struct {
 }
 
 // needsOf lists every bot's waiting items, most urgent first: a bot that
-// stopped, replies, sends to check, sequences to approve, then alerts.
+// stopped, replies, sends to check, paused mailboxes, sequences to approve,
+// spot checks, then alerts.
 func needsOf(rows []botRow) []needItem {
 	var items []needItem
 	for _, r := range rows {
@@ -41,6 +42,11 @@ func needsOf(rows []botRow) []needItem {
 			items = append(items, needItem{What: plural(n.UnresolvedSends, "send", "sends") + " to check", Bot: r.Name,
 				Note: "It may or may not have gone out", Action: "Check", Href: r.Dashboard + "channels", rank: 2})
 		}
+		if p := r.Sum.Senders.Paused; p > 0 {
+			items = append(items, needItem{What: plural(p, "mailbox", "mailboxes") + " paused", Bot: r.Name,
+				Note: "Each sends nothing until you resume it", Action: "Open", Href: r.Dashboard + "settings/connections",
+				rank: 2})
+		}
 		if n.Approvals > 0 {
 			note := "Waiting for your decision"
 			if n.Urgent > 0 {
@@ -48,6 +54,11 @@ func needsOf(rows []botRow) []needItem {
 			}
 			items = append(items, needItem{What: plural(n.Approvals, "sequence", "sequences") + " to approve", Bot: r.Name,
 				Note: note, Action: "Review", Href: r.Dashboard + "approvals", rank: 3})
+		}
+		if n.SpotChecks > 0 {
+			items = append(items, needItem{What: plural(n.SpotChecks, "spot check", "spot checks"), Bot: r.Name,
+				Note: "Sent without waiting; 1 in 10 shown to you", Action: "Check", Href: r.Dashboard + "approvals",
+				rank: 3})
 		}
 		if n.Alerts > 0 {
 			items = append(items, needItem{What: plural(n.Alerts, "alert", "alerts") + " unread", Bot: r.Name,

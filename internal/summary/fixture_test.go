@@ -10,6 +10,7 @@ import (
 	"github.com/riyanhossain/clientoutreach/internal/config"
 	"github.com/riyanhossain/clientoutreach/internal/fleetclient"
 	"github.com/riyanhossain/clientoutreach/internal/notify"
+	"github.com/riyanhossain/clientoutreach/internal/pool"
 	"github.com/riyanhossain/clientoutreach/internal/safety"
 	"github.com/riyanhossain/clientoutreach/internal/secrets"
 	"github.com/riyanhossain/clientoutreach/internal/settings"
@@ -31,6 +32,7 @@ type env struct {
 	clock    *clock.Fake
 	settings *settings.Store
 	guard    *safety.Guard
+	pool     *pool.Service
 	notify   *notify.Notifier
 	secrets  config.Secrets // version 1's secrets file
 	store    *secrets.Store // the keys and passwords set on screen
@@ -49,8 +51,9 @@ func newEnv(t *testing.T) *env {
 	if err != nil {
 		t.Fatalf("opening secrets store: %v", err)
 	}
-	e := &env{db: db, clock: c, settings: st, notify: n, store: sec,
-		guard: safety.New(db, st, actionlog.New(db, c), n, c)}
+	p := pool.New(db, st, actionlog.New(db, c), n, c)
+	e := &env{db: db, clock: c, settings: st, notify: n, store: sec, pool: p,
+		guard: safety.New(db, st, actionlog.New(db, c), n, c, safety.WithPool(p))}
 	e.set(t, "working_hours", settings.WorkingHours{Timezone: "UTC", StartHour: 9, EndHour: 17,
 		Weekdays: []time.Weekday{time.Monday, time.Tuesday, time.Wednesday, time.Thursday, time.Friday}})
 	return e
@@ -63,9 +66,13 @@ func (e *env) set(t *testing.T, key string, value any) {
 	}
 }
 
-// now builds the summary over the env as it stands.
+// now builds the summary over the env as it stands, once the pool has
+// adopted version 1's mailbox as the instance does at start.
 func (e *env) now(t *testing.T) fleetclient.Summary {
 	t.Helper()
+	if err := e.pool.Adopt(t.Context(), e.secrets); err != nil {
+		t.Fatalf("Adopt: %v", err)
+	}
 	s, err := summary.New(e.db, e.settings, e.guard, e.clock, e.secrets, e.store).Now(t.Context())
 	if err != nil {
 		t.Fatalf("Now: %v", err)

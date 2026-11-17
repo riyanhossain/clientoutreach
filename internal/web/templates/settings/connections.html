@@ -3,18 +3,21 @@
 {{define "result"}}{{with .}}<div role="status" class="{{if .OK}}small{{else}}notice{{end}}" style="{{if .OK}}color:var(--positive){{else}}display:block{{end}}">{{range .Lines}}<p>{{.}}</p>{{end}}</div>{{end}}{{end}}
 
 {{define "content"}}
-{{- /* The way cards and the provider address show or hide with :has, so the
-       page needs no script. Every field is sent; the handler reads the ones
-       the chosen way uses. */ -}}
+{{- /* The way cards, the provider address and the server fields show or hide
+       with :has, so the page needs no script. Every field is sent; the
+       handler reads the ones the chosen way uses. */ -}}
 <style>
-.way { position: relative; cursor: pointer; }
+.way { position: relative; cursor: pointer; display: flex; flex-direction: column; gap: 6px; }
 .way input { position: absolute; opacity: 0; width: 1px; height: 1px; }
 .way:has(input:checked) { border-color: var(--text); }
 .way:has(input:focus-visible) { outline: 2px solid var(--text); outline-offset: 2px; }
-.way:has(input:disabled) { cursor: not-allowed; opacity: 0.6; }
+.way .cap { margin-top: auto; padding-top: 6px; border-top: 1px solid var(--rule); }
 .other-only, .other-address { display: none; }
-.panel:has(input[name="way"][value="other"]:checked) .other-only { display: grid; }
+.panel:has(input[name="way"][value="other"]:checked) .other-only,
+.panel:has(input[name="way"][value="own_server"]:checked) .other-only { display: grid; }
 .panel:has(option[value="other"]:checked) .other-address { display: flex; }
+.row-actions { display: flex; gap: 4px; justify-content: flex-end; white-space: nowrap; }
+.row-actions form { display: inline; }
 </style>
 <div class="title-row"><div><h1>Connections</h1><p class="sub"><b>{{.Summary}}</b>{{with .CapNote}} {{.}}{{end}}</p></div></div>
 <nav class="tabs" aria-label="Settings areas"><a href="/settings">Sending</a><a href="/settings/connections" aria-current="page">Connections</a><a href="/settings/profile">Your profile</a><a href="/settings/countries">Countries</a></nav>
@@ -30,35 +33,64 @@
     <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><span class="small muted">{{.ModelNote}}</span><span style="display:flex;gap:8px"><button class="btn outline" formaction="/settings/connections/model/test">Test</button><button class="btn secondary">Save</button></span></div>
   </form></section>
 
-<section class="set"><div><h2>Mailbox</h2><p class="desc">Where this bot sends from and reads replies. It has its own daily cap and warms up slowly.</p></div>
-  <div class="panel" style="padding:0;gap:0">
-  {{- with .Row}}
-    <table><thead><tr><th>Mailbox</th><th class="opt">Way</th><th>State</th><th class="num">Sent today</th><th class="num opt">Checked</th></tr></thead>
-    <tbody><tr><td class="id">{{.Address}}</td><td class="opt"><span class="muted">{{.Way}}</span></td><td><span class="pill {{.StateClass}}">{{.State}}</span></td><td class="num">{{.Sent}}</td><td class="num opt">{{.Checked}}</td></tr></tbody></table>
-    <div class="bar-actions"><div>{{template "result" $.SavedTest}}</div><span class="spacer"></span><form method="post" action="/settings/connections/mailboxes/1/test"><button class="btn outline sm">Test sign-in</button></form></div>
+<section class="set"><div><h2>Mailboxes</h2><p class="desc">Where this bot sends from and reads replies. New sequences go to the mailbox with the most room today, and a lead's whole conversation stays on the mailbox that started it.</p>
+  <p class="desc">A mailbox pauses itself and tells you when, in the last 7 days or since you last resumed it, at least 5 of its sends bounced and they are over 5% of its sends; when at least 5 people asked it to stop and they are over 3% of those it wrote to; or when a receiving server refused its mail as spam. It also pauses when its password is refused.</p>
+  <p class="desc">If a refusal or a blocklist names your mail server, every mailbox on the server pauses. <b style="color:var(--text);font-weight:500">A paused mailbox sends nothing, replies included, until you resume it.</b> Replies waiting for it stay in the Inbox. A pause for stop requests also sends this bot's campaigns back to review all.</p></div>
+  <div class="panel tight" style="padding:0;gap:0">
+  {{- if .Rows}}
+    <table><thead><tr><th>Mailbox</th><th>State</th><th class="num">Sent today</th><th class="num"></th></tr></thead>
+    <tbody>{{range .Rows}}<tr><td class="id">{{.Address}}<span class="two">{{.Way}}</span></td><td><span class="pill {{.StateClass}}">{{.State}}</span><span class="two" style="white-space:normal">{{.Note}}</span></td><td class="num">{{.Sent}}<span class="two">{{.SentNote}}</span></td><td class="num"><span class="row-actions"><form method="post" action="/settings/connections/mailboxes/{{.ID}}/test"><button class="btn text sm" style="color:var(--muted)">Test sign-in</button></form>{{if .Paused}}<form method="post" action="/settings/connections/mailboxes/{{.ID}}/resume"><button class="btn outline sm">Resume</button></form>{{else}}<form method="post" action="/settings/connections/mailboxes/{{.ID}}/remove"><button class="btn text sm" style="color:var(--muted)" aria-label="Remove {{.Address}}">Remove</button></form>{{end}}</span></td></tr>{{with .SignIn}}<tr><td colspan="4" style="white-space:normal">{{template "result" .}}</td></tr>{{end}}{{end}}</tbody></table>
   {{- else}}
-    <p class="empty" style="margin:var(--card-pad)">No mailbox yet. Set one up below.</p>
-    {{with .SavedTest}}<div style="padding:0 var(--card-pad) var(--card-pad)">{{template "result" .}}</div>{{end}}
+    <p class="empty" style="margin:var(--card-pad)">No mailbox yet. Add one below.</p>
   {{- end}}
   </div></section>
 
-<section class="set"><div><h2>{{if .Row}}Replace the mailbox{{else}}Set up the mailbox{{end}}</h2><p class="desc">Pick the way that fits. The connection is tested before it is saved, and the password is never shown again.</p></div>
+<section class="set"><div><h2>Add a mailbox</h2><p class="desc">Pick the way that fits; you can mix them in one bot. The connection is tested before it is saved, and the password is never shown again.</p><p class="desc">{{.RampNote}}</p><p class="desc">To replace a mailbox's password, add it again with the same details and the new password.</p></div>
   <form class="panel" method="post" action="/settings/connections/mailboxes">
-    <fieldset class="grid3" style="border:0;padding:0;margin:0"><legend class="lbl" style="margin-bottom:8px">How this bot sends</legend>
-      <label class="input way"><input type="radio" name="way" value="gmail"{{if ne .Form.Way "other"}} checked{{end}}><span><b style="font-weight:500">Gmail or Google Workspace</b><br><span class="small muted">Works in two minutes. About 20 to 30 new contacts a day; Google may suspend a mailbox used for more.</span><br><span class="small" style="display:inline-block;margin-top:6px">Needs an app password</span></span></label>
-      <label class="input way"><input type="radio" name="way" value="other"{{if eq .Form.Way "other"}} checked{{end}}><span><b style="font-weight:500">Another mailbox</b><br><span class="small muted">Business email you already have elsewhere. The same daily cap applies.</span><br><span class="small" style="display:inline-block;margin-top:6px">Needs its IMAP and SMTP details</span></span></label>
-      <label class="input way"><input type="radio" name="way" value="own_server" disabled><span><b style="font-weight:500">Your own mail server</b><br><span class="small muted">For volume: about 30 a day per mailbox, across many.</span><br><span class="small" style="display:inline-block;margin-top:6px">Needs a rented server and a domain. Arrives in a later release.</span></span></label>
+    <fieldset class="grid3" style="border:0;padding:0;margin:0"><legend class="lbl" style="margin-bottom:8px">How it sends</legend>
+      <label class="input way"><input type="radio" name="way" value="gmail"{{if or (eq .Form.Way "gmail") (eq .Form.Way "")}} checked{{end}}><b style="font-weight:500">Gmail or Google Workspace</b><span class="small muted">For trying the product, and low volume. About 20 to 30 new contacts a day per mailbox. Google may suspend a mailbox used for heavier cold outreach.</span><span class="small">Needs an app password</span><span class="small cap">Cap it applies: <b style="font-weight:500">20 a day</b></span></label>
+      <label class="input way"><input type="radio" name="way" value="other"{{if eq .Form.Way "other"}} checked{{end}}><b style="font-weight:500">Any other mailbox</b><span class="small muted">For business email you already have elsewhere. Whatever that provider tolerates. The same per-mailbox caps apply.</span><span class="small">Needs its IMAP and SMTP details</span><span class="small cap">Cap it applies: <b style="font-weight:500">20 a day</b></span></label>
+      <label class="input way"><input type="radio" name="way" value="own_server"{{if eq .Form.Way "own_server"}} checked{{end}}><b style="font-weight:500">Your own mail server</b><span class="small muted">For volume. About 30 a day per mailbox, across as many mailboxes as your server and domains allow.</span><span class="small">Needs a rented server and a domain, set up from the mail server guide</span><span class="small cap">Cap it applies: <b style="font-weight:500">30 a day</b></span></label>
     </fieldset>
-    <div class="grid2">
+    <div class="grid3">
       <div class="field"><label for="address">Address</label><input class="input" type="email" id="address" name="address" value="{{.Form.Address}}" placeholder="you@example.com" autocomplete="off" spellcheck="false"></div>
       <div class="field"><label for="password">Password <span class="small muted" style="font-weight:400">for Gmail, an app password</span></label><input class="input" type="password" id="password" name="password" autocomplete="new-password" spellcheck="false" placeholder="{{if .PasswordKept}}Kept. Leave empty to keep it{{else}}Paste the password{{end}}"></div>
+      <div class="field"><label for="cap">Daily cap</label><input class="input" id="cap" name="cap" inputmode="numeric" value="{{.Form.Cap}}" placeholder="The way's cap" autocomplete="off"></div>
     </div>
     <div class="grid3 other-only">
       <div class="field"><label for="login">Login</label><input class="input" id="login" name="login" value="{{.Form.Login}}" placeholder="Often the address itself" autocomplete="off" spellcheck="false"></div>
-      <div class="field"><label for="imap_addr">IMAP server</label><input class="input mono" id="imap_addr" name="imap_addr" value="{{if eq .Form.Way "other"}}{{.Form.IMAPAddr}}{{end}}" placeholder="imap.example.com:993" spellcheck="false"></div>
-      <div class="field"><label for="smtp_addr">SMTP server</label><input class="input mono" id="smtp_addr" name="smtp_addr" value="{{if eq .Form.Way "other"}}{{.Form.SMTPAddr}}{{end}}" placeholder="smtp.example.com:587" spellcheck="false"></div>
+      <div class="field"><label for="imap_addr">IMAP server</label><input class="input mono" id="imap_addr" name="imap_addr" value="{{if ne .Form.Way "gmail"}}{{.Form.IMAPAddr}}{{end}}" placeholder="{{with .Server.Host}}{{.}}:993{{else}}imap.example.com:993{{end}}" spellcheck="false"></div>
+      <div class="field"><label for="smtp_addr">SMTP server</label><input class="input mono" id="smtp_addr" name="smtp_addr" value="{{if ne .Form.Way "gmail"}}{{.Form.SMTPAddr}}{{end}}" placeholder="{{with .Server.Host}}{{.}}:587{{else}}smtp.example.com:587{{end}}" spellcheck="false"></div>
     </div>
     {{template "result" .MailboxTest}}
-    <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><span class="small muted">{{.RampNote}}</span><span style="display:flex;gap:8px"><button class="btn outline" name="test" value="1">Test connection</button><button class="btn secondary">Save mailbox</button></span></div>
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><span class="small muted">{{with .Server.Host}}A mailbox on your own server connects to {{.}} unless you name other servers, and sends only after its domain passes the checks below.{{else}}A mailbox on your own server needs the mail server below first.{{end}}</span><span style="display:flex;gap:8px"><button class="btn outline" name="test" value="1">Test connection</button><button class="btn secondary">Add mailbox</button></span></div>
   </form></section>
+
+<section class="set"><div><h2>Your mail server</h2><p class="desc">Only for mailboxes on your own server. You set it up from the mail server guide. Nothing in this product ever logs in to it.</p><p class="desc">All its mailboxes share one address, so together they also warm up: 20 new contacts a day at first, rising to 300 over 42 days, across all your bots.</p></div>
+  <form class="panel" method="post" action="/settings/connections/server">
+    <div class="grid2">
+      <div class="field"><label for="host">Server name</label><input class="input mono" id="host" name="host" value="{{.Server.Host}}" placeholder="mail.example.com" autocomplete="off" spellcheck="false"></div>
+      <div class="field"><label for="ipv4">Address (IPv4)</label><input class="input mono" id="ipv4" name="ipv4" value="{{.Server.IPv4}}" placeholder="203.0.113.10" inputmode="decimal" autocomplete="off" spellcheck="false"></div>
+    </div>
+    {{template "result" .ServerTest}}
+    <div style="display:flex;justify-content:flex-end"><button class="btn outline">Save</button></div>
+  </form></section>
+
+{{- if .Domains}}
+<section class="set"><div><h2>Domain checks</h2><p class="desc">A mailbox on your own server sends nothing until its domain passes. The bot looks up each record the guide asks you to add, then you send yourself a test and say whether it arrived.</p><p class="desc">Fixed a record? Press Check again.</p></div>
+  <div class="stack">{{range .Domains}}<section class="panel" style="gap:12px" aria-label="{{.Domain}}">
+    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><b style="font-weight:500">{{.Domain}}</b><span class="pill {{.StateClass}}">{{.State}}</span>{{with .CheckedAt}}<span class="small muted" style="margin-left:auto">{{.}}</span>{{end}}</div>
+    <form method="post" action="/settings/connections/domains/{{.Domain}}/check" style="display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap"><div class="field" style="flex:1;min-width:200px"><label for="sel-{{.Domain}}">RSA selector <span class="small muted" style="font-weight:400">the DKIM name from the mail server guide</span></label><input class="input mono" id="sel-{{.Domain}}" name="dkim_selector" value="{{.Selector}}" autocomplete="off" spellcheck="false"></div><button class="btn outline">{{if .Checked}}Check again{{else}}Check{{end}}</button></form>
+    {{- if .Checks}}
+    <div class="rows" style="margin:0 calc(-1 * var(--card-pad));border-top:1px solid var(--rule)">{{range .Checks}}<div><span>{{.What}} <span class="small muted">{{.Record}}</span>{{with .Problem}}<span class="small" style="display:block;color:var(--negative)">{{.}}</span>{{end}}</span><span class="end"><span class="pill {{if .OK}}pos{{else}}neg{{end}}">{{if .OK}}Found{{else}}Not found{{end}}</span></span></div>{{end}}
+      {{- if .Arrived}}<div><span>Test message <span class="small muted">{{.TestNote}}</span></span><span class="end"><span class="pill pos">Arrived</span></span></div>
+      {{- else if .Waiting}}<div style="flex-wrap:wrap"><span>Test message <span class="small muted">{{.TestNote}}</span></span><span class="end"><form method="post" action="/settings/connections/domains/{{.Domain}}/arrived"><button class="btn outline sm">It arrived</button></form></span></div>{{end}}</div>
+    {{- end}}
+    {{- if and .Checked (not .Arrived)}}
+    <form method="post" action="/settings/connections/domains/{{.Domain}}/test" style="display:flex;gap:8px;align-items:center"><input class="input" style="flex:1" type="email" aria-label="Your address for the test" name="to" value="{{.TestTo}}" placeholder="An address of your own" autocomplete="off" spellcheck="false"><button class="btn outline">Send a test</button></form>
+    <p class="small muted">One test an hour for each domain, outside the daily caps. It goes only to an address you can read, never to a lead or anyone who asked to stop.</p>
+    {{- end}}
+    {{template "result" .Result}}
+  </section>{{end}}</div></section>
+{{- end}}
 {{end}}

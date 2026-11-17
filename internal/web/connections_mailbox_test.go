@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/riyanhossain/clientoutreach/internal/config"
+	"github.com/riyanhossain/clientoutreach/internal/pool"
 	"github.com/riyanhossain/clientoutreach/internal/secrets"
 	"github.com/riyanhossain/clientoutreach/internal/settings"
 )
@@ -23,12 +24,12 @@ func TestMailboxTestSendsNoMessage(t *testing.T) {
 	if n := len(f.mail.Sent()); n != 0 {
 		t.Errorf("the fake SMTP server received %d messages, want none", n)
 	}
-	if f.mailboxSetting(t) != (settings.Mailbox{}) || f.secrets.Has(secrets.Name("mailbox:"+f.mail.Config.Address)) {
+	if len(f.mailboxes(t)) != 0 || f.secrets.Has(secrets.Name("mailbox:"+f.mail.Config.Address)) {
 		t.Error("a test saved something")
 	}
 }
 
-func TestSaveMailboxStoresPasswordAndMailbox(t *testing.T) {
+func TestSaveMailboxStoresPasswordAndAddsItToThePool(t *testing.T) {
 	f := newConnFixture(t, config.Secrets{})
 	c := f.mail.Config
 
@@ -39,15 +40,20 @@ func TestSaveMailboxStoresPasswordAndMailbox(t *testing.T) {
 	if v, _ := f.secrets.Get(secrets.Name("mailbox:" + c.Address)); v != c.AppPassword {
 		t.Error("the password was not stored under the mailbox's address")
 	}
-	want := settings.Mailbox{Way: "other", Address: c.Address, Login: c.Login, IMAPAddr: c.IMAPAddr, SMTPAddr: c.SMTPAddr}
-	if got := f.mailboxSetting(t); got != want {
-		t.Errorf("mailbox = %+v, want %+v", got, want)
+	got := f.mailboxes(t)
+	if len(got) != 1 || got[0].Way != "other" || got[0].Address != c.Address || got[0].Login != c.Login ||
+		got[0].IMAPAddr != c.IMAPAddr || got[0].SMTPAddr != c.SMTPAddr {
+		t.Errorf("pool = %+v, want the one mailbox typed", got)
+	}
+	var old settings.Mailbox
+	if err := f.settings.Get(t.Context(), "mailbox", &old); err != nil || old != (settings.Mailbox{}) {
+		t.Errorf("the old mailbox setting = %+v, %v; want it left empty: the pool holds mailboxes now", old, err)
 	}
 	if n := len(f.mail.Sent()); n != 0 {
 		t.Errorf("server received %d messages, want 0", n)
 	}
 	row := text(element(t, f.get(t, "/settings/connections"), "tr", c.Address))
-	if !strings.Contains(row, "Another mailbox") {
+	if !strings.Contains(row, "Any other mailbox") {
 		t.Errorf("mailbox row = %q, want its way", row)
 	}
 }
@@ -62,25 +68,28 @@ func TestSavedMailboxTestUsesTheKeptPassword(t *testing.T) {
 		t.Errorf("page does not report a passing test:\n%s", page)
 	}
 	if resp := f.postForm(t, "/settings/connections/mailboxes/2/test", nil); resp.StatusCode != http.StatusNotFound {
-		t.Errorf("mailbox 2: status %d, want 404 while a bot has one mailbox", resp.StatusCode)
+		t.Errorf("mailbox 2: status %d, want 404: the pool has no mailbox 2", resp.StatusCode)
 	}
 }
 
-func TestMailboxWithNewServersNeedsThePasswordAgain(t *testing.T) {
+func TestMailboxInThePoolNeverMovesToNewServers(t *testing.T) {
 	f := newConnFixture(t, config.Secrets{})
 	redirectTo(t, f.postForm(t, "/settings/connections/mailboxes", f.mailboxForm(f.mail.Config.AppPassword)))
-	saved := f.mailboxSetting(t)
+	saved := f.mailboxes(t)
 	evil, connections := hangUp(t)
-	form := f.mailboxForm("")
-	form.Set("imap_addr", evil)
 
-	page := text(okBody(t, f.postForm(t, "/settings/connections/mailboxes", form)))
+	for _, password := range []string{"", knownPassword} {
+		form := f.mailboxForm(password)
+		form.Set("imap_addr", evil)
 
-	if !strings.Contains(page, "Enter the password") {
-		t.Errorf("page does not ask for the password again:\n%s", page)
+		page := text(okBody(t, f.postForm(t, "/settings/connections/mailboxes", form)))
+
+		if !strings.Contains(page, "Only its password can be replaced") {
+			t.Errorf("password %q: page does not refuse the new servers:\n%s", password, page)
+		}
 	}
-	if connections() != 0 || f.mailboxSetting(t) != saved {
-		t.Error("the kept password was tried on, or saved with, a new server")
+	if connections() != 0 || len(f.mailboxes(t)) != 1 || f.mailboxes(t)[0] != saved[0] {
+		t.Error("a password was tried on, or the mailbox saved with, a new server")
 	}
 }
 
@@ -107,35 +116,6 @@ func TestGmailRefusalExplainsAppPasswords(t *testing.T) {
 	}
 }
 
-func TestOwnMailServerOptionIsShownButNotSelectable(t *testing.T) {
-	f := newConnFixture(t, config.Secrets{})
-	page := f.get(t, "/settings/connections")
-
-	if !strings.Contains(page, "Your own mail server") {
-		t.Fatal("the page does not show the own mail server option")
-	}
-	at := strings.Index(page, `value="own_server"`)
-	if at < 0 {
-		t.Fatal("the own mail server option has no input")
-	}
-	input := page[strings.LastIndex(page[:at], "<input"):]
-	input = input[:strings.Index(input, ">")]
-	if !strings.Contains(input, "disabled") {
-		t.Errorf("the own mail server option is selectable: %s>", input)
-	}
-
-	form := f.mailboxForm(f.mail.Config.AppPassword)
-	form.Set("way", "own_server")
-	body := text(okBody(t, f.postForm(t, "/settings/connections/mailboxes", form)))
-
-	if !strings.Contains(body, "later release") {
-		t.Errorf("posting own_server was not refused in plain words:\n%s", body)
-	}
-	if f.mailboxSetting(t) != (settings.Mailbox{}) {
-		t.Error("own_server was saved")
-	}
-}
-
 func TestUnreachableMailboxSaysSoWithoutThePassword(t *testing.T) {
 	f := newConnFixture(t, config.Secrets{})
 	form := f.mailboxForm(knownPassword)
@@ -153,58 +133,63 @@ func TestUnreachableMailboxSaysSoWithoutThePassword(t *testing.T) {
 }
 
 func TestMailboxRowShowsItsState(t *testing.T) {
-	t.Run("from the secrets file, Gmail", func(t *testing.T) {
+	t.Run("from the secrets file, Gmail, with email off", func(t *testing.T) {
 		file := fileSecrets("outreach@example.com")
 		file.IMAPAddr = "imap.gmail.com:993"
 		f := newConnFixture(t, file)
 
-		row := text(element(t, f.get(t, "/settings/connections"), "tr", "outreach@example.com"))
+		page := f.get(t, "/settings/connections")
 
-		if !strings.Contains(row, "Gmail") || !strings.Contains(row, "Off") {
-			t.Errorf("row = %q, want Gmail, off until turned on under Channels", row)
+		if row := text(element(t, page, "tr", "outreach@example.com")); !strings.Contains(row, "Gmail") {
+			t.Errorf("row = %q, want Gmail", row)
+		}
+		if !strings.Contains(text(page), "Email is off") {
+			t.Errorf("the page does not say email is off until turned on under Channels:\n%s", text(page))
 		}
 	})
 	t.Run("without its password", func(t *testing.T) {
 		f := newConnFixture(t, config.Secrets{})
-		m := settings.Mailbox{Way: "other", Address: "outreach@example.com", Login: "outreach@example.com",
-			IMAPAddr: "imap.example.com:993", SMTPAddr: "smtp.example.com:587"}
-		if err := f.settings.Set(t.Context(), "mailbox", m); err != nil {
-			t.Fatalf("setting mailbox: %v", err)
+		_, err := f.pool.Add(t.Context(), pool.Mailbox{Way: "other", Address: "outreach@example.com",
+			Login: "outreach@example.com", IMAPAddr: "imap.example.com:993", SMTPAddr: "smtp.example.com:587"})
+		if err != nil {
+			t.Fatalf("adding the mailbox: %v", err)
 		}
 
 		page := f.get(t, "/settings/connections")
 
-		if row := text(element(t, page, "tr", m.Address)); !strings.Contains(row, "Needs its password") {
+		if row := text(element(t, page, "tr", "outreach@example.com")); !strings.Contains(row, "Needs its password") {
 			t.Errorf("row = %q, want it to need its password", row)
 		}
 		if !strings.Contains(text(page), "Nothing is connected yet") {
 			t.Errorf("summary counts a mailbox without a password:\n%s", text(page))
 		}
 	})
-	t.Run("stopped", func(t *testing.T) {
+	t.Run("paused", func(t *testing.T) {
 		f := newConnFixture(t, fileSecrets("outreach@example.com"))
-		if err := f.guard.StopChannel(t.Context(), "email", "bounces"); err != nil {
-			t.Fatalf("stopping email: %v", err)
+		if err := f.pool.Pause(t.Context(), 1, "bounces"); err != nil {
+			t.Fatalf("pausing: %v", err)
 		}
 
-		if row := text(element(t, f.get(t, "/settings/connections"), "tr", "outreach@example.com")); !strings.Contains(row, "Stopped") {
-			t.Errorf("row = %q, want stopped", row)
+		row := text(element(t, f.get(t, "/settings/connections"), "tr", "outreach@example.com"))
+
+		if !strings.Contains(row, "Paused") || !strings.Contains(row, "bounced") {
+			t.Errorf("row = %q, want paused, saying why", row)
 		}
 	})
-	t.Run("sending", func(t *testing.T) {
+	t.Run("ramping", func(t *testing.T) {
 		f := newConnFixture(t, fileSecrets("outreach@example.com"))
 		if err := f.guard.ResumeChannel(t.Context(), "email"); err != nil {
 			t.Fatalf("turning email on: %v", err)
 		}
 
-		page := text(f.get(t, "/settings/connections"))
+		page := f.get(t, "/settings/connections")
 
-		if row := text(element(t, f.get(t, "/settings/connections"), "tr", "outreach@example.com")); !strings.Contains(row, "Ramping up") &&
-			!strings.Contains(row, "Sending") {
-			t.Errorf("row = %q, want sending or ramping up", row)
+		if row := text(element(t, page, "tr", "outreach@example.com")); !strings.Contains(row, "Ramping") ||
+			!strings.Contains(row, "0 of 5") || !strings.Contains(row, "Ramp starts at first send") {
+			t.Errorf("row = %q, want ramping, 0 of 5 sent, its ramp not started", row)
 		}
-		if !strings.Contains(page, "The model and 1 mailbox are connected") || !strings.Contains(page, "new emails today") {
-			t.Errorf("summary = %q, want both connected and today's cap", page)
+		if !strings.Contains(text(page), "The model and 1 mailbox are connected") || !strings.Contains(page, "new emails today") {
+			t.Errorf("summary = %q, want both connected and today's cap", text(page))
 		}
 	})
 }

@@ -18,6 +18,7 @@ import (
 	"github.com/riyanhossain/clientoutreach/internal/fleetclient"
 	"github.com/riyanhossain/clientoutreach/internal/llm"
 	"github.com/riyanhossain/clientoutreach/internal/notify"
+	"github.com/riyanhossain/clientoutreach/internal/pool"
 	"github.com/riyanhossain/clientoutreach/internal/safety"
 	"github.com/riyanhossain/clientoutreach/internal/secrets"
 	"github.com/riyanhossain/clientoutreach/internal/settings"
@@ -31,6 +32,7 @@ type Service struct {
 	guard     *safety.Guard
 	approvals *approval.Service
 	notify    *notify.Notifier
+	pool      *pool.Service
 	clock     clock.Clock
 	// Only whether a value is set is ever read from these two.
 	file    config.Secrets // version 1's secrets file, the fallback
@@ -40,8 +42,9 @@ type Service struct {
 // New returns a Service over the instance's database. file is version 1's
 // secrets file and sec the secrets store, whose values win over the file's.
 func New(db *sql.DB, st *settings.Store, g *safety.Guard, c clock.Clock, file config.Secrets, sec *secrets.Store) *Service {
+	log, n := actionlog.New(db, c), notify.New(db, c)
 	return &Service{db: db, settings: st, guard: g, clock: c, file: file, secrets: sec,
-		approvals: approval.New(db, st, actionlog.New(db, c), c), notify: notify.New(db, c)}
+		approvals: approval.New(db, st, log, c), notify: n, pool: pool.New(db, st, log, n, c)}
 }
 
 // Now returns the summary as of now. Slot and Version are the caller's: the
@@ -127,13 +130,13 @@ func (s *Service) fillNeedsYou(ctx context.Context, sum *fleetclient.Summary, no
 	if sum.NeedsYou.Approvals, sum.NeedsYou.Urgent, err = s.approvals.Counts(ctx); err != nil {
 		return err
 	}
-	// A reply item waits on the owner like Counts' items do: pending, or
-	// snoozed until a time that has come.
-	err = s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM approval_items WHERE kind = 'reply'
-		AND (status = 'pending' OR (status = 'snoozed' AND snoozed_until <= ?))`,
-		store.Ms(now)).Scan(&sum.NeedsYou.Replies)
+	// A reply or spot check waits on the owner like Counts' items do:
+	// pending, or snoozed until a time that has come.
+	err = s.db.QueryRowContext(ctx, `SELECT COALESCE(SUM(kind = 'reply'), 0), COALESCE(SUM(kind = 'spot_check'), 0)
+		FROM approval_items WHERE status = 'pending' OR (status = 'snoozed' AND snoozed_until <= ?)`,
+		store.Ms(now)).Scan(&sum.NeedsYou.Replies, &sum.NeedsYou.SpotChecks)
 	if err != nil {
-		return fmt.Errorf("counting replies to approve: %w", err)
+		return fmt.Errorf("counting replies and spot checks to look at: %w", err)
 	}
 	if sum.NeedsYou.Alerts, err = s.notify.UnreadCount(ctx); err != nil {
 		return err
@@ -171,25 +174,32 @@ func (s *Service) fillLeadSupply(ctx context.Context, sum *fleetclient.Summary, 
 	return err
 }
 
-// fillSenders counts the one email channel until the sending pool (R3)
-// brings several senders.
-func (s *Service) fillSenders(ctx context.Context, sum *fleetclient.Summary, _, _ time.Time) error {
-	st, err := s.guard.ChannelState(ctx, "email")
+// fillSenders counts the pool's mailboxes: the paused ones, and the
+// sendable ones by whether their own ramp still climbs. A mailbox not yet
+// Ready is neither, and a removed one is no longer in the pool.
+func (s *Service) fillSenders(ctx context.Context, sum *fleetclient.Summary, now, _ time.Time) error {
+	all, err := s.pool.List(ctx)
 	if err != nil {
 		return err
 	}
-	switch st.Status {
-	case "stopped":
-		sum.Senders.Paused = 1
-	case "ok":
-		_, ramping, err := s.guard.EffectiveCap(ctx, "email", "first_contact")
+	for _, m := range all {
+		if m.Status == "paused" {
+			sum.Senders.Paused++
+		}
+	}
+	sendable, err := s.pool.Sendable(ctx)
+	if err != nil {
+		return err
+	}
+	for _, m := range sendable {
+		_, ramping, err := s.guard.MailboxCap(ctx, m.ID, "first_contact", now)
 		if err != nil {
 			return err
 		}
 		if ramping {
-			sum.Senders.Ramping = 1
+			sum.Senders.Ramping++
 		} else {
-			sum.Senders.Healthy = 1
+			sum.Senders.Healthy++
 		}
 	}
 	return nil
@@ -198,18 +208,19 @@ func (s *Service) fillSenders(ctx context.Context, sum *fleetclient.Summary, _, 
 // fillSetup reports a model connection when a model is chosen for scoring
 // and for drafting and the provider can be called: a key is kept, or the
 // provider is not OpenRouter, as a model on the owner's own machine needs no
-// key. It reports a sender when the mailbox has an address and a password
-// kept for that address.
+// key. It reports a sender when a mailbox in the pool has a password kept
+// for its address.
 func (s *Service) fillSetup(ctx context.Context, sum *fleetclient.Summary, _, _ time.Time) error {
-	var m settings.Mailbox
-	if err := s.settings.Get(ctx, "mailbox", &m); err != nil {
+	mailboxes, err := s.pool.List(ctx)
+	if err != nil {
 		return err
 	}
-	if m.Address == "" {
-		m.Address = s.file.EmailAddress
+	for _, m := range mailboxes {
+		if s.secrets.Has(secrets.Name("mailbox:"+m.Address)) ||
+			m.Address == s.file.EmailAddress && s.file.EmailAppPassword != "" {
+			sum.Setup.Sender = true
+		}
 	}
-	sum.Setup.Sender = m.Address != "" && (s.secrets.Has(secrets.Name("mailbox:"+m.Address)) ||
-		m.Address == s.file.EmailAddress && s.file.EmailAppPassword != "")
 
 	var baseURL string
 	if err := s.settings.Get(ctx, "llm_base_url", &baseURL); err != nil {
