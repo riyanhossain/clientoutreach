@@ -9,6 +9,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"net"
 	"os"
 	"strconv"
 	"time"
@@ -24,6 +25,7 @@ import (
 	"github.com/riyanhossain/clientoutreach/internal/jobs"
 	"github.com/riyanhossain/clientoutreach/internal/leads"
 	"github.com/riyanhossain/clientoutreach/internal/llm"
+	"github.com/riyanhossain/clientoutreach/internal/mailcheck"
 	"github.com/riyanhossain/clientoutreach/internal/message"
 	"github.com/riyanhossain/clientoutreach/internal/notify"
 	"github.com/riyanhossain/clientoutreach/internal/pool"
@@ -165,6 +167,10 @@ func build(ctx context.Context, cfg config.Config, o Options) (a *App, err error
 			fleetPublicURL = "http://127.0.0.1:7878/"
 		}
 	}
+	mailChecker := mailcheck.New(net.DefaultResolver)
+	a.jobs.Register("mailbox.preflight", mailboxes.HandlePreflight(mailChecker))
+	a.jobs.Register("mailserver.check", mailboxes.HandleServerCheck(mailChecker))
+	a.jobs.Schedule("mailserver.check", "mailserver.check", 24*time.Hour)
 	a.web = web.New(web.Deps{DB: db, Settings: a.settings, Log: a.log, Jobs: a.jobs, Clock: c,
 		Leads: a.leads, Guard: guard, Approvals: approvals, Notifier: a.notify, Messages: messages,
 		Campaigns: campaigns, OSM: osmSource, Email: emailChannel,
