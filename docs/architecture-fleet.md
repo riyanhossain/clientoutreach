@@ -471,7 +471,15 @@ func (c *Checker) Blocklists(ctx, ipv4 string) ([]Listing, error)
   - The mail server's queue and deferred-mail view needs a login to the server, which no agent may hold.
   - A per-mailbox address table on the fleet screen; summaries keep counts.
 
-### 13.4 Invariants added
+### 13.4 One mail server across the fleet (CO-063)
+
+- **Fleet migration `0002`:** `server_sends` (`server_ipv4`, `day`, `count`), `server_claims` (`slot`, `message_id`; both columns are the primary key, so a repeated claim counts once), and `server_pauses` (`id`, `server_ipv4`, `reason`, `paused_at`, `resumed_at` NULL).
+- **`fleetclient.CheckRequest`** gains `ServerIPv4` (`mail_server.IPv4` for an own_server mailbox, else empty, and then the server rules are skipped), `Action`, and `Day` (the bot's local day). `CheckResult.Reason` gains `server_paused` and `server_cap`, which the guard maps to `fleet_server_paused` (no retry; the owner lifts it) and `fleet_server_cap` (retry at the next local day). The fleet checks in this order: suppressed, held, server_paused, server_cap.
+- **`fleetclient.Claim`** gains `ServerIPv4`, `Day` and `MessageID`, set for a confirmed own_server first contact. The fleet's server ramp uses the same constants as `safety`, from `MIN(day)` in `server_sends`.
+- **Pausing and resuming:** `fleetclient.ServerPause{Slot, ServerIPv4, Reason}`; `Client.PauseServer` and `ResumeServer` call `POST /api/v1/server-pauses` and `POST /api/v1/server-resumes` (both answer 204). A pause while one is open is a no-op, and any slot may resume. Fleet events: `server.paused` and `server.resumed`.
+- **Reporting:** a bot reports through `SyncFleet` (at start and every 5 minutes), walking actions after `fleet_claim_cursor`. A `mailbox.paused` for `server_refused` or `blocklisted` becomes `PauseServer`; resuming such a mailbox becomes `ResumeServer`. Other bots may be held up to 5 minutes later; that fails safe.
+
+### 13.5 Invariants added
 
 16. **A paused mailbox sends nothing** until the owner resumes it.
 17. **Replies always wait for the owner**, whatever a campaign's trust level.
