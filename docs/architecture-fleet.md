@@ -376,7 +376,7 @@ PRD-v2 §9 and §10. Instance-side names unless a line says "fleet". A bot with 
 
 New packages:
 - **`pool`** (after `settings`, before `safety`): the mailbox register, health and domains.
-- **`mailcheck`** (after `sitecheck`): DNS preflight and blocklist lookups.
+- **`mailcheck`** (after `sitecheck`): DNS preflight and blocklist lookups. It imports only the standard library, so `pool` may import it.
 
 Instance migration `0002`, the only R3 instance migration:
 
@@ -409,7 +409,9 @@ func (s *Service) Sendable(ctx) ([]Mailbox, error)                      // ok, a
 func (s *Service) Ready(ctx, id) (bool, string, error)                  // own_server needs its domain's preflight
 func (s *Service) Record(ctx, e Event) (pausedFor string, err error)    // health is checked in the same transaction
 func (s *Service) Pause(ctx, id, reason) error; PauseServer(ctx, reason) error; Resume(ctx, id) error // Resume: owner only
-func (s *Service) Domains(ctx) ([]Domain, error); HandlePreflight(...); HandleServerCheck(...)
+func (s *Service) Domains(ctx) ([]Domain, error)
+func (s *Service) HandlePreflight(c *mailcheck.Checker) jobs.Handler   // payload {domain, dkim_selector}; the selector is stored in mail_domains
+func (s *Service) HandleServerCheck(c *mailcheck.Checker) jobs.Handler // daily; a no-op without an own_server mailbox
 
 // mailcheck
 func New(r Resolver) *Checker
@@ -423,7 +425,7 @@ func (c *Checker) Blocklists(ctx, ipv4 string) ([]Listing, error)
 // approval: SetTrust(ctx, campaignID, level, cause); ReviewAll(ctx, cause); Trust(ctx, campaignID) (level string, streak int, err error); Item.FactsMatched
 ```
 
-- **Job kinds:** `mailbox.preflight {domain}`, run from the owner's button; `mailserver.check`, daily while an own_server mailbox exists.
+- **Job kinds:** `mailbox.preflight {domain, dkim_selector}`, run from the owner's button; `mailserver.check`, daily while an own_server mailbox exists.
 - **Action types:** `mailbox.added`, `mailbox.removed`, `mailbox.paused`, `mailbox.resumed`, `preflight.checked`, `preflight.test_sent`, `preflight.test_confirmed`, `mailserver.checked`, `campaign.trust_changed`, `draft.checked`.
 - **Block reasons:** `mailbox_paused`, `mailbox_not_ready`, `server_cap`, `preflight_to_lead`, and from the fleet `fleet_server_cap` and `fleet_server_paused`.
 - **Enrolment stop reasons:** `mailbox_removed`, `spot_check_rejected`.

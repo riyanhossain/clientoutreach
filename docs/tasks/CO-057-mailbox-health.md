@@ -10,7 +10,7 @@ difficulty: D4
 profile: claude-xhigh
 reviewers: []
 depends_on: [CO-049, CO-050]
-owns: [internal/pool/health*.go, internal/pool/preflight*.go, internal/pool/server*.go]
+owns: [internal/pool/health*.go, internal/pool/preflight*.go, internal/pool/server*.go, internal/pool/pause.go]
 ---
 
 ## Context
