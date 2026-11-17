@@ -10,7 +10,7 @@ difficulty: D4
 profile: claude-xhigh
 reviewers: []
 depends_on: [CO-048]
-owns: [internal/store/migrations/0002_sending_pool.sql, internal/store/schema_test.go, internal/pool/**, internal/settings/mailbox*.go, internal/settings/mailserver*.go, internal/actionlog/types*.go]
+owns: [internal/store/migrations/0002_sending_pool.sql, internal/store/schema_test.go, internal/pool/**, internal/settings/mailbox*.go, internal/settings/mailserver*.go, internal/actionlog/types*.go, internal/web/connections.go, internal/web/fleetconnect.go]
 ---
 
 ## Context
