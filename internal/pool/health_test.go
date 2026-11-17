@@ -21,24 +21,26 @@ func people(n int) []string {
 }
 
 // send stores a confirmed message from mailbox id to each address, at the
-// clock's time, and returns the messages' ids.
+// clock's time, and returns the messages' ids. Each address is its own lead,
+// so sending to an address again reaches the same person.
 func (f fixture) send(t *testing.T, mailboxID int64, to []string) []int64 {
 	t.Helper()
 	ctx := t.Context()
 	now := store.Ms(f.clock.Now())
-	if _, err := f.db.ExecContext(ctx, `INSERT OR IGNORE INTO leads (id, kind, name, website, domain, country, city,
-		segment, stage, score_reason, source, source_ref, created_at, updated_at)
-		VALUES (1, 'business', 'Example Dental', 'https://example.com', 'example.com', 'US', 'Austin', 'A',
-		'contacted', '', 'osm', 'node/1', 0, 0)`); err != nil {
-		t.Fatalf("storing a lead: %v", err)
-	}
 	var out []int64
 	for _, addr := range to {
+		if _, err := f.db.ExecContext(ctx, `INSERT OR IGNORE INTO leads (kind, name, website, domain, country, city,
+			segment, stage, score_reason, source, source_ref, created_at, updated_at)
+			VALUES ('business', 'Example Dental', 'https://example.com', 'example.com', 'US', 'Austin', 'A',
+			'contacted', '', 'osm', ?, 0, 0)`, addr); err != nil {
+			t.Fatalf("storing the lead at %s: %v", addr, err)
+		}
 		res, err := f.db.ExecContext(ctx, `INSERT INTO messages (lead_id, channel, direction, to_addr, from_addr,
 			subject, body, status, sent_at, external_id, in_reply_to, prompt_id, prompt_version, model,
 			classification, created_at, mailbox_id)
-			VALUES (1, 'email', 'out', ?, 'outreach@example.com', 'Hello', 'Hi', 'sent', ?, '', '', '', 0, '', '', ?, ?)`,
-			addr, now, now, mailboxID)
+			VALUES ((SELECT id FROM leads WHERE source = 'osm' AND source_ref = ?), 'email', 'out', ?,
+			'outreach@example.com', 'Hello', 'Hi', 'sent', ?, '', '', '', 0, '', '', ?, ?)`,
+			addr, addr, now, now, mailboxID)
 		if err != nil {
 			t.Fatalf("storing a sent message: %v", err)
 		}
@@ -178,6 +180,24 @@ func TestStopsAreCountedAgainstPeopleNotSends(t *testing.T) {
 
 	if got[4] != "stop_requests" {
 		t.Errorf("fifth stop paused for %q, want stop_requests", got[4])
+	}
+}
+
+func TestStopsFromOnePersonCountOnce(t *testing.T) {
+	f := newFixture(t)
+	id := f.add(t, gmail("outreach@example.com"))
+	sent := f.send(t, id, slices.Repeat(people(1), 5)) // five messages to one person
+
+	got := f.record(t, id, "stop", sent)
+
+	if want := []string{"", "", "", "", ""}; !slices.Equal(got, want) {
+		t.Errorf("Record paused for %q; one person's stops must count once", got)
+	}
+	f.wantStatus(t, id, "ok", "")
+	var n int
+	if err := f.db.QueryRowContext(t.Context(), `SELECT COUNT(*) FROM mailbox_events WHERE kind = 'stop'`).
+		Scan(&n); err != nil || n != 1 {
+		t.Errorf("%d stop events recorded, %v; want 1", n, err)
 	}
 }
 

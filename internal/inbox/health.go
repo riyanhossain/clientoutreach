@@ -2,7 +2,6 @@ package inbox
 
 import (
 	"context"
-	"errors"
 	"slices"
 
 	"github.com/riyanhossain/clientoutreach/internal/channel"
@@ -36,12 +35,20 @@ func (s *Service) recordBounce(ctx context.Context, in channel.Inbound, sent mes
 }
 
 // recordStop tells the pool that reply m, which arrived at its mailbox,
-// asked to stop. When that pauses the mailbox for stop requests, every
-// campaign goes back to review all (architecture-fleet §13.3).
+// asked to stop. Whenever the mailbox is then paused for stop requests, every
+// campaign goes back to review all (architecture-fleet §13.3). The mailbox's
+// state decides, not Record's answer: a retry after the pause committed finds
+// the stop already recorded, and must still return trust.
 func (s *Service) recordStop(ctx context.Context, m message.Message) error {
-	pausedFor, err := s.pool.Record(ctx, pool.Event{MailboxID: m.MailboxID, Kind: "stop", MessageID: m.ID})
-	if pausedFor == "stop_requests" {
-		err = errors.Join(err, s.approvals.ReviewAll(ctx, "stop_requests"))
+	if _, err := s.pool.Record(ctx, pool.Event{MailboxID: m.MailboxID, Kind: "stop", MessageID: m.ID}); err != nil {
+		return err
 	}
-	return err
+	mb, err := s.pool.Get(ctx, m.MailboxID)
+	if err != nil {
+		return err
+	}
+	if mb.Status != "paused" || mb.PauseReason != "stop_requests" {
+		return nil
+	}
+	return s.approvals.ReviewAll(ctx, "stop_requests")
 }
