@@ -29,6 +29,7 @@ type queueRow struct {
 	ID         int64
 	Name       string
 	Urgent     bool
+	SpotCheck  bool
 	When, Line string
 	Current    bool
 }
@@ -54,7 +55,11 @@ func (s *Server) approvalsPage(w http.ResponseWriter, r *http.Request) {
 		v.Oldest = waited(now.Sub(oldest(items)))
 	}
 	for _, it := range items {
-		if kind != "" && it.Kind != kind {
+		k := it.Kind
+		if k == "spot_check" {
+			k = "sequence" // listed with the sequences, as kindTabs counts it
+		}
+		if kind != "" && k != kind {
 			continue
 		}
 		row, err := s.queueRow(ctx, it, now)
@@ -94,6 +99,10 @@ func (s *Server) queueRow(ctx context.Context, it approval.Item, now time.Time) 
 	}
 	row := queueRow{ID: it.ID, Name: lead.Name, Urgent: it.Urgent, When: when(it.CreatedAt, now),
 		Line: fmt.Sprintf("%d emails, first one goes today", len(msgs))}
+	if it.Kind == "spot_check" {
+		row.SpotCheck, row.Line = true, "Spot check: first email already sent"
+		return row, nil
+	}
 	if it.Kind != "reply" {
 		return row, nil
 	}

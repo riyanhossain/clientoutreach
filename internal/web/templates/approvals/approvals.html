@@ -2,11 +2,11 @@
 
 {{define "content"}}
 <div class="title-row"><div><h1>Approvals</h1><p class="sub">{{if .Total}}<b>{{.Total}} {{if eq .Total 1}}item{{else}}items{{end}} to decide.</b> The oldest has waited {{.Oldest}}.{{else}}<b>Nothing to decide.</b> New drafts appear here before anything is sent.{{end}}</p></div></div>
-<div class="scope-row"><div class="seg" role="group" aria-label="Kind">{{range .Kinds}}<a href="{{.Href}}"><span aria-pressed="{{.Current}}">{{.Label}} {{.Count}}</span></a>{{end}}</div><span class="stamp">Nothing is sent until you approve it</span></div>
+<div class="scope-row"><div class="seg" role="group" aria-label="Kind">{{range .Kinds}}<a href="{{.Href}}"><span aria-pressed="{{.Current}}">{{.Label}} {{.Count}}</span></a>{{end}}</div><span class="stamp">Only a trusted campaign sends without waiting. Replies always wait for you.</span></div>
 {{- if .Item}}
 <div class="panes">
   <nav class="card queue" aria-label="Waiting for a decision">
-    {{- range .Queue}}<a id="queue-{{.ID}}" href="/approvals?item={{.ID}}"{{if .Current}} aria-current="true"{{end}}><span class="l1"><b>{{.Name}}</b>{{if .Urgent}}<span class="pill warn">Urgent</span>{{end}}<span class="when num">{{.When}}</span></span><span class="l2">{{.Line}}</span></a>{{end -}}
+    {{- range .Queue}}<a id="queue-{{.ID}}" href="/approvals?item={{.ID}}"{{if .Current}} aria-current="true"{{end}}><span class="l1"><b>{{.Name}}</b>{{if .Urgent}}<span class="pill warn">Urgent</span>{{end}}{{if .SpotCheck}}<span class="pill">Spot check</span>{{end}}<span class="when num">{{.When}}</span></span><span class="l2">{{.Line}}</span></a>{{end -}}
   </nav>
   {{template "item" .Item}}
 </div>
@@ -20,17 +20,31 @@
   <div class="card-h" style="align-items:flex-start"><div><h2>{{.Name}}</h2><p class="muted">{{.Place}}</p></div></div>
   <div class="card-b">
     {{- with .Problem}}<p class="notice" role="alert" style="margin-bottom:12px">{{.}}</p>{{end}}
+    {{- if .SpotCheck}}
+    <div class="notice" style="background:var(--raised);color:var(--text);border-color:var(--border);margin-bottom:16px"><span><b style="font-weight:500">Spot check: this sequence was not held for you.</b> {{with .FirstSent}}Its first email went out at {{.}}, because{{else}}It was approved without waiting because{{end}} {{.Campaign}} {{if .TrustedSince}}is{{else}}was{{end}} trusted. One trusted sequence in ten is shown to you like this.</span></div>
+    {{- end}}
     <dl class="kv">
       {{- with .To}}<dt>To</dt><dd>{{.}}</dd>{{end}}
       <dt>What the bot found</dt><dd>{{if not .Checked}}<span class="muted">Not checked yet.</span>{{else if .Findings}}<span class="chips">{{range .Findings}}<span class="pill" title="{{.Detail}}">{{.Label}}</span>{{end}}</span><br><span class="small muted">{{range $i, $f := .Findings}}{{if $i}}; {{end}}{{$f.Detail}}{{end}}</span>{{else}}<span class="muted">No problems found.</span>{{end}}</dd>
       <dt>Score</dt><dd>{{if .Scored}}<span class="num">{{.Score}}</span> <span class="muted">{{.ScoreReason}}</span>{{else}}<span class="muted">Not scored yet.</span>{{end}}</dd>
       {{- if .Reply}}{{with .Inbound}}
       <dt>They wrote</dt><dd><span class="pill {{.ClassPill}}">{{.ClassLabel}}</span> <span class="small muted">{{.When}}, from {{.From}}</span>{{with .Summary}}<br><span class="muted">{{.}}</span>{{end}}</dd>
-      {{- end}}{{else}}
+      {{- end}}{{else if .SpotCheck}}
+      <dt>Campaign</dt><dd>{{.Campaign}} <span class="muted">{{with .TrustedSince}}trusted since {{.}}{{else}}back at review all{{end}}, <a href="/campaigns/{{.CampaignID}}" style="text-decoration:underline">see its trust</a></span></dd>
+      <dt>Checks it passed</dt><dd><span class="chips"><span class="pill pos">Code checks</span><span class="pill pos">No missing facts</span><span class="pill pos">Fact check</span></span></dd>
+      <dt>Sequence</dt><dd style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">{{.Strip}}<span class="muted">{{.Planned}}</span></dd>
+      {{- else}}
       <dt>Campaign</dt><dd>{{.Campaign}} <span class="muted">with the angle “{{.Variant}}”</span></dd>
       <dt>Planned</dt><dd style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">{{.Strip}}<span class="muted">{{.Planned}}</span></dd>
       {{- end}}
     </dl>
+    {{- if .SpotCheck}}
+    <div class="rows" style="margin:16px calc(-1 * var(--card-pad)) calc(-1 * var(--card-pad));border-top:1px solid var(--rule)">
+      <div><span><b style="font-weight:500">Looks right</b> <span class="muted">keeps the campaign trusted.</span></span></div>
+      <div><span><b style="font-weight:500">Edit</b> <span class="muted">changes the emails still to come, and sends {{.Campaign}} back to review all: every new sequence waits for you again.</span></span></div>
+      <div><span><b style="font-weight:500">Reject</b> <span class="muted">stops this sequence, so nothing more goes to this lead, and sends the campaign back to review all.</span></span></div>
+    </div>
+    {{- end}}
   </div>
   {{- if .Reply}}{{with .Inbound}}
   <div style="border-top:1px solid var(--border)"><article class="msg"><div class="msg-h"><h3>Their reply <span class="muted" style="font-weight:400">{{.When}}</span></h3></div>
@@ -38,10 +52,14 @@
   {{- end}}{{end}}
   <div style="border-top:1px solid var(--border)">
     {{- range .Messages}}
-    <article class="msg"><div class="msg-h"><h3>{{.Heading}}{{with .Planned}} <span class="muted" style="font-weight:400">{{.}}</span>{{end}}</h3><span class="small muted num">{{.Words}} words</span></div>
+    <article class="msg"><div class="msg-h"><h3>{{.Heading}}{{with .Planned}} <span class="muted" style="font-weight:400">{{.}}</span>{{end}}{{if .Sent}} <span class="pill pos">Sent</span>{{end}}</h3><span class="small muted num">{{.Words}} words</span></div>
       {{- if .Locked}}
       <p class="notice" role="status" style="margin-bottom:10px">The profile changed after this was drafted. Reject it so it's redrafted.</p>
       <p style="font-weight:500;margin-bottom:8px">{{.Subject}}</p><div class="msg-body" style="white-space:pre-line">{{.Body}}</div>
+      {{- else if .ReadOnly}}
+      <p style="font-weight:500;margin-bottom:8px">{{.Subject}}</p><div class="msg-body" style="white-space:pre-line">{{.Body}}</div>
+      {{- with .Footer}}<div class="msg-foot" style="white-space:pre-line">{{.}}</div>{{end}}
+      {{- if .SameFooter}}<p class="small muted" style="margin-top:10px">Ends with the same name, address and opt-out line.</p>{{end}}
       {{- else}}
       <form class="stack" style="gap:8px" method="post" action="/messages/{{.ID}}/edit" hx-post="/messages/{{.ID}}/edit" hx-target="#item-{{$.ID}}" hx-swap="outerHTML">
         <input class="input" name="subject" value="{{.Subject}}" aria-label="Subject of {{.Heading}}">
@@ -62,8 +80,10 @@
       <button class="btn text danger">Reject</button>
     </form>
     <span class="spacer"></span>
+    {{- if not .SpotCheck}}
     <form class="actions" hx-post="/approvals/{{.ID}}/snooze" hx-target="#item-{{.ID}}" hx-swap="outerHTML"><span class="small muted" style="align-self:center">Snooze</span><button class="btn outline sm" name="for" value="1d">1 day</button><button class="btn outline sm" name="for" value="3d">3 days</button><button class="btn outline sm" name="for" value="1w">1 week</button></form>
-    <button class="btn primary" hx-post="/approvals/{{.ID}}/approve" hx-target="#item-{{.ID}}" hx-swap="outerHTML"{{if .Blocked}} disabled title="Fix the problems first"{{end}}>{{if .Reply}}Approve reply{{else}}Approve sequence{{end}}</button>
+    {{- end}}
+    <button class="btn primary" hx-post="/approvals/{{.ID}}/approve" hx-target="#item-{{.ID}}" hx-swap="outerHTML"{{if .Blocked}} disabled title="Fix the problems first"{{end}}>{{if .Reply}}Approve reply{{else if .SpotCheck}}Looks right{{else}}Approve sequence{{end}}</button>
   </div>
 </section>
 {{end}}

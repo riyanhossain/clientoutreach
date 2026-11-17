@@ -40,7 +40,6 @@ type sendingView struct {
 	Caps, Models                 []formField
 	RampStart, RampEnd, RampDays string
 	Budget, FollowUpDays         string
-	Approvals                    []approvalRow
 	Errors                       map[string]string // by field name
 }
 
@@ -56,11 +55,9 @@ type dayBox struct {
 	On    bool
 }
 
-type formField struct{ Name, Label, Value string }
-
-type approvalRow struct {
-	Label string
-	Auto  bool
+type formField struct {
+	Name, Label, Value string
+	PerMailbox         bool // set on Connections instead
 }
 
 // setting is one key the owner saves from a form.
@@ -136,25 +133,15 @@ func (s *Server) loadSending(ctx context.Context) (sendingSettings, error) {
 	return cur, nil
 }
 
-// renderSending draws the form from values, with the summary, the ramp and
-// the approval switches taken from what is saved.
+// renderSending draws the form from values, with the summary and the ramp
+// taken from what is saved. There are no email approval switches: a
+// campaign's trust decides for sequences, and replies always wait
+// (architecture-fleet §13.3).
 func (s *Server) renderSending(w http.ResponseWriter, r *http.Request, cur sendingSettings, values url.Values, errs map[string]string) {
 	ctx := r.Context()
 	v := sendingViewOf(values, cur.caps)
 	v.Errors = errs
-	first := 0
-	for _, c := range cur.caps {
-		if c.Channel == "email" && c.Action == "first_contact" {
-			first = c.PerDay
-		}
-		auto, err := s.d.Settings.AutoMode(ctx, c.Channel, c.Action)
-		if err != nil {
-			s.fail(w, r, err)
-			return
-		}
-		v.Approvals = append(v.Approvals, approvalRow{Label: actionLabel(c.Action), Auto: auto})
-	}
-	v.Summary = fmt.Sprintf("Up to %d first contacts a day, between %s and %s,", first, hourLabel(cur.hours.StartHour), hourLabel(cur.hours.EndHour))
+	v.Summary = fmt.Sprintf("Sends between %s and %s.", hourLabel(cur.hours.StartHour), hourLabel(cur.hours.EndHour))
 	var started time.Time
 	if err := s.d.Settings.Get(ctx, "ramp_started_at", &started); err != nil {
 		s.fail(w, r, err)
@@ -219,7 +206,9 @@ func parseSending(f url.Values, caps []settings.Cap) (sendingSettings, map[strin
 		next.hours.Weekdays = append(next.hours.Weekdays, time.Weekday(n))
 	}
 	for _, c := range caps {
-		c.PerDay = num(capField(c))
+		if !perMailbox(c) {
+			c.PerDay = num(capField(c))
+		}
 		next.caps = append(next.caps, c)
 	}
 	next.ramp.StartPerDay, next.ramp.EndPerDay, next.ramp.Days = num("ramp_start"), num("ramp_end"), num("ramp_days")
@@ -254,7 +243,8 @@ func sendingViewOf(f url.Values, caps []settings.Cap) sendingView {
 		v.Days = append(v.Days, dayBox{Value: int(d), Label: d.String()[:3], On: on[strconv.Itoa(int(d))]})
 	}
 	for _, c := range caps {
-		v.Caps = append(v.Caps, formField{Name: capField(c), Label: capLabel(c), Value: f.Get(capField(c))})
+		v.Caps = append(v.Caps, formField{Name: capField(c), Label: capLabel(c), Value: f.Get(capField(c)),
+			PerMailbox: perMailbox(c)})
 	}
 	for _, t := range llmTasks() {
 		v.Models = append(v.Models, formField{Name: "model." + t, Label: taskName(t), Value: f.Get("model." + t)})
@@ -317,6 +307,10 @@ func llmTasks() []string { return []string{"score", "classify", "extract", "draf
 
 func capField(c settings.Cap) string { return "cap." + c.Channel + "." + c.Action }
 
+// perMailbox reports whether each mailbox's cap_per_day replaced c, so the
+// form shows it but never changes it (architecture-fleet §13.1).
+func perMailbox(c settings.Cap) bool { return c.Channel == "email" && c.Action == "first_contact" }
+
 // capLabel is the owner's name for a cap.
 func capLabel(c settings.Cap) string {
 	switch c.Action {
@@ -328,19 +322,6 @@ func capLabel(c settings.Cap) string {
 		return "Replies a day"
 	}
 	return c.Channel + " " + c.Action + " a day"
-}
-
-// actionLabel is the owner's name for what an action sends.
-func actionLabel(action string) string {
-	switch action {
-	case "first_contact":
-		return "First emails"
-	case "follow_up":
-		return "Follow-ups"
-	case "reply":
-		return "Replies"
-	}
-	return action
 }
 
 func hourOptions(selected string) []hourOption {

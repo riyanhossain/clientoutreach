@@ -35,6 +35,7 @@ type campaignForm struct {
 	Warnings   []string
 	Enrolled   int
 	Enrolments []string
+	Trust      *trustView // nil for a campaign not saved yet
 }
 
 type stepRow struct{ Offset, Brief string }
