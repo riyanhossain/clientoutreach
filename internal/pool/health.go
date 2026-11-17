@@ -28,10 +28,16 @@ type Event struct {
 // later of 7 days ago and the mailbox's last resume. A refusal that names the
 // server pauses every own_server mailbox. It returns the pause reason when e
 // paused a mailbox, after telling the owner, and "" when it did not. The
-// same event recorded again is ignored.
+// same event recorded again is ignored, and so is a stop from a lead whose
+// stop the mailbox already holds: PRD-v2 §9.3 counts people, not messages.
 func (s *Service) Record(ctx context.Context, e Event) (pausedFor string, err error) {
 	var paused []Mailbox
 	err = store.InTx(ctx, s.db, func(tx *sql.Tx) error {
+		if e.Kind == "stop" {
+			if counted, err := stopCounted(ctx, tx, e); err != nil || counted {
+				return err
+			}
+		}
 		res, err := tx.ExecContext(ctx, `INSERT INTO mailbox_events (mailbox_id, kind, message_id, names_server, at)
 			VALUES (?, ?, ?, ?, ?) ON CONFLICT (kind, message_id) DO NOTHING`,
 			e.MailboxID, e.Kind, e.MessageID, e.NamesServer, store.Ms(s.clock.Now()))
@@ -56,6 +62,22 @@ func (s *Service) Record(ctx context.Context, e Event) (pausedFor string, err er
 		return "", err
 	}
 	return pausedFor, s.alertPaused(ctx, paused, pausedFor)
+}
+
+// stopCounted reports whether stop e's mailbox already holds a stop from the
+// lead who sent e's message. It reads in Record's transaction, so two stops
+// from one lead handled at once still count once.
+func stopCounted(ctx context.Context, tx *sql.Tx, e Event) (bool, error) {
+	var counted bool
+	err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM mailbox_events ev
+		JOIN messages earlier ON earlier.id = ev.message_id
+		JOIN messages m ON m.id = ? AND m.lead_id = earlier.lead_id
+		WHERE ev.kind = 'stop' AND ev.mailbox_id = ?)`, e.MessageID, e.MailboxID).Scan(&counted)
+	if err != nil {
+		return false, fmt.Errorf("checking mailbox %d for an earlier stop from the lead of message %d: %w",
+			e.MailboxID, e.MessageID, err)
+	}
+	return counted, nil
 }
 
 // verdict returns the pause reason mailbox id's health window calls for, or
