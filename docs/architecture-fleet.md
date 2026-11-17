@@ -413,7 +413,7 @@ func (s *Service) Domains(ctx) ([]Domain, error); HandlePreflight(...); HandleSe
 
 // mailcheck
 func New(r Resolver) *Checker
-func (c *Checker) Domain(ctx, domain, selector string, srv settings.MailServer) (Result, error) // MX, SPF, DKIM, DMARC, PTR
+func (c *Checker) Domain(ctx, domain, selector, serverHost, serverIPv4 string) (Result, error) // MX, SPF, DKIM, DMARC, PTR; no settings import
 func (c *Checker) Blocklists(ctx, ipv4 string) ([]Listing, error)
 
 // safety:  Send.MailboxID; WithPool(p); MailboxCap(ctx, id, action, at); NextSlotFor(ctx, id, action); action "preflight_test"
