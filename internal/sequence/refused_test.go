@@ -26,6 +26,10 @@ func (f fleetAnswer) Claim(context.Context, fleetclient.Claim) (fleetclient.Chec
 	return f.res, f.err
 }
 
+func (f fleetAnswer) PauseServer(context.Context, fleetclient.ServerPause) error { return f.err }
+
+func (f fleetAnswer) ResumeServer(context.Context, fleetclient.ServerPause) error { return f.err }
+
 // joinFleet rebuilds e's guard and runner so the guard asks f before every
 // send.
 func (e *env) joinFleet(f safety.Fleet) {

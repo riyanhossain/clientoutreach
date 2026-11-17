@@ -37,6 +37,8 @@ func New(st *fleet.Store, tokens [5]string) http.Handler {
 	mux.HandleFunc("POST /api/v1/check", h.check)
 	mux.HandleFunc("POST /api/v1/suppressions", h.suppress)
 	mux.HandleFunc("POST /api/v1/contacts", h.claim)
+	mux.HandleFunc("POST /api/v1/server-pauses", serverReport(st.PauseServer))
+	mux.HandleFunc("POST /api/v1/server-resumes", serverReport(st.ResumeServer))
 	return h.requireToken(mux)
 }
 
@@ -115,6 +117,22 @@ func (h *handler) claim(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	answer(w, r, res)
+}
+
+// serverReport returns the handler for a bot's report about the owner's mail
+// server, which record applies: 204, or 400 for a report it cannot act on.
+func serverReport(record func(context.Context, fleetclient.ServerPause) error) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		var p fleetclient.ServerPause
+		if !decode(w, r, &p) || !ownSlot(w, r, p.Slot) {
+			return
+		}
+		if err := record(r.Context(), p); err != nil {
+			fail(w, r, err)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}
 }
 
 // decode reads the JSON body into v, answering 413 or 400 and returning false

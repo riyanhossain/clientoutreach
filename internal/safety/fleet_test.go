@@ -16,14 +16,16 @@ import (
 
 // fakeFleet stands in for the fleet's internal API. Check and Claim answer
 // answer. When fail is set, every call fails with what fail returns for the
-// call's address or value, unless that is nil. checks holds every check
-// asked; suppressions and claims hold only what the fleet accepted.
+// call's address, value or server, unless that is nil. checks holds every
+// check asked; suppressions, claims, pauses and resumes hold only what the
+// fleet accepted.
 type fakeFleet struct {
-	answer       fleetclient.CheckResult
-	fail         func(value string) error
-	checks       []fleetclient.CheckRequest
-	suppressions []fleetclient.Suppression
-	claims       []fleetclient.Claim
+	answer          fleetclient.CheckResult
+	fail            func(value string) error
+	checks          []fleetclient.CheckRequest
+	suppressions    []fleetclient.Suppression
+	claims          []fleetclient.Claim
+	pauses, resumes []fleetclient.ServerPause
 }
 
 // newFakeFleet returns a fleet that allows every send.
@@ -66,6 +68,22 @@ func (f *fakeFleet) Claim(_ context.Context, c fleetclient.Claim) (fleetclient.C
 	}
 	f.claims = append(f.claims, c)
 	return f.answer, nil
+}
+
+func (f *fakeFleet) PauseServer(_ context.Context, p fleetclient.ServerPause) error {
+	if err := f.err(p.ServerIPv4); err != nil {
+		return err
+	}
+	f.pauses = append(f.pauses, p)
+	return nil
+}
+
+func (f *fakeFleet) ResumeServer(_ context.Context, p fleetclient.ServerPause) error {
+	if err := f.err(p.ServerIPv4); err != nil {
+		return err
+	}
+	f.resumes = append(f.resumes, p)
+	return nil
 }
 
 // newFleetEnv returns an env whose guard asks f before every send.

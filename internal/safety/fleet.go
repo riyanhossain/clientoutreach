@@ -23,12 +23,15 @@ type Fleet interface {
 	Check(ctx context.Context, r fleetclient.CheckRequest) (fleetclient.CheckResult, error)
 	Suppress(ctx context.Context, s fleetclient.Suppression) error
 	Claim(ctx context.Context, c fleetclient.Claim) (fleetclient.CheckResult, error)
+	PauseServer(ctx context.Context, p fleetclient.ServerPause) error
+	ResumeServer(ctx context.Context, p fleetclient.ServerPause) error
 }
 
 // WithFleet makes the guard work as one bot of a fleet: it asks f before
-// every send, claims the address and business of every email it confirms,
-// and shares every email and domain suppression. Without it the guard works
-// alone, as in version 1.
+// every send, naming the owner's mail server for a send from an own_server
+// mailbox; claims the address and business of every email it confirms; and
+// shares every email and domain suppression, and every pause and resume of
+// the mail server. Without it the guard works alone, as in version 1.
 func WithFleet(f Fleet) Option {
 	return func(g *Guard) { g.fleet = f }
 }
@@ -36,13 +39,19 @@ func WithFleet(f Fleet) Option {
 // fleetReason asks the fleet whether s, to lead l, may go out, and returns ""
 // when it may. A suppressed answer also puts s.To on the local list. A held
 // answer refuses until the hold lapses, or with no retry time when it never
-// will. No answer at all refuses the send for five minutes: a bot never sends
-// without the fleet's answer.
+// will. A paused mail server refuses until the owner resumes it; a full
+// server-wide ramp, until the next local day's working window. No answer at
+// all refuses the send for five minutes: a bot never sends without the
+// fleet's answer.
 func (g *Guard) fleetReason(ctx context.Context, l leadInfo, s Send) (string, time.Time, error) {
 	if g.fleet == nil {
 		return "", time.Time{}, nil
 	}
-	res, err := g.fleet.Check(ctx, fleetclient.CheckRequest{To: s.To, Domain: l.domain, Name: l.name, Country: l.country})
+	r := fleetclient.CheckRequest{To: s.To, Domain: l.domain, Name: l.name, Country: l.country}
+	if err := g.nameServer(ctx, &r, s); err != nil {
+		return "", time.Time{}, err
+	}
+	res, err := g.fleet.Check(ctx, r)
 	switch {
 	case err != nil:
 		slog.WarnContext(ctx, "the fleet gave no answer; the send waits", "message_id", s.MessageID, "err", err)
@@ -52,6 +61,11 @@ func (g *Guard) fleetReason(ctx context.Context, l leadInfo, s Send) (string, ti
 	case res.Reason == "suppressed":
 		_, err := g.addSuppression(ctx, Suppression{Kind: "email", Value: s.To, Reason: "fleet", LeadID: l.id})
 		return reasonFleetSuppressed, time.Time{}, err
+	case res.Reason == "server_paused":
+		return reasonFleetServerPaused, time.Time{}, nil
+	case res.Reason == "server_cap":
+		retryAt, err := g.serverCapRetry(ctx)
+		return reasonFleetServerCap, retryAt, err
 	}
 	// Another bot holds the contact. A refusal this version does not know
 	// is treated the same way: it still refuses. The retry at the lapse asks
@@ -81,14 +95,20 @@ func (g *Guard) recheckFleet(ctx context.Context, s Send) error {
 	return nil
 }
 
-// claimSend tells the fleet that the confirmed send in row went out at at.
-// It never fails the send: SyncFleet claims every confirmed send again, so a
-// claim the fleet missed is made later.
+// claimSend tells the fleet that the confirmed send in row went out at at,
+// and, for an own_server first contact, counts it on the server. It never
+// fails the send: SyncFleet claims every confirmed send again, so a claim
+// the fleet missed is made later, and the fleet counts a send once.
 func (g *Guard) claimSend(ctx context.Context, row ledgerRow, at time.Time) {
 	if g.fleet == nil || row.channel != "email" {
 		return
 	}
-	if _, err := g.fleet.Claim(ctx, fleetClaim(row.to, row.domain, at, false)); err != nil {
+	c := fleetClaim(row.to, row.domain, at, false)
+	if err := g.countOnServer(ctx, &c, row.mailboxID, row.messageID, row.action, at); err != nil {
+		slog.WarnContext(ctx, "reading the send's mail server failed; the next sync claims it", "message_id", row.messageID, "err", err)
+		return
+	}
+	if _, err := g.fleet.Claim(ctx, c); err != nil {
 		slog.WarnContext(ctx, "the fleet missed a claim; the next sync makes it", "message_id", row.messageID, "err", err)
 	}
 }
@@ -116,12 +136,13 @@ func (g *Guard) shareSuppression(ctx context.Context, kind, value, reason string
 }
 
 // SyncFleet sends the fleet what it may have missed, in id order: every
-// local email and domain suppression after fleet_suppression_cursor, then a
-// claim for every email that went out and every reply received after
-// fleet_claim_cursor. Each cursor moves past an entry once the fleet has
-// answered for it, so the first error ends the run and the next run starts
-// there. The first run sends the bot's whole history, as when a version 1
-// bot joins a fleet. Without a fleet it does nothing.
+// local email and domain suppression after fleet_suppression_cursor, then,
+// after fleet_claim_cursor, a claim for every email that went out and every
+// reply received, and a report of every mail server pause and of the
+// owner's resume (reportServer). Each cursor moves past an entry once the
+// fleet has answered for it, so the first error ends the run and the next
+// run starts there. The first run sends the bot's whole history, as when a
+// version 1 bot joins a fleet. Without a fleet it does nothing.
 func (g *Guard) SyncFleet(ctx context.Context) error {
 	if g.fleet == nil {
 		return nil
@@ -182,11 +203,12 @@ func (g *Guard) unsentSuppressions(ctx context.Context, cursor int64) ([]unsent,
 	return entries, rows.Err()
 }
 
-// unclaimed is an email send or a reply SyncFleet has not yet claimed, with
-// the message its action names.
+// unclaimed is an action SyncFleet has not yet sent the fleet: an email
+// send or a reply, with the message it names, or a mailbox's pause or
+// resume, with the mailbox and the pause's reason.
 type unclaimed struct {
-	actionID, leadID, messageID, atMs int64
-	replied                           bool
+	actionID, leadID, messageID, mailboxID, atMs int64
+	typ, reason                                  string
 }
 
 func (g *Guard) syncClaims(ctx context.Context) error {
@@ -199,15 +221,8 @@ func (g *Guard) syncClaims(ctx context.Context) error {
 		return err
 	}
 	for _, u := range entries {
-		claim, ok, err := g.claimFor(ctx, u)
-		if err != nil {
+		if err := g.syncAction(ctx, u); err != nil {
 			return err
-		}
-		// A held answer is an answer too: the fleet knows of the contact.
-		if ok {
-			if _, err := g.fleet.Claim(ctx, claim); err != nil {
-				return err
-			}
 		}
 		if err := g.settings.Set(ctx, "fleet_claim_cursor", u.actionID); err != nil {
 			return err
@@ -216,42 +231,72 @@ func (g *Guard) syncClaims(ctx context.Context) error {
 	return nil
 }
 
-// unclaimedActions returns the email send.succeeded and reply.received
-// actions after cursor, in id order, read in full as unsentSuppressions is.
+// syncAction sends the fleet what u tells it: a report about the mail
+// server for a mailbox's pause or resume, else the claim for a send or a
+// reply. A held answer is an answer too: the fleet knows of the contact.
+func (g *Guard) syncAction(ctx context.Context, u unclaimed) error {
+	if u.typ == actionlog.MailboxPaused || u.typ == actionlog.MailboxResumed {
+		return g.reportServer(ctx, u)
+	}
+	claim, ok, err := g.claimFor(ctx, u)
+	if err != nil || !ok {
+		return err
+	}
+	_, err = g.fleet.Claim(ctx, claim)
+	return err
+}
+
+// unclaimedActions returns, after cursor and in id order, the email
+// send.succeeded and reply.received actions, the mailbox.paused actions for
+// a reason that names the mail server, and every mailbox.resumed action,
+// read in full as unsentSuppressions is.
 func (g *Guard) unclaimedActions(ctx context.Context, cursor int64) ([]unclaimed, error) {
-	rows, err := g.db.QueryContext(ctx, `SELECT id, lead_id, at, type = ?,
-			COALESCE(json_extract(detail_json, '$.message_id'), 0)
-		FROM actions WHERE id > ? AND channel = 'email' AND type IN (?, ?) AND lead_id IS NOT NULL
-		ORDER BY id`, actionlog.ReplyReceived, cursor, actionlog.SendSucceeded, actionlog.ReplyReceived)
+	rows, err := g.db.QueryContext(ctx, `SELECT id, COALESCE(lead_id, 0), at, type, reason,
+			COALESCE(json_extract(detail_json, '$.message_id'), 0), COALESCE(json_extract(detail_json, '$.mailbox_id'), 0)
+		FROM actions WHERE id > ? AND channel = 'email' AND (
+			(type IN (?, ?) AND lead_id IS NOT NULL)
+			OR (type = ? AND reason IN ('server_refused', 'blocklisted'))
+			OR type = ?)
+		ORDER BY id`, cursor, actionlog.SendSucceeded, actionlog.ReplyReceived, actionlog.MailboxPaused, actionlog.MailboxResumed)
 	if err != nil {
-		return nil, fmt.Errorf("listing sends and replies after action %d: %w", cursor, err)
+		return nil, fmt.Errorf("listing sends, replies and mailbox pauses after action %d: %w", cursor, err)
 	}
 	defer rows.Close()
 	var entries []unclaimed
 	for rows.Next() {
 		var u unclaimed
-		if err := rows.Scan(&u.actionID, &u.leadID, &u.atMs, &u.replied, &u.messageID); err != nil {
-			return nil, fmt.Errorf("listing sends and replies after action %d: %w", cursor, err)
+		if err := rows.Scan(&u.actionID, &u.leadID, &u.atMs, &u.typ, &u.reason, &u.messageID, &u.mailboxID); err != nil {
+			return nil, fmt.Errorf("listing sends, replies and mailbox pauses after action %d: %w", cursor, err)
 		}
 		entries = append(entries, u)
 	}
 	return entries, rows.Err()
 }
 
-// claimFor returns the claim for u: the address its send went to or, for a
-// reply, the address of the lead's latest confirmed email, with the lead's
+// claimFor returns the claim for u: the address its send went to, counted
+// on the mail server when it was an own_server first contact, or, for a
+// reply, the address of the lead's latest confirmed email; with the lead's
 // website domain. ok is false for a reply from a lead this bot never emailed.
 func (g *Guard) claimFor(ctx context.Context, u unclaimed) (fleetclient.Claim, bool, error) {
-	var to, domain string
-	err := g.db.QueryRowContext(ctx, `SELECT s.to_addr, l.domain FROM send_ledger s
-		JOIN messages m ON m.id = s.message_id JOIN leads l ON l.id = m.lead_id
+	replied := u.typ == actionlog.ReplyReceived
+	var to, domain, action string
+	var messageID, mailboxID int64
+	err := g.db.QueryRowContext(ctx, `SELECT s.to_addr, l.domain, s.action, s.message_id, COALESCE(s.mailbox_id, 0)
+		FROM send_ledger s JOIN messages m ON m.id = s.message_id JOIN leads l ON l.id = m.lead_id
 		WHERE m.lead_id = ? AND s.channel = 'email' AND s.confirmed_at IS NOT NULL AND (? OR s.message_id = ?)
-		ORDER BY s.confirmed_at DESC, s.id DESC LIMIT 1`, u.leadID, u.replied, u.messageID).Scan(&to, &domain)
+		ORDER BY s.confirmed_at DESC, s.id DESC LIMIT 1`, u.leadID, replied, u.messageID).
+		Scan(&to, &domain, &action, &messageID, &mailboxID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return fleetclient.Claim{}, false, nil
 	}
 	if err != nil {
 		return fleetclient.Claim{}, false, fmt.Errorf("finding the address for action %d: %w", u.actionID, err)
 	}
-	return fleetClaim(to, domain, store.FromMs(u.atMs), u.replied), true, nil
+	c := fleetClaim(to, domain, store.FromMs(u.atMs), replied)
+	if !replied {
+		if err := g.countOnServer(ctx, &c, mailboxID, messageID, action, c.At); err != nil {
+			return fleetclient.Claim{}, false, fmt.Errorf("finding the mail server for action %d: %w", u.actionID, err)
+		}
+	}
+	return c, true, nil
 }
