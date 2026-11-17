@@ -10,7 +10,7 @@ difficulty: D3
 profile: claude-high
 reviewers: []
 depends_on: [CO-034, CO-037, CO-038, CO-040, CO-041, CO-043, CO-044]
-owns: [internal/e2e/fleet_test.go, internal/e2e/fleet_harness_test.go, internal/fleet/app/app.go, internal/fleet/app/poller.go, internal/fleet/app/export_test.go, internal/fleet/sampler/sampler.go]
+owns: [internal/e2e/fleet_test.go, internal/e2e/fleet_harness_test.go, internal/e2e/fleet_fakes_test.go, internal/e2e/fleet_screens_test.go, internal/fleet/app/app.go, internal/fleet/app/poller.go, internal/fleet/app/export_test.go, internal/fleet/sampler/sampler.go]
 ---
 
 ## Context
@@ -22,7 +22,7 @@ Each piece of the fleet has its own tests. This task proves the pieces work toge
 ## Change
 1. **Harness.** In one test process: a real fleet service (`fleet/app`) on a temp `fleet.db` with a fake Docker API, and two real instances built through `internal/app` with the existing e2e seams (fake clock, fake model, `emailtest` servers), each with its own database, slot, its own token (CO-043) and owner key (CO-044), and `fleetclient` pointed at the fleet's internal API. The fleet holds the five bot tokens and keys, and its screens are built with `fleetweb.New(app, clock, keys, rt)`, where `rt` routes `bot-N:7878` to the in-process instance N. Every screen request carries the owner cookie, as the owner's browser would.
 2. **Scenario 1, a stop reaches every bot.** Bot 1 emails a lead; the lead replies "stop". After bot 1's next sync, bot 2 finds the same business and never emails it: its send is blocked with `fleet_suppressed` and the address is on bot 2's local list.
-3. **Scenario 2, one bot per person.** Bot 1 emails a lead. Bot 2 qualifies the same business the same day and is blocked with `fleet_held`. Thirty-one days later with no reply, bot 2 may email it. With a reply, bot 2 is still blocked after ninety days.
+3. **Scenario 2, one bot per person.** Bot 1 emails a lead. Bot 2 qualifies the same business the same day and is blocked with `fleet_held`, which ends that enrolment (architecture-fleet §9). Thirty-one days later with no reply, bot 2's guard is allowed a first contact to that lead; with a reply, it is still `fleet_held` after ninety days. (Re-enrolling a lead whose hold has lapsed is follow-up #150.)
 4. **Scenario 3, fail closed.** The fleet's internal API is stopped. Neither bot sends; both record `fleet_unreachable`. When it returns, sending resumes at the normal pace with no burst.
 5. **Scenario 4, the fleet screen.** After both bots have worked, `GET /` on the fleet shows two rows whose sent, replies, needs-you, token and cost figures equal each instance's own summary, totals that equal their sum, and CPU and memory from the fake Docker readings.
 6. **Scenario 5, create and pause.** Creating a third bot through the fleet starts a container (fake), configures the instance, and shows it on the screen. "Pause all sending" stops sends on every bot until resumed.
