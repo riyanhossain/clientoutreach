@@ -24,11 +24,18 @@ import (
 const botIDPrefix = "outreach."
 
 // Send submits o over SMTP and returns its Message-ID, without angle
-// brackets, as the external id. An error wrapping channel.ErrNotSent means
-// the server definitely did not accept the message; any other error means
-// the outcome is unknown.
+// brackets, as the external id. With a pool, o goes out from its MailboxID's
+// mailbox; without one, from version 1's. An error wrapping
+// channel.ErrNotSent means the server definitely did not accept the message;
+// any other error means the outcome is unknown.
 func (c *Channel) Send(ctx context.Context, o channel.Outbound) (string, error) {
-	cur, err := c.current(ctx)
+	var cur *Channel
+	var err error
+	if c.cfg.Pool != nil {
+		cur, err = c.mailbox(ctx, o.MailboxID)
+	} else {
+		cur, err = c.current(ctx)
+	}
 	if err != nil {
 		return "", fmt.Errorf("email send: %w: %w", err, channel.ErrNotSent)
 	}

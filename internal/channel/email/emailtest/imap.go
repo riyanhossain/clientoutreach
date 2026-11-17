@@ -17,13 +17,11 @@ type imapSession struct {
 }
 
 func (sess *imapSession) Login(username, password string) error {
-	if sess.s.isSet(&sess.s.rejectLogin) {
+	a, ok := sess.s.signIn(username, password)
+	if !ok {
 		return imapserver.ErrAuthFailed
 	}
-	if err := sess.s.user.Login(username, password); err != nil {
-		return err
-	}
-	sess.UserSession = imapmemserver.NewUserSession(sess.s.user)
+	sess.UserSession = imapmemserver.NewUserSession(a.user)
 	return nil
 }
 

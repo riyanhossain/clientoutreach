@@ -11,13 +11,14 @@ import (
 // smtpSession is one client connection to the fake SMTP server. It speaks
 // the commands a submission client uses, with Gmail-like replies.
 type smtpSession struct {
-	s      *Servers
-	conn   net.Conn
-	tp     *textproto.Conn
-	tls    bool
-	authed bool
-	from   string
-	to     []string
+	s       *Servers
+	conn    net.Conn
+	tp      *textproto.Conn
+	tls     bool
+	login   string   // set once signed in
+	account *account // the login's, once signed in
+	from    string
+	to      []string
 }
 
 func (s *Servers) serveSMTP(conn net.Conn) {
@@ -102,7 +103,7 @@ func (ss *smtpSession) startTLS() bool {
 	}
 	// RFC 3207: everything learned before the upgrade is forgotten.
 	ss.conn, ss.tp, ss.tls = tc, textproto.NewConn(tc), true
-	ss.authed, ss.from, ss.to = false, "", nil
+	ss.login, ss.account, ss.from, ss.to = "", nil, "", nil
 	return true
 }
 
@@ -114,21 +115,25 @@ func (ss *smtpSession) auth(arg string) {
 	mech, initial, _ := strings.Cut(arg, " ")
 	raw, err := base64.StdEncoding.DecodeString(initial)
 	creds := strings.Split(string(raw), "\x00")
-	if !strings.EqualFold(mech, "PLAIN") || err != nil || len(creds) != 3 ||
-		creds[1] != ss.s.login || creds[2] != ss.s.password || ss.s.isSet(&ss.s.rejectLogin) {
+	if !strings.EqualFold(mech, "PLAIN") || err != nil || len(creds) != 3 {
 		ss.reply(535, "5.7.8 Username and Password not accepted")
 		return
 	}
-	ss.authed = true
+	a, ok := ss.s.signIn(creds[1], creds[2])
+	if !ok {
+		ss.reply(535, "5.7.8 Username and Password not accepted")
+		return
+	}
+	ss.login, ss.account = creds[1], a
 	ss.reply(235, "2.7.0 Accepted")
 }
 
 func (ss *smtpSession) mail(arg string) {
 	from := envelopeAddress(arg)
 	switch {
-	case !ss.authed:
+	case ss.account == nil:
 		ss.reply(530, "5.7.0 Authentication Required")
-	case !strings.EqualFold(from, ss.s.address):
+	case !ss.s.sendsAs(ss.account, from):
 		ss.reply(553, "5.7.1 sender address not allowed")
 	default:
 		ss.from = from
@@ -158,7 +163,7 @@ func (ss *smtpSession) data() bool {
 	if err != nil {
 		return false
 	}
-	ss.s.record(RawMessage{From: ss.from, To: ss.to, Data: string(b)})
+	ss.s.record(RawMessage{Login: ss.login, From: ss.from, To: ss.to, Data: string(b)})
 	ss.from, ss.to = "", nil
 	if ss.s.take(&ss.s.dropAfterData) {
 		return false // close without the final reply

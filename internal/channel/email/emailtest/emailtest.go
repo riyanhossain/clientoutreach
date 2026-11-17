@@ -26,25 +26,25 @@ const sentMailbox = "[Gmail]/Sent Mail"
 
 // RawMessage is one message the fake SMTP server received.
 type RawMessage struct {
-	From string   // envelope sender
-	To   []string // envelope recipients
-	Data string   // the message as submitted, with \n line endings
+	Login string   // the account that signed in to send it
+	From  string   // envelope sender
+	To    []string // envelope recipients
+	Data  string   // the message as submitted, with \n line endings
 }
 
 // Servers is a fake Gmail: an SMTP server that requires STARTTLS and a
-// login, and an IMAP server with implicit TLS holding an inbox and a sent
-// mailbox. Config is ready to pass to email.New.
+// login, and an IMAP server with implicit TLS. Each login has its own inbox
+// and sent mailbox and may send only as its own addresses. Config is ready
+// to pass to email.New and reaches the first mailbox; AddMailbox adds more.
 type Servers struct {
 	Config email.Config
 
 	t         *testing.T
 	tlsConfig *tls.Config
-	user      *imapmemserver.User
-	login     string
-	password  string
-	address   string
+	first     *account
 
 	mu              sync.Mutex
+	accounts        map[string]*account // by login
 	sent            []RawMessage
 	dropAfterData   bool
 	rejectLogin     bool
@@ -52,33 +52,55 @@ type Servers struct {
 	noTLS           bool
 }
 
-// NewServers starts both servers and stops them when the test ends.
+// account is one login on the servers.
+type account struct {
+	password  string
+	addresses []string // what it may send as
+	user      *imapmemserver.User
+}
+
+// NewServers starts both servers, holding one mailbox, and stops them when
+// the test ends.
 func NewServers(t *testing.T) *Servers {
 	t.Helper()
 	tlsConfig, pool := newCertificate(t)
-	s := &Servers{
-		t:         t,
-		tlsConfig: tlsConfig,
-		login:     "owner@example.com",
-		password:  "emailtest-app-password",
-		address:   "outreach@example.com",
-	}
-	s.user = imapmemserver.NewUser(s.login, s.password)
-	for _, name := range []string{"INBOX", sentMailbox} {
-		if err := s.user.Create(name, nil); err != nil {
-			t.Fatalf("emailtest: create mailbox %s: %v", name, err)
-		}
-	}
+	s := &Servers{t: t, tlsConfig: tlsConfig, accounts: map[string]*account{}}
 	s.Config = email.Config{
-		Address:     s.address,
-		Login:       s.login,
-		AppPassword: s.password,
-		IMAPAddr:    s.startIMAP(),
-		SMTPAddr:    s.startSMTP(),
-		OwnerName:   "Example Owner",
-		RootCAs:     pool,
+		IMAPAddr:  s.startIMAP(),
+		SMTPAddr:  s.startSMTP(),
+		OwnerName: "Example Owner",
+		RootCAs:   pool,
 	}
+	s.Config = s.AddMailbox("outreach@example.com", "owner@example.com", "emailtest-app-password")
+	s.first = s.accounts[s.Config.Login]
 	return s
+}
+
+// AddMailbox lets login, signing in with password, send as address, and
+// returns the Config that reaches that mailbox. A new login gets an empty
+// inbox and sent mailbox of its own; a login added again keeps its mail and
+// gains address as an alias, as Gmail's "Send mail as" does.
+func (s *Servers) AddMailbox(address, login, password string) email.Config {
+	s.t.Helper()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	a, ok := s.accounts[login]
+	if !ok {
+		a = &account{password: password, user: imapmemserver.NewUser(login, password)}
+		for _, name := range []string{"INBOX", sentMailbox} {
+			if err := a.user.Create(name, nil); err != nil {
+				s.t.Fatalf("emailtest: create mailbox %s: %v", name, err)
+			}
+		}
+		s.accounts[login] = a
+	}
+	if a.password != password {
+		s.t.Fatalf("emailtest: login %s already has another password", login)
+	}
+	a.addresses = append(a.addresses, address)
+	cfg := s.Config
+	cfg.Address, cfg.Login, cfg.AppPassword = address, login, password
+	return cfg
 }
 
 func (s *Servers) startIMAP() string {
@@ -132,17 +154,28 @@ func (s *Servers) Sent() []RawMessage {
 	return slices.Clone(s.sent)
 }
 
-// Deliver puts raw in the inbox. Its Date header becomes the message's
-// received time, so tests place mail on their own (fake) timeline.
+// Deliver puts raw in the first mailbox's inbox. Its Date header becomes the
+// message's received time, so tests place mail on their own (fake) timeline.
 func (s *Servers) Deliver(raw string) {
 	s.t.Helper()
-	s.appendTo("INBOX", raw)
+	s.appendTo(s.first, "INBOX", raw)
 }
 
-// DeliverToSent puts raw in the sent mailbox, as if the owner had sent it.
+// DeliverTo puts raw in the inbox of the login that address belongs to.
+func (s *Servers) DeliverTo(address, raw string) {
+	s.t.Helper()
+	a := s.owner(address)
+	if a == nil {
+		s.t.Fatalf("emailtest: no mailbox has the address %s", address)
+	}
+	s.appendTo(a, "INBOX", raw)
+}
+
+// DeliverToSent puts raw in the first mailbox's sent mail, as if the owner
+// had sent it.
 func (s *Servers) DeliverToSent(raw string) {
 	s.t.Helper()
-	s.appendTo(sentMailbox, raw)
+	s.appendTo(s.first, sentMailbox, raw)
 }
 
 // DropAfterData makes the next send lose its connection after the message
@@ -188,7 +221,38 @@ func (s *Servers) record(m RawMessage) {
 	s.sent = append(s.sent, m)
 }
 
-func (s *Servers) appendTo(mailbox, raw string) {
+// signIn returns login's account when password is its own and logins are
+// not being rejected.
+func (s *Servers) signIn(login, password string) (*account, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	a, ok := s.accounts[login]
+	if !ok || a.password != password || s.rejectLogin {
+		return nil, false
+	}
+	return a, true
+}
+
+// sendsAs reports whether a may send as address, in any letter case.
+func (s *Servers) sendsAs(a *account, address string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.ContainsFunc(a.addresses, func(own string) bool { return strings.EqualFold(own, address) })
+}
+
+// owner returns the account that may send as address, or nil.
+func (s *Servers) owner(address string) *account {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, a := range s.accounts {
+		if slices.ContainsFunc(a.addresses, func(own string) bool { return strings.EqualFold(own, address) }) {
+			return a
+		}
+	}
+	return nil
+}
+
+func (s *Servers) appendTo(a *account, mailbox, raw string) {
 	s.t.Helper()
 	raw = strings.ReplaceAll(strings.ReplaceAll(raw, "\r\n", "\n"), "\n", "\r\n")
 	m, err := mail.ReadMessage(strings.NewReader(raw))
@@ -199,7 +263,7 @@ func (s *Servers) appendTo(mailbox, raw string) {
 	if err != nil {
 		s.t.Fatalf("emailtest: a delivered message needs a Date header: %v", err)
 	}
-	if _, err := s.user.Append(mailbox, strings.NewReader(raw), &imap.AppendOptions{Time: date}); err != nil {
+	if _, err := a.user.Append(mailbox, strings.NewReader(raw), &imap.AppendOptions{Time: date}); err != nil {
 		s.t.Fatalf("emailtest: append to %s: %v", mailbox, err)
 	}
 }

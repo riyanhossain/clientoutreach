@@ -1,5 +1,6 @@
-// Package email is the email channel: it sends from the owner's alias over
-// SMTP and reads only the alias's mail over IMAP (architecture §9, invariant 8).
+// Package email is the email channel: it sends from the owner's mailboxes
+// over SMTP and reads, for each one, only the mail addressed to it over IMAP
+// (architecture §9, invariant 8).
 package email
 
 import (
@@ -12,6 +13,7 @@ import (
 
 	"github.com/riyanhossain/clientoutreach/internal/channel"
 	"github.com/riyanhossain/clientoutreach/internal/clock"
+	"github.com/riyanhossain/clientoutreach/internal/pool"
 	"github.com/riyanhossain/clientoutreach/internal/secrets"
 	"github.com/riyanhossain/clientoutreach/internal/settings"
 )
@@ -49,9 +51,13 @@ type Config struct {
 	Settings *settings.Store
 	// Secrets holds the password set on screen, under "mailbox:<address>".
 	Secrets *secrets.Store
+	// Pool, when set, holds the bot's mailboxes: Send goes out from the
+	// Outbound's mailbox and FetchMailbox reads one of them. The fields
+	// above are then version 1's file, which serves mailbox 1 only.
+	Pool *pool.Service
 }
 
-// Channel sends and reads email for the alias.
+// Channel sends and reads email for the owner's mailboxes.
 type Channel struct {
 	cfg Config
 }
@@ -143,6 +149,27 @@ func (c *Channel) current(ctx context.Context) (*Channel, error) {
 		}
 	}
 	cfg.AppPassword = c.password(cfg.Address)
+	return &Channel{cfg: cfg}, nil
+}
+
+// mailbox returns the channel as it connects for mailbox id of the pool:
+// that mailbox's address, login and servers, with the password kept for its
+// address. Version 1's file password serves mailbox 1 only, and only while
+// mailbox 1 is the file's own mailbox, so it never reaches another server.
+func (c *Channel) mailbox(ctx context.Context, id int64) (*Channel, error) {
+	m, err := c.cfg.Pool.Get(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	cfg := c.cfg
+	cfg.Address, cfg.Login, cfg.IMAPAddr, cfg.SMTPAddr = m.Address, m.Login, m.IMAPAddr, m.SMTPAddr
+	cfg.AppPassword = ""
+	if pw, ok := c.cfg.Secrets.Get(secrets.Name("mailbox:" + m.Address)); ok {
+		cfg.AppPassword = pw
+	} else if id == 1 && m.Address == c.cfg.Address && m.Login == c.cfg.Login &&
+		m.IMAPAddr == c.cfg.IMAPAddr && m.SMTPAddr == c.cfg.SMTPAddr {
+		cfg.AppPassword = c.cfg.AppPassword
+	}
 	return &Channel{cfg: cfg}, nil
 }
 

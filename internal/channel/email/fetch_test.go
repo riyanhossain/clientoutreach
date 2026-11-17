@@ -265,3 +265,29 @@ func TestFetchFailsWhenServerUnreachable(t *testing.T) {
 		t.Errorf("err = %v, want a connection error", err)
 	}
 }
+
+func TestFetchMailboxReadsOnlyItsAddress(t *testing.T) {
+	srv := emailtest.NewServers(t)
+	mailboxes := []email.Config{
+		srv.Config,
+		// An alias of the first login: the two share one inbox.
+		srv.AddMailbox("alias@example.com", srv.Config.Login, srv.Config.AppPassword),
+		srv.AddMailbox("third@example.net", "third-login@example.net", "third-password"),
+	}
+	srv.DeliverTo("outreach@example.com", mailAt(t0, "From: a@example.com\nTo: outreach@example.com\nMessage-ID: <one@example.com>", "To 1."))
+	srv.DeliverTo("alias@example.com", mailAt(t0, "From: b@example.com\nTo: alias@example.com\nMessage-ID: <two@example.com>", "To 2."))
+	// Also addressed to mailbox 2, but in the third login's inbox only.
+	srv.DeliverTo("third@example.net", mailAt(t0, "From: c@example.com\nTo: alias@example.com, third@example.net\n"+
+		"Message-ID: <three@example.com>", "To 2 and 3."))
+	ch := email.New(withPool(t, srv.Config, mailboxes...))
+
+	for id, want := range map[int64]string{1: "one@example.com", 2: "two@example.com", 3: "three@example.com"} {
+		got, err := ch.FetchMailbox(t.Context(), id, t0.Add(-time.Hour))
+		if err != nil {
+			t.Fatalf("FetchMailbox(%d): %v", id, err)
+		}
+		if len(got) != 1 || got[0].ExternalID != want || got[0].MailboxID != id {
+			t.Errorf("FetchMailbox(%d) = %+v, want only %s marked mailbox %d", id, got, want, id)
+		}
+	}
+}

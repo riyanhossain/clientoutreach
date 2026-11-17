@@ -14,32 +14,56 @@ import (
 	"github.com/riyanhossain/clientoutreach/internal/channel"
 )
 
-// Fetch returns mail received at or after since: from the inbox, messages
-// addressed to the alias; from sent mail, when IsBotThread is set, the
-// owner's own messages in threads the bot started, without their text.
-// Mailboxes are opened read-only, so nothing is marked, moved or deleted.
+// Fetch returns the mail of version 1's mailbox received at or after since:
+// from the inbox, messages addressed to the alias; from sent mail, when
+// IsBotThread is set, the owner's own messages in threads the bot started,
+// without their text. Mailboxes are opened read-only, so nothing is marked,
+// moved or deleted.
 func (c *Channel) Fetch(ctx context.Context, since time.Time) ([]channel.Inbound, error) {
 	cur, err := c.current(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("email fetch: %w", err)
 	}
-	if !cur.configured() {
+	return cur.fetch(ctx, since)
+}
+
+// FetchMailbox is Fetch for mailbox id of the pool: it signs in with that
+// mailbox's login only, keeps only mail addressed to its address, and marks
+// every message with id.
+func (c *Channel) FetchMailbox(ctx context.Context, id int64, since time.Time) ([]channel.Inbound, error) {
+	cur, err := c.mailbox(ctx, id)
+	if err != nil {
+		return nil, fmt.Errorf("email fetch: %w", err)
+	}
+	got, err := cur.fetch(ctx, since)
+	if err != nil {
+		return nil, err
+	}
+	for i := range got {
+		got[i].MailboxID = id
+	}
+	return got, nil
+}
+
+// fetch reads c's mailbox as Fetch describes.
+func (c *Channel) fetch(ctx context.Context, since time.Time) ([]channel.Inbound, error) {
+	if !c.configured() {
 		return nil, fmt.Errorf("email fetch: %w", errNotConfigured)
 	}
 	ctx, cancel := context.WithTimeout(ctx, ioTimeout)
 	defer cancel()
-	cl, err := cur.dialIMAP(ctx)
+	cl, err := c.dialIMAP(ctx)
 	if err != nil {
 		return nil, err
 	}
-	got, err := cur.fetchInbox(cl, since)
+	got, err := c.fetchInbox(cl, since)
 	if err != nil {
 		return nil, err
 	}
-	if cur.cfg.IsBotThread == nil {
+	if c.cfg.IsBotThread == nil {
 		return got, nil
 	}
-	owner, err := cur.fetchOwnerReplies(ctx, cl, since)
+	owner, err := c.fetchOwnerReplies(ctx, cl, since)
 	if err != nil {
 		return nil, err
 	}

@@ -335,3 +335,40 @@ func TestSendConnectionFailuresAreNotSent(t *testing.T) {
 		})
 	}
 }
+
+func TestSendUsesMailboxAddressAndLogin(t *testing.T) {
+	srv := emailtest.NewServers(t)
+	mailboxes := []email.Config{
+		srv.Config,
+		srv.AddMailbox("second@example.org", "second-login@example.org", "second-password"),
+		srv.AddMailbox("third@example.net", "third-login@example.net", "third-password"),
+	}
+	ch := email.New(withPool(t, srv.Config, mailboxes...))
+
+	for i, m := range mailboxes {
+		o := firstContact()
+		o.MailboxID = int64(i + 1)
+		id, err := ch.Send(t.Context(), o)
+		if err != nil {
+			t.Fatalf("Send from mailbox %d: %v", o.MailboxID, err)
+		}
+
+		raw := srv.Sent()[i]
+		msg, err := mail.ReadMessage(strings.NewReader(raw.Data))
+		if err != nil {
+			t.Fatalf("parse message from mailbox %d: %v", o.MailboxID, err)
+		}
+		if raw.Login != m.Login || raw.From != m.Address {
+			t.Errorf("mailbox %d signed in as %q with envelope sender %q, want %q and %q",
+				o.MailboxID, raw.Login, raw.From, m.Login, m.Address)
+		}
+		assertFrom(t, msg, "Example Owner", m.Address)
+		domain := m.Address[strings.LastIndex(m.Address, "@"):]
+		if got := msg.Header.Get("Message-ID"); got != "<"+id+">" || !strings.HasSuffix(id, domain) {
+			t.Errorf("mailbox %d: Message-ID = %q for id %q, want it in %s", o.MailboxID, got, id, domain)
+		}
+		if got, want := msg.Header.Get("List-Unsubscribe"), "<mailto:"+m.Address+"?subject=unsubscribe>"; got != want {
+			t.Errorf("mailbox %d: List-Unsubscribe = %q, want %q", o.MailboxID, got, want)
+		}
+	}
+}
