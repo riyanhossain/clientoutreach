@@ -10,7 +10,7 @@ difficulty: D4
 profile: claude-xhigh
 reviewers: []
 depends_on: [CO-055, CO-056]
-owns: [internal/sequence/**]
+owns: [internal/sequence/**, internal/inbox/refreshmailbox.go]
 ---
 
 ## Context
