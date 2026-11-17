@@ -121,6 +121,22 @@ Five failure modes the PRD implies but does not spell out. Each is pinned by a t
 | CO-046 | The fleet's own row shows its CPU and memory (follow-up #153) | R3 | 17 | D1 | 039 |
 | CO-047 | Drafts can't name an unapproved site without a link (follow-up #76) | R3 | 17 | D2 | 039 |
 | CO-048 | companies_only sends only to a lead that is clearly a company (follow-up #61) | R3 | 17 | D4 | 039 |
+| CO-049 | Sending pool schema and mailbox register | R3 | 18 | D4 | 048 |
+| CO-050 | DNS preflight and blocklist lookups | R3 | 18 | D3 | 048 |
+| CO-051 | Bounce reports say why | R3 | 18 | D3 | 048 |
+| CO-052 | The mail-server runbook | R3 | 18 | D2 | 048 |
+| CO-053 | Designs for mailboxes, preflight, trust and spot checks | R3 | 18 | D2 | 048 |
+| CO-054 | Trusted campaigns and spot checks | R3 | 19 | D4 | 049 |
+| CO-055 | Caps, ramp and pacing per mailbox | R3 | 19 | D4 | 049 |
+| CO-056 | The email channel sends and reads per mailbox | R3 | 19 | D4 | 049, 051 |
+| CO-057 | Mailbox health, pauses and preflight | R3 | 19 | D4 | 049, 050 |
+| CO-058 | Sequences spread across the pool | R3 | 20 | D4 | 055, 056 |
+| CO-059 | The inbox reads every mailbox and feeds health | R3 | 20 | D3 | 054, 056, 057 |
+| CO-060 | A second model pass checks every fact | R3 | 20 | D3 | 054 |
+| CO-061 | Mailboxes and preflight on screen | R3 | 20 | D4 | 053, 055, 056, 057 |
+| CO-062 | Trust and spot checks on screen | R3 | 20 | D2 | 053, 054 |
+| CO-063 | One mail server shared by the fleet | R3 | 21 | D4 | 055, 061 |
+| CO-064 | R3 end to end | R3 | 22 | D3 | 058, 059, 060, 061, 062, 063 |
 | CO-026 | Integration pass and go-live runbook | R1 | 8 | D3 | 010, 014, 015, 018, 020, 021, 022, 023, 024, 025 |
 
 A task's wave is one more than the highest wave among its dependencies. Tasks in the same wave can run in parallel.

@@ -60,13 +60,23 @@ Notes:
 | **D2 → `claude-high`** (2) | CO-037 Fleet screens · CO-041 First run and starting points |
 | **D1 → `claude-sonnet`** (1) | CO-042 The goal's last stage on every screen (follow-up from CO-032) |
 
-### Release R3: follow-ups from R2 (the rest of R3 is planned later)
+### Release R3: email in volume (follow-ups CO-045…CO-048, then CO-049…CO-064)
 
 | Difficulty → profile | Tasks |
 |---|---|
 | **D4 → `claude-xhigh`** (2) | CO-045 A lapsed hold lets the waiting bot write after all (#150): it decides when a second bot may contact a person · CO-048 companies_only sends only to a clearly company lead (#61): a wrong country rule has legal consequences |
 | **D2 → `claude-high`** (1) | CO-047 Drafts can't name an unapproved site without a link (#76) |
 | **D1 → `claude-sonnet`** (1) | CO-046 The fleet's own row shows its CPU and memory (#153) |
+
+**The sending pool (CO-049…CO-064):**
+
+| Difficulty → profile | Tasks |
+|---|---|
+| **D4 → `claude-xhigh`** (8) | CO-049 Pool schema and register · CO-054 Trusted campaigns · CO-055 Caps per mailbox · CO-056 Email per mailbox · CO-057 Mailbox health · CO-058 Sequences spread · CO-061 Mailboxes on screen · CO-063 Fleet mail server |
+| **D3 → `claude-high`** (5) | CO-050 DNS preflight and blocklists · CO-051 Bounce reasons · CO-059 Inbox every mailbox · CO-060 Fact check · CO-064 R3 end to end |
+| **D2 → `claude-high`** (3) | CO-052 Mail-server runbook · CO-053 Designs · CO-062 Trust on screen |
+
+The D4s decide who is contacted, from which address and how often, whether a draft sends without the owner, or they hold a password (CO-061).
 
 CO-033 and CO-034 are D4 because they decide whether someone who opted out, or who another bot is already talking to, gets contacted. CO-040 is D4 because it handles keys and passwords. CO-043 and CO-044 are D4 because they are what keeps one bot from reaching another (invariant 11).
 

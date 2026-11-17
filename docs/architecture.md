@@ -434,4 +434,4 @@ These hold in every release. A change that breaks one is a blocker.
 5. **Only stated facts.** Drafts may state facts only from the owner profile and from stored observations about the lead. Opt-out line, name and business address are appended by code, not written by the model.
 6. **No live sends during the build.** Tests use in-process fake SMTP, IMAP and OpenRouter servers. Only the owner performs the first live send, following the go-live runbook.
 7. **Local only.** The server binds to loopback. Secrets stay in `secrets.env`.
-8. **The bot reads only its own mail.** The email channel fetches only messages addressed to `EMAIL_ADDRESS`, plus the owner's sent replies in threads the bot started.
+8. **The bot reads only its own mail.** The email channel fetches, for each mailbox in the pool, only messages addressed to that mailbox, plus the owner's sent replies in threads the bot started (architecture-fleet §13; version 1's `EMAIL_ADDRESS` becomes mailbox 1).

@@ -1,0 +1,47 @@
+---
+id: CO-061
+title: Mailboxes and preflight on screen
+milestone: R3
+wave: 20
+priority: P0
+size: L
+area: web
+difficulty: D4
+profile: claude-xhigh
+reviewers: []
+depends_on: [CO-053, CO-055, CO-056, CO-057]
+owns: [internal/web/connections*.go, internal/web/fleetconnect*.go, internal/web/templates/settings/connections.html, internal/summary/**, internal/fleetclient/types.go, internal/fleet/web/needs*.go]
+---
+
+## Context
+R2's Connections screen shows one mailbox; the table of several arrives with the pool. The owner adds mailboxes in three ways, runs the preflight, and resumes a paused mailbox, all on screen (PRD-v2 §9.2–9.4). Names and rules: architecture-fleet §13.
+
+## Change
+1. **The mailbox table and the add form**, as in `design/out/connections.html`: add (the three ways, own_server now selectable, test before saving as in CO-040), remove, Resume, and the mail-server panel (host, IPv4).
+2. **The preflight panel per domain:** check, send a test to an address the owner types, and "It arrived".
+3. **The fleet's first-run mailbox call** (`/fleet/v1/connections/mailbox`) adds a mailbox to the pool.
+4. **`Summary.Senders`** counts mailboxes (Healthy, Ramping, Paused). `NeedsYou` gains `SpotChecks` and paused mailboxes, and the fleet's Needs-you list shows them.
+
+## Interfaces
+- **Consumes and produces:** the names in architecture-fleet §13.2 for this task's packages.
+
+## Constraints
+- A password is write-only, as in CO-040; no page, log or error carries one.
+- Plain words; no container names or file paths.
+- Never contact a real person or a live account; tests use in-process fakes.
+
+## Ownership
+May edit the paths in `owns` and the shared registry files. Ask the coordinator before touching anything else.
+
+## Acceptance
+- [ ] `TestAddThreeMailboxes`
+- [ ] `TestPreflightPerDomain`
+- [ ] `TestTestMessageOnlyToAnAddressTheOwnerTyped`
+- [ ] `TestResumeIsTheOnlyWayOut`
+- [ ] `TestPageNeverContainsASecret`
+- [ ] `TestSummarySendersCountsMailboxes`
+- [ ] Screenshots in light and dark, beside the design
+- [ ] `make verify` is green.
+
+## References
+PRD-v2 §9 and §10 · architecture-fleet §13

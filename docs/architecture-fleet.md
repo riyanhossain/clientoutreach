@@ -367,3 +367,100 @@ An instance adds one screen for its keys and senders: `GET /settings/connections
 3. Start the stack. Bot 1 opens the copied database unchanged, sends its do-not-contact entries to the fleet, and appears on the fleet screen.
 
 The launchd path stays in the code for standalone use; the fleet does not use it.
+
+## 13. R3: email in volume
+
+PRD-v2 §9 and §10. Instance-side names unless a line says "fleet". A bot with one mailbox behaves exactly as version 1: its configured mailbox becomes a pool of one.
+
+### 13.1 Packages and tables
+
+New packages:
+- **`pool`** (after `settings`, before `safety`): the mailbox register, health and domains.
+- **`mailcheck`** (after `sitecheck`): DNS preflight and blocklist lookups.
+
+Instance migration `0002`, the only R3 instance migration:
+
+| Table | Columns |
+|---|---|
+| `mailboxes` | `id`, `way` (`gmail`, `other`, `own_server`), `address` UNIQUE, `login`, `imap_addr`, `smtp_addr`, `domain`, `cap_per_day`, `status` (`ok`, `paused`, `removed`), `pause_reason`, `paused_at`, `resumed_at`, `ramp_started_at`, `inbox_cursor_at`, `created_at` |
+| `mailbox_events` | `id`, `mailbox_id`, `kind` (`bounce`, `stop`, `refusal`), `message_id`, `names_server`, `at`. UNIQUE `(kind, message_id)`. Append-only. |
+| `mail_domains` | `domain` PK, `dkim_selector`, `checked_at`, `dns_ok`, `result_json`, `test_sent_at`, `test_passed_at` |
+
+- **New columns:** `messages.mailbox_id`; `send_ledger.mailbox_id`, indexed with `intent_at`; `campaigns.trust` (`review_all` or `trusted`, default `review_all`); `campaigns.trust_since_at`.
+- **New kind:** `approval_items.kind` gains `spot_check`, which is free text, so no constraint changes.
+- **Passwords** stay in the secrets store as `mailbox:<address>` (§8.1).
+
+**Settings:**
+- `mail_server` = `settings.MailServer{Host, IPv4}`: the owner's server, for own_server mailboxes.
+- **`email_ramp`** applies per mailbox: from 5 a day, reaching the mailbox's `cap_per_day` over 21 days (PRD-v2 §9.1).
+- **`cap_per_day` defaults by way:** `gmail` 20, `other` 20, `own_server` 30. The owner may change it on screen, between 1 and 50.
+- **Follow-up and reply caps** in `caps` apply per mailbox.
+- **Old keys:** `mailbox`, `ramp_started_at` and `inbox_cursor_at` are read only by `pool.Adopt`, which creates mailbox 1 from them once.
+
+### 13.2 Exported names
+
+```go
+// pool
+type Mailbox struct{ /* the row */ }; type Domain struct{ /* the row */ }; type Event struct{ MailboxID int64; Kind string; MessageID int64; NamesServer bool }
+func New(db *sql.DB, st *settings.Store, l *actionlog.Log, n *notify.Notifier, c clock.Clock) *Service
+func (s *Service) Adopt(ctx, file config.Secrets) error                 // idempotent
+func (s *Service) List(ctx) ([]Mailbox, error); Get(ctx, id) (Mailbox, error); Add(ctx, m Mailbox) (int64, error); Remove(ctx, id) error
+func (s *Service) Sendable(ctx) ([]Mailbox, error)                      // ok, and Ready
+func (s *Service) Ready(ctx, id) (bool, string, error)                  // own_server needs its domain's preflight
+func (s *Service) Record(ctx, e Event) (pausedFor string, err error)    // health is checked in the same transaction
+func (s *Service) Pause(ctx, id, reason) error; PauseServer(ctx, reason) error; Resume(ctx, id) error // Resume: owner only
+func (s *Service) Domains(ctx) ([]Domain, error); HandlePreflight(...); HandleServerCheck(...)
+
+// mailcheck
+func New(r Resolver) *Checker
+func (c *Checker) Domain(ctx, domain, selector string, srv settings.MailServer) (Result, error) // MX, SPF, DKIM, DMARC, PTR
+func (c *Checker) Blocklists(ctx, ipv4 string) ([]Listing, error)
+
+// safety:  Send.MailboxID; WithPool(p); MailboxCap(ctx, id, action, at); NextSlotFor(ctx, id, action); action "preflight_test"
+// channel: Outbound.MailboxID; Inbound.MailboxID, Inbound.Refused, Inbound.RefusedIPs
+// email:   Config.Pool; FetchMailbox(ctx, id, since); SendTest(ctx, id, to)
+// approval: SetTrust(ctx, campaignID, level, cause); ReviewAll(ctx, cause); Trust(ctx, campaignID) (level string, streak int, err error); Item.FactsMatched
+```
+
+- **Job kinds:** `mailbox.preflight {domain}`, run from the owner's button; `mailserver.check`, daily while an own_server mailbox exists.
+- **Action types:** `mailbox.added`, `mailbox.removed`, `mailbox.paused`, `mailbox.resumed`, `preflight.checked`, `preflight.test_sent`, `preflight.test_confirmed`, `mailserver.checked`, `campaign.trust_changed`, `draft.checked`.
+- **Block reasons:** `mailbox_paused`, `mailbox_not_ready`, `server_cap`, and from the fleet `fleet_server_cap` and `fleet_server_paused`.
+- **Enrolment stop reasons:** `mailbox_removed`, `spot_check_rejected`.
+- **Pause reasons:** `bounces`, `stop_requests`, `refused`, `server_refused`, `blocklisted`, `login_rejected`.
+
+### 13.3 Rules
+
+- **Spread.** When a sequence's first step is scheduled, it takes the sendable mailbox with the most first-contact room today, and every message of that enrolment carries that `mailbox_id`. Only an unsent first step may move to another mailbox.
+- **A conversation stays put.** Follow-ups use the enrolment's mailbox. A reply uses the mailbox the inbound message arrived at.
+- **Per mailbox.** Each mailbox has its own cap, ramp, usage, 90-second gap, next slot, one dispatch per tick, refresh before a send, and IMAP cursor.
+  - `EffectiveCap` and `EffectiveCapAt` return the sum over sendable mailboxes.
+  - A rejected login pauses only that mailbox (`login_rejected`).
+- **Server-wide ramp (proposal).** First contacts from all own_server mailboxes together start at 20 a day and rise in a straight line to 300 a day over 42 days, from the first own_server send. Each bot enforces it locally (`server_cap`); the fleet enforces it across bots (`fleet_server_cap`, CO-063).
+- **Health.** Counted over the window from the later of 7 days ago and the mailbox's last resume. A mailbox pauses and the owner is told when it has:
+  - at least 5 bounces that are over 5% of its confirmed sends; or
+  - at least 5 stop requests that are over 3% of the people it contacted; or
+  - any refusal as spam or blocklisted.
+- **Refusals that name the server.** A refusal that names `mail_server.IPv4`, or a blocklist listing of it, pauses every own_server mailbox (`PauseServer`) and is reported to the fleet. An unknown or refused lookup answer pauses nothing; it is shown.
+- **Resume.** Only `pool.Resume`, from the owner's button. **A paused mailbox sends nothing, replies included**; waiting replies stay visible.
+- **Trust after a pause.** A pause for stop requests returns that bot's campaigns to review all. A pause for bounces does not.
+- **Preflight.** An own_server mailbox is not Ready until its domain has `dns_ok` (MX, SPF, DKIM, DMARC, and a PTR that resolves back to the server) and `test_passed_at`.
+  - The owner presses "Send a test". `email.SendTest` sends one message through `safety.Guard` with action `preflight_test`, which is allowed only to an address the owner types that belongs to no lead and is not suppressed.
+  - The test is outside the caps, limited to one per domain per hour, and recorded in the ledger.
+  - The owner confirms on screen that it arrived.
+  - Invariant 1 therefore holds for test messages too.
+- **Blocklists.** `mailserver.check` looks up the server's IPv4 once a day, only on public blocklists whose current terms allow free use like this one. Any list that needs a paid licence, a key, or a non-commercial user is left out (CO-050 confirms the terms).
+- **Trust** (PRD-v2 §10):
+  - **Becoming trusted:** a campaign becomes `trusted` when its last 20 owner-decided sequences since `trust_since_at` were all approved without an edit.
+  - **What a trusted draft needs:** the code checks, no missing facts (already enforced by drafting), and a fact check (`draft.checked`, the model task `review`). The fact check matches every factual statement to stored evidence or the bot's identity. Any unmatched statement, or an answer it can't parse, makes the draft wait.
+  - **Spot checks:** one in ten trusted sequences is also queued as a `spot_check` item, shown as already sent.
+  - **Back to review all:** when a spot check is edited or rejected, when a mailbox pauses for stop requests, when the owner presses the button, or when the campaign's steps or variants change.
+- **Replies always wait for the owner.** For email, trust replaces `auto_mode`. The Sending screen no longer offers the email auto-approve switches, and nothing approves an email reply automatically.
+- **Deferred:**
+  - The mail server's queue and deferred-mail view needs a login to the server, which no agent may hold.
+  - A per-mailbox address table on the fleet screen; summaries keep counts.
+
+### 13.4 Invariants added
+
+16. **A paused mailbox sends nothing** until the owner resumes it.
+17. **Replies always wait for the owner**, whatever a campaign's trust level.
+18. **A trusted draft goes out only after all three checks pass**, and spot checks continue for as long as a campaign is trusted.
