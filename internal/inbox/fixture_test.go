@@ -19,7 +19,9 @@ import (
 	"github.com/riyanhossain/clientoutreach/internal/llm/llmtest"
 	"github.com/riyanhossain/clientoutreach/internal/message"
 	"github.com/riyanhossain/clientoutreach/internal/notify"
+	"github.com/riyanhossain/clientoutreach/internal/pool"
 	"github.com/riyanhossain/clientoutreach/internal/safety"
+	"github.com/riyanhossain/clientoutreach/internal/secrets"
 	"github.com/riyanhossain/clientoutreach/internal/settings"
 	"github.com/riyanhossain/clientoutreach/internal/store"
 	"github.com/riyanhossain/clientoutreach/internal/store/storetest"
@@ -36,24 +38,28 @@ var profile = settings.OwnerProfile{
 	Services:        []string{"Websites", "Mobile apps"},
 }
 
-// env is an inbox over a fresh database and a fake mailbox, with the
-// packages around it.
+// env is an inbox over a fresh database and a pool of fake mailboxes, with
+// the packages around it.
 type env struct {
-	db       *sql.DB
-	clock    *clock.Fake
-	srv      *emailtest.Servers
-	model    *llmtest.Fake
-	log      *actionlog.Log
-	settings *settings.Store
-	leads    *leads.Service
-	messages *message.Store
-	guard    *safety.Guard
-	inbox    *inbox.Service
+	db        *sql.DB
+	clock     *clock.Fake
+	srv       *emailtest.Servers
+	secrets   *secrets.Store
+	model     *llmtest.Fake
+	log       *actionlog.Log
+	settings  *settings.Store
+	leads     *leads.Service
+	messages  *message.Store
+	guard     *safety.Guard
+	pool      *pool.Service
+	approvals *approval.Service
+	inbox     *inbox.Service
 }
 
 // newEnv returns an env whose clock starts at t0, with the email channel
-// turned on, the owner profile filled in, and a model that answers with
-// replies in order.
+// turned on, the owner profile filled in, a pool holding mailbox 1
+// (outreach@example.com, the fake servers' first mailbox), and a model that
+// answers with replies in order.
 func newEnv(t *testing.T, replies ...string) *env {
 	t.Helper()
 	db := storetest.New(t)
@@ -64,14 +70,22 @@ func newEnv(t *testing.T, replies ...string) *env {
 	g := safety.New(db, st, l, n, c)
 	ld := leads.New(db, l, c)
 	ms := message.New(db, c)
-	e := &env{db: db, clock: c, srv: emailtest.NewServers(t), model: llmtest.NewFake(replies...), log: l,
-		settings: st, leads: ld, messages: ms, guard: g}
+	sec, err := secrets.Open(t.TempDir())
+	if err != nil {
+		t.Fatalf("opening secrets store: %v", err)
+	}
+	e := &env{db: db, clock: c, srv: emailtest.NewServers(t), secrets: sec, model: llmtest.NewFake(replies...),
+		log: l, settings: st, leads: ld, messages: ms, guard: g, pool: pool.New(db, st, l, n, c),
+		approvals: approval.New(db, st, l, c)}
 
 	cfg := e.srv.Config
-	cfg.Clock = c
+	cfg.Clock, cfg.Pool, cfg.Secrets = c, e.pool, sec
 	cfg.IsBotThread = func(ctx context.Context, ids []string) bool { return e.inbox.IsBotThread(ctx, ids) }
-	e.inbox = inbox.New(db, email.New(cfg), ms, ld, campaign.New(db, st, ld, g, l, c), g,
-		approval.New(db, st, l, c), e.model, st, n, jobs.New(db, c, l), l, c)
+	e.inbox = inbox.New(db, email.New(cfg), e.pool, ms, ld, campaign.New(db, st, ld, g, l, c), g,
+		e.approvals, e.model, st, n, jobs.New(db, c, l), l, c)
+	if id := e.addPoolMailbox(t, e.srv.Config); id != 1 {
+		t.Fatalf("first mailbox has id %d, want 1", id)
+	}
 
 	if err := st.SeedCountries(t.Context()); err != nil {
 		t.Fatalf("seeding countries: %v", err)
@@ -85,11 +99,32 @@ func newEnv(t *testing.T, replies ...string) *env {
 	return e
 }
 
-// seeded is a contacted lead in an active enrolment: step 1 was sent as
-// <name>.1@outreach.example.com and step 2 is scheduled.
+// addMailbox adds address, signing in as itself, to the fake servers and to
+// the pool, with its password in the secrets store, and returns its id.
+func (e *env) addMailbox(t *testing.T, address string) int64 {
+	t.Helper()
+	cfg := e.srv.AddMailbox(address, address, "emailtest-password-"+address)
+	if err := e.secrets.Set(secrets.Name("mailbox:"+address), cfg.AppPassword); err != nil {
+		t.Fatalf("keeping the password of %s: %v", address, err)
+	}
+	return e.addPoolMailbox(t, cfg)
+}
+
+func (e *env) addPoolMailbox(t *testing.T, cfg email.Config) int64 {
+	t.Helper()
+	id, err := e.pool.Add(t.Context(), pool.Mailbox{Way: "other", Address: cfg.Address, Login: cfg.Login,
+		IMAPAddr: cfg.IMAPAddr, SMTPAddr: cfg.SMTPAddr})
+	if err != nil {
+		t.Fatalf("adding mailbox %s: %v", cfg.Address, err)
+	}
+	return id
+}
+
+// seeded is a contacted lead in an active enrolment: step 1 was sent from
+// mailbox 1 as <name>.1@outreach.example.com and step 2 is scheduled.
 type seeded struct {
-	lead, enrollment, step2 int64
-	address                 string
+	lead, enrollment, step1, step2 int64
+	address                        string
 }
 
 func emailOf(name string) string { return "info@" + name + ".example.com" }
@@ -106,6 +141,12 @@ func (e *env) contacted(t *testing.T, name string) seeded {
 
 func (e *env) contactedAt(t *testing.T, name, website, address string) seeded {
 	t.Helper()
+	return e.contactedFrom(t, 1, name, website, address)
+}
+
+// contactedFrom is contactedAt with the enrolment on mailbox mailboxID.
+func (e *env) contactedFrom(t *testing.T, mailboxID int64, name, website, address string) seeded {
+	t.Helper()
 	ctx := t.Context()
 	lead, _, err := e.leads.Upsert(ctx, leads.NewLead{Kind: "business", Name: name, Website: website, Country: "US",
 		Segment: "A", Source: "manual", SourceRef: name,
@@ -117,13 +158,13 @@ func (e *env) contactedAt(t *testing.T, name, website, address string) seeded {
 		t.Fatalf("contacting lead %s: %v", name, err)
 	}
 	en := e.enroll(t, lead.ID, name)
-	e.insert(t, message.Message{LeadID: lead.ID, EnrollmentID: en, Channel: "email", Direction: message.DirectionOut,
-		StepNo: 1, To: address, From: "outreach@example.com", Subject: "Quick idea", Body: "Step one.",
-		Status: message.StatusSent, SentAt: t0.Add(-48 * time.Hour), ExternalID: firstID(name)})
-	step2 := e.insert(t, message.Message{LeadID: lead.ID, EnrollmentID: en, Channel: "email",
+	step1 := e.insert(t, message.Message{LeadID: lead.ID, EnrollmentID: en, MailboxID: mailboxID, Channel: "email",
+		Direction: message.DirectionOut, StepNo: 1, To: address, From: "outreach@example.com", Subject: "Quick idea",
+		Body: "Step one.", Status: message.StatusSent, SentAt: t0.Add(-48 * time.Hour), ExternalID: firstID(name)})
+	step2 := e.insert(t, message.Message{LeadID: lead.ID, EnrollmentID: en, MailboxID: mailboxID, Channel: "email",
 		Direction: message.DirectionOut, StepNo: 2, To: address, From: "outreach@example.com", Subject: "Re: Quick idea",
 		Body: "Step two.", Status: message.StatusScheduled, ScheduledAt: t0.Add(48 * time.Hour)})
-	return seeded{lead: lead.ID, enrollment: en, step2: step2, address: address}
+	return seeded{lead: lead.ID, enrollment: en, step1: step1, step2: step2, address: address}
 }
 
 // enroll puts leadID in a new active campaign and makes the enrolment active,
@@ -155,9 +196,14 @@ func (e *env) insert(t *testing.T, m message.Message) int64 {
 	return id
 }
 
-// deliver puts a message dated now in the fake inbox.
+// deliver puts a message dated now in mailbox 1's inbox.
 func (e *env) deliver(header, body string) {
-	e.srv.Deliver("Date: " + e.clock.Now().Format(time.RFC1123Z) + "\n" + header + "\n\n" + body)
+	e.deliverTo("outreach@example.com", header, body)
+}
+
+// deliverTo puts a message dated now in the inbox of the mailbox address.
+func (e *env) deliverTo(address, header, body string) {
+	e.srv.DeliverTo(address, "Date: "+e.clock.Now().Format(time.RFC1123Z)+"\n"+header+"\n\n"+body)
 }
 
 // replyFrom delivers a reply from address to the bot's first message to

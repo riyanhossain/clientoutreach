@@ -69,7 +69,7 @@ func (s *Service) draftReply(ctx context.Context, m message.Message, lead leads.
 	case len(problems) > 0:
 		return s.escalate(ctx, m, lead, "the draft broke the rules twice: "+strings.Join(problems, "; "))
 	}
-	return s.submitDraft(ctx, m, lead, message.Message{LeadID: lead.ID, Channel: m.Channel,
+	return s.submitDraft(ctx, m, lead, message.Message{LeadID: lead.ID, MailboxID: m.MailboxID, Channel: m.Channel,
 		Direction: message.DirectionOut, To: m.From, From: m.To, Subject: replySubject(m.Subject),
 		Body: out.Body + signature(p), Status: message.StatusDraft, InReplyTo: m.ExternalID,
 		PromptID: replyPromptID, PromptVersion: replyPromptVersion, Model: resp.Model}, urgent)

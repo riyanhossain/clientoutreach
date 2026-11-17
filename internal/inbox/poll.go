@@ -1,5 +1,7 @@
-// Package inbox reads replies to the bot's own email, matches each to a
-// lead, stops the lead's sequence, classifies the reply and acts on it.
+// Package inbox reads replies to the bot's own email from every mailbox in
+// the pool, matches each to a lead, stops the lead's sequence, classifies
+// the reply and acts on it, and tells the pool what came back about each
+// mailbox's sends.
 package inbox
 
 import (
@@ -21,13 +23,13 @@ import (
 	"github.com/riyanhossain/clientoutreach/internal/llm"
 	"github.com/riyanhossain/clientoutreach/internal/message"
 	"github.com/riyanhossain/clientoutreach/internal/notify"
+	"github.com/riyanhossain/clientoutreach/internal/pool"
 	"github.com/riyanhossain/clientoutreach/internal/safety"
 	"github.com/riyanhossain/clientoutreach/internal/settings"
 	"github.com/riyanhossain/clientoutreach/internal/store"
 )
 
 const (
-	cursorKey = "inbox_cursor_at"
 	// overlap re-reads the day before the cursor, so mail that reaches the
 	// server late is not missed; already-stored messages are skipped.
 	overlap        = 24 * time.Hour
@@ -35,10 +37,17 @@ const (
 	autoReplyDelay = 7 * 24 * time.Hour
 )
 
+// Fetcher is the channel the inbox reads the pool's mailboxes through.
+type Fetcher interface {
+	Name() string
+	FetchMailbox(ctx context.Context, id int64, since time.Time) ([]channel.Inbound, error)
+}
+
 // Service is the inbox.
 type Service struct {
 	db        *sql.DB
-	fetcher   channel.Fetcher
+	fetcher   Fetcher
+	pool      *pool.Service
 	messages  *message.Store
 	leads     *leads.Service
 	campaigns *campaign.Service
@@ -51,44 +60,65 @@ type Service struct {
 	log       *actionlog.Log
 	clock     clock.Clock
 
-	// refreshMu serialises Refresh: inbox.poll and message.send both call it,
-	// and two at once could store the same message twice.
+	// refreshMu serialises Refresh and RefreshMailbox: inbox.poll and
+	// message.send both call them, and two at once could store the same
+	// message twice.
 	refreshMu sync.Mutex
 }
 
-// New returns the inbox, reading mail through f.
-func New(db *sql.DB, f channel.Fetcher, ms *message.Store, ld *leads.Service, cs *campaign.Service, g *safety.Guard,
-	ap *approval.Service, model llm.Client, st *settings.Store, n *notify.Notifier, q *jobs.Queue, l *actionlog.Log,
-	c clock.Clock) *Service {
-	return &Service{db: db, fetcher: f, messages: ms, leads: ld, campaigns: cs, guard: g, approvals: ap, model: model,
-		settings: st, notify: n, jobs: q, log: l, clock: c}
+// New returns the inbox, reading the mailboxes of p through f.
+func New(db *sql.DB, f Fetcher, p *pool.Service, ms *message.Store, ld *leads.Service, cs *campaign.Service,
+	g *safety.Guard, ap *approval.Service, model llm.Client, st *settings.Store, n *notify.Notifier, q *jobs.Queue,
+	l *actionlog.Log, c clock.Clock) *Service {
+	return &Service{db: db, fetcher: f, pool: p, messages: ms, leads: ld, campaigns: cs, guard: g, approvals: ap,
+		model: model, settings: st, notify: n, jobs: q, log: l, clock: c}
 }
 
-// Refresh reads the mailbox now and processes every new message that
-// belongs to a lead, then advances inbox_cursor_at to the newest message
-// read. It does nothing while the channel is disabled. A message whose
-// processing fails stops the refresh before the cursor moves, so the next
-// refresh reads it again.
+// Refresh reads every mailbox in the pool, paused ones included, as
+// RefreshMailbox does. A mailbox that cannot be read is skipped and its
+// error returned with the others', after the rest have been read.
 func (s *Service) Refresh(ctx context.Context) error {
 	s.refreshMu.Lock()
 	defer s.refreshMu.Unlock()
 
-	state, err := s.guard.ChannelState(ctx, s.fetcher.Name())
+	if on, err := s.channelOn(ctx); err != nil || !on {
+		return err
+	}
+	mailboxes, err := s.pool.List(ctx)
 	if err != nil {
 		return err
 	}
-	if state.Status == "disabled" {
-		return nil
+	var errs []error
+	for _, m := range mailboxes {
+		if err := s.read(ctx, m); err != nil {
+			errs = append(errs, fmt.Errorf("mailbox %d: %w", m.ID, err))
+		}
 	}
-	var cursor time.Time
-	if err := s.settings.Get(ctx, cursorKey, &cursor); err != nil {
-		return fmt.Errorf("reading the inbox cursor: %w", err)
+	return errors.Join(errs...)
+}
+
+// channelOn reports whether the email channel is not disabled; the inbox
+// reads nothing while it is.
+func (s *Service) channelOn(ctx context.Context) (bool, error) {
+	state, err := s.guard.ChannelState(ctx, s.fetcher.Name())
+	if err != nil {
+		return false, err
 	}
+	return state.Status != "disabled", nil
+}
+
+// read reads mailbox m from a day before its cursor, or from a week ago the
+// first time, processes every new message that belongs to a lead, then
+// advances its cursor to the newest message read. A message whose
+// processing fails stops the read before the cursor moves, so the next read
+// sees it again.
+func (s *Service) read(ctx context.Context, m pool.Mailbox) error {
+	cursor := m.InboxCursorAt
 	since := cursor.Add(-overlap)
 	if cursor.IsZero() {
 		since = s.clock.Now().Add(-firstLookback)
 	}
-	got, err := s.fetcher.Fetch(ctx, since)
+	got, err := s.fetcher.FetchMailbox(ctx, m.ID, since)
 	if err != nil {
 		return fmt.Errorf("reading the inbox: %w", err)
 	}
@@ -102,7 +132,7 @@ func (s *Service) Refresh(ctx context.Context) error {
 		}
 	}
 	if newest.After(cursor) {
-		if err := s.settings.Set(ctx, cursorKey, newest); err != nil {
+		if err := s.pool.SetInboxCursor(ctx, m.ID, newest); err != nil {
 			return fmt.Errorf("advancing the inbox cursor: %w", err)
 		}
 	}
@@ -142,15 +172,17 @@ func (s *Service) ownerReply(ctx context.Context, in channel.Inbound, m match) e
 	if err := s.campaigns.StopForLead(ctx, m.leadID, "owner_handled"); err != nil {
 		return err
 	}
-	_, err := s.messages.Insert(ctx, message.Message{LeadID: m.leadID, Channel: s.fetcher.Name(),
-		Direction: message.DirectionOut, To: in.To, From: in.From, Subject: in.Subject, Status: message.StatusSent,
-		SentAt: in.ReceivedAt, ExternalID: in.ExternalID, InReplyTo: in.InReplyTo, Classification: "owner"})
+	_, err := s.messages.Insert(ctx, message.Message{LeadID: m.leadID, MailboxID: in.MailboxID,
+		Channel: s.fetcher.Name(), Direction: message.DirectionOut, To: in.To, From: in.From, Subject: in.Subject,
+		Status: message.StatusSent, SentAt: in.ReceivedAt, ExternalID: in.ExternalID, InReplyTo: in.InReplyTo,
+		Classification: "owner"})
 	return err
 }
 
 // bounce stops the lead's sequence and suppresses the address that bounced:
 // the To of the bot's message the report quotes. A lead left with no other
-// address is disqualified.
+// address is disqualified. The pool counts it against the mailbox that sent
+// that message.
 func (s *Service) bounce(ctx context.Context, in channel.Inbound, m match) error {
 	if err := s.campaigns.StopForLead(ctx, m.leadID, "bounced"); err != nil {
 		return err
@@ -169,6 +201,11 @@ func (s *Service) bounce(ctx context.Context, in channel.Inbound, m match) error
 			if err := s.setStage(ctx, m.leadID, leads.StageDisqualified, "bounce"); err != nil {
 				return err
 			}
+		}
+	}
+	if m.thread.ID != 0 {
+		if err := s.recordBounce(ctx, in, m.thread); err != nil {
+			return err
 		}
 	}
 	_, err := s.messages.Insert(ctx, inbound(in, m.leadID, s.fetcher.Name(), "bounce"))
@@ -244,9 +281,11 @@ func (s *Service) setStage(ctx context.Context, leadID int64, to leads.Stage, ca
 	return err
 }
 
-// inbound is the stored form of a received message.
+// inbound is the stored form of a received message, kept with the mailbox
+// it arrived at so the answer goes out from there.
 func inbound(in channel.Inbound, leadID int64, channelName, class string) message.Message {
-	return message.Message{LeadID: leadID, Channel: channelName, Direction: message.DirectionIn, To: in.To,
-		From: in.From, Subject: in.Subject, Body: in.Body, Status: message.StatusReceived, SentAt: in.ReceivedAt,
-		ExternalID: in.ExternalID, InReplyTo: in.InReplyTo, Classification: class}
+	return message.Message{LeadID: leadID, MailboxID: in.MailboxID, Channel: channelName,
+		Direction: message.DirectionIn, To: in.To, From: in.From, Subject: in.Subject, Body: in.Body,
+		Status: message.StatusReceived, SentAt: in.ReceivedAt, ExternalID: in.ExternalID, InReplyTo: in.InReplyTo,
+		Classification: class}
 }

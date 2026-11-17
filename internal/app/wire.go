@@ -147,8 +147,8 @@ func build(ctx context.Context, cfg config.Config, o Options) (a *App, err error
 	emailConfig.Pool = mailboxes
 	emailConfig.IsBotThread = func(ctx context.Context, ids []string) bool { return inboxService.IsBotThread(ctx, ids) }
 	emailChannel := email.New(emailConfig)
-	inboxService = inbox.New(db, emailChannel, messages, a.leads, campaigns, guard, approvals, a.llm, a.settings, a.notify,
-		a.jobs, a.log, c)
+	inboxService = inbox.New(db, emailChannel, mailboxes, messages, a.leads, campaigns, guard, approvals, a.llm,
+		a.settings, a.notify, a.jobs, a.log, c)
 	a.jobs.Register("inbox.poll", inboxService.HandlePoll)
 	a.jobs.Register("inbox.classify", inboxService.HandleClassify)
 	a.jobs.Register("inbox.followup", inboxService.HandleFollowUp)

@@ -154,7 +154,8 @@ func (s *Service) scheduleFollowUp(ctx context.Context, m message.Message) error
 }
 
 // honourStop puts the sender's address, the lead and, for a business with
-// its own domain, that domain on the do-not-contact list for good.
+// its own domain, that domain on the do-not-contact list for good, and
+// counts the request against the mailbox it arrived at.
 func (s *Service) honourStop(ctx context.Context, m message.Message, lead leads.Lead) error {
 	sups := []safety.Suppression{{Kind: "lead", LeadID: lead.ID}}
 	if m.From != "" {
@@ -169,5 +170,8 @@ func (s *Service) honourStop(ctx context.Context, m message.Message, lead leads.
 			return err
 		}
 	}
-	return s.setStage(ctx, lead.ID, leads.StageDoNotContact, "stop_request")
+	if err := s.setStage(ctx, lead.ID, leads.StageDoNotContact, "stop_request"); err != nil {
+		return err
+	}
+	return s.recordStop(ctx, m)
 }
