@@ -24,7 +24,7 @@ const maxBots = 5
 // The caller supplies screen because the fleet's screens are built over the
 // App.
 func (a *App) Run(ctx context.Context, screen http.Handler) error {
-	if err := a.prepare(ctx); err != nil {
+	if err := a.Prepare(ctx); err != nil {
 		return err
 	}
 	ctx, cancel := context.WithCancel(ctx)
@@ -34,7 +34,7 @@ func (a *App) Run(ctx context.Context, screen http.Handler) error {
 	wg.Go(func() { a.poll(ctx) })
 
 	done := make(chan error, 2)
-	go func() { done <- serve(ctx, a.cfg.APIAddr, api.New(a.store, a.cfg.Tokens), "internal API") }()
+	go func() { done <- serve(ctx, a.cfg.APIAddr, a.API(), "internal API") }()
 	go func() { done <- serve(ctx, a.cfg.Addr, screen, "main screen") }()
 	err := <-done
 	cancel()
@@ -43,11 +43,16 @@ func (a *App) Run(ctx context.Context, screen http.Handler) error {
 	return err
 }
 
-// prepare lists the containers, which also lets the Docker client control
-// them; registers version 1's bot as bot 1 on an empty register; and stops
-// the containers of empty slots. Bot 1 is registered first, so a version 1
-// bot is never stopped as an empty slot.
-func (a *App) prepare(ctx context.Context) error {
+// API returns the internal API that instances call (architecture-fleet §6),
+// which Run serves on the internal API's address.
+func (a *App) API() http.Handler { return api.New(a.store, a.cfg.Tokens) }
+
+// Prepare takes the start steps Run takes before it serves: it lists the
+// containers, which also lets the Docker client control them; registers
+// version 1's bot as bot 1 on an empty register; and stops the containers of
+// empty slots. Bot 1 is registered first, so a version 1 bot is never stopped
+// as an empty slot.
+func (a *App) Prepare(ctx context.Context) error {
 	if err := a.listContainers(ctx); err != nil {
 		return err
 	}

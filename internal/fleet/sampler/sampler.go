@@ -70,6 +70,10 @@ func (s *Sampler) Latest() map[string]fleet.Sample {
 	return maps.Clone(s.latest)
 }
 
+// RunOnce takes one reading, as Run does every 15 seconds, so a test can
+// drive the sampler without waiting for its ticker.
+func (s *Sampler) RunOnce(ctx context.Context) { s.round(ctx) }
+
 // round lists the containers, reads each running one, stores the readings,
 // and prunes old samples once an hour.
 func (s *Sampler) round(ctx context.Context) {

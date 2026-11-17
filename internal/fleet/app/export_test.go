@@ -8,7 +8,7 @@ import (
 )
 
 // Prepare runs the start steps Run takes before it serves.
-func Prepare(ctx context.Context, a *App) error { return a.prepare(ctx) }
+func Prepare(ctx context.Context, a *App) error { return a.Prepare(ctx) }
 
 // PollOnce runs one poll round, as Run does every 30 seconds.
 func PollOnce(ctx context.Context, a *App) { a.pollRound(ctx) }
