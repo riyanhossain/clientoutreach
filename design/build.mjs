@@ -268,26 +268,33 @@ const FOOTER = `${OWNER.name}\n${OWNER.business}\n${OWNER.address}\n\nIf you'd r
 const words = (s) => s.trim().split(/\s+/).length;
 assert.ok(words(DRAFT[0].body) <= 90, `step 1 is ${words(DRAFT[0].body)} words`);
 
-function approvalsBody() {
-  const queue = [
-    ['Harbour Dental Studio', 'Reply: proposes a call on Friday morning', '11:06', 'Urgent'],
-    ['Mesa Verde Landscaping', 'Reply: answers a question about price', '10:41', 'Urgent'],
-    ['Brightside Physio', '3 emails, first one goes today', '08:32', '', true],
-    ['Kestrel Accounting', '3 emails, first one goes today', '08:32'],
-    ['Pinecrest Plumbing', '3 emails, first one goes today', '08:33'],
-    ['Calloway & Finch Bakery', '3 emails, first one goes tomorrow', '08:34'],
-    ['Northgate Chiropractic', '3 emails, first one goes tomorrow', '08:35'],
-    ['Elm Street Optometry', '3 emails, first one goes tomorrow', '08:35'],
-  ];
-  assert.equal(queue.length, waiting);
-  return `
-${titleRow('Approvals', `<b>${waiting} items to decide.</b> The oldest has waited 3 h 10 m.`)}
-<div class="scope-row">${seg([`All ${waiting}`, `Sequences ${approvals.sequences}`, `Replies ${approvals.replies}`], `All ${waiting}`)}<span class="stamp">Nothing is sent until you approve it</span></div>
-<!-- 1136 = 360 + 12 + 764 -->
-<div class="panes">
-  <nav class="card queue" aria-label="Waiting for a decision">${queue
-    .map(([name, line, at, urgent, on]) => `<a href="#" ${on ? 'aria-current="true"' : ''}><span class="l1"><b>${esc(name)}</b>${urgent ? pill(urgent, 'warn') : ''}<span class="when num">${at}</span></span><span class="l2">${esc(line)}</span></a>`)
-    .join('')}</nav>
+// A spot check (architecture-fleet §13.3): one in ten trusted sequences, shown to the owner after it was sent.
+const SPOT_DRAFT = [
+  {
+    step: 'Step 1', when: 'Sent today at 09:14', subject: 'The quote form on your site',
+    body: `Hi,\n\nI looked at bartoncreekroofing.example this morning. The "Get a quote" button leads to a page that no longer exists, so anyone asking for a quote from the site sees an error instead.\n\nRoof work is often urgent, and people who hit an error tend to call the next roofer. I build small-business sites and fix problems like this, usually within a week.\n\nWould a short screen recording of what I saw be useful?`,
+  },
+  {
+    step: 'Step 2', when: 'Day 4, Mon 7 Dec', subject: 'Re: The quote form on your site',
+    body: `One more thing: the site loads over plain http, so Chrome warns visitors that it is "Not secure" before they see your name.\n\nHappy to fix just the quote form and that warning if a full rebuild is more than you need.`,
+  },
+  {
+    step: 'Step 3', when: 'Day 10, Mon 14 Dec', subject: 'Re: The quote form on your site',
+    body: `I won't keep writing after this. If the quote form becomes worth fixing later, a reply to this email reaches me directly.`,
+  },
+];
+assert.ok(words(SPOT_DRAFT[0].body) <= 90, `spot check step 1 is ${words(SPOT_DRAFT[0].body)} words`);
+const TRUSTED = { campaign: campaigns[1], since: 'Mon 30 Nov', sentOnItsOwn: 12, waitedOnACheck: 2, facts: 4 };
+const spotChecks = Math.floor(TRUSTED.sentOnItsOwn / 10);
+assert.equal(TRUSTED.waitedOnACheck, TRUSTED.campaign.waiting);
+
+const messages = (draft, firstSent) => `<div style="border-top:1px solid var(--border)">${draft.map(
+  (d, i) => `<article class="msg"><div class="msg-h"><h3>${d.step} <span class="muted" style="font-weight:400">${d.when}</span>${i === 0 && firstSent ? ` ${pill('Sent', 'pos')}` : ''}</h3><span class="small muted num">${words(d.body)} words</span></div>
+        <p style="font-weight:500;margin-bottom:8px">${esc(d.subject)}</p><div class="msg-body">${paras(d.body)}</div>
+        ${i === 0 ? `<div class="msg-foot">${paras(FOOTER)}</div>` : '<p class="small muted" style="margin-top:10px">Ends with the same name, address and opt-out line.</p>'}</article>`,
+).join('')}</div>`;
+
+const sequenceDetail = () => `
   <section class="card">
     <div class="card-h" style="align-items:flex-start"><div><h2>Brightside Physio</h2><p class="muted">brightsidephysio.example, Austin, US</p></div><div class="actions"><button class="btn text danger">Reject</button><button class="btn outline">Snooze</button><button class="btn outline">Edit</button><button class="btn primary">Approve sequence</button></div></div>
     <div class="card-b">
@@ -299,12 +306,51 @@ ${titleRow('Approvals', `<b>${waiting} items to decide.</b> The oldest has waite
         <dt>Planned</dt><dd style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">${strip([{ day: 0, kind: 'planned' }, { day: 4, kind: 'planned' }, { day: 10, kind: 'planned' }])}<span class="muted">Today, then Mon 7 Dec and Mon 14 Dec</span></dd>
       </dl>
     </div>
-    <div style="border-top:1px solid var(--border)">${DRAFT.map(
-      (d, i) => `<article class="msg"><div class="msg-h"><h3>${d.step} <span class="muted" style="font-weight:400">${d.when}</span></h3><span class="small muted num">${words(d.body)} words</span></div>
-        <p style="font-weight:500;margin-bottom:8px">${esc(d.subject)}</p><div class="msg-body">${paras(d.body)}</div>
-        ${i === 0 ? `<div class="msg-foot">${paras(FOOTER)}</div>` : '<p class="small muted" style="margin-top:10px">Ends with the same name, address and opt-out line.</p>'}</article>`,
-    ).join('')}</div>
-  </section>
+    ${messages(DRAFT, false)}
+  </section>`;
+
+const spotCheckDetail = () => `
+  <section class="card">
+    <div class="card-h" style="align-items:flex-start"><div><h2>Barton Creek Roofing</h2><p class="muted">bartoncreekroofing.example, Austin, US</p></div><div class="actions"><button class="btn text danger">Reject</button><button class="btn outline">Edit</button><button class="btn primary">Looks right</button></div></div>
+    <div class="card-b" style="display:flex;flex-direction:column;gap:16px">
+      <div class="notice" style="background:var(--raised);color:var(--text);border-color:var(--border)"><span><b style="font-weight:500">Spot check: this sequence was not held for you.</b> Its first email went out at 09:14, because ${esc(TRUSTED.campaign.name)} is trusted. One trusted sequence in ten is shown to you like this.</span></div>
+      <dl class="kv">
+        <dt>To</dt><dd>office@bartoncreekroofing.example <span class="small muted">published on their contact page</span></dd>
+        <dt>What the bot found</dt><dd><span class="chips">${pill('Quote form is broken')}${pill('No HTTPS')}</span></dd>
+        <dt>Campaign</dt><dd>${esc(TRUSTED.campaign.name)} <span class="muted">trusted since ${TRUSTED.since}, <a href="campaign-trusted.html" style="text-decoration:underline">see its trust</a></span></dd>
+        <dt>Checks it passed</dt><dd><span class="chips">${pill('Code checks', 'pos')}${pill('No missing facts', 'pos')}${pill(`Fact check: ${TRUSTED.facts} of ${TRUSTED.facts} statements matched`, 'pos')}</span></dd>
+        <dt>Sequence</dt><dd style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">${strip([{ day: 0, kind: 'sent' }, { day: 4, kind: 'planned' }, { day: 10, kind: 'planned' }])}<span class="muted">Sent today, then Mon 7 Dec and Mon 14 Dec</span></dd>
+      </dl>
+      <div class="rows" style="margin:0 calc(-1 * var(--card-pad)) calc(-1 * var(--card-pad));border-top:1px solid var(--rule)">
+        <div><span><b style="font-weight:500">Looks right</b> <span class="muted">keeps the campaign trusted.</span></span></div>
+        <div><span><b style="font-weight:500">Edit</b> <span class="muted">changes the two emails still to come, and sends ${esc(TRUSTED.campaign.name)} back to review all: every new sequence waits for you again.</span></span></div>
+        <div><span><b style="font-weight:500">Reject</b> <span class="muted">stops this sequence, so nothing more goes to this lead, and sends the campaign back to review all.</span></span></div>
+      </div>
+    </div>
+    ${messages(SPOT_DRAFT, true)}
+  </section>`;
+
+function approvalsBody(selected) {
+  const queue = [
+    ['Harbour Dental Studio', 'Reply: proposes a call on Friday morning', '11:06', pill('Urgent', 'warn')],
+    ['Mesa Verde Landscaping', 'Reply: answers a question about price', '10:41', pill('Urgent', 'warn')],
+    ['Brightside Physio', '3 emails, first one goes today', '08:32', '', 'approvals.html'],
+    ['Kestrel Accounting', '3 emails, first one goes today', '08:32'],
+    ['Pinecrest Plumbing', '3 emails, first one goes today', '08:33'],
+    ['Calloway & Finch Bakery', '3 emails, first one goes tomorrow', '08:34'],
+    ['Northgate Chiropractic', '3 emails, first one goes tomorrow', '08:35'],
+    ['Elm Street Optometry', '3 emails, first one goes tomorrow', '08:35'],
+    ['Barton Creek Roofing', 'Spot check: first email already sent', '09:14', pill('Spot check'), 'approvals-spot-check.html'],
+  ];
+  assert.equal(queue.length, waiting + spotChecks);
+  return `
+${titleRow('Approvals', `<b>${waiting} items to decide, and ${spotChecks} spot check to look at.</b> The oldest has waited 3 h 10 m.`)}
+<div class="scope-row">${seg([`All ${waiting + spotChecks}`, `Sequences ${approvals.sequences}`, `Replies ${approvals.replies}`, `Spot checks ${spotChecks}`], `All ${waiting + spotChecks}`)}<span class="stamp">Only a trusted campaign sends without waiting. Replies always wait for you.</span></div>
+<!-- 1136 = 360 + 12 + 764 -->
+<div class="panes">
+  <nav class="card queue" aria-label="Waiting for a decision">${queue
+    .map(([name, line, at, tag, href]) => `<a href="${href ?? '#'}" ${href === selected ? 'aria-current="true"' : ''}><span class="l1"><b>${esc(name)}</b>${tag ?? ''}<span class="when num">${at}</span></span><span class="l2">${esc(line)}</span></a>`)
+    .join('')}</nav>${selected === 'approvals.html' ? sequenceDetail() : spotCheckDetail()}
 </div>`;
 }
 
@@ -406,31 +452,61 @@ ${titleRow('Harbour Dental Studio', `<b>Asked for a call 38 minutes ago.</b> har
 }
 
 // ------------------------------------------------------------------ Campaign setup
-function campaignBody() {
-  const c = campaigns[0];
+// Trust (architecture-fleet §13.3, PRD-v2 §10): review_all until 20 owner-decided sequences in a row are approved unedited.
+const TRUST_RUN = 20;
+const REVIEWING = { streak: 14 };
+assert.ok(REVIEWING.streak < TRUST_RUN);
+const TRUST_CHECKS = ['The code checks: links, prices, placeholders, length and formatting', 'The writer reported no missing facts', 'A second check matches every factual statement to what the bot found or to your profile'];
+function trustPanel(trusted) {
+  const checks = `<div><p class="lbl" style="margin-bottom:6px">A sequence sends on its own only after all three checks pass</p><ol class="muted" style="padding-left:18px;display:flex;flex-direction:column;gap:4px">${TRUST_CHECKS.map((t) => `<li>${t}</li>`).join('')}</ol><p class="small muted" style="margin-top:8px">A draft that fails any check waits for you. Replies always wait for you.</p></div>`;
+  if (!trusted) {
+    return `<div class="panel">
+      <div style="display:flex;align-items:center;gap:10px"><span class="lbl">Trust</span>${pill('Review all')}<span class="small muted" style="margin-left:auto">Every sequence waits for you</span></div>
+      <div><div style="display:flex;justify-content:space-between;gap:12px"><span>Approved in a row without an edit</span><span class="num"><b style="font-weight:500">${REVIEWING.streak} of ${TRUST_RUN}</b></span></div><div class="track" style="margin-top:8px"><i style="width:${(REVIEWING.streak / TRUST_RUN) * 100}%"></i></div>
+        <p class="small muted" style="margin-top:8px">${TRUST_RUN - REVIEWING.streak} more and this campaign becomes trusted. An edit or a rejection starts the count again.</p></div>
+      ${checks}</div>`;
+  }
+  return `<div class="panel">
+      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><span class="lbl">Trust</span>${pill('Trusted', 'pos')}<span class="small muted">since ${TRUSTED.since}, after ${TRUST_RUN} of ${TRUST_RUN} approved without an edit</span></div>
+      <dl class="kv" style="grid-template-columns:200px minmax(0,1fr)">
+        <dt>Sent on their own</dt><dd class="num">${TRUSTED.sentOnItsOwn} sequences</dd>
+        <dt>Waited for you</dt><dd class="num">${TRUSTED.waitedOnACheck} <span class="muted">a check could not match a statement</span></dd>
+        <dt>Spot checks</dt><dd class="num">${spotChecks} to look at <span class="muted">one in ten, shown after it was sent</span> <a href="approvals-spot-check.html" style="text-decoration:underline">Open</a></dd>
+      </dl>
+      ${checks}
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:16px;padding-top:16px;border-top:1px solid var(--rule)"><span class="small muted">It goes back to review all on its own when you edit or reject a spot check, when a mailbox pauses for stop requests, or when you change the sequence or the angles below.</span><button class="btn outline">Back to review all</button></div></div>`;
+}
+
+const CAMPAIGN_SETUP = [
+  { c: campaigns[0], cats: ['Dentists', 'Physiotherapists', 'Vets', 'Chiropractors', 'Opticians'], variants: [['Lead with the phone layout', 'Open with what the site looks like on a phone.', 31, 24, 4, true], ['Lead with page speed', 'Open with how long the page takes to load.', 27, 20, 2, true]] },
+  { c: campaigns[1], cats: ['Plumbers', 'Electricians', 'Roofers', 'Heating and cooling', 'Landscapers'], variants: [['Lead with the broken form', 'Open with a form or button on the site that fails.', 24, 19, 3, true], ['Lead with page speed', 'Open with how long the page takes to load.', 23, 19, 1, true]] },
+];
+function campaignBody(trusted) {
+  const { c, cats, variants } = CAMPAIGN_SETUP[trusted ? 1 : 0];
   const steps = [
     ['Day 0', 'One specific problem found on their site, why it costs them customers, and a one-line offer. Under 90 words.'],
     ['Day 4', 'One more useful finding, or one relevant piece of past work.'],
     ['Day 10', 'A short closing note. No further contact unless they reply.'],
   ];
-  const variants = [['Lead with the phone layout', 'Open with what the site looks like on a phone.', 31, 24, 4, true], ['Lead with page speed', 'Open with how long the page takes to load.', 27, 20, 2, true]];
   assert.equal(variants[0][2] + variants[1][2], c.enrolled);
   assert.equal(variants[0][3] + variants[1][3], c.contacted);
   assert.equal(variants[0][4] + variants[1][4], c.replied);
   return `
 <p class="small muted" style="margin-bottom:8px"><a href="#">Campaigns</a> / ${c.name}</p>
-${titleRow(c.name, `<b>Active.</b> ${c.enrolled} enrolled, ${c.contacted} contacted, ${c.replied} replied, ${c.waiting} waiting for approval.`, '<button class="btn secondary">Pause campaign</button><button class="btn primary">Save changes</button>')}
+${titleRow(c.name, `<b>Active${trusted ? ' and trusted' : ''}.</b> ${c.enrolled} enrolled, ${c.contacted} contacted, ${c.replied} replied, ${c.waiting} waiting for approval.`, '<button class="btn secondary">Pause campaign</button><button class="btn primary">Save changes</button>')}
 <div style="margin-top:16px">
+  <section class="set"><div><h2>Trust</h2><p class="desc">A new campaign starts at review all: every sequence waits for your approval. After ${TRUST_RUN} in a row are approved without an edit, it becomes trusted, and a sequence that passes every check sends without waiting.</p><p class="desc">One trusted sequence in ten comes to Approvals afterwards as a spot check, for as long as the campaign stays trusted.</p></div>
+    ${trustPanel(trusted)}</section>
   <section class="set"><div><h2>Who to contact</h2><p class="desc">Small businesses whose website has a problem the bot can point to. Only leads scoring at or above the minimum are enrolled.</p></div>
     <div class="panel"><div class="grid3">${field('Name', c.name)}<div class="field"><label>Segment</label>${select('A. Weak website')}</div><div class="field"><label>Channel</label>${select('Email')}</div></div>
       <div class="grid3">${field('New leads a day', '5')}${field('Minimum score', '50')}<div class="field"><label>Status</label>${select('Active')}</div></div></div></section>
   <section class="set"><div><h2>Where to hunt</h2><p class="desc">The bot looks in open map data for businesses in these places and categories that list a website. It hunts once a day.</p></div>
     <div class="panel"><div class="field"><label>Places</label><span class="chips"><span class="chip">Austin, Texas, US</span><span class="chip">Round Rock, Texas, US</span></span></div>
       <div style="display:flex;gap:8px"><span class="input" style="color:var(--faint)">Add a town or city</span><button class="btn outline">Find</button></div>
-      <div class="field"><label>Categories</label><span class="chips"><span class="chip">Dentists</span><span class="chip">Physiotherapists</span><span class="chip">Vets</span><span class="chip">Chiropractors</span><span class="chip">Opticians</span></span></div></div></section>
+      <div class="field"><label>Categories</label><span class="chips">${cats.map((t) => `<span class="chip">${t}</span>`).join('')}</span></div></div></section>
   <section class="set"><div><h2>Countries</h2><p class="desc">Email goes only where the country's rule allows it. Change a country's rule in Settings.</p></div>
     <div class="panel"><div class="rows" style="margin:-8px calc(-1 * var(--card-pad))"><div><span>United States</span><span class="end">${pill('Email on', 'pos')}</span></div><div><span>Canada</span><span class="end">${pill('Published addresses only')}</span></div><div><span class="muted">United Kingdom</span><span class="end small muted">No email is sent here until its rule is checked</span></div></div></div></section>
-  <section class="set"><div><h2>The sequence</h2><p class="desc">Three emails over ten days. You write the brief; the bot writes each email from it, the site check and your profile. Any reply stops the sequence.</p><p style="margin-top:16px">${strip([{ day: 0, kind: 'planned' }, { day: 4, kind: 'planned' }, { day: 10, kind: 'planned' }], 220)}</p></div>
+  <section class="set"><div><h2>The sequence</h2><p class="desc">Three emails over ten days. You write the brief; the bot writes each email from it, the site check and your profile. Any reply stops the sequence.</p><p class="desc">Changing a step or an angle sends the campaign back to review all.</p><p style="margin-top:16px">${strip([{ day: 0, kind: 'planned' }, { day: 4, kind: 'planned' }, { day: 10, kind: 'planned' }], 220)}</p></div>
     <div class="panel">${steps.map(([day, brief]) => `<div style="display:grid;grid-template-columns:72px minmax(0,1fr);gap:16px;align-items:start"><span class="lbl" style="padding-top:9px">${day}</span><span class="area">${brief}</span></div>`).join('')}</div></section>
   <section class="set"><div><h2>Angles</h2><p class="desc">Each lead gets one angle at random, so you can see which opening gets more replies. The counts are too small to compare yet.</p></div>
     <div class="panel" style="padding:0;gap:0">${table(
@@ -757,12 +833,13 @@ const STARTS = [
   ['Growing an audience', 'Posts and replies, no cold email'],
   ['Start from nothing', 'Fill everything in yourself'],
 ];
+// The three ways to send, in PRD-v2 §9.4's words, with the cap each applies (architecture-fleet §13.1).
 const WAYS = [
-  ['Gmail or Google Workspace', 'Works in two minutes. About 20 to 30 new contacts a day; Google may suspend a mailbox used for more.', 'Needs an app password'],
-  ['Another mailbox', 'Business email you already have elsewhere. The same daily cap applies.', 'Needs its IMAP and SMTP details'],
-  ['Your own mail server', 'For volume: about 30 a day per mailbox, across many.', 'Needs a rented server and a domain'],
+  { t: 'Gmail or Google Workspace', for: 'For trying the product, and low volume.', limit: 'About 20 to 30 new contacts a day per mailbox. Google may suspend a mailbox used for heavier cold outreach.', needs: 'Needs an app password', cap: 20 },
+  { t: 'Any other mailbox', for: 'For business email you already have elsewhere.', limit: 'Whatever that provider tolerates. The same per-mailbox caps apply.', needs: 'Needs its IMAP and SMTP details', cap: 20 },
+  { t: 'Your own mail server', for: 'For volume.', limit: 'About 30 a day per mailbox, across as many mailboxes as your server and domains allow.', needs: 'Needs a rented server and a domain, set up from the mail server guide', cap: 30 },
 ];
-const wayCards = (on) => `<div class="grid3">${WAYS.map(([t, d, n], i) => `<div class="input" style="${i === on ? 'border-color:var(--text)' : ''}"><b style="font-weight:500">${t}</b><br><span class="small muted">${d}</span><br><span class="small" style="display:inline-block;margin-top:6px">${n}</span></div>`).join('')}</div>`;
+const wayCards = (on) => `<div class="grid3">${WAYS.map((w, i) => `<div class="input" style="display:flex;flex-direction:column;gap:6px;${i === on ? 'border-color:var(--text)' : ''}"><b style="font-weight:500">${w.t}</b><span class="small muted">${w.for} ${w.limit}</span><span class="small">${w.needs}</span><span class="small" style="margin-top:auto;padding-top:6px;border-top:1px solid var(--rule)">Cap it applies: <b style="font-weight:500">${w.cap} a day</b></span></div>`).join('')}</div>`;
 const secretField = (label, state) => `<div class="field"><label>${label}</label><span class="input" style="display:flex;justify-content:space-between;gap:12px"><span class="muted">${state}</span><span style="font-weight:500">Replace</span></span></div>`;
 
 function welcomeBody() {
@@ -791,33 +868,119 @@ ${titleRow('Set up your first bot', `<b>Step 3 of ${steps.length}.</b> About ten
 </div>`;
 }
 
+// The sending pool (architecture-fleet §13). Ramp idx 0 is ramp day 1; TODAY_IDX 13 is ramp day 14.
+const rampCap = (capPerDay, d) => (d >= 21 ? capPerDay : Math.round(5 + ((capPerDay - 5) * d) / 21));
+assert.equal(rampCap(20, TODAY_IDX), capToday);
+const SERVER = { host: 'mail.northlane.example', ipv4: '203.0.113.25', day: 9 }; // first own-server send on Tue 24 Nov
+const serverCap = (d) => (d >= 42 ? 300 : Math.round(20 + (280 * d) / 42));
+// Health (architecture-fleet §13.3): at least 5 bounces over 5% of sends, or at least 5 stops over 3% of people contacted.
+const unhealthy = (m) => (m.bounces >= 5 && m.bounces / m.sends7 > 0.05) || (m.stops >= 5 && m.stops / m.contacted7 > 0.03);
+const MAILBOXES = [
+  { address: OWNER.alias, way: 0, status: 'ok', ready: true, rampIdx: TODAY_IDX, sent: sentToday, sends7: 52, contacted7: 44, bounces: 0, stops: 1 },
+  { address: 'sam@northlane-office.example', way: 1, status: 'ok', ready: true, rampIdx: 30, sent: 18, sends7: 104, contacted7: 88, bounces: 1, stops: 0 },
+  { address: 'sam@northlane-mail.example', way: 2, status: 'ok', ready: true, rampIdx: SERVER.day, sent: 11, sends7: 81, contacted7: 70, bounces: 1, stops: 1 },
+  { address: 'studio@northlane-mail.example', way: 2, status: 'ok', ready: true, rampIdx: SERVER.day, sent: 10, sends7: 79, contacted7: 69, bounces: 2, stops: 0 },
+  { address: 'hi@northlane-mail.example', way: 2, status: 'paused', reason: 'bounces', at: '10:52', ready: true, rampIdx: SERVER.day, sent: 0, sends7: 84, contacted7: 75, bounces: 6, stops: 0 },
+  { address: 'team@northlane.example', way: 0, status: 'paused', reason: 'login_rejected', at: '09:02', ready: true, rampIdx: 5, sent: 0, sends7: 38, contacted7: 34, bounces: 0, stops: 0 },
+  { address: 'hello@northlane-hello.example', way: 2, status: 'ok', ready: false, rampIdx: null, sent: 0, sends7: 0, contacted7: 0, bounces: 0, stops: 0 },
+];
+for (const m of MAILBOXES) assert.equal(unhealthy(m), m.reason === 'bounces', m.address);
+const capOf = (m) => (m.rampIdx === null ? WAYS[m.way].cap : rampCap(WAYS[m.way].cap, m.rampIdx));
+const sendable = MAILBOXES.filter((m) => m.status === 'ok' && m.ready);
+const poolCap = sendable.reduce((a, m) => a + capOf(m), 0);
+const serverSent = sum(MAILBOXES.filter((m) => m.way === 2), 'sent');
+assert.ok(serverSent <= serverCap(SERVER.day));
+const PAUSE_WHY = {
+  bounces: (m) => `At ${m.at}: ${m.bounces} of its ${m.sends7} sends bounced in 7 days (${pct(m.bounces, m.sends7)})`,
+  login_rejected: (m) => `At ${m.at}: Google refused its app password. Replace it, then resume.`,
+};
+function mailboxRow(m) {
+  const health = m.sends7 ? `${m.bounces} ${m.bounces === 1 ? 'bounce' : 'bounces'}, ${m.stops} stop ${m.stops === 1 ? 'request' : 'requests'} in 7 days` : 'Nothing sent yet';
+  let state;
+  const why = (t) => `<span class="two" style="white-space:normal">${t}</span>`;
+  if (m.status === 'paused') state = pill('Paused', 'neg') + why(PAUSE_WHY[m.reason](m));
+  else if (!m.ready) state = pill('Not ready', 'warn') + why('Waits for its domain to pass the checks below');
+  else state = (m.rampIdx >= 21 ? pill('Healthy', 'pos') : pill('Ramping')) + why(health);
+  const ramp = m.rampIdx === null ? 'Ramp starts at first send' : m.rampIdx >= 21 ? 'Warmed up' : `Ramp day ${m.rampIdx + 1} of 21`;
+  const today = m.rampIdx === null ? `<span class="muted">0 of ${capOf(m)}</span>` : `${m.sent} of ${capOf(m)}`;
+  const act = m.status === 'paused' ? '<button class="btn outline sm">Resume</button>' : '<button class="btn text sm" style="color:var(--muted)">Remove</button>';
+  return { cells: [`${m.address}<span class="two">${WAYS[m.way].t}</span>`, state, `${today}<span class="two">${ramp}</span>`, act] };
+}
+const RECORDS = [
+  ['MX', 'Receives mail for the domain'],
+  ['SPF', `Allows ${SERVER.ipv4} to send for it`],
+  ['DKIM', 'Signing key, under the name "mail"'],
+  ['DMARC', 'Tells receivers what to do with mail that fails'],
+  ['Reverse name', `${SERVER.ipv4} is named ${SERVER.host}, which points back to it`],
+];
+const DOMAINS = [
+  { domain: 'northlane-mail.example', checked: 'today at 06:00', missing: [], test: { sent: 'Tue 24 Nov 14:02', passed: 'Tue 24 Nov 14:05' } },
+  { domain: 'northlane-hello.example', checked: 'today at 11:15', missing: ['DMARC'], test: { sent: 'Today 11:20', passed: null } },
+];
+for (const d of DOMAINS) assert.equal(MAILBOXES.filter((m) => m.address.endsWith(`@${d.domain}`)).every((m) => m.ready), d.missing.length === 0 && !!d.test.passed, d.domain);
+function domainPanel(d) {
+  const ready = d.missing.length === 0 && d.test.passed;
+  const rec = RECORDS.map(([k, what]) => `<div><span>${what} <span class="small muted">${k}</span></span><span class="end">${d.missing.includes(k) ? pill('Not found', 'neg') : pill('Found', 'pos')}</span></div>`).join('');
+  const test = d.test.passed
+    ? `<div><span>Test message <span class="small muted">sent ${d.test.sent}, arrived ${d.test.passed}</span></span><span class="end">${pill('Arrived', 'pos')}</span></div>`
+    : `<div style="flex-wrap:wrap"><span>Test message <span class="small muted">sent to you@example.com at ${d.test.sent.replace('Today ', '')}. Did it reach the inbox, not spam?</span></span><span class="end" style="display:flex;gap:8px"><button class="btn outline sm">It arrived</button></span></div>`;
+  return `<div class="panel" style="gap:12px">
+    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><b style="font-weight:500">${d.domain}</b>${ready ? pill('Ready', 'pos') : pill('Not ready', 'warn')}<span class="small muted" style="margin-left:auto">Checked ${d.checked}</span><button class="btn outline sm">Check again</button></div>
+    <div class="rows" style="margin:0 calc(-1 * var(--card-pad));border-top:1px solid var(--rule)">${rec}${test}</div>
+    ${d.test.passed ? '' : `<div style="display:flex;gap:8px;align-items:center"><span class="input" style="flex:1">you@example.com</span><button class="btn outline">Send a test</button></div>
+    <p class="small muted">One test an hour for each domain, outside the daily caps. It goes only to an address you can read, never to a lead or anyone who asked to stop.</p>`}
+  </div>`;
+}
+const SERVER_HOLDS = [
+  ['Within today\'s limit for the server', 'Its mailboxes send as their own caps allow', true],
+  ['This bot reached the server\'s limit for today', 'Its server mailboxes wait until tomorrow'],
+  ['Your bots together reached the server\'s limit', 'Every bot\'s server mailboxes wait until tomorrow'],
+  ['Paused, here or by another bot', 'A refusal or a blocklist named the server. Every bot\'s server mailboxes wait until you resume one'],
+];
+
 function connectionsBody() {
-  const boxes = [[OWNER.alias, 'Gmail', 'Ramping, day 14 of 21', `${sentToday} of ${capToday}`, 'Today 11:40']];
+  const paused = MAILBOXES.filter((m) => m.status === 'paused').length;
+  const notReady = MAILBOXES.filter((m) => !m.ready).length;
+  const way = 2;
   return `
-${titleRow('Connections', `<b>The model and 1 mailbox are connected.</b> This bot can send up to ${capToday} new emails today.`)}
+${titleRow('Connections', `<b>The model and ${MAILBOXES.length} mailboxes are connected; ${sendable.length} are sending.</b> This bot can send up to ${poolCap} new emails today. ${paused} mailboxes are paused and ${notReady} waits for its domain's checks.`)}
 ${settingsTabs('Connections')}
 <section class="set"><div><h2>The model</h2><p class="desc">Used for sorting, scoring and writing. Change which model does which job under Sending.</p></div>
   <div class="panel"><div class="grid2"><div class="field"><label>Provider</label>${select('OpenRouter')}</div>${secretField('Key', 'Set on 17 Nov')}</div>
     <div style="display:flex;justify-content:space-between;align-items:center;gap:12px"><span class="small muted">Last answered today at 11:41. ${money(spendToday)} spent today of ${money(BUDGET)}.</span><button class="btn outline">Test</button></div></div></section>
-<section class="set"><div><h2>Mailboxes</h2><p class="desc">Where this bot sends from and reads replies. Each mailbox has its own daily cap and warms up slowly.</p><p class="desc">This bot reached its cap on 3 of the last 5 days. Adding a mailbox raises it.</p></div>
-  <div class="panel" style="padding:0;gap:0">${table(
-    [{ t: 'Mailbox' }, { t: 'Way', cls: 'opt' }, { t: 'State' }, { t: 'Sent today', cls: 'num' }, { t: 'Checked', cls: 'num opt' }],
-    boxes.map(([a, w, st, sent, at]) => ({ cells: [a, `<span class="muted">${w}</span>`, pill(st), sent, at] })),
+<section class="set"><div><h2>Mailboxes</h2><p class="desc">Where this bot sends from and reads replies. New sequences go to the mailbox with the most room today, and a lead's whole conversation stays on the mailbox that started it.</p>
+  <p class="desc">A mailbox pauses itself and tells you when, in the last 7 days or since you last resumed it, at least 5 of its sends bounced and they are over 5% of its sends; when at least 5 people asked it to stop and they are over 3% of those it wrote to; or when a receiving server refused its mail as spam. It also pauses when its password is refused.</p>
+  <p class="desc">If a refusal or a blocklist names your mail server, every mailbox on the server pauses. <b style="color:var(--text);font-weight:500">A paused mailbox sends nothing, replies included, until you resume it.</b> Replies waiting for it stay in the Inbox. A pause for stop requests also sends this bot's campaigns back to review all.</p></div>
+  <div class="panel tight" style="padding:0;gap:0">${table(
+    [{ t: 'Mailbox' }, { t: 'State' }, { t: 'Sent today', cls: 'num' }, { t: '', cls: 'num' }],
+    MAILBOXES.map(mailboxRow),
+    { foot: `<tr><td colspan="4" class="small muted" style="font-weight:400;white-space:normal;padding-top:12px;padding-bottom:12px">Removed on 28 Nov: info@northlane-office.example. The 2 sequences it had started ended; their leads are not written to from another mailbox.</td></tr>` },
   )}</div></section>
-<section class="set"><div><h2>Add a mailbox</h2><p class="desc">Pick the way that fits. The connection is tested before it is saved, and the password is never shown again.</p></div>
-  <div class="panel">${wayCards(0)}
-    <div class="grid2">${field('Address', 'you@gmail.com')}${field('App password', 'Paste the 16-letter password')}</div>
-    <div style="display:flex;justify-content:space-between;align-items:center;gap:12px"><span class="small muted">Starts at 5 new contacts a day and rises to 20 over 21 days.</span><span style="display:flex;gap:8px"><button class="btn outline">Test connection</button><button class="btn secondary">Add mailbox</button></span></div></div></section>`;
+<section class="set"><div><h2>Add a mailbox</h2><p class="desc">Pick the way that fits; you can mix them in one bot. The connection is tested before it is saved, and the password is never shown again.</p><p class="desc">A new mailbox starts at 5 new contacts a day and rises to its cap over 21 days. You can set its cap anywhere from 1 to 50.</p></div>
+  <div class="panel">${wayCards(way)}
+    <div class="grid3">${field('Address', 'hello@northlane-hello.example')}${field('Password', 'Paste the password')}${field('Daily cap', String(WAYS[way].cap))}</div>
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:12px"><span class="small muted">Connects to your mail server, ${SERVER.host}. It sends only after its domain passes the checks below.</span><span style="display:flex;gap:8px"><button class="btn outline">Test connection</button><button class="btn secondary">Add mailbox</button></span></div></div></section>
+<section class="set"><div><h2>Your mail server</h2><p class="desc">Only for mailboxes on your own server. You set it up from the mail server guide. Nothing in this product ever logs in to it.</p><p class="desc">All its mailboxes share one address, so together they also warm up: 20 new contacts a day at first, rising to 300 over 42 days, across all your bots.</p></div>
+  <div class="panel"><div class="grid2">${field('Server name', SERVER.host)}${field('Address (IPv4)', SERVER.ipv4)}</div>
+    <div><div style="display:flex;justify-content:space-between;gap:12px"><span>New contacts from the server today</span><span class="num"><b style="font-weight:500">${serverSent} of ${serverCap(SERVER.day)}</b> <span class="muted">day ${SERVER.day + 1} of 42</span></span></div><div class="track" style="margin-top:8px"><i style="width:${(serverSent / serverCap(SERVER.day)) * 100}%"></i></div></div>
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:12px"><span>Public blocklists <span class="small muted">looked up today at 06:00</span></span><span class="small" style="text-align:right">Not listed on 3. ${pill('1 did not answer')}</span></div>
+    <p class="small muted" style="margin-top:-8px">A list that doesn't answer pauses nothing. A listing pauses every mailbox on the server.</p>
+    <div class="rows" style="margin:0 calc(-1 * var(--card-pad)) calc(-1 * var(--card-pad));border-top:1px solid var(--rule)">${SERVER_HOLDS.map(([t, d, now]) => `<div><span>${t}<span class="small muted" style="display:block">${d}</span></span><span class="end">${now ? pill('Now', 'pos') : ''}</span></div>`).join('')}</div>
+    ${saveRow}</div></section>
+<section class="set"><div><h2>Domain checks</h2><p class="desc">A mailbox on your own server sends nothing until its domain passes. The bot looks up each record the guide asks you to add, then you send yourself a test and say whether it arrived.</p><p class="desc">Fixed a record? Press Check again.</p></div>
+  <div class="stack">${DOMAINS.map(domainPanel).join('')}</div></section>`;
 }
 
 // ------------------------------------------------------------------ write
 page('overview.html', { nav: 'overview', title: 'Overview', body: overviewBody() });
 page('overview-dark.html', { nav: 'overview', title: 'Overview', body: overviewBody(), theme: 'dark' });
-page('approvals.html', { nav: 'approvals', title: 'Approvals', body: approvalsBody() });
+page('approvals.html', { nav: 'approvals', title: 'Approvals', body: approvalsBody('approvals.html') });
+page('approvals-spot-check.html', { nav: 'approvals', title: 'Approvals', body: approvalsBody('approvals-spot-check.html') });
 page('inbox.html', { nav: 'inbox', title: 'Inbox', body: inboxBody() });
 page('leads.html', { nav: 'leads', title: 'Leads', body: leadsBody() });
 page('lead.html', { nav: 'leads', title: 'Harbour Dental Studio', body: leadBody() });
-page('campaign.html', { nav: 'campaigns', title: 'Austin clinics', body: campaignBody() });
+page('campaign.html', { nav: 'campaigns', title: campaigns[0].name, body: campaignBody(false) });
+page('campaign-trusted.html', { nav: 'campaigns', title: campaigns[1].name, body: campaignBody(true) });
 page('channels.html', { nav: 'channels', title: 'Channels', body: channelsBody() });
 page('costs.html', { nav: 'costs', title: 'Costs', body: costsBody() });
 page('system.html', { nav: 'system', title: 'System', body: systemBody() });
@@ -830,4 +993,4 @@ page('fleet-bot.html', { nav: 'acct', title: 'Accounting firm leads', body: flee
 page('fleet-new-bot.html', { nav: 'new', title: 'New bot', body: newBotBody(), side: fleetSide('new') });
 page('fleet-welcome.html', { nav: 'new', title: 'Set up your first bot', body: welcomeBody(), side: fleetSide('fleet', []) });
 page('connections.html', { nav: 'settings', title: 'Connections', body: connectionsBody() });
-console.log(`Built 19 screens into ${OUT}`);
+console.log(`Built 21 screens into ${OUT}`);
