@@ -2,7 +2,7 @@
 
 The approved look of the Outreach dashboard. Build the screens to match these files.
 
-- **Figma:** https://www.figma.com/design/9tp1jfeKsQY41C5uaG44DC (page "Screens", 19 frames at 1440 px, the fleet, first-run and connections screens in the top row; variable collection "Outreach tokens" with Light and Dark modes; eight Geist text styles)
+- **Figma:** https://www.figma.com/design/9tp1jfeKsQY41C5uaG44DC (page "Screens", 19 frames at 1440 px, the fleet, first-run and connections screens in the top row; variable collection "Outreach tokens" with Light and Dark modes; eight Geist text styles). The R3 screens (CO-053: Connections' sending pool, Approvals' spot check, Campaign trust) are in the HTML and not yet re-imported into Figma.
 - **HTML:** `design/out/<screen>.html`, one self-contained file per screen. Open any of them in a browser.
 - **Tokens and components:** `design/styles.css`. Start the product's stylesheet from this file.
 
@@ -28,11 +28,13 @@ A line for ten days with one mark per email step: a filled dot for sent, a hollo
 | File | Route (architecture §8) | Built by |
 |---|---|---|
 | `overview.html`, `overview-dark.html` | `GET /` | CO-022 |
-| `approvals.html` | `GET /approvals` | CO-023 |
+| `approvals.html` | `GET /approvals` | CO-023, the spot check in the queue by CO-062 |
+| `approvals-spot-check.html` | `GET /approvals`, a spot check selected (architecture-fleet §13.3) | CO-062 |
 | `inbox.html` | `GET /inbox` | CO-023 |
 | `leads.html` | `GET /leads` | CO-022 |
 | `lead.html` | `GET /leads/{id}` | CO-022 |
-| `campaign.html` | `GET /campaigns/{id}` | CO-024 |
+| `campaign.html` | `GET /campaigns/{id}`, trust at review all | CO-024, the trust panel by CO-062 |
+| `campaign-trusted.html` | `GET /campaigns/{id}`, a trusted campaign | CO-062 |
 | `channels.html` | `GET /channels` | CO-024 |
 | `costs.html` | `GET /costs` | CO-008 |
 | `system.html` | `GET /system` | CO-008 |
@@ -42,7 +44,7 @@ A line for ten days with one mark per email step: a filled dot for sent, a hollo
 | `fleet-bot.html` | `GET /bots/{slot}` on the fleet service | CO-037 |
 | `fleet-new-bot.html` | `GET /bots/new` on the fleet service | CO-037, starting points by CO-041 |
 | `fleet-welcome.html` | `GET /welcome` on the fleet service: the first run | CO-041 |
-| `connections.html` | `GET /settings/connections` in a bot | CO-040 |
+| `connections.html` | `GET /settings/connections` in a bot: mailboxes, the mail server and domain checks | CO-040, the sending pool by CO-061 |
 
 The page frame (sidebar, product mark, title row) is the same in every file and is built by CO-008.
 
