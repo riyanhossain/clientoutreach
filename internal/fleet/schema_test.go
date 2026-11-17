@@ -21,6 +21,11 @@ var architectureColumns = map[string][]string{
 	"samples":      {"at", "container", "cpu_milli", "mem_bytes", "rx_bytes", "tx_bytes"},
 	"events":       {"id", "at", "kind", "slot NULL", "detail_json"},
 
+	// §13.4: one mail server across the fleet (CO-063).
+	"server_sends":  {"server_ipv4", "day", "count"},
+	"server_claims": {"slot", "message_id"},
+	"server_pauses": {"id", "server_ipv4", "reason", "paused_at", "resumed_at NULL"},
+
 	// Not in §5: the migration runner's own table, as in the instance database.
 	"schema_migrations": {"version", "applied_at"},
 }
@@ -32,6 +37,8 @@ var architectureIndexes = []string{
 	"bots: unique partial (slug)",
 	"contacts: unique (kind, value)",
 	"samples: (container, at)",
+	"server_claims: unique (slot, message_id)",
+	"server_sends: unique (server_ipv4, day)",
 	"suppressions: unique (kind, value)",
 }
 

@@ -84,20 +84,23 @@ func written(t *testing.T, path string) string {
 		t.Fatalf("opening fleet.db: %v", err)
 	}
 	defer db.Close()
-	var suppressions, contacts, events int
+	var suppressions, contacts, events, sends, pauses int
 	err = db.QueryRowContext(t.Context(), `SELECT (SELECT COUNT(*) FROM suppressions),
-		(SELECT COUNT(*) FROM contacts), (SELECT COUNT(*) FROM events)`).Scan(&suppressions, &contacts, &events)
+		(SELECT COUNT(*) FROM contacts), (SELECT COUNT(*) FROM events), (SELECT COUNT(*) FROM server_claims),
+		(SELECT COUNT(*) FROM server_pauses WHERE resumed_at IS NULL)`).Scan(&suppressions, &contacts, &events, &sends, &pauses)
 	if err != nil {
 		t.Fatalf("counting rows: %v", err)
 	}
-	return fmt.Sprintf("%d suppressions, %d contacts, %d events", suppressions, contacts, events)
+	return fmt.Sprintf("%d suppressions, %d contacts, %d events, %d server sends, %d server pauses",
+		suppressions, contacts, events, sends, pauses)
 }
 
 func TestAPIRefusesUnknownToken(t *testing.T) {
 	srv, _, _ := newServer(t, tokens)
 	const body = `{"Slot":1,"To":"info@example.com"}`
 
-	for _, path := range []string{"/api/v1/check", "/api/v1/suppressions", "/api/v1/contacts", "/api/v1/unknown"} {
+	for _, path := range []string{"/api/v1/check", "/api/v1/suppressions", "/api/v1/contacts",
+		"/api/v1/server-pauses", "/api/v1/server-resumes", "/api/v1/unknown"} {
 		for _, auth := range []string{"", "Bearer wrong", "Basic " + tokens[0], tokens[0], bearer(1) + "x",
 			"Bearer " + strings.Join(tokens[:], ""), "Bearer "} {
 			if got := post(t, srv, path, auth, body); got != http.StatusUnauthorized {
@@ -159,7 +162,11 @@ func TestAPIRefusesSlotMismatch(t *testing.T) {
 	}{
 		{"/api/v1/check", fleetclient.CheckRequest{Slot: 1, To: stopped}},
 		{"/api/v1/suppressions", fleetclient.Suppression{Slot: 1, Kind: "email", Value: "info@example.com", Reason: "stop"}},
-		{"/api/v1/contacts", fleetclient.Claim{Slot: 1, Email: "info@example.com", Domain: "example.com", At: clk.Now()}},
+		{"/api/v1/contacts", fleetclient.Claim{Slot: 1, Email: "info@example.com", Domain: "example.com", At: clk.Now(),
+			ServerIPv4: serverIP, Day: "2026-11-16", MessageID: 1}},
+		// In this order: bot 1's own pause is what its resume then lifts.
+		{"/api/v1/server-pauses", fleetclient.ServerPause{Slot: 1, ServerIPv4: serverIP, Reason: "server_refused"}},
+		{"/api/v1/server-resumes", fleetclient.ServerPause{Slot: 1, ServerIPv4: serverIP}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.path, func(t *testing.T) {
@@ -232,6 +239,52 @@ func TestAPICheckSuppressClaimRoundTrip(t *testing.T) {
 	_, err = client(srv, "wrong", 1).Check(ctx, lead)
 	if !errors.Is(err, fleetclient.ErrUnauthorized) {
 		t.Errorf("Check with a wrong token = %v, want ErrUnauthorized", err)
+	}
+}
+
+// serverIP is the owner's mail server, a documentation address (RFC 5737).
+const serverIP = "203.0.113.10"
+
+func TestAPIServerRulesReachEveryBot(t *testing.T) {
+	srv, clk, _ := newServer(t, tokens)
+	ctx := t.Context()
+	const today = "2026-11-16"
+	firstContact := func(to string) fleetclient.CheckRequest {
+		return fleetclient.CheckRequest{To: to, ServerIPv4: serverIP, Action: "first_contact", Day: today}
+	}
+
+	// Bots 1 to 3 fill the server's first day of the ramp, 20 sends.
+	for i := range 20 {
+		slot := i%3 + 1
+		c := fleetclient.Claim{Email: fmt.Sprintf("lead-%d@example.com", i), At: clk.Now(),
+			ServerIPv4: serverIP, Day: today, MessageID: int64(i + 1)}
+		if _, err := client(srv, tokens[slot-1], slot).Claim(ctx, c); err != nil {
+			t.Fatalf("bot %d Claim: %v", slot, err)
+		}
+	}
+	if res, err := client(srv, tokens[3], 4).Check(ctx, firstContact("new@example.com")); err != nil || res.Reason != "server_cap" {
+		t.Errorf("bot 4 Check with the server's day full = %+v, %v; want server_cap", res, err)
+	}
+
+	// Bot 2 reports a refusal; bot 5's reply waits; the owner resumes on bot 4.
+	reply := fleetclient.CheckRequest{To: "bot-5-lead@example.com", ServerIPv4: serverIP, Action: "reply", Day: today}
+	if err := client(srv, tokens[1], 2).PauseServer(ctx, fleetclient.ServerPause{ServerIPv4: serverIP, Reason: "server_refused"}); err != nil {
+		t.Fatalf("bot 2 PauseServer: %v", err)
+	}
+	if res, err := client(srv, tokens[4], 5).Check(ctx, reply); err != nil || res.Reason != "server_paused" {
+		t.Errorf("bot 5 Check of a reply on the paused server = %+v, %v; want server_paused", res, err)
+	}
+	if err := client(srv, tokens[3], 4).ResumeServer(ctx, fleetclient.ServerPause{ServerIPv4: serverIP}); err != nil {
+		t.Fatalf("bot 4 ResumeServer: %v", err)
+	}
+	if res, err := client(srv, tokens[4], 5).Check(ctx, reply); err != nil || !res.Allowed {
+		t.Errorf("bot 5 Check of a reply after the resume = %+v, %v; want allowed", res, err)
+	}
+
+	// A report that names no IPv4 address is refused as invalid.
+	err := client(srv, tokens[0], 1).PauseServer(ctx, fleetclient.ServerPause{ServerIPv4: "mail.example.com", Reason: "blocklisted"})
+	if err == nil || errors.Is(err, fleetclient.ErrUnreachable) || !strings.Contains(err.Error(), "400") {
+		t.Errorf("PauseServer(mail.example.com) = %v, want a 400", err)
 	}
 }
 

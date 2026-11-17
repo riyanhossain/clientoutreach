@@ -22,7 +22,10 @@ const holdFor = 30 * 24 * time.Hour
 //     do-not-contact list: "suppressed".
 //  2. r.To or r.Domain is held by another slot whose lead replied or whose
 //     last_at is under 30 days ago: "held", with that slot.
-//  3. Otherwise allowed.
+//  3. r names its mail server and the server is paused: "server_paused";
+//     or r is a first contact and the server's day is full: "server_cap"
+//     (serverReason, architecture-fleet §13.4).
+//  4. Otherwise allowed.
 //
 // A refusal records send.refused; Check writes nothing else. r.Name is ignored.
 func (s *Store) Check(ctx context.Context, r fleetclient.CheckRequest) (fleetclient.CheckResult, error) {
@@ -35,7 +38,7 @@ func (s *Store) Check(ctx context.Context, r fleetclient.CheckRequest) (fleetcli
 	var res fleetclient.CheckResult
 	err := s.inTx(ctx, func(tx *sql.Tx) error {
 		var err error
-		if res, err = s.check(ctx, tx, r.Slot, email, domain); err != nil || res.Allowed {
+		if res, err = s.check(ctx, tx, r, email, domain); err != nil || res.Allowed {
 			return err
 		}
 		return s.recordEvent(ctx, tx, "send.refused", r.Slot,
@@ -47,8 +50,9 @@ func (s *Store) Check(ctx context.Context, r fleetclient.CheckRequest) (fleetcli
 	return res, nil
 }
 
-// check applies Check's rules to a normalised address and business domain.
-func (s *Store) check(ctx context.Context, tx *sql.Tx, slot int, email, domain string) (fleetclient.CheckResult, error) {
+// check applies Check's rules to r, with its address and business domain
+// normalised.
+func (s *Store) check(ctx context.Context, tx *sql.Tx, r fleetclient.CheckRequest, email, domain string) (fleetclient.CheckResult, error) {
 	// Strangers share a free-mail domain, so only the address itself counts.
 	_, emailDomain, _ := strings.Cut(email, "@")
 	if leads.IsFreeMail(emailDomain) {
@@ -63,11 +67,11 @@ func (s *Store) check(ctx context.Context, tx *sql.Tx, slot int, email, domain s
 	if suppressed {
 		return fleetclient.CheckResult{Reason: "suppressed"}, nil
 	}
-	res, held, err := s.hold(ctx, tx, slot, email, domain)
-	if err != nil || !held {
-		return fleetclient.CheckResult{Allowed: true}, err
+	res, held, err := s.hold(ctx, tx, r.Slot, email, domain)
+	if err != nil || held {
+		return res, err
 	}
-	return res, nil
+	return s.serverReason(ctx, tx, r)
 }
 
 // hold returns the "held" answer when a slot other than slot holds email or
@@ -101,7 +105,9 @@ func (s *Store) hold(ctx context.Context, tx *sql.Tx, slot int, email, domain st
 // is refused as "held" when another slot holds either value; otherwise the
 // caller becomes or stays the holder, last_at moves to c.At unless it is
 // already later, and replied, once set, stays set. A claim records
-// contact.claimed; a refusal writes nothing.
+// contact.claimed. A claim that names its mail server first counts the send
+// toward the server's day (countServerSend), even when it is then refused,
+// since the message has left; a refusal writes nothing else.
 func (s *Store) Claim(ctx context.Context, c fleetclient.Claim) (fleetclient.CheckResult, error) {
 	email := leads.NormalizeEmail(c.Email)
 	if !validSlot(c.Slot) || c.At.IsZero() || email == "" {
@@ -115,6 +121,9 @@ func (s *Store) Claim(ctx context.Context, c fleetclient.Claim) (fleetclient.Che
 
 	var res fleetclient.CheckResult
 	err := s.inTx(ctx, func(tx *sql.Tx) error {
+		if err := s.countServerSend(ctx, tx, c); err != nil {
+			return err
+		}
 		var held bool
 		var err error
 		if res, held, err = s.hold(ctx, tx, c.Slot, email, domain); err != nil || held {

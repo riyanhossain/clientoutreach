@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -79,6 +80,37 @@ func TestClientReportsOtherRefusalsAsPlainErrors(t *testing.T) {
 		if err != nil && !strings.Contains(err.Error(), http.StatusText(status)) {
 			t.Errorf("status %d: err = %q, want it to name the status", status, err)
 		}
+	}
+}
+
+func TestClientReportsTheServerForItsOwnSlot(t *testing.T) {
+	var paths []string
+	var got []fleetclient.ServerPause
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var p fleetclient.ServerPause
+		if err := json.NewDecoder(r.Body).Decode(&p); err != nil {
+			t.Errorf("decoding the report: %v", err)
+		}
+		paths, got = append(paths, r.URL.Path), append(got, p)
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	t.Cleanup(srv.Close)
+	c := fleetclient.New(srv.URL, "s3cret", 2, srv.Client())
+
+	if err := c.PauseServer(t.Context(), fleetclient.ServerPause{Slot: 5, ServerIPv4: "203.0.113.10", Reason: "blocklisted"}); err != nil {
+		t.Fatalf("PauseServer: %v", err)
+	}
+	if err := c.ResumeServer(t.Context(), fleetclient.ServerPause{ServerIPv4: "203.0.113.10"}); err != nil {
+		t.Fatalf("ResumeServer: %v", err)
+	}
+
+	wantPaths := []string{"/api/v1/server-pauses", "/api/v1/server-resumes"}
+	want := []fleetclient.ServerPause{
+		{Slot: 2, ServerIPv4: "203.0.113.10", Reason: "blocklisted"},
+		{Slot: 2, ServerIPv4: "203.0.113.10"},
+	}
+	if !slices.Equal(paths, wantPaths) || !slices.Equal(got, want) {
+		t.Errorf("sent %v to %v, want %v to %v: the client's slot, not the caller's", got, paths, want, wantPaths)
 	}
 }
 

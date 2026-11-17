@@ -58,6 +58,20 @@ func (c *Client) Claim(ctx context.Context, cl Claim) (CheckResult, error) {
 	return res, err
 }
 
+// PauseServer reports that the owner's mail server at p.ServerIPv4 was
+// refused or blocklisted, so the fleet holds every bot's sends from it.
+func (c *Client) PauseServer(ctx context.Context, p ServerPause) error {
+	p.Slot = c.slot
+	return c.post(ctx, "/api/v1/server-pauses", p, nil)
+}
+
+// ResumeServer reports that the owner resumed the mail server at
+// p.ServerIPv4 on this bot, which lifts the fleet's pause for every bot.
+func (c *Client) ResumeServer(ctx context.Context, p ServerPause) error {
+	p.Slot = c.slot
+	return c.post(ctx, "/api/v1/server-resumes", p, nil)
+}
+
 // post sends body as JSON to path and decodes the answer into answer, unless
 // answer is nil.
 func (c *Client) post(ctx context.Context, path string, body, answer any) error {
