@@ -17,10 +17,13 @@ import (
 var ErrAlreadySent = errors.New("message already sent or its send is unresolved")
 
 // ErrNotNow is returned by Begin, which then writes nothing, when today's cap
-// for the channel and action is already full, another of its sends began
-// under 90 seconds ago, or, in a fleet, the fleet no longer allows the send.
-// Authorize passed the send on an earlier read, and something since changed;
-// schedule it again with NextSlot, and Authorize gives the exact reason.
+// for the channel and action, or with a pool for the mailbox and action, is
+// already full, another of its sends began under 90 seconds ago, the
+// server-wide ramp is full, the mailbox has since paused, a preflight test's
+// domain was tested under an hour ago, or, in a fleet, the fleet no longer
+// allows the send. Authorize passed the send on an earlier read, and
+// something since changed; schedule it again with NextSlot or NextSlotFor,
+// and Authorize gives the exact reason.
 var ErrNotNow = errors.New("send must wait")
 
 // unresolvedAfter is how long an intent may stay open before Unresolved
@@ -37,17 +40,38 @@ type LedgerEntry struct {
 
 // Begin records the intent to send s just before it goes out, records
 // send.attempted, and returns the ledger row's id. A message whose earlier
-// send failed reuses that row. A message whose send succeeded or has an
-// unknown outcome gets ErrAlreadySent. Otherwise, when today's cap is full or
-// another send on the channel and action began under 90 seconds ago, Begin
-// writes nothing and returns ErrNotNow. In a fleet it first asks the fleet
-// again, and returns ErrNotNow unless the fleet still allows the send.
+// send failed reuses that row, from the mailbox s now names. A message whose
+// send succeeded or has an unknown outcome gets ErrAlreadySent. Otherwise,
+// when today's cap is full or another send on the channel and action began
+// under 90 seconds ago, Begin writes nothing and returns ErrNotNow; with a
+// pool those count the mailbox's own sends, the server-wide ramp is checked
+// again, and a mailbox paused since Authorize gets ErrNotNow too. In a fleet
+// it first asks the fleet again, and returns ErrNotNow unless the fleet
+// still allows the send. A preflight test has no ledger row: see beginTest.
 func (g *Guard) Begin(ctx context.Context, s Send) (int64, error) {
-	if err := g.recheckFleet(ctx, s); err != nil {
+	id, err := g.begin(ctx, s)
+	if err != nil {
 		return 0, fmt.Errorf("beginning the send of message %d: %w", s.MessageID, err)
 	}
+	return id, nil
+}
+
+func (g *Guard) begin(ctx context.Context, s Send) (int64, error) {
+	sd, err := g.senderOf(ctx, s)
+	if err != nil {
+		return 0, err
+	}
+	if sd.mailbox != nil && sd.mailbox.Status != "ok" {
+		return 0, fmt.Errorf("%w: %s is paused", ErrNotNow, sd)
+	}
+	if s.Action == actionPreflightTest {
+		return g.beginTest(ctx, sd, s)
+	}
+	if err := g.recheckFleet(ctx, s); err != nil {
+		return 0, err
+	}
 	var id int64
-	err := store.InTx(ctx, g.db, func(tx *sql.Tx) error {
+	err = store.InTx(ctx, g.db, func(tx *sql.Tx) error {
 		var failedAt sql.NullInt64
 		err := tx.QueryRowContext(ctx, `SELECT id, failed_at FROM send_ledger WHERE message_id = ?`, s.MessageID).
 			Scan(&id, &failedAt)
@@ -59,12 +83,14 @@ func (g *Guard) Begin(ctx context.Context, s Send) (int64, error) {
 			return ErrAlreadySent
 		}
 		now := g.clock.Now()
-		if err := recheckLimits(ctx, tx, g.settings.WithTx(tx), s, now); err != nil {
+		if err := recheckLimits(ctx, tx, g.settings.WithTx(tx), sd, s.Action, now); err != nil {
 			return err
 		}
 		if found {
-			_, err = tx.ExecContext(ctx,
-				`UPDATE send_ledger SET intent_at = ?, failed_at = NULL, fail_reason = '' WHERE id = ?`, store.Ms(now), id)
+			// A failed first step may move to another mailbox, so the retry
+			// counts against the one it now goes from.
+			_, err = tx.ExecContext(ctx, `UPDATE send_ledger SET intent_at = ?, failed_at = NULL, fail_reason = '',
+				mailbox_id = COALESCE(?, mailbox_id) WHERE id = ?`, store.Ms(now), nullID(s.MailboxID), id)
 		} else {
 			id, err = insertIntent(ctx, tx, s, store.Ms(now))
 		}
@@ -75,16 +101,14 @@ func (g *Guard) Begin(ctx context.Context, s Send) (int64, error) {
 			LeadID: s.LeadID, Detail: map[string]any{"message_id": s.MessageID, "action": s.Action}})
 		return err
 	})
-	if err != nil {
-		return 0, fmt.Errorf("beginning the send of message %d: %w", s.MessageID, err)
-	}
-	return id, nil
+	return id, err
 }
 
 func insertIntent(ctx context.Context, tx *sql.Tx, s Send, nowMs int64) (int64, error) {
 	res, err := tx.ExecContext(ctx, `INSERT INTO send_ledger
-		(message_id, channel, action, to_addr, intent_at, external_id, fail_reason) VALUES (?, ?, ?, ?, ?, '', '')`,
-		s.MessageID, s.Channel, s.Action, s.To, nowMs)
+		(message_id, channel, action, to_addr, intent_at, external_id, fail_reason, mailbox_id)
+		VALUES (?, ?, ?, ?, ?, '', '', ?)`,
+		s.MessageID, s.Channel, s.Action, s.To, nowMs, nullID(s.MailboxID))
 	if err != nil {
 		return 0, err
 	}
@@ -94,10 +118,15 @@ func insertIntent(ctx context.Context, tx *sql.Tx, s Send, nowMs int64) (int64, 
 // Confirm records that the send in ledger row ledgerID went out, with the
 // channel's id for it, and records send.succeeded. It also notes the
 // channel's last success and, on the first confirmed email, starts the email
-// ramp. The row must be open: neither confirmed nor failed. In a fleet, an
-// email then claims its address and the lead's business with the fleet,
-// after the commit, so a claim the fleet misses never undoes the send.
+// ramp, and on its mailbox's first confirmed send, that mailbox's ramp. The
+// row must be open: neither confirmed nor failed. In a fleet, an email then
+// claims its address and the lead's business with the fleet, after the
+// commit, so a claim the fleet misses never undoes the send. A negative
+// ledgerID is a preflight test's, as Begin returned it: see resolveTest.
 func (g *Guard) Confirm(ctx context.Context, ledgerID int64, externalID string) error {
+	if ledgerID < 0 {
+		return g.resolveTest(ctx, -ledgerID, actionlog.Entry{Type: actionlog.SendSucceeded})
+	}
 	var row ledgerRow
 	var now time.Time
 	err := store.InTx(ctx, g.db, func(tx *sql.Tx) error {
@@ -120,6 +149,11 @@ func (g *Guard) Confirm(ctx context.Context, ledgerID int64, externalID string) 
 		// The ramp paces email first contacts, so only an email starts it.
 		if row.channel == "email" {
 			if err := startRamp(ctx, g.settings.WithTx(tx), now); err != nil {
+				return err
+			}
+		}
+		if row.mailboxID != 0 {
+			if err := startMailboxRamp(ctx, tx, row.mailboxID, now); err != nil {
 				return err
 			}
 		}
@@ -148,8 +182,13 @@ func startRamp(ctx context.Context, s *settings.Store, now time.Time) error {
 
 // Fail records that the send in ledger row ledgerID did not go out, with the
 // reason, and records send.failed. Begin may then reuse the row for another
-// attempt. The row must be open: neither confirmed nor failed.
+// attempt. The row must be open: neither confirmed nor failed. A negative
+// ledgerID is a preflight test's, as Begin returned it: see resolveTest.
 func (g *Guard) Fail(ctx context.Context, ledgerID int64, reason string) error {
+	if ledgerID < 0 {
+		return g.resolveTest(ctx, -ledgerID,
+			actionlog.Entry{Type: actionlog.SendFailed, Result: actionlog.ResultFailed, Reason: reason})
+	}
 	err := store.InTx(ctx, g.db, func(tx *sql.Tx) error {
 		row, err := openRow(ctx, tx, ledgerID)
 		if err != nil {
@@ -175,17 +214,18 @@ func (g *Guard) Fail(ctx context.Context, ledgerID int64, reason string) error {
 // comes from the message, so their actions appear on the lead's timeline;
 // to and the lead's website domain are what Confirm claims with the fleet.
 type ledgerRow struct {
-	channel, action, to, domain string
-	messageID, leadID           int64
+	channel, action, to, domain  string
+	messageID, leadID, mailboxID int64 // mailboxID is 0 for a send from no mailbox
 }
 
 // openRow returns ledger row ledgerID if it is neither confirmed nor failed.
 func openRow(ctx context.Context, tx *sql.Tx, ledgerID int64) (ledgerRow, error) {
 	var r ledgerRow
-	err := tx.QueryRowContext(ctx, `SELECT l.channel, l.action, l.to_addr, ld.domain, l.message_id, m.lead_id
+	err := tx.QueryRowContext(ctx, `SELECT l.channel, l.action, l.to_addr, ld.domain, l.message_id, m.lead_id,
+			COALESCE(l.mailbox_id, 0)
 		FROM send_ledger l JOIN messages m ON m.id = l.message_id JOIN leads ld ON ld.id = m.lead_id
 		WHERE l.id = ? AND l.confirmed_at IS NULL AND l.failed_at IS NULL`, ledgerID).
-		Scan(&r.channel, &r.action, &r.to, &r.domain, &r.messageID, &r.leadID)
+		Scan(&r.channel, &r.action, &r.to, &r.domain, &r.messageID, &r.leadID, &r.mailboxID)
 	if err != nil {
 		return ledgerRow{}, fmt.Errorf("reading open ledger row %d: %w", ledgerID, err)
 	}

@@ -11,8 +11,10 @@ import (
 	"github.com/riyanhossain/clientoutreach/internal/leads"
 	"github.com/riyanhossain/clientoutreach/internal/message"
 	"github.com/riyanhossain/clientoutreach/internal/notify"
+	"github.com/riyanhossain/clientoutreach/internal/pool"
 	"github.com/riyanhossain/clientoutreach/internal/safety"
 	"github.com/riyanhossain/clientoutreach/internal/settings"
+	"github.com/riyanhossain/clientoutreach/internal/store"
 	"github.com/riyanhossain/clientoutreach/internal/store/storetest"
 )
 
@@ -36,6 +38,7 @@ type env struct {
 	notify   *notify.Notifier
 	leads    *leads.Service
 	messages *message.Store
+	pool     *pool.Service
 	guard    *safety.Guard
 }
 
@@ -56,7 +59,7 @@ func newEnvAt(t *testing.T, now time.Time, opts ...safety.Option) env {
 	l := actionlog.New(db, c)
 	n := notify.New(db, c, notify.WithRunner(func(string, ...string) error { return nil }))
 	e := env{db: db, clock: c, settings: st, log: l, notify: n, leads: leads.New(db, l, c),
-		messages: message.New(db, c), guard: safety.New(db, st, l, n, c, opts...)}
+		messages: message.New(db, c), pool: pool.New(db, st, l, n, c), guard: safety.New(db, st, l, n, c, opts...)}
 	e.set(t, "working_hours", settings.WorkingHours{Timezone: "UTC", StartHour: 9, EndHour: 17,
 		Weekdays: []time.Weekday{time.Monday, time.Tuesday, time.Wednesday, time.Thursday, time.Friday}})
 	if err := st.SeedCountries(t.Context()); err != nil {
@@ -64,6 +67,77 @@ func newEnvAt(t *testing.T, now time.Time, opts ...safety.Option) env {
 	}
 	e.resume(t, "email")
 	return e
+}
+
+// newPoolEnv returns an env whose guard counts email per mailbox of the
+// env's pool, with the owner's mail server set so own_server mailboxes can
+// join.
+func newPoolEnv(t *testing.T, opts ...safety.Option) env {
+	t.Helper()
+	return newPoolEnvAt(t, t0, opts...)
+}
+
+func newPoolEnvAt(t *testing.T, now time.Time, opts ...safety.Option) env {
+	t.Helper()
+	e := newEnvAt(t, now)
+	e.guard = safety.New(e.db, e.settings, e.log, e.notify, e.clock, append(opts, safety.WithPool(e.pool))...)
+	e.set(t, "mail_server", settings.MailServer{Host: "mail.example.com", IPv4: "192.0.2.10"})
+	return e
+}
+
+// addMailbox adds address to the pool as a way mailbox with capPerDay, or
+// the way's default when it is 0, and returns its id. Its ramp has not
+// started.
+func (e env) addMailbox(t *testing.T, way, address string, capPerDay int) int64 {
+	t.Helper()
+	id, err := e.pool.Add(t.Context(), pool.Mailbox{Way: way, Address: address, Login: address,
+		IMAPAddr: "imap.example.com:993", SMTPAddr: "smtp.example.com:587", CapPerDay: capPerDay})
+	if err != nil {
+		t.Fatalf("adding mailbox %s: %v", address, err)
+	}
+	return id
+}
+
+// setRampStart makes mailbox id's ramp start at when, as its first confirmed
+// send would.
+func (e env) setRampStart(t *testing.T, id int64, when time.Time) {
+	t.Helper()
+	_, err := e.db.ExecContext(t.Context(), `UPDATE mailboxes SET ramp_started_at = ? WHERE id = ?`, store.Ms(when), id)
+	if err != nil {
+		t.Fatalf("setting the ramp start of mailbox %d: %v", id, err)
+	}
+}
+
+// passPreflight records that domain passed its DNS check and that the owner
+// confirmed its test message arrived, which makes its own_server mailboxes
+// Ready.
+func (e env) passPreflight(t *testing.T, domain string) {
+	t.Helper()
+	now := store.Ms(e.clock.Now())
+	_, err := e.db.ExecContext(t.Context(), `INSERT INTO mail_domains
+		(domain, dkim_selector, checked_at, dns_ok, result_json, test_sent_at, test_passed_at)
+		VALUES (?, 'outreach', ?, 1, '{}', ?, ?)`, domain, now, now, now)
+	if err != nil {
+		t.Fatalf("passing the preflight of %s: %v", domain, err)
+	}
+}
+
+func (e env) mailbox(t *testing.T, id int64) pool.Mailbox {
+	t.Helper()
+	m, err := e.pool.Get(t.Context(), id)
+	if err != nil {
+		t.Fatalf("Get(%d): %v", id, err)
+	}
+	return m
+}
+
+// mailSend is e.send of an email to the published address `to` from mailbox
+// mailboxID.
+func (e env) mailSend(t *testing.T, l leads.Lead, mailboxID int64, action string) safety.Send {
+	t.Helper()
+	s := e.send(t, l, "email", action, to)
+	s.MailboxID = mailboxID
+	return s
 }
 
 func (e env) set(t *testing.T, key string, value any) {

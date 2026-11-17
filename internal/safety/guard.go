@@ -17,14 +17,19 @@ import (
 	"github.com/riyanhossain/clientoutreach/internal/clock"
 	"github.com/riyanhossain/clientoutreach/internal/leads"
 	"github.com/riyanhossain/clientoutreach/internal/notify"
+	"github.com/riyanhossain/clientoutreach/internal/pool"
 	"github.com/riyanhossain/clientoutreach/internal/settings"
 )
 
 // Reasons Authorize refuses a send for, in the order it checks them. The
-// three fleet reasons come only from a guard built WithFleet.
+// three fleet reasons come only from a guard built WithFleet, and the
+// mailbox, preflight and server reasons only from one built WithPool.
 const (
 	reasonPaused             = "paused"
 	reasonChannelStopped     = "channel_stopped"
+	reasonMailboxPaused      = "mailbox_paused"    // its mailbox is paused or removed; only the owner resumes it
+	reasonMailboxNotReady    = "mailbox_not_ready" // an own_server mailbox whose domain has not passed its preflight
+	reasonPreflightToLead    = "preflight_to_lead" // a preflight test to a lead's address or domain
 	reasonSuppressed         = "suppressed"
 	reasonSuppressedPossible = "suppressed_possible"
 	reasonFleetSuppressed    = "fleet_suppressed"  // on the fleet's shared do-not-contact list
@@ -33,14 +38,18 @@ const (
 	reasonCountryUnknown     = "country_unknown"
 	reasonCountryMode        = "country_mode"
 	reasonCapReached         = "cap_reached"
+	reasonServerCap          = "server_cap" // own_server first contacts reached the server-wide ramp today
 	reasonOutsideHours       = "outside_hours"
 )
 
 // Send is a message about to go out: To is the address or handle on Channel,
-// and Action is first_contact, follow_up or reply.
+// and Action is first_contact, follow_up or reply. With a pool, an email
+// names the mailbox it goes from. Action preflight_test is the owner's test
+// of a mailbox: it has no lead and no message, so LeadID and MessageID are 0.
 type Send struct {
 	Channel, Action   string
 	LeadID, MessageID int64
+	MailboxID         int64 // 0 when the guard has no pool or the channel is not email
 	To                string
 }
 
@@ -62,6 +71,7 @@ type Guard struct {
 	clock    clock.Clock
 	random   func() float64 // in [0, 1), for NextSlot's gap factor
 	fleet    Fleet          // nil when the bot runs alone
+	pool     *pool.Service  // nil when email is counted per channel, as in version 1
 }
 
 // Option changes how a Guard is built.
@@ -85,10 +95,13 @@ func New(db *sql.DB, s *settings.Store, l *actionlog.Log, n *notify.Notifier, c 
 }
 
 // Authorize decides whether s may go out now. It checks, in order: the global
-// pause; the channel's state; the do-not-contact list; in a fleet, the
-// fleet's answer; for email, the lead's country and that country's email
-// mode; today's cap; and working hours. The first check that fails refuses
-// the send and records send.blocked with its reason; a possible
+// pause; the channel's state; with a pool, that the email's mailbox is
+// neither paused nor removed and is Ready; the do-not-contact list; in a
+// fleet, the fleet's answer; for email, the lead's country and that
+// country's email mode; today's cap; with a pool, the server-wide ramp for
+// own_server first contacts; and working hours. A preflight test takes
+// testReason's checks after the mailbox's. The first check that fails
+// refuses the send and records send.blocked with its reason; a possible
 // do-not-contact match also raises a needs_review alert. An error means the
 // checks did not finish, and the send must not go out.
 func (g *Guard) Authorize(ctx context.Context, s Send) (Decision, error) {
@@ -127,11 +140,22 @@ func (g *Guard) check(ctx context.Context, s Send) (string, time.Time, error) {
 	if state.Status != statusOK {
 		return reasonChannelStopped, time.Time{}, nil
 	}
+	sd, err := g.senderOf(ctx, s)
+	if err != nil {
+		return "", time.Time{}, err
+	}
+	reason, err := g.mailboxReason(ctx, sd, s.Action)
+	if err != nil || reason != "" {
+		return reason, time.Time{}, err
+	}
+	if s.Action == actionPreflightTest {
+		return g.testReason(ctx, sd, s)
+	}
 	l, err := g.lead(ctx, s.LeadID)
 	if err != nil {
 		return "", time.Time{}, err
 	}
-	reason, err := g.suppressionReason(ctx, l, s.To)
+	reason, err = g.suppressionReason(ctx, l, s.To)
 	if err != nil || reason != "" {
 		return reason, time.Time{}, err
 	}
@@ -145,7 +169,7 @@ func (g *Guard) check(ctx context.Context, s Send) (string, time.Time, error) {
 			return reason, time.Time{}, err
 		}
 	}
-	return g.limitReason(ctx, s)
+	return g.limitReason(ctx, sd, s.Action)
 }
 
 // leadInfo is what the checks need to know about a lead.

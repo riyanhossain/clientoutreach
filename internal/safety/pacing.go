@@ -20,14 +20,29 @@ const minGap = 90 * time.Second
 // today's cap, times a random factor from 0.6 to 1.4, and never under 90
 // seconds, so sends spread across the day at irregular intervals. Outside
 // working hours, with no cap left today, or when the gap runs past the end of
-// today's window, it returns the start of the next working window.
+// today's window, it returns the start of the next working window. It counts
+// every send on channel, as in version 1, even with a pool.
 func (g *Guard) NextSlot(ctx context.Context, channel, action string) (time.Time, error) {
+	return g.nextSlot(ctx, sender{channel: channel}, action)
+}
+
+// NextSlotFor is NextSlot for mailbox id of the pool: it counts only that
+// mailbox's sends, against its own cap.
+func (g *Guard) NextSlotFor(ctx context.Context, id int64, action string) (time.Time, error) {
+	sd, err := g.mailboxSender(ctx, id)
+	if err != nil {
+		return time.Time{}, err
+	}
+	return g.nextSlot(ctx, sd, action)
+}
+
+func (g *Guard) nextSlot(ctx context.Context, sd sender, action string) (time.Time, error) {
 	h, err := loadHours(ctx, g.settings)
 	if err != nil {
 		return time.Time{}, err
 	}
 	now := g.clock.Now()
-	used, limit, err := usage(ctx, g.db, g.settings, channel, action, h, now)
+	used, limit, err := usage(ctx, g.db, g.settings, sd, action, h, now)
 	if err != nil {
 		return time.Time{}, err
 	}
@@ -37,7 +52,7 @@ func (g *Guard) NextSlot(ctx context.Context, channel, action string) (time.Time
 	if !h.contains(now) {
 		return h.nextStart(now)
 	}
-	last, err := g.lastSend(ctx, channel, action)
+	last, err := g.lastSend(ctx, sd, action)
 	if err != nil {
 		return time.Time{}, err
 	}
@@ -54,14 +69,15 @@ func (g *Guard) NextSlot(ctx context.Context, channel, action string) (time.Time
 	return slot, nil
 }
 
-// lastSend returns when the latest send for channel and action that did not
-// fail was begun, or the zero time when there is none.
-func (g *Guard) lastSend(ctx context.Context, channel, action string) (time.Time, error) {
+// lastSend returns when sd's latest send of action that did not fail was
+// begun, or the zero time when there is none.
+func (g *Guard) lastSend(ctx context.Context, sd sender, action string) (time.Time, error) {
+	cond, arg := sd.rows()
 	var last sql.NullInt64
 	err := g.db.QueryRowContext(ctx, `SELECT MAX(intent_at) FROM send_ledger
-		WHERE channel = ? AND action = ? AND failed_at IS NULL`, channel, action).Scan(&last)
+		WHERE `+cond+` AND action = ? AND failed_at IS NULL`, arg, action).Scan(&last)
 	if err != nil {
-		return time.Time{}, fmt.Errorf("reading the last %s/%s send: %w", channel, action, err)
+		return time.Time{}, fmt.Errorf("reading the last %s/%s send: %w", sd, action, err)
 	}
 	return store.FromMs(last.Int64), nil
 }
