@@ -243,10 +243,7 @@ func TestRefreshReadsSevenDaysBackFirstThenFromTheCursorLessOneDay(t *testing.T)
 		t.Error("a message from eight days ago was read on the first run")
 	}
 	e.stored(t, "recent@acme.example.com")
-	var cursor time.Time
-	if err := e.settings.Get(t.Context(), "inbox_cursor_at", &cursor); err != nil {
-		t.Fatalf("reading cursor: %v", err)
-	}
+	cursor := e.mailbox(t, 1).InboxCursorAt
 	if want := t0.Add(-6 * 24 * time.Hour); !cursor.Equal(want) {
 		t.Errorf("inbox_cursor_at = %v, want %v (the newest message read)", cursor, want)
 	}
