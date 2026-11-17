@@ -395,7 +395,7 @@ Instance migration `0002`, the only R3 instance migration:
 - **`email_ramp`** applies per mailbox: from 5 a day, reaching the mailbox's `cap_per_day` over 21 days (PRD-v2 §9.1).
 - **`cap_per_day` defaults by way:** `gmail` 20, `other` 20, `own_server` 30. The owner may change it on screen, between 1 and 50.
 - **Follow-up and reply caps** in `caps` apply per mailbox. **The `caps` email first-contact value no longer applies to a mailbox:** each mailbox's `cap_per_day` and its ramp do.
-- **Old keys:** `mailbox`, `ramp_started_at` and `inbox_cursor_at` are read only by `pool.Adopt`, which creates mailbox 1 from them once.
+- **Old keys:** `mailbox`, `ramp_started_at` and `inbox_cursor_at` are read only by `pool.Adopt`, which creates mailbox 1 from them once. From CO-061 on, no screen writes the `mailbox` setting. A new password for a mailbox already in the pool replaces the kept one only after that mailbox's test passes.
 
 ### 13.2 Exported names
 
@@ -423,6 +423,9 @@ func (c *Checker) Blocklists(ctx, ipv4 string) ([]Listing, error)
 // safety:  Send.MailboxID; WithPool(p); MailboxCap(ctx, id, action, at); NextSlotFor(ctx, id, action); action "preflight_test"
 // channel: Outbound.MailboxID; Inbound.MailboxID, Inbound.Refused, Inbound.RefusedIPs
 // email:   Config.Pool; FetchMailbox(ctx, id, since)   // a preflight test is an ordinary Outbound with MailboxID
+//          HealthMailbox(ctx, id) channel.Health; Health covers the pool when Config.Pool is set (ok while any sendable mailbox signs in) (CO-061)
+// fleetclient: Summary.NeedsYou.SpotChecks int; paused mailboxes come from Summary.Senders.Paused (CO-061)
+// web (instance): Deps.Pool *pool.Service, Deps.Sequences *sequence.Runner (CO-061)
 // sequence: (*Runner).SendPreflightTest(ctx, mailboxID, to) // runs Authorize(preflight_test) -> Begin -> Send -> Confirm (invariant 1)
 // approval: SetTrust(ctx, campaignID, level, cause); ReviewAll(ctx, cause); Trust(ctx, campaignID) (level string, streak int, err error); Item.FactsMatched
 ```
