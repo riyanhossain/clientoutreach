@@ -1,10 +1,14 @@
 package campaign_test
 
 import (
+	"database/sql"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/riyanhossain/clientoutreach/internal/actionlog"
 	"github.com/riyanhossain/clientoutreach/internal/campaign"
+	"github.com/riyanhossain/clientoutreach/internal/store"
 )
 
 func TestSaveValidation(t *testing.T) {
@@ -115,5 +119,62 @@ func TestSaveUpdatesCampaignAndDeactivatesDroppedVariants(t *testing.T) {
 	list, err := e.svc.List(t.Context())
 	if err != nil || len(list) != 1 {
 		t.Fatalf("List = %+v, %v; want the one campaign", list, err)
+	}
+}
+
+func TestStepChangeReturnsToReviewAll(t *testing.T) {
+	tests := []struct {
+		name     string
+		steps    []campaign.Step
+		variants []campaign.Variant
+		want     string
+	}{
+		{name: "same steps and variants", want: "trusted"},
+		{name: "a step's brief", steps: []campaign.Step{{StepNo: 1, Brief: "A different opening."}},
+			want: "review_all"},
+		{name: "a variant's brief", variants: []campaign.Variant{{Name: "default", Brief: "Lead with speed.",
+			Active: true}}, want: "review_all"},
+		{name: "a new variant", variants: []campaign.Variant{{Name: "default", Active: true},
+			{Name: "speed", Active: true}}, want: "review_all"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			e := newEnv(t)
+			saved := e.campaign(t, validCampaign("Dentists"))
+			e.exec(t, `UPDATE campaigns SET trust = 'trusted' WHERE id = ?`, saved.ID)
+			e.clock.Advance(time.Hour)
+			saved.DailyCap = 10
+
+			if _, err := e.svc.Save(t.Context(), saved, tt.steps, tt.variants); err != nil {
+				t.Fatalf("Save: %v", err)
+			}
+
+			var trust string
+			var since sql.NullInt64
+			if err := e.db.QueryRowContext(t.Context(), `SELECT trust, trust_since_at FROM campaigns WHERE id = ?`,
+				saved.ID).Scan(&trust, &since); err != nil {
+				t.Fatalf("reading trust: %v", err)
+			}
+			es, err := e.log.List(t.Context(), actionlog.Filter{Types: []string{actionlog.CampaignTrustChanged}})
+			if err != nil {
+				t.Fatalf("listing actions: %v", err)
+			}
+			if trust != tt.want {
+				t.Fatalf("trust = %s, want %s", trust, tt.want)
+			}
+			if tt.want == "trusted" {
+				if since.Valid || len(es) != 0 {
+					t.Errorf("trust_since_at = %v and %d campaign.trust_changed actions, want neither", since, len(es))
+				}
+				return
+			}
+			if want := store.Ms(t0.Add(time.Hour)); since.Int64 != want {
+				t.Errorf("trust_since_at = %v, want %d", since, want)
+			}
+			if len(es) != 1 || es[0].CampaignID != saved.ID || es[0].Detail["from"] != "trusted" ||
+				es[0].Detail["to"] != "review_all" || es[0].Detail["cause"] != "steps_changed" {
+				t.Errorf("campaign.trust_changed actions = %+v, want one from trusted to review_all for steps_changed", es)
+			}
+		})
 	}
 }

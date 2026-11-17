@@ -330,14 +330,14 @@ func TestSubmitTxSeesDraftsInsertedInTheSameTransaction(t *testing.T) {
 
 func TestSubmitTxRollsBackWithTheCallersTransaction(t *testing.T) {
 	f := newFixture(t)
-	if err := f.settings.Set(t.Context(), "auto_mode", map[string]bool{"email/first_contact": true}); err != nil {
-		t.Fatalf("Set: %v", err)
-	}
+	f.setTrusted(t, f.campaignID)
 	id := f.draft(t, 1, "Body.")
 	callerErr := errors.New("caller failed after submitting")
+	it := f.sequenceItem()
+	it.FactsMatched = true
 
 	err := store.InTx(t.Context(), f.db, func(tx *sql.Tx) error {
-		if _, err := f.svc.SubmitTx(t.Context(), tx, f.sequenceItem(), []int64{id}); err != nil {
+		if _, err := f.svc.SubmitTx(t.Context(), tx, it, []int64{id}); err != nil {
 			return err
 		}
 		return callerErr
