@@ -43,6 +43,10 @@ x-bot-env: &bot-env
 services:
   fleet:
     <<: *app
+    # Fixed like the bots': the sampler stores readings under the name Docker
+    # reports, and the main screen reads the fleet's row as "fleet". Compose's
+    # default would be outreach-fleet-1.
+    container_name: fleet
     command: [fleet]
     environment:
       <<: *env

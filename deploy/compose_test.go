@@ -21,13 +21,14 @@ type composeConfig struct {
 }
 
 type service struct {
-	Privileged  bool              `json:"privileged"`
-	CapAdd      []string          `json:"cap_add"`
-	Labels      map[string]string `json:"labels"`
-	Ports       []port            `json:"ports"`
-	Volumes     []volume          `json:"volumes"`
-	Networks    map[string]any    `json:"networks"`
-	Environment map[string]string `json:"environment"`
+	ContainerName string            `json:"container_name"`
+	Privileged    bool              `json:"privileged"`
+	CapAdd        []string          `json:"cap_add"`
+	Labels        map[string]string `json:"labels"`
+	Ports         []port            `json:"ports"`
+	Volumes       []volume          `json:"volumes"`
+	Networks      map[string]any    `json:"networks"`
+	Environment   map[string]string `json:"environment"`
 }
 
 type port struct {
@@ -150,6 +151,17 @@ func TestComposePublishesOnlyLoopback(t *testing.T) {
 		if _, ok := cfg.Services[name]; !ok {
 			t.Errorf("service %s is missing", name)
 		}
+	}
+}
+
+// The fleet screen looks its own container up as "fleet", and the sampler
+// stores readings under the name Docker reports. Without container_name
+// Compose reports outreach-fleet-1, and the fleet's row has no reading.
+func TestComposeGivesTheFleetAFixedContainerName(t *testing.T) {
+	cfg := loadCompose(t)
+
+	if got := cfg.Services["fleet"].ContainerName; got != "fleet" {
+		t.Errorf("the fleet's container_name is %q, want %q", got, "fleet")
 	}
 }
 
