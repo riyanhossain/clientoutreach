@@ -5,11 +5,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/riyanhossain/clientoutreach/internal/channel/email"
 	"github.com/riyanhossain/clientoutreach/internal/fleetclient"
 	"github.com/riyanhossain/clientoutreach/internal/message"
 	"github.com/riyanhossain/clientoutreach/internal/safety"
-	"github.com/riyanhossain/clientoutreach/internal/sequence"
 )
 
 // fleetAnswer is a fleet that gives every call the same answer, or err.
@@ -31,11 +29,7 @@ func (f fleetAnswer) Claim(context.Context, fleetclient.Claim) (fleetclient.Chec
 // joinFleet rebuilds e's guard and runner so the guard asks f before every
 // send.
 func (e *env) joinFleet(f safety.Fleet) {
-	e.guard = safety.New(e.db, e.settings, e.log, e.notify, e.clock, safety.WithFleet(f))
-	cfg := e.mail.Config
-	cfg.Clock = e.clock
-	e.runner = sequence.New(e.db, e.settings, e.messages, e.campaigns, e.leads, e.guard, email.New(cfg), e.jobs,
-		e.notify, e.log, e.clock, e.refresher)
+	e.build(safety.WithFleet(f))
 }
 
 func TestFleetSuppressedStopsTheEnrollment(t *testing.T) {

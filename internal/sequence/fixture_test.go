@@ -20,7 +20,9 @@ import (
 	"github.com/riyanhossain/clientoutreach/internal/leads"
 	"github.com/riyanhossain/clientoutreach/internal/message"
 	"github.com/riyanhossain/clientoutreach/internal/notify"
+	"github.com/riyanhossain/clientoutreach/internal/pool"
 	"github.com/riyanhossain/clientoutreach/internal/safety"
+	"github.com/riyanhossain/clientoutreach/internal/secrets"
 	"github.com/riyanhossain/clientoutreach/internal/sequence"
 	"github.com/riyanhossain/clientoutreach/internal/settings"
 	"github.com/riyanhossain/clientoutreach/internal/store"
@@ -35,16 +37,19 @@ func at(day, hour, minute int) time.Time {
 	return time.Date(2026, time.November, day, hour, minute, 0, 0, time.UTC)
 }
 
-// fakeRefresher stands in for the inbox. Each Refresh runs onRefresh, as
-// processing a newly read reply would, then returns err.
+// fakeRefresher stands in for the inbox. Each RefreshMailbox notes the
+// mailbox, runs onRefresh, as processing a newly read reply would, then
+// returns err.
 type fakeRefresher struct {
 	calls     int
+	mailboxes []int64 // the mailbox each call read, in order
 	err       error
 	onRefresh func()
 }
 
-func (f *fakeRefresher) Refresh(context.Context) error {
+func (f *fakeRefresher) RefreshMailbox(_ context.Context, id int64) error {
 	f.calls++
+	f.mailboxes = append(f.mailboxes, id)
 	if f.onRefresh != nil {
 		f.onRefresh()
 	}
@@ -52,7 +57,7 @@ func (f *fakeRefresher) Refresh(context.Context) error {
 }
 
 // env is a sequence runner over a fresh database, with the real packages
-// around it, an email channel pointed at fake servers, and a fake inbox.
+// around it, a pool whose mailboxes are on fake servers, and a fake inbox.
 type env struct {
 	db         *sql.DB
 	clock      *clock.Fake
@@ -61,6 +66,8 @@ type env struct {
 	notify     *notify.Notifier
 	leads      *leads.Service
 	messages   *message.Store
+	pool       *pool.Service
+	secrets    *secrets.Store
 	guard      *safety.Guard
 	campaigns  *campaign.Service
 	jobs       *jobs.Queue
@@ -79,8 +86,9 @@ func newEnv(t *testing.T) *env {
 
 // newEnvAt returns an env whose clock starts at now, with working hours
 // 09:00–17:00 UTC Monday to Friday, the countries seeded, the email channel
-// on, both handlers and the five-minute tick registered on the queue, and an
-// active three-step campaign (days 0, 4 and 10).
+// on, a pool of one (mailbox 1, the fake servers' first mailbox), both
+// handlers and the five-minute tick registered on the queue, and an active
+// three-step campaign (days 0, 4 and 10).
 func newEnvAt(t *testing.T, now time.Time) *env {
 	t.Helper()
 	db := storetest.New(t)
@@ -88,25 +96,27 @@ func newEnvAt(t *testing.T, now time.Time) *env {
 	st := settings.New(db)
 	l := actionlog.New(db, c)
 	n := notify.New(db, c, notify.WithRunner(func(string, ...string) error { return nil }))
-	ld := leads.New(db, l, c)
-	g := safety.New(db, st, l, n, c, safety.WithRand(rand.New(rand.NewPCG(1, 2))))
-	mail := emailtest.NewServers(t)
-	cfg := mail.Config
-	cfg.Clock = c
-	e := &env{db: db, clock: c, settings: st, log: l, notify: n, leads: ld, messages: message.New(db, c),
-		guard: g, campaigns: campaign.New(db, st, ld, g, l, c), jobs: jobs.New(db, c, l), mail: mail,
-		refresher: &fakeRefresher{}}
-	e.runner = sequence.New(db, st, e.messages, e.campaigns, ld, g, email.New(cfg), e.jobs, n, l, c, e.refresher)
+	sec, err := secrets.Open(t.TempDir())
+	if err != nil {
+		t.Fatalf("opening the secrets store: %v", err)
+	}
+	e := &env{db: db, clock: c, settings: st, log: l, notify: n, leads: leads.New(db, l, c),
+		messages: message.New(db, c), pool: pool.New(db, st, l, n, c), secrets: sec, jobs: jobs.New(db, c, l),
+		mail: emailtest.NewServers(t), refresher: &fakeRefresher{}}
+	e.build()
 	e.jobs.Register("sequence.tick", e.runner.HandleTick)
 	e.jobs.Register("message.send", e.runner.HandleSend)
 	e.jobs.Schedule("sequence.tick", "sequence.tick", 5*time.Minute)
 
 	ctx := t.Context()
+	if id := e.addMailbox(t, e.mail.Config); id != 1 {
+		t.Fatalf("the first mailbox has id %d, want 1", id)
+	}
 	if err := st.SeedCountries(ctx); err != nil {
 		t.Fatalf("seeding countries: %v", err)
 	}
 	e.setWorkingHours(t, "UTC")
-	if err := g.ResumeChannel(ctx, "email"); err != nil {
+	if err := e.guard.ResumeChannel(ctx, "email"); err != nil {
 		t.Fatalf("turning the email channel on: %v", err)
 	}
 	saved, err := e.campaigns.Save(ctx, campaign.Campaign{Name: "Dentists", Segment: "A", Source: "manual",
@@ -120,6 +130,19 @@ func newEnvAt(t *testing.T, now time.Time) *env {
 	}
 	e.campaignID, e.variantID = saved.ID, variants[0].ID
 	return e
+}
+
+// build makes e's guard, counting email per mailbox of e's pool with a
+// seeded gap factor and opts, and the campaigns and runner over it, sending
+// through the fake servers.
+func (e *env) build(opts ...safety.Option) {
+	opts = append(opts, safety.WithRand(rand.New(rand.NewPCG(1, 2))), safety.WithPool(e.pool))
+	e.guard = safety.New(e.db, e.settings, e.log, e.notify, e.clock, opts...)
+	e.campaigns = campaign.New(e.db, e.settings, e.leads, e.guard, e.log, e.clock)
+	cfg := e.mail.Config
+	cfg.Clock, cfg.Pool, cfg.Secrets = e.clock, e.pool, e.secrets
+	e.runner = sequence.New(e.db, e.settings, e.messages, e.campaigns, e.leads, e.guard, email.New(cfg), e.jobs,
+		e.notify, e.log, e.clock, e.refresher, e.pool)
 }
 
 // setWorkingHours sets 09:00–17:00 Monday to Friday in the time zone tz.
@@ -197,17 +220,20 @@ func (e *env) approvedReply(t *testing.T, leadID int64, name, inboundID string) 
 	return id
 }
 
-// schedule puts message id in scheduled at at, as an earlier tick would.
+// schedule puts message id in scheduled at at, as an earlier tick would: on
+// mailbox 1 unless it already has a mailbox.
 func (e *env) schedule(t *testing.T, id int64, at time.Time) {
 	t.Helper()
-	e.exec(t, `UPDATE messages SET status = 'scheduled', scheduled_at = ? WHERE id = ?`, store.Ms(at), id)
+	e.exec(t, `UPDATE messages SET status = 'scheduled', scheduled_at = ?, mailbox_id = COALESCE(mailbox_id, 1)
+		WHERE id = ?`, store.Ms(at), id)
 }
 
-// markSent records message id as sent at at, as an earlier send would.
+// markSent records message id as sent at at, as an earlier send would:
+// from mailbox 1 unless it already has a mailbox.
 func (e *env) markSent(t *testing.T, id int64, at time.Time) {
 	t.Helper()
-	e.exec(t, `UPDATE messages SET status = 'sent', sent_at = ?, external_id = ? WHERE id = ?`,
-		store.Ms(at), fmt.Sprintf("earlier.%d@example.com", id), id)
+	e.exec(t, `UPDATE messages SET status = 'sent', sent_at = ?, external_id = ?,
+		mailbox_id = COALESCE(mailbox_id, 1) WHERE id = ?`, store.Ms(at), fmt.Sprintf("earlier.%d@example.com", id), id)
 }
 
 // tick runs one sequence.tick and fails the test on error.

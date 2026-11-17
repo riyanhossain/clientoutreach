@@ -22,12 +22,13 @@ import (
 // maxFailures is how many definite send failures end a message.
 const maxFailures = 3
 
-// HandleSend runs message.send {message_id}: it re-reads the mailbox and the
-// owner's name, asks the guard, records the intent, sends, and records the
-// outcome. It returns an error only when nothing was sent, such as when the
-// mailbox could not be re-read. Every outcome of the send itself returns nil,
-// because the queue must never retry a send blindly: a definite failure is
-// retried here an hour later, and an unknown outcome is left for the owner.
+// HandleSend runs message.send {message_id}: it re-reads the message's
+// mailbox and the owner's name, asks the guard, records the intent, sends
+// from that mailbox, and records the outcome. It returns an error only when
+// nothing was sent, such as when the mailbox could not be re-read. Every
+// outcome of the send itself returns nil, because the queue must never retry
+// a send blindly: a definite failure is retried here an hour later, and an
+// unknown outcome is left for the owner.
 func (r *Runner) HandleSend(ctx context.Context, payload json.RawMessage) error {
 	var p sendPayload
 	if err := json.Unmarshal(payload, &p); err != nil {
@@ -43,8 +44,8 @@ func (r *Runner) HandleSend(ctx context.Context, payload json.RawMessage) error 
 	if ok, err := r.enrolled(ctx, m); err != nil || !ok {
 		return err
 	}
-	if err := r.refresher.Refresh(ctx); err != nil {
-		return fmt.Errorf("re-reading the mailbox before sending message %d: %w", m.ID, err)
+	if err := r.refresher.RefreshMailbox(ctx, m.MailboxID); err != nil {
+		return fmt.Errorf("re-reading mailbox %d before sending message %d: %w", m.MailboxID, m.ID, err)
 	}
 	// The refresh may have found a reply or the owner's own message, which
 	// stops the enrolment.
@@ -58,7 +59,8 @@ func (r *Runner) HandleSend(ctx context.Context, payload json.RawMessage) error 
 	if err != nil {
 		return fmt.Errorf("reading the owner profile before sending message %d: %w", m.ID, err)
 	}
-	s := safety.Send{Channel: m.Channel, Action: action(m), LeadID: m.LeadID, MessageID: m.ID, To: m.To}
+	s := safety.Send{Channel: m.Channel, Action: action(m), LeadID: m.LeadID, MessageID: m.ID,
+		MailboxID: m.MailboxID, To: m.To}
 	d, err := r.guard.Authorize(ctx, s)
 	if err != nil {
 		return err
@@ -94,11 +96,13 @@ func (r *Runner) enrolled(ctx context.Context, m message.Message) (bool, error) 
 	return en.Status == "active", nil
 }
 
-// refused handles a send the guard refused. A refusal with a retry time
-// waits for it. A do-not-contact match, here or on the fleet's list, a
-// contact another bot holds, or the lead's country ends the enrolment. A
-// global pause or a stopped channel, which the owner lifts, leaves the
-// message scheduled for a later tick.
+// refused handles a send the guard refused. A refusal with a retry time,
+// such as a full cap, the server-wide ramp (server_cap, or the fleet's
+// fleet_server_cap) or the end of working hours, waits for it. A
+// do-not-contact match, here or on the fleet's list, a contact another bot
+// holds, or the lead's country ends the enrolment. A paused or removed
+// mailbox is mailboxPaused's. A global pause or a stopped channel, which the
+// owner lifts, leaves the message scheduled for a later tick.
 func (r *Runner) refused(ctx context.Context, m message.Message, d safety.Decision) error {
 	if !d.RetryAt.IsZero() {
 		return r.setScheduled(ctx, m.ID, message.StatusScheduled, d.RetryAt)
@@ -110,6 +114,8 @@ func (r *Runner) refused(ctx context.Context, m message.Message, d safety.Decisi
 		return r.stop(ctx, m, "fleet_held")
 	case "country_mode", "country_unknown":
 		return r.stop(ctx, m, "country_mode")
+	case "mailbox_paused":
+		return r.mailboxPaused(ctx, m)
 	}
 	return nil
 }
@@ -127,8 +133,8 @@ func (r *Runner) stop(ctx context.Context, m message.Message, reason string) err
 	return nil
 }
 
-// deliver marks m sending and sends it in fromName; the ledger holds its
-// intent as ledgerID.
+// deliver marks m sending and sends it from its mailbox in fromName; the
+// ledger holds its intent as ledgerID.
 func (r *Runner) deliver(ctx context.Context, m message.Message, fromName string, ledgerID int64) error {
 	res, err := r.db.ExecContext(ctx, `UPDATE messages SET status = 'sending' WHERE id = ? AND status = 'scheduled'`, m.ID)
 	if err != nil {
@@ -142,7 +148,8 @@ func (r *Runner) deliver(ctx context.Context, m message.Message, fromName string
 		// A stop cancelled the message after its enrolment was checked.
 		return r.guard.Fail(ctx, ledgerID, "cancelled before sending")
 	}
-	o := channel.Outbound{MessageID: m.ID, To: m.To, Subject: m.Subject, Body: m.Body, FromName: fromName}
+	o := channel.Outbound{MessageID: m.ID, MailboxID: m.MailboxID, To: m.To, Subject: m.Subject, Body: m.Body,
+		FromName: fromName}
 	if m.InReplyTo != "" {
 		o.InReplyTo, o.References = m.InReplyTo, []string{m.InReplyTo}
 	}
@@ -208,14 +215,15 @@ func (r *Runner) lastStep(ctx context.Context, m message.Message) (bool, error) 
 }
 
 // notSent records that the server definitely did not accept m. A rejected
-// login also stops the channel until the owner resumes it. The message tries
-// again an hour later until its third failure ends the enrolment.
+// login also pauses m's mailbox, and only it, until the owner resumes it. The
+// message tries again an hour later until its third failure ends the
+// enrolment.
 func (r *Runner) notSent(ctx context.Context, m message.Message, ledgerID int64, sendErr error) error {
 	if err := r.guard.Fail(ctx, ledgerID, sendErr.Error()); err != nil {
 		return err
 	}
 	if errors.Is(sendErr, email.ErrAuth) {
-		if err := r.guard.StopChannel(ctx, m.Channel, "The mail server rejected the login: "+sendErr.Error()); err != nil {
+		if err := r.pool.Pause(ctx, m.MailboxID, "login_rejected"); err != nil {
 			return err
 		}
 	}
