@@ -26,6 +26,7 @@ import (
 	"github.com/riyanhossain/clientoutreach/internal/llm"
 	"github.com/riyanhossain/clientoutreach/internal/message"
 	"github.com/riyanhossain/clientoutreach/internal/notify"
+	"github.com/riyanhossain/clientoutreach/internal/pool"
 	"github.com/riyanhossain/clientoutreach/internal/safety"
 	"github.com/riyanhossain/clientoutreach/internal/scoring"
 	"github.com/riyanhossain/clientoutreach/internal/secrets"
@@ -93,6 +94,11 @@ func build(ctx context.Context, cfg config.Config, o Options) (a *App, err error
 		a.llm = llm.NewOpenRouter(file.OpenRouterAPIKey, db, a.settings, c, a.log, llm.WithSecrets(sec))
 	}
 	a.notify = notify.New(db, c, o.Notify...)
+	// Version 1's mailbox becomes mailbox 1 before anything can send.
+	mailboxes := pool.New(db, a.settings, a.log, a.notify, c)
+	if err := mailboxes.Adopt(ctx, file); err != nil {
+		return nil, fmt.Errorf("adopting version 1's mailbox: %w", err)
+	}
 	osmSource := osm.New(leads.New(db, a.log, c), a.jobs, c, o.osmOptions()...)
 	a.leads = leads.New(db, a.log, c)
 	fleetOpts, err := fleetOptions()

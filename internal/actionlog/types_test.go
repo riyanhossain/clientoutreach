@@ -29,3 +29,23 @@ func TestEveryArchitectureTypeHasAConstant(t *testing.T) {
 		t.Errorf("actions has %d rows, want %d", n, len(names))
 	}
 }
+
+// The R3 names, copied from architecture-fleet §13.2 as literals for the same
+// reason.
+func TestEveryR3TypeHasAConstant(t *testing.T) {
+	l, db, _ := newLog(t)
+	names := []string{
+		"mailbox.added", "mailbox.removed", "mailbox.paused", "mailbox.resumed",
+		"preflight.checked", "preflight.test_sent", "preflight.test_confirmed", "mailserver.checked",
+		"campaign.trust_changed", "draft.checked",
+	}
+
+	for _, name := range names {
+		if _, err := l.Record(t.Context(), actionlog.Entry{Type: name}); err != nil {
+			t.Errorf("Record(Type %q): %v", name, err)
+		}
+	}
+	if n := countRows(t, db); n != len(names) {
+		t.Errorf("actions has %d rows, want %d", n, len(names))
+	}
+}

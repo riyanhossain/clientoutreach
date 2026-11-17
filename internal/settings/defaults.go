@@ -49,6 +49,8 @@ func lookupKey(key string) (keySpec, bool) {
 		return keySpec{func() any { return new(string) }, `"https://openrouter.ai/api/v1"`}, true
 	case "mailbox":
 		return keySpec{func() any { return new(Mailbox) }, `{}`}, true
+	case "mail_server":
+		return keySpec{func() any { return new(MailServer) }, `{}`}, true
 	}
 	return keySpec{}, false
 }

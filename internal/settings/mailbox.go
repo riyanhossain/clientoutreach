@@ -9,10 +9,11 @@ import (
 )
 
 // Mailbox is where the bot sends from and reads replies, as the owner set it
-// on screen (architecture-fleet §7). Its password is kept in the secrets
+// on screen (architecture-fleet §8). Its password is kept in the secrets
 // store, never here. The zero Mailbox means version 1's secrets file decides.
+// From R3 the setting is read only by pool.Adopt, which makes it mailbox 1.
 type Mailbox struct {
-	Way      string // "gmail" or "other"; "own_server" arrives with R3
+	Way      string // "gmail", "other" or "own_server"
 	Address  string // the address the bot sends from and reads for
 	Login    string // the account that signs in, often the address itself
 	IMAPAddr string // host:port with implicit TLS
@@ -22,11 +23,9 @@ type Mailbox struct {
 // Validate returns, in the owner's words, why m cannot be connected, or nil.
 func (m Mailbox) Validate() error {
 	switch m.Way {
-	case "gmail", "other":
-	case "own_server":
-		return errors.New("Your own mail server arrives in a later release. Choose Gmail or another mailbox for now.")
+	case "gmail", "other", "own_server":
 	default:
-		return errors.New("Choose how this bot sends: Gmail or another mailbox.")
+		return errors.New("Choose how this bot sends: Gmail, another mailbox or your own mail server.")
 	}
 	for _, v := range []string{m.Address, m.Login, m.IMAPAddr, m.SMTPAddr} {
 		if strings.ContainsAny(v, "\r\n") {

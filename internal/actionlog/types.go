@@ -33,6 +33,20 @@ const (
 	SettingsChanged   = "settings.changed"
 )
 
+// R3 action types, from architecture-fleet §13.2.
+const (
+	MailboxAdded           = "mailbox.added"
+	MailboxRemoved         = "mailbox.removed"
+	MailboxPaused          = "mailbox.paused" // Reason carries the pause reason
+	MailboxResumed         = "mailbox.resumed"
+	PreflightChecked       = "preflight.checked"
+	PreflightTestSent      = "preflight.test_sent"
+	PreflightTestConfirmed = "preflight.test_confirmed"
+	MailserverChecked      = "mailserver.checked"
+	CampaignTrustChanged   = "campaign.trust_changed"
+	DraftChecked           = "draft.checked"
+)
+
 // Results an action can have.
 const (
 	ResultSuccess Result = "success"
@@ -48,7 +62,10 @@ func knownType(t string) bool {
 		ApprovalSubmitted, ApprovalApproved, ApprovalEdited, ApprovalRejected, ApprovalSnoozed,
 		SendBlocked, SendAttempted, SendSucceeded, SendFailed,
 		ReplyReceived, ReplyClassified, SuppressionAdded,
-		ChannelStopped, ChannelResumed, SettingsChanged:
+		ChannelStopped, ChannelResumed, SettingsChanged,
+		MailboxAdded, MailboxRemoved, MailboxPaused, MailboxResumed,
+		PreflightChecked, PreflightTestSent, PreflightTestConfirmed, MailserverChecked,
+		CampaignTrustChanged, DraftChecked:
 		return true
 	}
 	return false

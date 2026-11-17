@@ -3,16 +3,19 @@ package store_test
 import (
 	"database/sql"
 	"maps"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/riyanhossain/clientoutreach/internal/store"
 	"github.com/riyanhossain/clientoutreach/internal/store/storetest"
 )
 
-// architectureColumns is architecture §4, column for column and in order. A
-// " NULL" suffix marks a nullable column, as §4 does; every other column is
-// NOT NULL.
+// architectureColumns is architecture §4 and architecture-fleet §13.1, column
+// for column and in order. A " NULL" suffix marks a nullable column, as §4
+// does; every other column is NOT NULL.
 var architectureColumns = map[string][]string{
 	"settings":          {"key", "value_json", "updated_at"},
 	"countries":         {"code", "name", "tier", "email_mode", "verified_at NULL", "note"},
@@ -25,16 +28,22 @@ var architectureColumns = map[string][]string{
 	"leads":             {"id", "kind", "name", "website", "domain", "country", "city", "segment", "stage", "score NULL", "score_reason", "source", "source_ref", "created_at", "updated_at"},
 	"lead_identities":   {"id", "lead_id", "channel", "kind", "value", "normalized", "published"},
 	"site_checks":       {"id", "lead_id", "checked_at", "final_url", "status", "load_ms", "findings_json", "emails_json"},
-	"campaigns":         {"id", "name", "segment", "source", "source_config_json", "channel", "countries_json", "daily_cap", "min_score", "status", "created_at"},
+	"campaigns":         {"id", "name", "segment", "source", "source_config_json", "channel", "countries_json", "daily_cap", "min_score", "status", "created_at", "trust", "trust_since_at NULL"},
 	"campaign_steps":    {"id", "campaign_id", "step_no", "offset_days", "brief"},
 	"variants":          {"id", "campaign_id", "name", "brief", "active"},
 	"enrollments":       {"id", "lead_id", "campaign_id", "variant_id", "status", "stop_reason", "created_at", "updated_at"},
-	"messages":          {"id", "lead_id", "enrollment_id NULL", "channel", "direction", "step_no NULL", "to_addr", "from_addr", "subject", "body", "original_body NULL", "status", "scheduled_at NULL", "sent_at NULL", "external_id", "in_reply_to", "prompt_id", "prompt_version", "model", "classification", "created_at"},
+	"messages":          {"id", "lead_id", "enrollment_id NULL", "channel", "direction", "step_no NULL", "to_addr", "from_addr", "subject", "body", "original_body NULL", "status", "scheduled_at NULL", "sent_at NULL", "external_id", "in_reply_to", "prompt_id", "prompt_version", "model", "classification", "created_at", "mailbox_id NULL"},
 	"approval_items":    {"id", "kind", "enrollment_id NULL", "lead_id", "urgent", "status", "reject_reason", "snoozed_until NULL", "created_at", "decided_at NULL"},
 	"approval_messages": {"item_id", "message_id"},
 	"suppressions":      {"id", "kind", "value", "reason", "lead_id NULL", "source_message_id NULL", "created_at"},
-	"send_ledger":       {"id", "message_id", "channel", "action", "to_addr", "intent_at", "confirmed_at NULL", "failed_at NULL", "external_id", "fail_reason"},
+	"send_ledger":       {"id", "message_id", "channel", "action", "to_addr", "intent_at", "confirmed_at NULL", "failed_at NULL", "external_id", "fail_reason", "mailbox_id NULL"},
 	"channel_state":     {"channel", "status", "reason", "last_success_at NULL", "last_error", "updated_at"},
+
+	// architecture-fleet §13.1, migration 0002. Columns it adds to the tables
+	// above come last in their lists, since ALTER TABLE appends.
+	"mailboxes":      {"id", "way", "address", "login", "imap_addr", "smtp_addr", "domain", "cap_per_day", "status", "pause_reason", "paused_at NULL", "resumed_at NULL", "ramp_started_at NULL", "inbox_cursor_at NULL", "created_at"},
+	"mailbox_events": {"id", "mailbox_id", "kind", "message_id", "names_server", "at"},
+	"mail_domains":   {"domain", "dkim_selector", "checked_at NULL", "dns_ok", "result_json", "test_sent_at NULL", "test_passed_at NULL"},
 
 	// Not in §4: the migration runner's own table, from the CO-002 task spec.
 	"schema_migrations": {"version", "applied_at"},
@@ -138,10 +147,11 @@ func TestForeignKeysMatchArchitecture(t *testing.T) {
 		"campaign_steps":    {"campaign_id -> campaigns.id"},
 		"variants":          {"campaign_id -> campaigns.id"},
 		"enrollments":       {"campaign_id -> campaigns.id", "lead_id -> leads.id", "variant_id -> variants.id"},
-		"messages":          {"lead_id -> leads.id"},
+		"messages":          {"lead_id -> leads.id", "mailbox_id -> mailboxes.id"},
 		"approval_items":    {"lead_id -> leads.id"},
 		"approval_messages": {"item_id -> approval_items.id", "message_id -> messages.id"},
-		"send_ledger":       {"message_id -> messages.id"},
+		"send_ledger":       {"mailbox_id -> mailboxes.id", "message_id -> messages.id"},
+		"mailbox_events":    {"mailbox_id -> mailboxes.id", "message_id -> messages.id"},
 	}
 	got := schemaList(t, storetest.New(t), `
 		SELECT m.name, f."from" || ' -> ' || f."table" || '.' || f."to"
@@ -167,7 +177,9 @@ func TestIndexesMatchArchitecture(t *testing.T) {
 		"enrollments":     {"UNIQUE lead_id,campaign_id"},
 		"messages":        {"external_id", "status,scheduled_at"},
 		"suppressions":    {"UNIQUE kind,value"},
-		"send_ledger":     {"UNIQUE message_id"},
+		"send_ledger":     {"UNIQUE message_id", "mailbox_id,intent_at"},
+		"mailboxes":       {"UNIQUE address"},
+		"mailbox_events":  {"UNIQUE kind,message_id"},
 	}
 	// Primary keys are left out: their indexes come with the PRIMARY KEY.
 	got := schemaList(t, storetest.New(t), `
@@ -207,4 +219,123 @@ func schemaList(t *testing.T, db *sql.DB, query string) map[string][]string {
 		slices.Sort(descs)
 	}
 	return got
+}
+
+// Valid inserts for the migration 0002 tables, in the style of fixtures_test.go.
+const (
+	insertMailboxSQL = `INSERT INTO mailboxes (way, address, login, imap_addr, smtp_addr, domain, cap_per_day,
+			status, pause_reason, created_at)
+		VALUES (?, ?, 'outreach@example.com', 'imap.example.com:993', 'smtp.example.com:587', 'example.com',
+			?, ?, '', 0)`
+
+	insertMailboxEventSQL = `INSERT INTO mailbox_events (mailbox_id, kind, message_id, names_server, at)
+		VALUES (?, ?, ?, 0, 0)`
+)
+
+// versionOneDatabase writes the schema at path exactly as version 1 left it:
+// migration 0001 and nothing after.
+func versionOneDatabase(t *testing.T, path string) *sql.DB {
+	t.Helper()
+	init, err := os.ReadFile(filepath.Join("migrations", "0001_init.sql"))
+	if err != nil {
+		t.Fatalf("reading migration 0001: %v", err)
+	}
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatalf("opening the file directly: %v", err)
+	}
+	mustExec(t, db, string(init))
+	mustExec(t, db, `CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY, applied_at INTEGER NOT NULL) STRICT`)
+	mustExec(t, db, `INSERT INTO schema_migrations (version, applied_at) VALUES (1, 0)`)
+	return db
+}
+
+func TestMigration0002AddsPoolTables(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "outreach.db")
+	v1 := versionOneDatabase(t, path)
+	leadID := mustExec(t, v1, insertLeadSQL, "node/1")
+	mustExec(t, v1, insertCampaignSQL, "Dentists")
+	mustExec(t, v1, insertLedgerSQL, mustExec(t, v1, insertMessageSQL, leadID))
+	if err := v1.Close(); err != nil {
+		t.Fatalf("closing the version 1 database: %v", err)
+	}
+
+	db, err := store.Open(t.Context(), path)
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	defer db.Close()
+
+	var versions string
+	if err := db.QueryRowContext(t.Context(),
+		`SELECT group_concat(version, ' ' ORDER BY version) FROM schema_migrations`).Scan(&versions); err != nil {
+		t.Fatalf("reading schema_migrations: %v", err)
+	}
+	if versions != "1 2" {
+		t.Errorf("applied migrations = %q, want \"1 2\"", versions)
+	}
+	for table, want := range map[string]int{"mailboxes": 0, "mailbox_events": 0, "mail_domains": 0,
+		"leads": 1, "campaigns": 1, "messages": 1, "send_ledger": 1} {
+		if n := countRows(t, db, table); n != want {
+			t.Errorf("%s has %d rows, want %d", table, n, want)
+		}
+	}
+
+	var messageMailbox, ledgerMailbox, trustSince sql.NullInt64
+	var trust string
+	if err := db.QueryRowContext(t.Context(), `SELECT (SELECT mailbox_id FROM messages),
+		(SELECT mailbox_id FROM send_ledger), trust, trust_since_at FROM campaigns`).
+		Scan(&messageMailbox, &ledgerMailbox, &trust, &trustSince); err != nil {
+		t.Fatalf("reading the upgraded rows: %v", err)
+	}
+	if messageMailbox.Valid || ledgerMailbox.Valid {
+		t.Errorf("old rows have mailbox %v and %v before pool.Adopt, want NULL", messageMailbox, ledgerMailbox)
+	}
+	if trust != "review_all" || trustSince.Valid {
+		t.Errorf("old campaign trust = %q since %v, want review_all since NULL", trust, trustSince)
+	}
+}
+
+func TestPoolTablesEnforceTheirConstraints(t *testing.T) {
+	db := storetest.New(t)
+	messageID := mustExec(t, db, insertMessageSQL, mustExec(t, db, insertLeadSQL, "node/1"))
+	campaignID := mustExec(t, db, insertCampaignSQL, "Dentists")
+	mailboxID := mustExec(t, db, insertMailboxSQL, "gmail", "outreach@example.com", 20, "ok")
+	eventID := mustExec(t, db, insertMailboxEventSQL, mailboxID, "bounce", messageID)
+
+	refused := []struct {
+		name, want, query string
+		args              []any
+	}{
+		{"unknown way", "CHECK constraint failed", insertMailboxSQL, []any{"pigeon", "a@example.com", 20, "ok"}},
+		{"unknown status", "CHECK constraint failed", insertMailboxSQL, []any{"gmail", "b@example.com", 20, "lost"}},
+		{"cap of 0", "CHECK constraint failed", insertMailboxSQL, []any{"gmail", "c@example.com", 0, "ok"}},
+		{"cap of 51", "CHECK constraint failed", insertMailboxSQL, []any{"gmail", "c@example.com", 51, "ok"}},
+		{"address twice", "UNIQUE constraint failed", insertMailboxSQL, []any{"other", "outreach@example.com", 20, "ok"}},
+		{"unknown event kind", "CHECK constraint failed", insertMailboxEventSQL, []any{mailboxID, "complaint", messageID}},
+		{"event twice", "UNIQUE constraint failed", insertMailboxEventSQL, []any{mailboxID, "bounce", messageID}},
+		{"event for no mailbox", "FOREIGN KEY constraint failed", insertMailboxEventSQL, []any{999, "stop", messageID}},
+		{"event edited", "mailbox_events is append-only", `UPDATE mailbox_events SET names_server = 1 WHERE id = ?`, []any{eventID}},
+		{"event deleted", "mailbox_events is append-only", `DELETE FROM mailbox_events WHERE id = ?`, []any{eventID}},
+		{"message from no mailbox", "FOREIGN KEY constraint failed", `UPDATE messages SET mailbox_id = 999 WHERE id = ?`, []any{messageID}},
+		{"unknown trust", "CHECK constraint failed", `UPDATE campaigns SET trust = 'blind' WHERE id = ?`, []any{campaignID}},
+	}
+	for _, c := range refused {
+		t.Run(c.name, func(t *testing.T) { execFails(t, db, c.want, c.query, c.args...) })
+	}
+
+	accepted := []struct {
+		query string
+		args  []any
+	}{
+		{insertMailboxSQL, []any{"other", "d@example.com", 1, "paused"}},
+		{insertMailboxSQL, []any{"own_server", "e@example.com", 50, "removed"}},
+		{insertMailboxEventSQL, []any{mailboxID, "stop", messageID}},
+		{insertMailboxEventSQL, []any{mailboxID, "refusal", messageID}},
+		{`UPDATE campaigns SET trust = 'trusted' WHERE id = ?`, []any{campaignID}},
+		{`UPDATE messages SET mailbox_id = ? WHERE id = ?`, []any{mailboxID, messageID}},
+	}
+	for _, c := range accepted {
+		mustExec(t, db, c.query, c.args...)
+	}
 }
