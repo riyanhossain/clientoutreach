@@ -10,7 +10,7 @@ difficulty: D4
 profile: claude-xhigh
 reviewers: []
 depends_on: [CO-055, CO-061]
-owns: [internal/fleet/migrations/0002_mail_server.sql, internal/fleet/servers*.go, internal/fleet/schema_test.go, internal/fleet/api/**, internal/fleetclient/**, internal/safety/fleet*.go, internal/sequence/refused_test.go]
+owns: [internal/fleet/migrations/0002_mail_server.sql, internal/fleet/servers*.go, internal/fleet/contacts.go, internal/fleet/schema_test.go, internal/fleet/api/**, internal/fleetclient/**, internal/safety/fleet*.go, internal/sequence/refused_test.go]
 ---
 
 ## Context
