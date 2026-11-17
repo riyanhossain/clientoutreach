@@ -246,13 +246,16 @@ func Footer(p settings.OwnerProfile) string
 func Validate(body string, p settings.OwnerProfile, leadWebsite string) []string // problems; empty means acceptable
 
 // safety
-type Send struct{ Channel, Action string; LeadID, MessageID int64; To string }
+type Send struct{ Channel, Action string; LeadID, MessageID int64; MailboxID int64 /* with a pool, the email's mailbox */; To string }
 type Decision struct{ Allowed bool; Reason string; RetryAt time.Time }
 type Match string // "none" | "exact" | "possible"
 type Suppression struct{ Kind /* "email"|"domain"|"lead"|"handle" */, Value, Reason string; LeadID, SourceMessageID int64 }
 var ErrAlreadySent error
-var ErrNotNow error // Begin re-checks the daily cap and a 90 s minimum gap inside its transaction (concurrent sends)
+var ErrNotNow error // Begin re-checks the daily cap and a 90 s minimum gap inside its transaction (concurrent sends); with a pool, per mailbox, plus the server-wide ramp and a pause since Authorize
 func New(db *sql.DB, s *settings.Store, l *actionlog.Log, n *notify.Notifier, c clock.Clock) *Guard
+func WithPool(p *pool.Service) Option // email counted per mailbox (architecture-fleet §13, CO-055); without it, per channel as in version 1
+func (g *Guard) MailboxCap(ctx, mailboxID int64, action string, at time.Time) (limit int, ramping bool, err error) // one mailbox's cap; no server-wide ramp
+func (g *Guard) NextSlotFor(ctx, mailboxID int64, action string) (time.Time, error)                              // NextSlot counting one mailbox's sends
 func (g *Guard) StopChannel(ctx, channel, reason string) error
 func (g *Guard) ResumeChannel(ctx, channel string) error
 func (g *Guard) ChannelState(ctx, channel string) (State, error) // see note below
@@ -264,7 +267,7 @@ func (g *Guard) Unresolved(ctx) ([]LedgerEntry, error)
 func (g *Guard) Suppress(ctx, s Suppression) error
 func (g *Guard) Suppressed(ctx, leadID int64, to string) (Match, error)
 func (g *Guard) NextSlot(ctx, channel, action string) (time.Time, error)
-func (g *Guard) EffectiveCap(ctx, channel, action string) (limit int, ramping bool, err error) // today's cap as Authorize and Begin enforce it; email/first_contact is min(ramp, CapFor) (CO-029)
+func (g *Guard) EffectiveCap(ctx, channel, action string) (limit int, ramping bool, err error) // today's cap as Authorize and Begin enforce it; email/first_contact is min(ramp, CapFor) (CO-029); with a pool, email's is the sum over sendable mailboxes, own_server first contacts held to the server-wide ramp (CO-055)
 // Note: safety is listed above channel, so ChannelState returns safety's own
 // type State struct{ Status, Reason string; LastSuccess time.Time }, not channel.Health.
 
@@ -372,11 +375,11 @@ A recurring schedule that was missed while the computer slept runs **once** on w
 
 `system.started`, `system.stopped`, `job.failed`, `job.dead`, `llm.call`, `lead.found`, `lead.merged`, `lead.stage_changed`, `lead.scored`, `sitecheck.done`, `enrollment.created`, `enrollment.stopped`, `draft.created`, `draft.escalated`, `approval.submitted`, `approval.approved`, `approval.edited`, `approval.rejected`, `approval.snoozed`, `send.blocked`, `send.attempted`, `send.succeeded`, `send.failed`, `reply.received`, `reply.classified`, `suppression.added`, `channel.stopped`, `channel.resumed`, `settings.changed`.
 
-`lead.stage_changed` carries `{"from","to","cause"}` in `Detail`. `send.blocked` carries the guard's reason in `Reason`. In a fleet the guard also refuses with `fleet_suppressed`, `fleet_held` and `fleet_unreachable` (architecture-fleet §9).
+`lead.stage_changed` carries `{"from","to","cause"}` in `Detail`. `send.blocked` carries the guard's reason in `Reason`. The guard's reasons, in the order it checks them: `paused`, `channel_stopped`, `mailbox_paused`, `mailbox_not_ready`, `preflight_to_lead`, `suppressed`, `suppressed_possible`, `fleet_suppressed`, `fleet_held`, `fleet_unreachable`, `country_unknown`, `country_mode`, `cap_reached`, `server_cap`, `outside_hours`. The three `fleet_` reasons come only in a fleet (architecture-fleet §9). `mailbox_paused` (paused or removed), `mailbox_not_ready` (an own_server mailbox before its preflight), `preflight_to_lead` (a `preflight_test` to a lead's address or website domain) and `server_cap` (own_server first contacts have reached the server-wide ramp today; retried at the next local day's window) come only with a pool (architecture-fleet §13, CO-055).
 
 ### 6.2 Channels and actions
 
-Channel names: `email` (R1); `linkedin`, `x`, `reddit`, `facebook`, `instagram` (later). Action names: `first_contact`, `follow_up`, `reply`, and later `comment`, `post`, `message`, `connect`.
+Channel names: `email` (R1); `linkedin`, `x`, `reddit`, `facebook`, `instagram` (later). Action names: `first_contact`, `follow_up`, `reply`, and later `comment`, `post`, `message`, `connect`. Email also has `preflight_test` (R3, architecture-fleet §13.3): the owner's test of a mailbox, sent only to an address that belongs to no lead and is not suppressed. It is outside the caps, ramps, gap, working hours and country rule, and limited to one per domain per hour. It has no lead, message or `send_ledger` row: `Begin` records `preflight.test_sent` and returns that action's id negated, which `Confirm` and `Fail` take to record the outcome.
 
 ### 6.3 Site-check finding codes
 
