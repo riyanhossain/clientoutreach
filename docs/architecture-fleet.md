@@ -410,6 +410,8 @@ func (s *Service) Ready(ctx, id) (bool, string, error)                  // own_s
 func (s *Service) Record(ctx, e Event) (pausedFor string, err error)    // health is checked in the same transaction
 func (s *Service) Pause(ctx, id, reason) error; PauseServer(ctx, reason) error; Resume(ctx, id) error // Resume: owner only
 func (s *Service) Domains(ctx) ([]Domain, error)
+func (s *Service) SetInboxCursor(ctx, id int64, at time.Time) error // CO-065
+// message: Message.MailboxID int64 (0 is NULL), CO-065
 func (s *Service) HandlePreflight(c *mailcheck.Checker) jobs.Handler   // payload {domain, dkim_selector}; the selector is stored in mail_domains
 func (s *Service) HandleServerCheck(c *mailcheck.Checker) jobs.Handler // daily; a no-op without an own_server mailbox
 
