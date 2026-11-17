@@ -11,7 +11,6 @@ import (
 
 	"github.com/riyanhossain/clientoutreach/internal/config"
 	"github.com/riyanhossain/clientoutreach/internal/secrets"
-	"github.com/riyanhossain/clientoutreach/internal/settings"
 )
 
 type connectAnswer struct {
@@ -78,8 +77,8 @@ func TestFleetConnectionCallsStoreAndTest(t *testing.T) {
 	if v, _ := f.secrets.Get(secrets.Name("mailbox:" + c.Address)); v != c.AppPassword {
 		t.Error("the mailbox password was not stored")
 	}
-	if got := f.mailboxSetting(t); got.Address != c.Address || got.IMAPAddr != c.IMAPAddr {
-		t.Errorf("mailbox = %+v, want the fleet's", got)
+	if got := f.mailboxes(t); len(got) != 1 || got[0].Address != c.Address || got[0].IMAPAddr != c.IMAPAddr {
+		t.Errorf("pool = %+v, want the fleet's mailbox added", got)
 	}
 	if n := len(f.mail.Sent()); n != 0 {
 		t.Errorf("server received %d messages, want 0", n)
@@ -101,8 +100,8 @@ func TestFleetConnectionWithTestTrueStoresNothing(t *testing.T) {
 	if f.secrets.Has("model_key") || f.secrets.Has(secrets.Name("mailbox:"+f.mail.Config.Address)) {
 		t.Error("a test stored a secret")
 	}
-	if f.baseURL(t) != "https://openrouter.ai/api/v1" || f.mailboxSetting(t) != (settings.Mailbox{}) {
-		t.Error("a test saved a setting")
+	if f.baseURL(t) != "https://openrouter.ai/api/v1" || len(f.mailboxes(t)) != 0 {
+		t.Error("a test saved a setting or a mailbox")
 	}
 	if len(f.actions(t)) != 0 {
 		t.Error("a test recorded a change")
@@ -124,7 +123,7 @@ func TestFleetConnectionFailedTestStoresNothing(t *testing.T) {
 		t.Errorf("mailbox answer = %+v, want not ok, saying the login was refused", mailbox)
 	}
 	if f.secrets.Has("model_key") || f.secrets.Has(secrets.Name("mailbox:"+f.mail.Config.Address)) ||
-		f.mailboxSetting(t) != (settings.Mailbox{}) {
+		len(f.mailboxes(t)) != 0 {
 		t.Error("a failed test stored something")
 	}
 }
@@ -138,7 +137,7 @@ func TestFleetConnectionRefusesInvalidInput(t *testing.T) {
 		{"bad address", "/fleet/v1/connections/model", `{"base_url":"ftp://example.com","key":"` + knownKey + `"}`},
 		{"unknown task", "/fleet/v1/connections/model", `{"models":{"dance":"example/m"}}`},
 		{"blank model", "/fleet/v1/connections/model", `{"models":{"draft":" "}}`},
-		{"own mail server", "/fleet/v1/connections/mailbox", `{"way":"own_server","address":"` + c.Address +
+		{"own mail server before it is set up", "/fleet/v1/connections/mailbox", `{"way":"own_server","address":"` + c.Address +
 			`","password":"` + knownPassword + `","imap_addr":"` + c.IMAPAddr + `","smtp_addr":"` + c.SMTPAddr + `"}`},
 		{"no password", "/fleet/v1/connections/mailbox", f.mailboxBody("", false)},
 	}
@@ -239,7 +238,7 @@ func TestUnwritableSecretsStoreSavesNothingAndLeaksNothing(t *testing.T) {
 	if found := leaks(logs.String()); len(found) > 0 || strings.Contains(logs.String(), f.mail.Config.AppPassword) {
 		t.Errorf("logs carry a secret:\n%s", logs.String())
 	}
-	if f.baseURL(t) != "https://openrouter.ai/api/v1" || f.mailboxSetting(t) != (settings.Mailbox{}) || len(f.actions(t)) != 0 {
+	if f.baseURL(t) != "https://openrouter.ai/api/v1" || len(f.mailboxes(t)) != 0 || len(f.actions(t)) != 0 {
 		t.Error("settings changed although the secret could not be stored")
 	}
 }

@@ -20,8 +20,10 @@ import (
 	"github.com/riyanhossain/clientoutreach/internal/llm"
 	"github.com/riyanhossain/clientoutreach/internal/message"
 	"github.com/riyanhossain/clientoutreach/internal/notify"
+	"github.com/riyanhossain/clientoutreach/internal/pool"
 	"github.com/riyanhossain/clientoutreach/internal/safety"
 	"github.com/riyanhossain/clientoutreach/internal/secrets"
+	"github.com/riyanhossain/clientoutreach/internal/sequence"
 	"github.com/riyanhossain/clientoutreach/internal/settings"
 	"github.com/riyanhossain/clientoutreach/internal/sources/osm"
 	"github.com/riyanhossain/clientoutreach/internal/summary"
@@ -66,6 +68,10 @@ type Deps struct {
 	// OwnerKey is OUTREACH_OWNER_KEY: with it, every screen needs the owner's
 	// key (architecture-fleet §3); without it, as in version 1, none does.
 	OwnerKey string
+	// Pool is the bot's mailboxes, which the connections screen adds,
+	// removes and resumes. Sequences sends the owner's preflight test.
+	Pool      *pool.Service
+	Sequences *sequence.Runner
 }
 
 func (s *Server) routes(mux *http.ServeMux) {
@@ -111,4 +117,10 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /settings/connections/model/test", s.testModel)
 	mux.HandleFunc("POST /settings/connections/mailboxes", s.saveMailbox)
 	mux.HandleFunc("POST /settings/connections/mailboxes/{id}/test", s.testSavedMailbox)
+	mux.HandleFunc("POST /settings/connections/mailboxes/{id}/remove", s.removeMailbox)
+	mux.HandleFunc("POST /settings/connections/mailboxes/{id}/resume", s.resumeMailbox)
+	mux.HandleFunc("POST /settings/connections/server", s.saveMailServer)
+	mux.HandleFunc("POST /settings/connections/domains/{domain}/check", s.checkDomain)
+	mux.HandleFunc("POST /settings/connections/domains/{domain}/test", s.sendDomainTest)
+	mux.HandleFunc("POST /settings/connections/domains/{domain}/arrived", s.confirmDomainTest)
 }

@@ -29,6 +29,7 @@ var ErrAuth = errors.New("login rejected")
 var (
 	errNotConfigured  = errors.New("email address, login or app password is not set")
 	errPasswordNeeded = errors.New("the kept password belongs to the saved mailbox; enter the password")
+	errAllPaused      = errors.New("every mailbox is paused")
 )
 
 // Config is what the channel needs to reach the owner's mailbox. The mailbox
@@ -79,22 +80,68 @@ func New(cfg Config) *Channel {
 func (c *Channel) Name() string { return "email" }
 
 // Health logs in over IMAP, sending nothing, and reports "ok", "stopped"
-// with the reason, or "disabled" when the channel is not configured.
+// with the reason, or "disabled" when no mailbox is configured. With a pool
+// it is ok while any mailbox that is not paused signs in, else it is the
+// first such mailbox's answer; without one it signs in to version 1's
+// mailbox. A mailbox still waiting for its preflight counts, so the owner can
+// turn email on to send the test that makes it Ready; the guard keeps it from
+// writing to anyone else until then.
 func (c *Channel) Health(ctx context.Context) channel.Health {
-	cur, err := c.current(ctx)
-	if err != nil {
-		return channel.Health{Status: "stopped", Reason: err.Error()}
+	if c.cfg.Pool == nil {
+		cur, err := c.current(ctx)
+		if err != nil {
+			return stopped(err)
+		}
+		return cur.health(ctx)
 	}
-	if !cur.configured() {
+	all, err := c.cfg.Pool.List(ctx)
+	if err != nil {
+		return stopped(err)
+	}
+	if len(all) == 0 {
+		return channel.Health{Status: "disabled", Reason: errNotConfigured.Error()}
+	}
+	first := stopped(errAllPaused)
+	tried := false
+	for _, m := range all {
+		if m.Status != "ok" {
+			continue
+		}
+		h := c.HealthMailbox(ctx, m.ID)
+		if h.Status == "ok" {
+			return h
+		}
+		if !tried {
+			first, tried = h, true
+		}
+	}
+	return first
+}
+
+// HealthMailbox is Health for mailbox id of the pool, paused or not: it
+// signs in over IMAP with that mailbox's login and kept password only.
+func (c *Channel) HealthMailbox(ctx context.Context, id int64) channel.Health {
+	cur, err := c.mailbox(ctx, id)
+	if err != nil {
+		return stopped(err)
+	}
+	return cur.health(ctx)
+}
+
+// health signs in to c's mailbox over IMAP, sending nothing.
+func (c *Channel) health(ctx context.Context) channel.Health {
+	if !c.configured() {
 		return channel.Health{Status: "disabled", Reason: errNotConfigured.Error()}
 	}
 	ctx, cancel := context.WithTimeout(ctx, ioTimeout)
 	defer cancel()
-	if _, err := cur.dialIMAP(ctx); err != nil {
-		return channel.Health{Status: "stopped", Reason: err.Error()}
+	if _, err := c.dialIMAP(ctx); err != nil {
+		return stopped(err)
 	}
 	return channel.Health{Status: "ok", LastSuccess: c.cfg.Clock.Now()}
 }
+
+func stopped(err error) channel.Health { return channel.Health{Status: "stopped", Reason: err.Error()} }
 
 // Test signs in to m over IMAP and then over SMTP and signs out, sending
 // nothing, so a mailbox can be checked before it is saved. An empty password
@@ -103,15 +150,15 @@ func (c *Channel) Health(ctx context.Context) channel.Health {
 // refused the login; every error names the server that failed.
 func (c *Channel) Test(ctx context.Context, m settings.Mailbox, password string) error {
 	if password == "" {
-		cur, err := c.current(ctx)
+		k, err := c.saved(ctx, m.Address)
 		if err != nil {
 			return err
 		}
-		k := cur.cfg
-		if k.Address != m.Address || k.Login != m.Login || k.IMAPAddr != m.IMAPAddr || k.SMTPAddr != m.SMTPAddr {
+		if k.cfg.Address != m.Address || k.cfg.Login != m.Login || k.cfg.IMAPAddr != m.IMAPAddr ||
+			k.cfg.SMTPAddr != m.SMTPAddr {
 			return errPasswordNeeded
 		}
-		password = k.AppPassword
+		password = k.cfg.AppPassword
 	}
 	t := &Channel{cfg: c.cfg}
 	t.cfg.Address, t.cfg.Login, t.cfg.AppPassword = m.Address, m.Login, password
@@ -132,6 +179,26 @@ func (c *Channel) Test(ctx context.Context, m settings.Mailbox, password string)
 	}
 	_ = sc.Quit()
 	return nil
+}
+
+// saved returns the channel as it connects for the saved mailbox at address,
+// with its kept password: with a pool, the pool's mailbox at that address;
+// without one, version 1's mailbox. An address the pool does not hold needs
+// its password typed.
+func (c *Channel) saved(ctx context.Context, address string) (*Channel, error) {
+	if c.cfg.Pool == nil {
+		return c.current(ctx)
+	}
+	all, err := c.cfg.Pool.List(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, m := range all {
+		if m.Address == address {
+			return c.mailbox(ctx, m.ID)
+		}
+	}
+	return nil, errPasswordNeeded
 }
 
 // current returns the channel as it connects now: the mailbox set on screen,

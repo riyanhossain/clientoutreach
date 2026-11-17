@@ -69,15 +69,15 @@ type Summary struct {
 	StartedAt       time.Time
 	LastError       *SummaryError // nil when none in 24 hours
 	Today           struct{ LeadsFound, EmailsSent, EmailCapacity, Replies, Positive int }
-	NeedsYou        struct{ Approvals, Urgent, Replies, Alerts, UnresolvedSends int }
+	NeedsYou        struct{ Approvals, Urgent, Replies, Alerts, UnresolvedSends, SpotChecks int }
 	TokensToday     struct{ In, Out int64 }
 	CostTodayMicros int64
 	BudgetMicros    int64
 	Cost30dMicros   int64
 	Positive30d     int
 	LeadSupply      struct{ QualifiedWaiting, CapacityTomorrow int }
-	Senders         struct{ Healthy, Ramping, Paused int }
-	Setup           struct{ Model, Sender bool } // which connections this bot has
+	Senders         struct{ Healthy, Ramping, Paused int } // mailboxes; one not yet Ready is none of these
+	Setup           struct{ Model, Sender bool }           // which connections this bot has
 }
 
 // SummaryError is the latest error an instance hit.

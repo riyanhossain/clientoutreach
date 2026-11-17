@@ -186,6 +186,7 @@ func build(ctx context.Context, cfg config.Config, o Options) (a *App, err error
 		FleetPublicURL: fleetPublicURL,
 		Secrets:        sec, SecretsFile: file, Mailbox: emailChannel,
 		Model:    a.llm,
-		OwnerKey: os.Getenv("OUTREACH_OWNER_KEY")})
+		OwnerKey: os.Getenv("OUTREACH_OWNER_KEY"),
+		Pool:     mailboxes, Sequences: sequences})
 	return a, nil
 }

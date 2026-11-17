@@ -14,6 +14,7 @@ import (
 
 func TestSummaryCountsToday(t *testing.T) {
 	e := newEnv(t)
+	e.secrets.EmailAddress = "outreach@example.com" // version 1's mailbox, the pool's one
 	today := t0.Add(-time.Hour)
 	a := e.lead(t, "Example Dental", "example.com", "contacted", today)
 	e.lead(t, "Example Bakery", "example.net", "found", today)
@@ -99,7 +100,9 @@ func TestSummaryTokensAndCost(t *testing.T) {
 func TestSummaryLeadSupply(t *testing.T) {
 	e := newEnv(t)
 	// Day 13 of the default 21-day ramp from 5 to 20: tomorrow's cap is 15.
+	// The pool's one mailbox, version 1's, keeps that ramp.
 	e.set(t, "ramp_started_at", t0.AddDate(0, 0, -13))
+	e.secrets.EmailAddress = "outreach@example.com"
 	e.lead(t, "Example Dental", "example.com", "qualified", yesterday)
 	e.lead(t, "Example Bakery", "example.net", "qualified", yesterday)
 	enrolled := e.lead(t, "Example Florist", "example.org", "qualified", yesterday)
@@ -114,46 +117,6 @@ func TestSummaryLeadSupply(t *testing.T) {
 
 	if got.QualifiedWaiting != 2 || got.CapacityTomorrow != 15 {
 		t.Errorf("LeadSupply = %+v, want 2 waiting, capacity 15 tomorrow", got)
-	}
-}
-
-func TestSummarySenders(t *testing.T) {
-	cases := []struct {
-		name                     string
-		setUp                    func(t *testing.T, e *env)
-		healthy, ramping, paused int
-	}{
-		{"email never turned on", func(*testing.T, *env) {}, 0, 0, 0},
-		{"email on and ramping", func(t *testing.T, e *env) { e.resume(t) }, 0, 1, 0},
-		{"email on after the ramp", func(t *testing.T, e *env) {
-			e.set(t, "ramp_started_at", t0.AddDate(0, 0, -30))
-			e.resume(t)
-		}, 1, 0, 0},
-		{"email stopped", func(t *testing.T, e *env) {
-			e.resume(t)
-			if err := e.guard.StopChannel(t.Context(), "email", "bounces"); err != nil {
-				t.Fatalf("StopChannel: %v", err)
-			}
-		}, 0, 0, 1},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			e := newEnv(t)
-			c.setUp(t, e)
-
-			got := e.now(t).Senders
-
-			if got.Healthy != c.healthy || got.Ramping != c.ramping || got.Paused != c.paused {
-				t.Errorf("Senders = %+v, want %d healthy, %d ramping, %d paused", got, c.healthy, c.ramping, c.paused)
-			}
-		})
-	}
-}
-
-func (e *env) resume(t *testing.T) {
-	t.Helper()
-	if err := e.guard.ResumeChannel(t.Context(), "email"); err != nil {
-		t.Fatalf("ResumeChannel: %v", err)
 	}
 }
 

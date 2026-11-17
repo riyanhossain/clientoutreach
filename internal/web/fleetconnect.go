@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"github.com/riyanhossain/clientoutreach/internal/actionlog"
-	"github.com/riyanhossain/clientoutreach/internal/channel/email"
 	"github.com/riyanhossain/clientoutreach/internal/llm"
 	"github.com/riyanhossain/clientoutreach/internal/secrets"
 	"github.com/riyanhossain/clientoutreach/internal/settings"
@@ -36,12 +35,6 @@ type modelConnection struct {
 	BaseURL string
 	Key     string            // "" keeps the key already kept
 	Models  map[string]string // by task, merged into llm_models
-}
-
-// mailboxConnection is a mailbox the owner or the fleet asks for.
-type mailboxConnection struct {
-	settings.Mailbox
-	Password string // "" keeps the password kept for the address
 }
 
 // testResult is what a connection test found, in the owner's words.
@@ -69,38 +62,6 @@ func checkModel(c *modelConnection) string {
 		}
 	}
 	return ""
-}
-
-// checkMailbox fills in Gmail's servers and login, and returns why c cannot
-// be tested, or "". A kept password is used only for the unchanged saved
-// mailbox, so it never goes to a server the owner did not save it for.
-func (s *Server) checkMailbox(ctx context.Context, c *mailboxConnection) (string, error) {
-	if c.Way == "gmail" {
-		// Google shows an app password in groups of four; it signs in without the spaces.
-		c.Password = strings.ReplaceAll(c.Password, " ", "")
-		c.Login = cmpOr(c.Login, c.Address)
-		c.IMAPAddr = cmpOr(c.IMAPAddr, "imap.gmail.com:993")
-		c.SMTPAddr = cmpOr(c.SMTPAddr, "smtp.gmail.com:587")
-	}
-	if err := c.Validate(); err != nil {
-		return err.Error(), nil
-	}
-	// CO-061 removes this when the screens add mailboxes through pool.Add, which checks the mail server and preflight.
-	if c.Way == "own_server" {
-		return "Your own mail server arrives in a later release. Choose Gmail or another mailbox for now.", nil
-	}
-	if c.Password != "" {
-		return "", nil
-	}
-	cur, err := s.currentMailbox(ctx)
-	if err != nil {
-		return "", err
-	}
-	if cur.Address != c.Address || cur.Login != c.Login || cur.IMAPAddr != c.IMAPAddr || cur.SMTPAddr != c.SMTPAddr ||
-		!s.keepsPassword(c.Address) {
-		return "Enter the password. A kept password is used only with the mailbox and servers it was saved for.", nil
-	}
-	return "", nil
 }
 
 func cmpOr(v, fallback string) string {
@@ -185,25 +146,6 @@ func (s *Server) mergedModels(ctx context.Context, extra map[string]string) (map
 	return models, nil
 }
 
-// testMailboxConnection signs in to c over IMAP and SMTP, sending nothing.
-func (s *Server) testMailboxConnection(ctx context.Context, c mailboxConnection) testResult {
-	err := s.d.Mailbox.Test(ctx, c.Mailbox, c.Password)
-	switch {
-	case err == nil:
-		return testResult{OK: true, Lines: []string{"Signed in to " + c.IMAPAddr + " and " + c.SMTPAddr + ". Nothing was sent."}}
-	case errors.Is(err, email.ErrAuth) && c.Way == "gmail":
-		return *failed("Google refused the login. Gmail needs an app password here, not your usual password: " +
-			"turn on 2-Step Verification, then create one at myaccount.google.com/apppasswords.")
-	case errors.Is(err, email.ErrAuth):
-		return *failed("The mailbox refused the login. Check the login and the password.")
-	}
-	detail := err.Error()
-	if c.Password != "" {
-		detail = strings.ReplaceAll(detail, c.Password, "[hidden]")
-	}
-	return *failed("Could not connect: " + detail + ". Check the server addresses.")
-}
-
 // storeModel keeps c once its test passed: the key in the secrets store,
 // the address and models in settings. A kept key belongs to the address it
 // was saved with, so a new address without a new key drops it.
@@ -236,17 +178,6 @@ func (s *Server) storeModel(ctx context.Context, c modelConnection) error {
 	return refusedAsError(s.saveSettings(ctx, changes))
 }
 
-// storeMailbox keeps c once its test passed: the password in the secrets
-// store under the address, the rest in the mailbox setting.
-func (s *Server) storeMailbox(ctx context.Context, c mailboxConnection) error {
-	if c.Password != "" {
-		if err := s.storeSecret(ctx, secrets.Name("mailbox:"+c.Address), "mailbox_password", c.Password); err != nil {
-			return err
-		}
-	}
-	return refusedAsError(s.saveSettings(ctx, []setting{{"mailbox", c.Mailbox}}))
-}
-
 // refusedAsError turns a refused setting into an error: every value was
 // checked before its test, so a refusal here is the server's fault.
 func refusedAsError(refused map[string]string, err error) error {
@@ -269,13 +200,6 @@ func (s *Server) storeSecret(ctx context.Context, name secrets.Name, label, valu
 func (s *Server) recordSecretChange(ctx context.Context, label string) error {
 	_, err := s.d.Log.Record(ctx, actionlog.Entry{Type: actionlog.SettingsChanged, Detail: map[string]any{"key": label}})
 	return err
-}
-
-// keepsPassword reports whether a password is kept for address: in the
-// secrets store, or in version 1's file for the file's own address.
-func (s *Server) keepsPassword(address string) bool {
-	f := s.d.SecretsFile
-	return s.d.Secrets.Has(secrets.Name("mailbox:"+address)) || address == f.EmailAddress && f.EmailAppPassword != ""
 }
 
 func (s *Server) fleetConnectRoutes(mux *http.ServeMux) {

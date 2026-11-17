@@ -10,7 +10,6 @@ import (
 	"github.com/riyanhossain/clientoutreach/internal/actionlog"
 	"github.com/riyanhossain/clientoutreach/internal/config"
 	"github.com/riyanhossain/clientoutreach/internal/secrets"
-	"github.com/riyanhossain/clientoutreach/internal/settings"
 )
 
 func TestConnectionsPageNeverContainsASecret(t *testing.T) {
@@ -244,7 +243,7 @@ func TestFailedTestSavesNothing(t *testing.T) {
 		if found := leaks(page); len(found) > 0 {
 			t.Errorf("page shows %v", found)
 		}
-		if f.secrets.Has(secrets.Name("mailbox:"+f.mail.Config.Address)) || f.mailboxSetting(t) != (settings.Mailbox{}) ||
+		if f.secrets.Has(secrets.Name("mailbox:"+f.mail.Config.Address)) || len(f.mailboxes(t)) != 0 ||
 			len(f.actions(t)) != 0 {
 			t.Error("a failed test saved something")
 		}
@@ -257,7 +256,10 @@ func TestFailedTestSavesNothing(t *testing.T) {
 func TestConnectionPostsNeedTheDashboardsOrigin(t *testing.T) {
 	f := newConnFixture(t, config.Secrets{})
 	for _, path := range []string{"/settings/connections/model", "/settings/connections/model/test",
-		"/settings/connections/mailboxes", "/settings/connections/mailboxes/1/test"} {
+		"/settings/connections/mailboxes", "/settings/connections/mailboxes/1/test",
+		"/settings/connections/mailboxes/1/remove", "/settings/connections/mailboxes/1/resume",
+		"/settings/connections/server", "/settings/connections/domains/example.net/check",
+		"/settings/connections/domains/example.net/test", "/settings/connections/domains/example.net/arrived"} {
 		if resp := f.post(t, path, http.Header{}, ""); resp.StatusCode != http.StatusForbidden {
 			t.Errorf("POST %s without the dashboard's origin: status %d, want 403", path, resp.StatusCode)
 		}

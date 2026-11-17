@@ -24,8 +24,10 @@ import (
 	"github.com/riyanhossain/clientoutreach/internal/jobs"
 	"github.com/riyanhossain/clientoutreach/internal/llm"
 	"github.com/riyanhossain/clientoutreach/internal/notify"
+	"github.com/riyanhossain/clientoutreach/internal/pool"
 	"github.com/riyanhossain/clientoutreach/internal/safety"
 	"github.com/riyanhossain/clientoutreach/internal/secrets"
+	"github.com/riyanhossain/clientoutreach/internal/sequence"
 	"github.com/riyanhossain/clientoutreach/internal/settings"
 	"github.com/riyanhossain/clientoutreach/internal/store/storetest"
 	"github.com/riyanhossain/clientoutreach/internal/summary"
@@ -96,12 +98,13 @@ type connFixture struct {
 	secrets    *secrets.Store
 	secretsDir string
 	guard      *safety.Guard
+	pool       *pool.Service
 	mail       *emailtest.Servers
 	provider   *fakeProvider
 }
 
 // newConnFixture builds the dashboard over a bot whose version 1 secrets
-// file holds file.
+// file holds file. As at a bot's start, the pool adopts the file's mailbox.
 func newConnFixture(t *testing.T, file config.Secrets) connFixture {
 	t.Helper()
 	db := storetest.New(t)
@@ -126,24 +129,30 @@ func newConnFixture(t *testing.T, file config.Secrets) connFixture {
 	log := actionlog.New(db, clk)
 	q := jobs.New(db, clk, log)
 	n := notify.New(db, clk, notify.WithRunner(func(string, ...string) error { return nil }))
-	g := safety.New(db, st, log, n, clk, safety.WithRand(rand.New(halfway{})))
+	p := pool.New(db, st, log, n, clk)
+	if err := p.Adopt(t.Context(), file); err != nil {
+		t.Fatalf("adopting the file's mailbox: %v", err)
+	}
+	g := safety.New(db, st, log, n, clk, safety.WithRand(rand.New(halfway{})), safety.WithPool(p))
 
 	mail := emailtest.NewServers(t)
 	cfg := mail.Config
 	cfg.Address, cfg.Login, cfg.AppPassword = file.EmailAddress, file.EmailLogin, file.EmailAppPassword
 	cfg.IMAPAddr, cfg.SMTPAddr = file.IMAPAddr, file.SMTPAddr
-	cfg.Clock, cfg.Settings, cfg.Secrets = clk, st, sec
+	cfg.Clock, cfg.Settings, cfg.Secrets, cfg.Pool = clk, st, sec, p
 	ch := email.New(cfg)
+	// The preflight test needs only the guard, the channel and the pool.
+	runner := sequence.New(db, st, nil, nil, nil, g, ch, q, n, log, clk, nil, p)
 
 	srv := httptest.NewServer(web.New(web.Deps{DB: db, Settings: st, Log: log, Jobs: q, Clock: clk,
 		Guard: g, Email: ch, Approvals: approval.New(db, st, log, clk),
 		FleetToken: fleetToken, BotSlot: 1, Summary: summary.New(db, st, g, clk, file, sec),
-		Secrets: sec, SecretsFile: file, Mailbox: ch,
+		Secrets: sec, SecretsFile: file, Mailbox: ch, Pool: p, Sequences: runner,
 		Model: llm.NewOpenRouter(file.OpenRouterAPIKey, db, st, clk, log, llm.WithSecrets(sec))}).Handler())
 	t.Cleanup(srv.Close)
 	return connFixture{
 		fixture: fixture{db: db, clk: clk, settings: st, log: log, jobs: q, srv: srv},
-		secrets: sec, secretsDir: dir, guard: g, mail: mail, provider: newFakeProvider(t),
+		secrets: sec, secretsDir: dir, guard: g, pool: p, mail: mail, provider: newFakeProvider(t),
 	}
 }
 
@@ -178,13 +187,28 @@ func (f connFixture) mailboxForm(password string) url.Values {
 		"imap_addr": {c.IMAPAddr}, "smtp_addr": {c.SMTPAddr}}
 }
 
-func (f connFixture) mailboxSetting(t *testing.T) settings.Mailbox {
+// mailboxes lists the pool.
+func (f connFixture) mailboxes(t *testing.T) []pool.Mailbox {
 	t.Helper()
-	var m settings.Mailbox
-	if err := f.settings.Get(t.Context(), "mailbox", &m); err != nil {
-		t.Fatalf("reading mailbox: %v", err)
+	list, err := f.pool.List(t.Context())
+	if err != nil {
+		t.Fatalf("listing the pool: %v", err)
 	}
-	return m
+	return list
+}
+
+// addForm is the add-a-mailbox form for m, a mailbox on the fake servers.
+func addForm(way string, m email.Config) url.Values {
+	return url.Values{"way": {way}, "address": {m.Address}, "login": {m.Login}, "password": {m.AppPassword},
+		"imap_addr": {m.IMAPAddr}, "smtp_addr": {m.SMTPAddr}}
+}
+
+// setMailServer saves the owner's mail server, which own_server mailboxes need.
+func (f connFixture) setMailServer(t *testing.T) {
+	t.Helper()
+	if err := f.settings.Set(t.Context(), "mail_server", settings.MailServer{Host: "mail.example.net", IPv4: "203.0.113.25"}); err != nil {
+		t.Fatalf("setting the mail server: %v", err)
+	}
 }
 
 func (f connFixture) baseURL(t *testing.T) string {
