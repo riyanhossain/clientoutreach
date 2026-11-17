@@ -2,7 +2,7 @@
 id: CO-063
 title: One mail server shared by the fleet
 milestone: R3
-wave: 21
+wave: 22
 priority: P0
 size: M
 area: fleet

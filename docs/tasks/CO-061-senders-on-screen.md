@@ -2,14 +2,14 @@
 id: CO-061
 title: Mailboxes and preflight on screen
 milestone: R3
-wave: 20
+wave: 21
 priority: P0
 size: L
 area: web
 difficulty: D4
 profile: claude-xhigh
 reviewers: []
-depends_on: [CO-053, CO-055, CO-056, CO-057]
+depends_on: [CO-053, CO-055, CO-056, CO-057, CO-058]
 owns: [internal/web/connections*.go, internal/web/fleetconnect*.go, internal/web/templates/settings/connections.html, internal/summary/**, internal/fleetclient/types.go, internal/fleet/web/needs*.go]
 ---
 
@@ -18,7 +18,7 @@ R2's Connections screen shows one mailbox; the table of several arrives with the
 
 ## Change
 1. **The mailbox table and the add form**, as in `design/out/connections.html`: add (the three ways, own_server now selectable, test before saving as in CO-040), remove, Resume, and the mail-server panel (host, IPv4).
-2. **The preflight panel per domain:** check, send a test to an address the owner types, and "It arrived".
+2. **The preflight panel per domain:** check, send a test to an address the owner types (through `sequence.Runner.SendPreflightTest`), and "It arrived". Match the screen's labels, and whether it asks for the DKIM selector, to `docs/runbooks/mail-server.md` (CO-052).
 3. **Remove CO-049's temporary refusal** of `own_server` in `connections.go` and `fleetconnect.go` when the handlers switch to `pool.Add` and the preflight.
 4. **The fleet's first-run mailbox call** (`/fleet/v1/connections/mailbox`) adds a mailbox to the pool.
 5. **`Summary.Senders`** counts mailboxes (Healthy, Ramping, Paused). `NeedsYou` gains `SpotChecks` and paused mailboxes, and the fleet's Needs-you list shows them.
