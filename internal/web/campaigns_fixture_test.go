@@ -49,6 +49,7 @@ type campaignFixture struct {
 	campaigns *campaign.Service
 	messages  *message.Store
 	mail      *emailtest.Servers
+	approvals *approval.Service
 }
 
 func newCampaignFixture(t *testing.T) campaignFixture {
@@ -69,6 +70,7 @@ func newCampaignFixture(t *testing.T) campaignFixture {
 	g := safety.New(db, st, log, n, clk, safety.WithRand(rand.New(halfway{})))
 	ld := leads.New(db, log, clk)
 	campaigns := campaign.New(db, st, ld, g, log, clk)
+	approvals := approval.New(db, st, log, clk)
 
 	places := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -88,7 +90,7 @@ func newCampaignFixture(t *testing.T) campaignFixture {
 
 	srv := httptest.NewServer(web.New(web.Deps{DB: db, Settings: st, Log: log, Jobs: q, Clock: clk,
 		Campaigns: campaigns, OSM: src, Email: email.New(cfg), Guard: g, Messages: messages,
-		Approvals: approval.New(db, st, log, clk)}).Handler())
+		Approvals: approvals}).Handler())
 	t.Cleanup(srv.Close)
 	return campaignFixture{
 		fixture:   fixture{db: db, clk: clk, settings: st, log: log, jobs: q, srv: srv},
@@ -97,6 +99,7 @@ func newCampaignFixture(t *testing.T) campaignFixture {
 		campaigns: campaigns,
 		messages:  messages,
 		mail:      mail,
+		approvals: approvals,
 	}
 }
 

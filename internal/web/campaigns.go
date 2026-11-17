@@ -117,6 +117,8 @@ func (s *Server) updateCampaign(w http.ResponseWriter, r *http.Request) {
 // saveCampaign saves the posted form as campaign id (0 for a new one). The
 // Find button first resolves the place it names; a place that cannot be
 // found, or any refused field, shows the form again with what was entered.
+// "Back to review all" is a button of the same form: like Find, it saves
+// nothing else and shows the form again as entered.
 func (s *Server) saveCampaign(w http.ResponseWriter, r *http.Request, id int64) {
 	ctx := r.Context()
 	if err := r.ParseForm(); err != nil {
@@ -125,6 +127,19 @@ func (s *Server) saveCampaign(w http.ResponseWriter, r *http.Request, id int64) 
 	}
 	form := parseCampaignForm(r.PostForm)
 	form.ID = id
+	if id != 0 && r.PostForm.Get("review_all") != "" {
+		err := s.d.Approvals.SetTrust(ctx, id, "review_all", "owner")
+		if errors.Is(err, sql.ErrNoRows) {
+			http.NotFound(w, r)
+			return
+		}
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		s.renderCampaign(w, r, form)
+		return
+	}
 	if r.PostForm.Get("find") != "" {
 		if err := s.findArea(ctx, &form); err != nil {
 			s.fail(w, r, err)
@@ -182,7 +197,7 @@ func (s *Server) findArea(ctx context.Context, form *campaignForm) error {
 }
 
 // renderCampaign draws the campaign form with the countries to choose from
-// and, for a saved campaign, its counts and activation warnings.
+// and, for a saved campaign, its trust, counts and activation warnings.
 func (s *Server) renderCampaign(w http.ResponseWriter, r *http.Request, form campaignForm) {
 	ctx := r.Context()
 	countries, err := s.d.Settings.Countries(ctx)
@@ -193,6 +208,10 @@ func (s *Server) renderCampaign(w http.ResponseWriter, r *http.Request, form cam
 	form.setCountries(countries)
 	if form.ID != 0 {
 		if err := s.addCampaignCounts(ctx, &form); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		if form.Trust, err = s.campaignTrust(ctx, form.ID); err != nil {
 			s.fail(w, r, err)
 			return
 		}

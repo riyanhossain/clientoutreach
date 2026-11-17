@@ -35,6 +35,10 @@ type itemView struct {
 	Picks             []string
 	Problem           string // why the last action was refused
 	Blocked           bool   // a message has problems, so approval is refused
+	SpotCheck         bool
+	FirstSent         string // when a spot check's first email went out
+	CampaignID        int64
+	TrustedSince      string // the day a spot check's campaign became trusted; "" once it is not
 }
 
 type inboundView struct {
@@ -49,6 +53,7 @@ type messageView struct {
 	Locked, Saved         bool
 	SameFooter            bool // the footer is the one shown under an earlier step
 	Problems              []string
+	ReadOnly, Sent        bool // a spot check's email that has started to go out
 }
 
 // itemView reads everything the owner needs to decide item id.
@@ -75,7 +80,7 @@ func (s *Server) itemView(ctx context.Context, id int64) (itemView, error) {
 	}
 	v := itemView{ID: id, Pending: it.Status == "pending", Reply: it.Kind == "reply", Name: lead.Name,
 		Place: leadPlace(lead), Score: lead.Score, Scored: lead.Score > 0 || lead.ScoreReason != "",
-		ScoreReason: lead.ScoreReason, Checked: checked, Picks: rejectPicks}
+		ScoreReason: lead.ScoreReason, Checked: checked, Picks: rejectPicks, SpotCheck: it.Kind == "spot_check"}
 	for _, f := range check.Findings {
 		v.Findings = append(v.Findings, findingRow{Label: findingLabel(f.Code), Detail: f.Detail})
 	}
@@ -83,11 +88,15 @@ func (s *Server) itemView(ctx context.Context, id int64) (itemView, error) {
 		v.To = msgs[0].To
 	}
 	offsets := map[int]int{}
+	start := now // the day the sequence's days count from
 	if v.Reply {
 		v.Inbound, err = s.answered(ctx, msgs, now)
 	} else {
 		v.Campaign, v.Variant, offsets, err = s.sequencePlan(ctx, it.EnrollmentID)
-		v.Strip, v.Planned = plannedStrip(msgs, offsets, now)
+		if err == nil && v.SpotCheck {
+			start, err = s.addSpotCheck(ctx, &v, it.EnrollmentID, msgs, now)
+		}
+		v.Strip, v.Planned = plannedStrip(msgs, offsets, start, now)
 	}
 	if err != nil {
 		return itemView{}, err
@@ -96,7 +105,13 @@ func (s *Server) itemView(ctx context.Context, id int64) (itemView, error) {
 		mv := newMessageView(m, p, lead.Website)
 		mv.Heading = "Your answer"
 		if !v.Reply {
-			mv.Heading, mv.Planned = fmt.Sprintf("Step %d", m.StepNo), plannedDay(offsets[m.StepNo], now)
+			mv.Heading, mv.Planned = fmt.Sprintf("Step %d", m.StepNo), plannedDay(offsets[m.StepNo], start, now)
+		}
+		if !stillToCome(m) {
+			mv.ReadOnly, mv.Sent, mv.Locked, mv.Problems = true, m.Status == message.StatusSent, false, nil
+		}
+		if mv.Sent {
+			mv.Planned = sentHeading(m.SentAt, now)
 		}
 		if mv.Footer != "" && len(v.Messages) > 0 {
 			mv.Footer, mv.SameFooter = "", true
@@ -163,22 +178,30 @@ func (s *Server) sequencePlan(ctx context.Context, enrollmentID int64) (string, 
 	return campaign, variant, offsets, rows.Err()
 }
 
-// plannedStrip draws the sequence as if approved now, and says the days in
-// words: "Today, then Fri 20 Nov and Thu 26 Nov".
-func plannedStrip(msgs []message.Message, offsets map[int]int, now time.Time) (template.HTML, string) {
+// plannedStrip draws the sequence with each step not yet sent on its day
+// counted from start (now, for a sequence still to approve), and says the
+// days in words: "Today, then Fri 20 Nov and Thu 26 Nov", or for a spot
+// check "Sent today, then Fri 20 Nov and Thu 26 Nov".
+func plannedStrip(msgs []message.Message, offsets map[int]int, start, now time.Time) (template.HTML, string) {
 	planned := make([]message.Message, 0, len(msgs))
-	var days []int
 	for _, m := range msgs {
-		m.ScheduledAt, m.Status = now.AddDate(0, 0, offsets[m.StepNo]), message.StatusDraft
+		if m.Status != message.StatusSent {
+			m.ScheduledAt, m.Status = start.AddDate(0, 0, offsets[m.StepNo]), message.StatusDraft
+		}
 		planned = append(planned, m)
-		days = append(days, offsets[m.StepNo])
 	}
 	strip, _, _ := sequenceStrip(planned, 168)
-	slices.Sort(days)
+	slices.SortFunc(planned, func(a, b message.Message) int { return offsets[a.StepNo] - offsets[b.StepNo] })
 	var words []string
-	for i, d := range days {
-		w := now.AddDate(0, 0, d).Format("Mon 2 Jan")
-		if d == 0 {
+	for i, m := range planned {
+		day := messageTime(m).In(now.Location())
+		w := day.Format("Mon 2 Jan")
+		if sameDay(day, now) {
+			w = "today"
+		}
+		if m.Status == message.StatusSent {
+			w = "Sent " + w
+		} else if w == "today" {
 			w = "Today"
 		}
 		if i == 1 {
@@ -192,13 +215,13 @@ func plannedStrip(msgs []message.Message, offsets map[int]int, now time.Time) (t
 	return strip, strings.Join(words, ", ")
 }
 
-// plannedDay is when a step goes if the sequence is approved now.
-func plannedDay(offset int, now time.Time) string {
-	day := now.AddDate(0, 0, offset).Format("Mon 2 Jan")
-	if offset == 0 {
-		return "Today, " + day
+// plannedDay is when a step goes, counted from start.
+func plannedDay(offset int, start, now time.Time) string {
+	t := start.AddDate(0, 0, offset).In(now.Location())
+	if sameDay(t, now) {
+		return "Today, " + t.Format("Mon 2 Jan")
 	}
-	return fmt.Sprintf("Day %d, %s", offset, day)
+	return fmt.Sprintf("Day %d, %s", offset, t.Format("Mon 2 Jan"))
 }
 
 // answered finds the inbound message a reply item's draft answers, with the

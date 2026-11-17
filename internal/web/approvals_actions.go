@@ -45,6 +45,10 @@ func (s *Server) approveItem(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	err = s.d.Approvals.Approve(r.Context(), id)
+	if v.SpotCheck {
+		s.decided(w, r, id, err, "Marked as looking right. Nothing about the campaign's trust changed.")
+		return
+	}
 	s.decided(w, r, id, err, "Approved. Nothing is sent now: the bot sends each email on its planned day.")
 }
 
@@ -67,8 +71,17 @@ func (s *Server) rejectItem(w http.ResponseWriter, r *http.Request) {
 		s.renderPart(w, r, "item", v)
 		return
 	}
-	err := s.d.Approvals.Reject(r.Context(), id, reason)
-	s.decided(w, r, id, err, "Rejected: "+reason+". It will not be sent.")
+	it, _, err := s.d.Approvals.Get(r.Context(), id)
+	if err != nil {
+		s.decided(w, r, id, err, "")
+		return
+	}
+	done := "Rejected: " + reason + ". It will not be sent."
+	if it.Kind == "spot_check" {
+		done = "Rejected: " + reason + ". Nothing more goes to this lead, and the campaign is back to review all."
+	}
+	err = s.d.Approvals.Reject(r.Context(), id, reason)
+	s.decided(w, r, id, err, done)
 }
 
 func (s *Server) snoozeItem(w http.ResponseWriter, r *http.Request) {

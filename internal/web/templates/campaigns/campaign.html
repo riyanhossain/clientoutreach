@@ -7,13 +7,33 @@
 <form method="post" action="{{if .ID}}/campaigns/{{.ID}}{{else}}/campaigns{{end}}">
 <p class="small muted" style="margin-bottom:8px"><a href="/campaigns">Campaigns</a> / {{if .ID}}{{.Name}}{{else}}New campaign{{end}}</p>
 <div class="title-row"><div><h1>{{if .ID}}{{.Name}}{{else}}New campaign{{end}}</h1>
-  <p class="sub">{{if .ID}}<b>{{if eq .Status "active"}}Active.{{else if eq .Status "paused"}}Paused.{{else}}Draft.{{end}}</b> {{.Enrolled}} enrolled{{range .Enrolments}}, {{.}}{{end}}.{{else}}<b>Not saved yet.</b> A draft campaign enrols nobody until you make it active.{{end}}</p></div>
+  <p class="sub">{{if .ID}}<b>{{if eq .Status "active"}}Active{{if .Trust.Trusted}} and trusted{{end}}.{{else if eq .Status "paused"}}Paused.{{else}}Draft.{{end}}</b> {{.Enrolled}} enrolled{{range .Enrolments}}, {{.}}{{end}}.{{else}}<b>Not saved yet.</b> A draft campaign enrols nobody until you make it active.{{end}}</p></div>
   <div class="actions"><button class="btn primary">Save changes</button></div></div>
 {{- with .Warnings}}
 <div class="notice" role="status" style="justify-content:flex-start;align-items:flex-start;margin-top:16px"><div><b style="font-weight:500">The campaign is active, but it will not send until these are fixed:</b>
   <ul style="margin:6px 0 0;padding-left:20px">{{range .}}<li>{{.}}</li>{{end}}</ul></div></div>
 {{- end}}
 <div style="margin-top:16px">
+  {{- with .Trust}}
+  <section class="set"><div><h2>Trust</h2><p class="desc">A new campaign starts at review all: every sequence waits for your approval. After {{$.TrustAfter}} in a row are approved without an edit, it becomes trusted, and a sequence that passes every check sends without waiting.</p><p class="desc">One trusted sequence in ten comes to Approvals afterwards as a spot check, for as long as the campaign stays trusted.</p></div>
+    <div class="panel">
+      {{- if .Trusted}}
+      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><span class="lbl">Trust</span><span class="pill pos">Trusted</span><span class="small muted">since {{.Since}}, after {{$.TrustAfter}} of {{$.TrustAfter}} approved without an edit</span></div>
+      <dl class="kv" style="grid-template-columns:200px minmax(0,1fr)">
+        <dt>Sent on their own</dt><dd class="num">{{.SentAlone}} {{if eq .SentAlone 1}}sequence{{else}}sequences{{end}}</dd>
+        <dt>Spot checks</dt><dd class="num">{{if .SpotChecks}}{{.SpotChecks}} to look at <span class="muted">one in ten, shown after it was sent</span> <a href="/approvals?item={{.FirstSpotCheckID}}" style="text-decoration:underline">Open</a>{{else}}<span class="muted">None to look at. One in ten is shown after it was sent.</span>{{end}}</dd>
+      </dl>
+      {{- else}}
+      <div style="display:flex;align-items:center;gap:10px"><span class="lbl">Trust</span><span class="pill">Review all</span><span class="small muted" style="margin-left:auto">Every sequence waits for you</span></div>
+      <div><div style="display:flex;justify-content:space-between;gap:12px"><span>Approved in a row without an edit</span><span class="num"><b style="font-weight:500">{{.Streak}} of {{$.TrustAfter}}</b></span></div><div class="track" style="margin-top:8px"><i style="width:{{.StreakPct}}%"></i></div>
+        <p class="small muted" style="margin-top:8px">{{.Left}} more and this campaign becomes trusted. An edit or a rejection starts the count again.</p></div>
+      {{- end}}
+      <div><p class="lbl" style="margin-bottom:6px">A sequence sends on its own only after all three checks pass</p><ol class="muted" style="padding-left:18px;display:flex;flex-direction:column;gap:4px"><li>The code checks: links, prices, placeholders, length and formatting</li><li>The writer reported no missing facts</li><li>A second check matches every factual statement to what the bot found or to your profile</li></ol><p class="small muted" style="margin-top:8px">A draft that fails any check waits for you. Replies always wait for you.</p></div>
+      {{- if .Trusted}}
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:16px;padding-top:16px;border-top:1px solid var(--rule)"><span class="small muted">It goes back to review all on its own when you edit or reject a spot check, when a mailbox pauses for stop requests, or when you change the sequence or the angles below.</span><button class="btn outline" name="review_all" value="1">Back to review all</button></div>
+      {{- end}}
+    </div></section>
+  {{- end}}
   <section class="set"><div><h2>Who to contact</h2><p class="desc">Small businesses whose website has a problem the bot can point to. Only leads scoring at or above the minimum are enrolled.</p></div>
     <div class="panel">
       <div class="grid3">
