@@ -140,6 +140,7 @@ Five failure modes the PRD implies but does not spell out. Each is pinned by a t
 | CO-065 | Messages carry their mailbox; the pool saves each inbox cursor (micro-task) | R3 | 20 | D4 | 049 |
 | CO-066 | The two-megabyte cut-off test doesn't depend on machine load (follow-up #200) | R3 | 20 | D1 | 048 |
 | CO-067 | Stop requests count people, and a stop pause always returns trust to review all | R3 | 21 | D4 | 059 |
+| CO-068 | The Channels screen points to Connections, never to a file | R3 | 22 | D1 | 061 |
 | CO-026 | Integration pass and go-live runbook | R1 | 8 | D3 | 010, 014, 015, 018, 020, 021, 022, 023, 024, 025 |
 
 A task's wave is one more than the highest wave among its dependencies. Tasks in the same wave can run in parallel.
