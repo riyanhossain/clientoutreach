@@ -85,6 +85,10 @@ func (s *Server) checkMailbox(ctx context.Context, c *mailboxConnection) (string
 	if err := c.Validate(); err != nil {
 		return err.Error(), nil
 	}
+	// CO-061 removes this when the screens add mailboxes through pool.Add, which checks the mail server and preflight.
+	if c.Way == "own_server" {
+		return "Your own mail server arrives in a later release. Choose Gmail or another mailbox for now.", nil
+	}
 	if c.Password != "" {
 		return "", nil
 	}

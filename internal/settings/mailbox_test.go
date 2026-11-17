@@ -12,10 +12,12 @@ func gmailBox() settings.Mailbox {
 		IMAPAddr: "imap.gmail.com:993", SMTPAddr: "smtp.gmail.com:587"}
 }
 
-func TestMailboxValidateAcceptsGmailAndAnotherMailbox(t *testing.T) {
+func TestMailboxValidateAcceptsEveryWay(t *testing.T) {
 	other := gmailBox()
 	other.Way, other.IMAPAddr, other.SMTPAddr = "other", "imap.example.com:993", "smtp.example.com:587"
-	for _, m := range []settings.Mailbox{gmailBox(), other} {
+	own := other
+	own.Way = "own_server" // whether the mail server is set up is pool.Add's question
+	for _, m := range []settings.Mailbox{gmailBox(), other, own} {
 		if err := m.Validate(); err != nil {
 			t.Errorf("Validate(%+v) = %v, want nil", m, err)
 		}
@@ -28,7 +30,6 @@ func TestMailboxValidateRefusesWhatCannotConnect(t *testing.T) {
 		change func(*settings.Mailbox)
 		want   string // part of the plain-words message
 	}{
-		{"own mail server", func(m *settings.Mailbox) { m.Way = "own_server" }, "later release"},
 		{"unknown way", func(m *settings.Mailbox) { m.Way = "pigeon" }, "Choose"},
 		{"no address", func(m *settings.Mailbox) { m.Address = "" }, "address"},
 		{"not an address", func(m *settings.Mailbox) { m.Address = "outreach.example.com" }, "address"},
