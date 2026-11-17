@@ -10,7 +10,7 @@ difficulty: D2
 profile: claude-high
 reviewers: []
 depends_on: [CO-048]
-owns: [design/build.mjs, design/out/connections.html, design/out/approvals.html, design/out/campaign.html, design/styles.css]
+owns: [design/build.mjs, design/out/connections.html, design/out/approvals.html, design/out/campaign.html, design/out/approvals-spot-check.html, design/out/campaign-trusted.html, design/README.md, design/styles.css]
 ---
 
 ## Context

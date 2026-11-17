@@ -17,8 +17,8 @@ owns: [internal/web/approvals*.go, internal/web/campaigns*.go, internal/web/sett
 The owner sees each campaign's trust, sees spot checks as already sent, and can send a campaign back to review all (PRD-v2 §10). Names and rules: architecture-fleet §13.
 
 ## Change
-1. **Campaign page:** the trust level, the run of unedited approvals, and "Back to review all", as in `design/out/campaign.html`.
-2. **Approvals:** a spot check is shown as already sent; Edit or Reject explains that it returns the campaign to review all, as in `design/out/approvals.html`.
+1. **Campaign page:** the trust level, the run of unedited approvals, and "Back to review all", as in `design/out/campaign.html` (review all, "14 of 20") and `design/out/campaign-trusted.html` (trusted, "Back to review all").
+2. **Approvals:** a spot check is shown as already sent; Edit or Reject explains that it returns the campaign to review all, as in `design/out/approvals.html` (the queue item) and `design/out/approvals-spot-check.html` (the selected spot check).
 3. **Sending screen:** remove the email auto-approve switches; trust replaces them.
 
 ## Interfaces
