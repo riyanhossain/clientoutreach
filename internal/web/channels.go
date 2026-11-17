@@ -63,7 +63,7 @@ func (s *Server) testEmail(w http.ResponseWriter, r *http.Request) {
 	switch h.Status {
 	case "ok":
 	case "disabled":
-		res.Message = "Email is not set up: " + h.Reason + ". The details go in secrets.env."
+		res.Message = "Email is not set up: " + h.Reason + ". Mailboxes are added and tested on the Connections screen."
 	default:
 		res.Message = "The connection failed: " + h.Reason
 	}

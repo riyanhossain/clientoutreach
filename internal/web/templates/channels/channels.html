@@ -5,7 +5,7 @@
   <p class="sub">{{if eq .Status "ok"}}<b>Email is working.</b> {{.FirstSent}} of {{.FirstCap}} first contacts sent today.
   {{- else if eq .Status "stopped"}}<b>Email is stopped.</b> {{.Reason}}
   {{- else if .TurnOn}}<b>Email is off.</b> The connection works. Turn email on when you are ready to send.
-  {{- else}}<b>Email is not set up.</b> Fill in secrets.env, then use Test connection.{{end}}</p></div>
+  {{- else}}<b>Email is not set up.</b> Add a mailbox on the <a href="/settings/connections">Connections</a> screen, then use Test connection.{{end}}</p></div>
   <div class="actions">
     {{- if eq .Status "stopped"}}<form method="post" action="/channels/email/resume"><button class="btn secondary">Resume email</button></form>{{end}}
     {{- if .TurnOn}}<form method="post" action="/channels/email/resume"><button class="btn primary">Turn on email</button></form>{{end}}
@@ -43,7 +43,7 @@
         <dt>Today's cap</dt><dd class="num">{{.FirstCap}} <span class="muted">{{.Ramp}}</span></dd>
         {{- range .Today}}<dt>{{.Label}}</dt><dd class="num">{{.Sent}} of {{.Cap}}</dd>{{end}}
       </dl>
-      <p class="small muted" style="margin-top:14px">The password lives in secrets.env on this Mac. It is never shown here.</p></div></section>
+      <p class="small muted" style="margin-top:14px">Passwords are kept in the bot's own store and are never shown.</p></div></section>
     <section class="card"><div class="card-h"><h2>Coming later</h2></div><div class="card-b flush"><div class="rows">
       <div><span class="muted">LinkedIn</span><span class="end small muted">Release 2</span></div>
       <div><span class="muted">X</span><span class="end small muted">Release 2</span></div>
