@@ -60,6 +60,13 @@ Notes:
 | **D2 → `claude-high`** (2) | CO-037 Fleet screens · CO-041 First run and starting points |
 | **D1 → `claude-sonnet`** (1) | CO-042 The goal's last stage on every screen (follow-up from CO-032) |
 
+### Release R3: follow-ups from R2 (the rest of R3 is planned later)
+
+| Difficulty → profile | Tasks |
+|---|---|
+| **D4 → `claude-xhigh`** (1) | CO-045 A lapsed hold lets the waiting bot write after all (#150): it decides when a second bot may contact a person |
+| **D1 → `claude-sonnet`** (1) | CO-046 The fleet's own row shows its CPU and memory (#153) |
+
 CO-033 and CO-034 are D4 because they decide whether someone who opted out, or who another bot is already talking to, gets contacted. CO-040 is D4 because it handles keys and passwords. CO-043 and CO-044 are D4 because they are what keeps one bot from reaching another (invariant 11).
 
 ## Merge policy

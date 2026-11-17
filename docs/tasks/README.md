@@ -117,6 +117,8 @@ Five failure modes the PRD implies but does not spell out. Each is pinned by a t
 | CO-043 | Each bot holds only its own token | R2 | 14 | D4 | 038, 041 |
 | CO-044 | Only the owner's browser opens the dashboards | R2 | 15 | D4 | 043 |
 | CO-039 | Fleet end to end | R2 | 16 | D3 | 034, 037, 038, 040, 041, 043, 044 |
+| CO-045 | A lapsed hold lets the waiting bot write after all (follow-up #150) | R3 | 17 | D4 | 039 |
+| CO-046 | The fleet's own row shows its CPU and memory (follow-up #153) | R3 | 17 | D1 | 039 |
 | CO-026 | Integration pass and go-live runbook | R1 | 8 | D3 | 010, 014, 015, 018, 020, 021, 022, 023, 024, 025 |
 
 A task's wave is one more than the highest wave among its dependencies. Tasks in the same wave can run in parallel.
