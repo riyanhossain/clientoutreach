@@ -1,10 +1,14 @@
 package email
 
 import (
+	"bufio"
 	"bytes"
+	"errors"
 	"fmt"
 	"html"
 	"io"
+	"net/netip"
+	"net/textproto"
 	"slices"
 	"strings"
 	"unicode"
@@ -35,6 +39,7 @@ func parseInbound(raw []byte) (channel.Inbound, error) {
 	}
 	in.Body = cut(strings.TrimSpace(strings.ReplaceAll(body, "\r\n", "\n")), maxBodyChars)
 	in.Bounce = c.report || isMailSystem(in.From)
+	in.Refused, in.RefusedIPs = c.refused, c.refusedIPs
 	if in.Bounce && c.reportedID != "" {
 		in.InReplyTo = c.reportedID
 	}
@@ -68,6 +73,8 @@ type content struct {
 	plain, html string
 	report      bool   // a delivery-status report is attached
 	reportedID  string // the Message-ID of the message the report is about
+	refused     bool   // the report says a recipient refused it as spam, by policy or for a blocklist
+	refusedIPs  []string
 }
 
 // readContent walks every part. A malformed part ends the walk and what was
@@ -86,6 +93,9 @@ func readContent(e *message.Entity) content {
 			appendPart(&htmlText, part.Body)
 		case "message/delivery-status":
 			c.report = true
+			refused, ips := readRefusal(part.Body)
+			c.refused = c.refused || refused
+			c.refusedIPs = append(c.refusedIPs, ips...)
 		case "message/rfc822", "text/rfc822-headers":
 			c.reportedID = reportedID(part.Body)
 		}
@@ -111,6 +121,66 @@ func reportedID(r io.Reader) string {
 		return ""
 	}
 	return firstID(e.Header.Get("Message-Id"))
+}
+
+// refusalWords are what a 5.7.x diagnostic says when the message was turned
+// away for being spam or for the sender's standing, as Gmail, Microsoft and
+// Yahoo word it.
+var refusalWords = []string{"spam", "unsolicited", "policy", "reputation", "blocked", "block list", "blocklist", "blacklist", "listed"}
+
+// blocklistNames are public blocklists a diagnostic may name whatever its
+// status code.
+var blocklistNames = []string{"spamhaus", "spamcop", "barracuda", "sorbs", "abuseat", "uceprotect", "mailspike", "psbl"}
+
+// readRefusal reads a delivery-status part (RFC 3464): a per-message group,
+// then one group per recipient, separated by blank lines. It reports whether
+// any recipient was refused and the IPv4 addresses those refusals name. What
+// can't be read is not a refusal, because a false one can pause a server.
+func readRefusal(r io.Reader) (bool, []string) {
+	tp := textproto.NewReader(bufio.NewReader(r))
+	refused := false
+	var ips []string
+	for {
+		group, err := tp.ReadMIMEHeader()
+		if err != nil && !errors.Is(err, io.EOF) {
+			return refused, ips
+		}
+		if diagnostic := group.Get("Diagnostic-Code"); isRefusal(group.Get("Status"), diagnostic) {
+			refused = true
+			ips = appendIPv4s(ips, diagnostic)
+		}
+		if err != nil {
+			return refused, ips
+		}
+	}
+}
+
+// isRefusal applies the conservative rule: a permanent failure (5.x.x) that
+// is not about the address (5.1.x) or the mailbox (5.2.x), and that either is
+// a 5.7.x security or policy failure in refusal words or names a blocklist.
+func isRefusal(status, diagnostic string) bool {
+	class, rest, _ := strings.Cut(strings.TrimSpace(status), ".")
+	subject, _, ok := strings.Cut(rest, ".")
+	if !ok || class != "5" || subject == "1" || subject == "2" {
+		return false
+	}
+	text := strings.ToLower(diagnostic)
+	says := func(words []string) bool {
+		return slices.ContainsFunc(words, func(w string) bool { return strings.Contains(text, w) })
+	}
+	return (subject == "7" && says(refusalWords)) || says(blocklistNames)
+}
+
+// appendIPv4s adds each IPv4 address named in text that ips lacks.
+func appendIPv4s(ips []string, text string) []string {
+	notInAddress := func(r rune) bool { return r != '.' && (r < '0' || r > '9') }
+	for _, word := range strings.FieldsFunc(text, notInAddress) {
+		a, err := netip.ParseAddr(strings.Trim(word, "."))
+		if err == nil && a.Is4() && !slices.Contains(ips, a.String()) {
+			ips = append(ips, a.String())
+		}
+	}
+	return ips
 }
 
 // isMailSystem reports whether from is a mail server's own address, which
