@@ -29,19 +29,42 @@ func TestNonEuropeanCountriesHaveANote(t *testing.T) {
 	}
 }
 
-// The law in these countries allows email to companies but needs consent for
-// sole traders, which the safety guard cannot yet tell apart (#61).
-func TestSoleTraderCountriesAreSeededOff(t *testing.T) {
-	soleTraderCountries := map[string]bool{"GB": true, "SE": true, "NO": true, "FI": true, "FR": true, "HR": true}
+// soleTraderCountries maps each country whose law allows email to companies
+// but needs consent for sole traders to its section in the compliance
+// document.
+var soleTraderCountries = map[string]string{"GB": "united-kingdom-gb", "SE": "sweden-se", "NO": "norway-no",
+	"FI": "finland-fi", "FR": "france-fr", "HR": "croatia-hr"}
+
+// The guard can tell a company from a sole trader by the legal form in its
+// name (CO-048), but switching one of these countries on stays the owner's
+// decision.
+func TestSeedsKeepEuropeOff(t *testing.T) {
+	seen := 0
 	for _, c := range seededCountries(t) {
-		if !soleTraderCountries[c.Code] {
+		if _, ok := soleTraderCountries[c.Code]; !ok {
 			continue
 		}
+		seen++
 		if c.EmailMode != "off" {
-			t.Errorf("%s is seeded %q, want off until #61", c.Code, c.EmailMode)
+			t.Errorf("%s is seeded %q, want off until the owner switches it", c.Code, c.EmailMode)
 		}
-		if !strings.Contains(c.Note, "companies_only") || !strings.Contains(c.Note, "#61") {
-			t.Errorf("%s note %q does not give the legal reading and #61", c.Code, c.Note)
+	}
+	if seen != len(soleTraderCountries) {
+		t.Errorf("seed has %d of the %d sole-trader countries", seen, len(soleTraderCountries))
+	}
+}
+
+func TestSoleTraderCountryNotesExplainTheLegalFormRule(t *testing.T) {
+	for _, c := range seededCountries(t) {
+		section, ok := soleTraderCountries[c.Code]
+		if !ok {
+			continue
+		}
+		for _, want := range []string{"companies_only", "email-rules.md#" + section, "legal form",
+			"elsewhere it sends nothing"} {
+			if !strings.Contains(c.Note, want) {
+				t.Errorf("%s note %q does not contain %q", c.Code, c.Note, want)
+			}
 		}
 	}
 }

@@ -125,25 +125,48 @@ func TestCountryModes(t *testing.T) {
 		{"published_only with an unpublished identity", "business", "example.com", "CA", unpublished(to), to, "country_mode"},
 		{"published_only with an address the lead does not have", "business", "example.com", "CA", published(to),
 			"sales@example.com", "country_mode"},
-		{"companies_only with info@ at the own domain", "business", "example.com", "DE", published(to), to, ""},
-		{"companies_only with a personal address", "business", "example.com", "DE", published("jane@example.com"),
-			"jane@example.com", "country_mode"},
-		{"companies_only with a free-mail address", "business", "example.com", "DE", published("info@gmail.com"),
-			"info@gmail.com", "country_mode"},
-		{"companies_only with a site on a free-mail domain", "business", "gmail.com", "DE", published("info@gmail.com"),
-			"info@gmail.com", "country_mode"},
-		{"companies_only for a person", "person", "example.com", "DE", published(to), to, "country_mode"},
 		{"unknown country", "business", "example.com", "JP", published(to), to, "country_unknown"},
 		{"no country", "business", "example.com", "", published(to), to, "country_unknown"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			e := newEnv(t)
-			if err := e.settings.SetCountryEmailMode(t.Context(), "DE", "companies_only", "test rule"); err != nil {
-				t.Fatalf("setting DE to companies_only: %v", err)
-			}
 			l := e.upsert(t, leads.NewLead{Kind: c.kind, Name: "Example Dental", Website: "https://" + c.site,
 				Country: c.country, Identities: []leads.Identity{c.identity}})
+
+			checkReason(t, e.authorize(t, e.send(t, l, "email", "first_contact", c.to)), c.want)
+		})
+	}
+}
+
+// Every lead here is named with a GB company form, so only the address rule
+// can refuse it.
+func TestCompaniesOnlyStillRequiresRoleAddressAtOwnDomain(t *testing.T) {
+	published := func(addr string) leads.Identity {
+		return leads.Identity{Channel: "email", Kind: "email", Value: addr, Published: true}
+	}
+	cases := []struct {
+		name, kind, site string
+		identity         leads.Identity
+		to, want         string
+	}{
+		{"info@ at the own domain", "business", "example.com", published(to), to, ""},
+		{"a personal address", "business", "example.com", published("jane@example.com"), "jane@example.com",
+			"country_mode"},
+		{"a role address at another domain", "business", "example.com", published("info@example.org"),
+			"info@example.org", "country_mode"},
+		{"a free-mail address", "business", "example.com", published("info@gmail.com"), "info@gmail.com",
+			"country_mode"},
+		{"a site on a free-mail domain", "business", "gmail.com", published("info@gmail.com"), "info@gmail.com",
+			"country_mode"},
+		{"a person", "person", "example.com", published(to), to, "country_mode"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			e := newEnv(t)
+			e.companiesOnly(t, "GB")
+			l := e.upsert(t, leads.NewLead{Kind: c.kind, Name: "Example Dental Ltd", Website: "https://" + c.site,
+				Country: "GB", Identities: []leads.Identity{c.identity}})
 
 			checkReason(t, e.authorize(t, e.send(t, l, "email", "first_contact", c.to)), c.want)
 		})

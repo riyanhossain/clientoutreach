@@ -1,6 +1,6 @@
 # Cold email rules by country
 
-**This is not legal advice.** It is the builder's reading of public sources, checked on 2026-11-16, to set each target country's starting email mode (CO-025). Laws and guidance change. Where a source could not be read or the rule was unclear, the mode is `off`.
+**This is not legal advice.** It is the builder's reading of public sources, checked on 2026-11-16, to set each target country's starting email mode (CO-025). The company legal forms that `companies_only` relies on were checked on 2026-11-17 (CO-048). Laws and guidance change. Where a source could not be read or the rule was unclear, the mode is `off`.
 
 **The scope is the email-marketing rule only** (the ePrivacy-style "may I send unsolicited commercial email?" rule). Where a named person's address is used, data-protection law (GDPR, UK GDPR) also applies: a lawful basis, telling the person where their address came from, and honouring objections. The bot's opt-out and suppression handling serves both.
 
@@ -10,12 +10,22 @@
 |---|---|---|
 | `on` | Unsolicited business email is allowed on an opt-out basis to any business address | Sends to any identity of a lead |
 | `published_only` | Allowed when the business itself published the address and the message relates to its business | Sends only to identities marked `published` |
-| `companies_only` | Allowed to incorporated companies, not to sole traders, partnerships or individuals | Sends only to a role address (`info@`, `sales@`, …) at a business lead's own domain |
+| `companies_only` | Allowed to incorporated companies, not to sole traders, partnerships or individuals | Sends only to a role address (`info@`, `sales@`, …) at a business lead's own domain, and only when the lead's name ends with one of its country's company legal forms (CO-048). Sends nothing in a country without a list |
 | `off` | Prior consent is required, or the rule is unclear | Never sends |
 
 **Existing databases are not changed by this review.** `SeedCountries` inserts missing rows only, so a database created before CO-025 keeps the modes it already has. To apply a mode from this document, change it in **Settings → Countries** and paste the section link into the note.
 
 Sources were read on 2026-11-16 unless a section says otherwise. Several official portals refuse automated reading (bot challenges, or pages that need JavaScript). Where that blocked the primary source, the section says so and the mode is `off`.
+
+### How `companies_only` recognises a company
+
+The address rule alone cannot tell a company from a sole trader, and the six countries whose legal reading is `companies_only` protect sole traders like private individuals. So since CO-048 the bot also needs the lead's name to **end with a legal form that, in the lead's country, only a company (a legal person) can carry**: `Ltd` in the United Kingdom, `AB` in Sweden, `d.o.o.` in Croatia, and so on. Each country's section lists its forms and the official source they were checked against. A form also open to sole traders, or whose status was unclear, is left out.
+
+- **Only the last word counts**, ignoring case and trailing punctuation. `Example Dental Ltd.` passes in the United Kingdom. An earlier word may be an ordinary one, so `Limited Edition Barbers`, `Marie et sa fille` ("sa" means "her") and `Fish As You Like` do not pass, and neither does a form written first, such as `AB Example` or `SARL Example`. Those companies are skipped, which errs on the safe side.
+- **Lists are per country.** `Ltd` does not count in France, and `AB` does not count in Finland.
+- **A lead without a form is never emailed** in a `companies_only` country. The send is refused with the reason `country_mode`, and the enrolment ends. Names taken from map data often carry no legal form, so expect most leads in these countries to be skipped.
+
+**`companies_only` works only for the countries listed here: GB, SE, NO, FI, FR and HR. Elsewhere it sends nothing.** Using it in another country first needs that country's list, checked against an official source, added to the code and to this document.
 
 ## Tier 1
 
@@ -77,7 +87,9 @@ Sources were read on 2026-11-16 unless a section says otherwise. Several officia
 
 **Primary source.** ICO, [Business-to-business marketing](https://ico.org.uk/for-organisations/direct-marketing-and-privacy-and-electronic-communications/business-to-business-marketing/). ico.org.uk timed out, so it was read on 2026-11-16 from the Internet Archive copy taken 2026-11-14 ([snapshot](https://web.archive.org/web/20261114173526/https://ico.org.uk/for-organisations/direct-marketing-and-privacy-and-electronic-communications/business-to-business-marketing/)).
 
-**Legal reading: `companies_only`.** Email to corporate bodies needs no consent under PECR, but sole traders and most partnerships are protected like individuals. **Seeded mode: `off`** until the safety guard can tell a company from a sole trader (#61); the owner may switch it in Settings after reading this section.
+**Company legal forms** (CO-048): `Ltd`, `Limited`, `PLC`, `LLP`. Companies House, the registry: "The name of a private company limited by shares or guarantee must end with 'limited' or 'Ltd'", "The name of a public company must end with 'public limited company' or 'plc' (with or without full stops)", and "You can only use expressions and abbreviations which describe a form of company, at the end of a name." An LLP's name "must end in 'Limited Liability Partnership' or 'LLP'", and the ICO (above) counts LLPs as corporate subscribers. A sole trader's name must not "include 'limited', 'Ltd', 'limited liability partnership', 'LLP', 'public limited company' or 'plc'". A limited partnership is not on the list: outside Scotland it is one of the partnerships PECR treats as individuals. Not recognised, so skipped: the Welsh endings, `p.l.c.` written with full stops, and guarantee companies exempt from "limited". Sources, read 2026-11-17: Companies House, [Incorporation and names](https://www.gov.uk/government/publications/incorporation-and-names/incorporation-and-names) (updated 19 October 2026); GOV.UK, [Set up and run a limited liability partnership](https://www.gov.uk/set-up-and-run-limited-liability-partnership); GOV.UK, [Set up as a sole trader: choose your business name](https://www.gov.uk/set-up-sole-trader/choose-your-business-name). legislation.gov.uk (Companies Act 2006 ss. 58–59) answered with a bot challenge, so the Act itself was not read.
+
+**Legal reading: `companies_only`.** Email to corporate bodies needs no consent under PECR, but sole traders and most partnerships are protected like individuals. **Seeded mode: `off`.** The guard can now tell a company from a sole trader by its legal form (above). Switching this country to `companies_only` is the owner's decision, in **Settings → Countries**, after reading this section.
 
 ### Ireland (IE)
 
@@ -113,7 +125,9 @@ Sources were read on 2026-11-16 unless a section says otherwise. Several officia
 
 **Primary source.** Riksdagen, [Marknadsföringslag (2008:486)](https://data.riksdagen.se/dokument/sfs-2008-486.html), §§19–20, read 2026-11-16.
 
-**Legal reading: `companies_only`.** Consent is required only for natural persons, and §20 expressly contemplates marketing email to legal persons. **Seeded mode: `off`** until the safety guard can tell a company from a sole trader (#61); the owner may switch it in Settings after reading this section.
+**Company legal forms** (CO-048): `AB`. Aktiebolagslagen (2005:551) 28 kap. 1 §: "Ett aktiebolags företagsnamn ska innehålla ordet aktiebolag eller förkortningen AB." ("A limited company's name must contain the word aktiebolag or the abbreviation AB.") 28 kap. 3 § keeps AB out even of a company's secondary name ("förkortningen AB får dock inte tas in i ett särskilt företagsnamn"), and lagen (2018:1653) om företagsnamn 2 kap. 2 § refuses any name "ägnat att vilseleda allmänheten" ("liable to mislead the public"), such as a sole trader's name that claims to be a company. Not recognised, so skipped: a public company written `AB (publ)`, whose last word is "(publ)". Sources, read 2026-11-17: Riksdagen, [Aktiebolagslag (2005:551)](https://data.riksdagen.se/dokument/sfs-2005-551.html) and [Lag (2018:1653) om företagsnamn](https://data.riksdagen.se/dokument/sfs-2018-1653.html). Bolagsverket's page on sole traders' names timed out, so it was not read.
+
+**Legal reading: `companies_only`.** Consent is required only for natural persons, and §20 expressly contemplates marketing email to legal persons. **Seeded mode: `off`.** The guard can now tell a company from a sole trader by its legal form (above). Switching this country to `companies_only` is the owner's decision, in **Settings → Countries**, after reading this section.
 
 ### Denmark (DK)
 
@@ -137,7 +151,9 @@ Sources were read on 2026-11-16 unless a section says otherwise. Several officia
 
 **Primary source.** Lovdata, [Lov om kontroll med markedsføring og avtalevilkår mv. (markedsføringsloven), LOV-2009-01-09-2](https://lovdata.no/dokument/NL/lov/2009-01-09-2), §15, read 2026-11-16.
 
-**Legal reading: `companies_only`.** The consent rule covers natural persons only. **Seeded mode: `off`** until the safety guard can tell a company from a sole trader (#61); the owner may switch it in Settings after reading this section.
+**Company legal forms** (CO-048): `AS`, `ASA`. Foretaksnavneloven § 2-2: "Foretaksnavn for aksjeselskap skal inneholde ordet aksjeselskap eller forkortelsen AS. Foretaksnavn for allmennaksjeselskap skal inneholde ordene allmennaksjeselskap eller forkortelsen ASA." A sole trader's name "skal inneholde innehaverens etternavn" (must contain the owner's surname), and "Foretaksnavn må ikke inneholde annen foretaksbetegnelse enn den som angir foretakets egen organisasjonsform. Foretaksbetegnelsen skal stå bakerst i foretaksnavnet." ("A name must not contain a form designation other than the one for the business's own form. The designation stands last in the name.") Source: Lovdata, [Lov om foretaksnavn og andre forretningskjennetegn (foretaksnavneloven), LOV-1985-06-21-79](https://lovdata.no/dokument/NL/lov/1985-06-21-79), § 2-2, read 2026-11-17.
+
+**Legal reading: `companies_only`.** The consent rule covers natural persons only. **Seeded mode: `off`.** The guard can now tell a company from a sole trader by its legal form (above). Switching this country to `companies_only` is the owner's decision, in **Settings → Countries**, after reading this section.
 
 ### Finland (FI)
 
@@ -149,7 +165,9 @@ Sources were read on 2026-11-16 unless a section says otherwise. Several officia
 
 **Primary source.** Finlex, [Laki sähköisen viestinnän palveluista 917/2014](https://finlex.fi/fi/laki/ajantasa/2014/20140917) (consolidated), §§200, 202, 203, read 2026-11-16.
 
-**Legal reading: `companies_only`.** Legal entities can be emailed until they object, and natural persons need consent. **Seeded mode: `off`** until the safety guard can tell a company from a sole trader (#61); the owner may switch it in Settings after reading this section.
+**Company legal forms** (CO-048): `Oy`, `Oyj`. The Finnish Patent and Registration Office (PRH), which keeps the Trade Register: "A company name must contain an indication of the corporate form"; for a limited company that is "Osakeyhtiö or oy", and for a public limited company "Julkinen osakeyhtiö or oyj". For a private trader (sole trader): "Indication not mandatory. Tmi or Toiminimi are often used in practice." And "A company name shall not be liable to mislead the public." Not recognised, so skipped: the Swedish-language forms `Ab` and `Abp`, and a form written first (`Oy Example`). Source: PRH, [Company name instructions](https://www.prh.fi/en/companiesandorganisations/yritystennimet/nimiohjeet.html), updated 24.02.2026, read 2026-11-17. Finlex now renders statutes with JavaScript, so the Company Names Act itself was not read.
+
+**Legal reading: `companies_only`.** Legal entities can be emailed until they object, and natural persons need consent. **Seeded mode: `off`.** The guard can now tell a company from a sole trader by its legal form (above). Switching this country to `companies_only` is the owner's decision, in **Settings → Countries**, after reading this section.
 
 ### Switzerland (CH)
 
@@ -187,7 +205,9 @@ Sources were read on 2026-11-16 unless a section says otherwise. Several officia
 
 **Primary source.** CNIL, [La prospection commerciale par courrier électronique](https://www.cnil.fr/fr/la-prospection-commerciale-par-courrier-electronique), read 2026-11-16.
 
-**Legal reading: `companies_only`.** The regulator puts generic addresses of companies outside the consent rule, which is what the role-address check enforces. **Seeded mode: `off`** until the safety guard can tell a company from a sole trader (#61); the owner may switch it in Settings after reading this section.
+**Company legal forms** (CO-048): `SAS`, `SASU`, `SARL`, `EURL`, `SA`. The Ministry of Justice's guide, written by Entreprendre Service Public: a company's name "doit être immédiatement précédée ou suivie de la mention de sa forme juridique" ("must be immediately preceded or followed by its legal form"), citing Code de commerce L223-1 (SARL) and L224-1 (sociétés par actions). A sole trader (EI) trades under their own name, which "doit être précédé ou suivi de la mention 'entrepreneur individuel' ou 'EI'", and "votre entreprise est alors une personne physique, en opposition à une société qui est une personne morale" ("your business is then a natural person, as opposed to a company, which is a legal person"). "L'EURL est une société à responsabilité limitée (SARL) comprenant un seul associé", and the SASU "est une société commerciale équivalente à la SAS", with "un associé unique": both are companies even with one owner. The last-word rule matters most for `SA`, because "sa" is also an everyday word. Not recognised, so skipped: a form written first (`SARL Example`) or with full stops (`S.A.`). Sources, read 2026-11-17, on justice.fr: [company names](https://www.justice.fr/fiche/choisir-proteger-denomination-societe) (updated 6 October 2023), [sole-trader names](https://www.justice.fr/fiche/choisir-proteger-denomination-votre-entreprise-individuelle-dont-micro-entreprise) (7 September 2023), [EURL](https://www.justice.fr/fiche/entreprise-unipersonnelle-responsabilite-limitee-eurl-faut-savoir) (21 February 2026), [SASU](https://www.justice.fr/fiche/societe-actions-simplifiee-unipersonnelle-sasu-faut-savoir) (6 February 2026). Légifrance (Code de commerce) answered with a bot challenge, so the code itself was not read.
+
+**Legal reading: `companies_only`.** The regulator puts generic addresses of companies outside the consent rule, which is what the role-address check enforces. **Seeded mode: `off`.** The guard can now tell a company from a sole trader by its legal form (above). Switching this country to `companies_only` is the owner's decision, in **Settings → Countries**, after reading this section.
 
 ### Italy (IT)
 
@@ -357,7 +377,9 @@ Sources were read on 2026-11-16 unless a section says otherwise. Several officia
 
 **Primary source.** Narodne novine, [Zakon o elektroničkim komunikacijama, NN 76/2022](https://narodne-novine.nn.hr/clanci/sluzbeni/2022_07_76_1116.html), art. 50, read 2026-11-16. The consolidated text on zakon.hr, which includes later amendments, has the same art. 50(4).
 
-**Legal reading: `companies_only`.** The consent rule expressly does not apply to legal persons. **Seeded mode: `off`** until the safety guard can tell a company from a sole trader (#61); the owner may switch it in Settings after reading this section.
+**Company legal forms** (CO-048): `d.o.o.`, `j.d.o.o.`, `d.d.`. Zakon o trgovačkim društvima čl. 4: "Trgovačko društvo svojstvo pravne osobe stječe upisom u sudski registar." ("A company becomes a legal person on entry in the court register.") Čl. 13(2): "tvrtka dioničkoga društva mora sadržavati riječi »dioničko društvo« ili oznaku »d.d.«; 4. tvrtka društva s ograničenom odgovornošću mora sadržavati riječi »društvo s ograničenom odgovornošću« ili oznaku »d.o.o.«", to which NN 111/2012 added the simple limited company's "oznaku »j.d.o.o.«". A sole trader (obrt) is a natural person, not a trgovačko društvo. Not recognised, so skipped: a form written first or with spaces (`d. o. o.`). Sources, read 2026-11-17: Narodne novine, [Zakon o trgovačkim društvima, pročišćeni tekst, NN 152/2011](https://narodne-novine.nn.hr/clanci/sluzbeni/2011_12_152_3144.html), čl. 4 and 13, and [NN 111/2012](https://narodne-novine.nn.hr/clanci/sluzbeni/2012_10_111_2392.html), čl. 1. The consolidated text on zakon.hr, which includes later amendments, has the same čl. 4 and čl. 13(2).
+
+**Legal reading: `companies_only`.** The consent rule expressly does not apply to legal persons. **Seeded mode: `off`.** The guard can now tell a company from a sole trader by its legal form (above). Switching this country to `companies_only` is the owner's decision, in **Settings → Countries**, after reading this section.
 
 ### Slovenia (SI)
 

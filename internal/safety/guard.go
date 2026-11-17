@@ -202,7 +202,9 @@ func (g *Guard) countryReason(ctx context.Context, l leadInfo, to string) (strin
 			return "", err
 		}
 	case "companies_only":
-		if companyAddress(l, to) {
+		// The address rule alone cannot tell a company from a sole trader,
+		// whom these countries protect like a person.
+		if companyAddress(l, to) && endsWithCompanyForm(l.country, l.name) {
 			return "", nil
 		}
 	}
@@ -223,7 +225,7 @@ func (g *Guard) published(ctx context.Context, leadID int64, to string) (bool, e
 }
 
 // companyAddress reports whether to is a role address, such as info@, at a
-// business lead's own domain, which companies_only countries allow.
+// business lead's own domain: the address companies_only countries allow.
 func companyAddress(l leadInfo, to string) bool {
 	local, domain, _ := strings.Cut(leads.NormalizeEmail(to), "@")
 	return l.kind == "business" && domain == l.domain && !leads.IsFreeMail(domain) && roleAddress(local)
