@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"database/sql"
+	"net"
 	"net/http"
 
 	"github.com/riyanhossain/clientoutreach/internal/approval"
@@ -11,6 +12,7 @@ import (
 	"github.com/riyanhossain/clientoutreach/internal/config"
 	"github.com/riyanhossain/clientoutreach/internal/jobs"
 	"github.com/riyanhossain/clientoutreach/internal/llm"
+	"github.com/riyanhossain/clientoutreach/internal/mailcheck"
 	"github.com/riyanhossain/clientoutreach/internal/notify"
 	"github.com/riyanhossain/clientoutreach/internal/safety"
 	"github.com/riyanhossain/clientoutreach/internal/sitecheck"
@@ -22,11 +24,12 @@ import (
 // Clock; every other field left empty keeps the real service.
 type Options struct {
 	Clock        clock.Clock
-	Model        llm.Client    // nil: OpenRouter with the key in secrets.env
-	Email        *email.Config // nil: the alias in secrets.env
-	OverpassURL  string        // "": the public Overpass instance
-	NominatimURL string        // "": the public Nominatim instance
-	SiteClient   *http.Client  // nil: sitecheck.NewSafeClient
+	Model        llm.Client         // nil: OpenRouter with the key in secrets.env
+	Email        *email.Config      // nil: the alias in secrets.env
+	OverpassURL  string             // "": the public Overpass instance
+	NominatimURL string             // "": the public Nominatim instance
+	SiteClient   *http.Client       // nil: sitecheck.NewSafeClient
+	Resolver     mailcheck.Resolver // nil: net.DefaultResolver
 	Notify       []notify.Option
 }
 
@@ -46,6 +49,13 @@ func (o Options) siteClient() *http.Client {
 		return o.SiteClient
 	}
 	return sitecheck.NewSafeClient()
+}
+
+func (o Options) resolver() mailcheck.Resolver {
+	if o.Resolver != nil {
+		return o.Resolver
+	}
+	return net.DefaultResolver
 }
 
 // Build constructs the application on cfg's data directory without starting

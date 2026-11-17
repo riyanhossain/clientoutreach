@@ -9,7 +9,6 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
-	"net"
 	"os"
 	"strconv"
 	"time"
@@ -174,7 +173,7 @@ func build(ctx context.Context, cfg config.Config, o Options) (a *App, err error
 			fleetPublicURL = "http://127.0.0.1:7878/"
 		}
 	}
-	mailChecker := mailcheck.New(net.DefaultResolver)
+	mailChecker := mailcheck.New(o.resolver())
 	a.jobs.Register("mailbox.preflight", mailboxes.HandlePreflight(mailChecker))
 	a.jobs.Register("mailserver.check", mailboxes.HandleServerCheck(mailChecker))
 	a.jobs.Schedule("mailserver.check", "mailserver.check", 24*time.Hour)
