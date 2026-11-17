@@ -19,7 +19,7 @@ The owner sees each campaign's trust, sees spot checks as already sent, and can 
 ## Change
 1. **Campaign page:** the trust level, the run of unedited approvals, and "Back to review all", as in `design/out/campaign.html` (review all, "14 of 20") and `design/out/campaign-trusted.html` (trusted, "Back to review all").
 2. **Approvals:** a spot check is shown as already sent; Edit or Reject explains that it returns the campaign to review all, as in `design/out/approvals.html` (the queue item) and `design/out/approvals-spot-check.html` (the selected spot check).
-3. **Sending screen:** remove the email auto-approve switches; trust replaces them.
+3. **Sending screen:** remove the email auto-approve switches; trust replaces them. The email first-contact cap row now says it's set per mailbox on Connections, because each mailbox's `cap_per_day` replaces it (architecture-fleet §13.1).
 
 ## Interfaces
 - **Consumes and produces:** the names in architecture-fleet §13.2 for this task's packages.

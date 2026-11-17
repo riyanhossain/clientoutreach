@@ -394,7 +394,7 @@ Instance migration `0002`, the only R3 instance migration:
 - `mail_server` = `settings.MailServer{Host, IPv4}`: the owner's server, for own_server mailboxes.
 - **`email_ramp`** applies per mailbox: from 5 a day, reaching the mailbox's `cap_per_day` over 21 days (PRD-v2 §9.1).
 - **`cap_per_day` defaults by way:** `gmail` 20, `other` 20, `own_server` 30. The owner may change it on screen, between 1 and 50.
-- **Follow-up and reply caps** in `caps` apply per mailbox.
+- **Follow-up and reply caps** in `caps` apply per mailbox. **The `caps` email first-contact value no longer applies to a mailbox:** each mailbox's `cap_per_day` and its ramp do.
 - **Old keys:** `mailbox`, `ramp_started_at` and `inbox_cursor_at` are read only by `pool.Adopt`, which creates mailbox 1 from them once.
 
 ### 13.2 Exported names
@@ -425,7 +425,7 @@ func (c *Checker) Blocklists(ctx, ipv4 string) ([]Listing, error)
 
 - **Job kinds:** `mailbox.preflight {domain}`, run from the owner's button; `mailserver.check`, daily while an own_server mailbox exists.
 - **Action types:** `mailbox.added`, `mailbox.removed`, `mailbox.paused`, `mailbox.resumed`, `preflight.checked`, `preflight.test_sent`, `preflight.test_confirmed`, `mailserver.checked`, `campaign.trust_changed`, `draft.checked`.
-- **Block reasons:** `mailbox_paused`, `mailbox_not_ready`, `server_cap`, and from the fleet `fleet_server_cap` and `fleet_server_paused`.
+- **Block reasons:** `mailbox_paused`, `mailbox_not_ready`, `server_cap`, `preflight_to_lead`, and from the fleet `fleet_server_cap` and `fleet_server_paused`.
 - **Enrolment stop reasons:** `mailbox_removed`, `spot_check_rejected`.
 - **Pause reasons:** `bounces`, `stop_requests`, `refused`, `server_refused`, `blocklisted`, `login_rejected`.
 
@@ -436,7 +436,7 @@ func (c *Checker) Blocklists(ctx, ipv4 string) ([]Listing, error)
 - **Per mailbox.** Each mailbox has its own cap, ramp, usage, 90-second gap, next slot, one dispatch per tick, refresh before a send, and IMAP cursor.
   - `EffectiveCap` and `EffectiveCapAt` return the sum over sendable mailboxes.
   - A rejected login pauses only that mailbox (`login_rejected`).
-- **Server-wide ramp (proposal).** First contacts from all own_server mailboxes together start at 20 a day and rise in a straight line to 300 a day over 42 days, from the first own_server send. Each bot enforces it locally (`server_cap`); the fleet enforces it across bots (`fleet_server_cap`, CO-063).
+- **Server-wide ramp (proposal).** First contacts from all own_server mailboxes together start at 20 a day and rise in a straight line to 300 a day over 42 days, counted from the earliest `ramp_started_at` among own_server mailboxes. Each bot enforces it locally (`server_cap`); the fleet enforces it across bots (`fleet_server_cap`, CO-063).
 - **Health.** Counted over the window from the later of 7 days ago and the mailbox's last resume. A mailbox pauses and the owner is told when it has:
   - at least 5 bounces that are over 5% of its confirmed sends; or
   - at least 5 stop requests that are over 3% of the people it contacted; or
@@ -446,7 +446,9 @@ func (c *Checker) Blocklists(ctx, ipv4 string) ([]Listing, error)
 - **Trust after a pause.** A pause for stop requests returns that bot's campaigns to review all. A pause for bounces does not.
 - **Preflight.** An own_server mailbox is not Ready until its domain has `dns_ok` (MX, SPF, DKIM, DMARC, and a PTR that resolves back to the server) and `test_passed_at`.
   - The owner presses "Send a test". `sequence.Runner.SendPreflightTest` sends one message through `safety.Guard` with action `preflight_test`, which is allowed only to an address the owner types that belongs to no lead and is not suppressed.
-  - The test is outside the caps, limited to one per domain per hour, and recorded in the ledger.
+  - The test is outside the caps and limited to one per domain per hour.
+  - It takes the full guard path but has no lead or message, so it writes **no `send_ledger` row**. `Begin` records `preflight.test_sent` (the domain and mailbox, never the address at Info), and the hourly limit reads that action. `Confirm` and `Fail` record only the outcome: no fleet claim and no ramp start.
+  - A test to an address that belongs to a lead is refused with `preflight_to_lead`.
   - The owner confirms on screen that it arrived.
   - Invariant 1 therefore holds for test messages too.
 - **Blocklists.** `mailserver.check` looks up the server's IPv4 once a day, only on public blocklists whose current terms allow free use like this one. Any list that needs a paid licence, a key, or a non-commercial user is left out (CO-050 confirms the terms).

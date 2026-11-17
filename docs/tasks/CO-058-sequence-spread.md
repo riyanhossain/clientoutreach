@@ -20,7 +20,7 @@ The bot spreads new sequences across its healthy mailboxes, and a conversation s
 1. **Choosing a mailbox:** when a sequence's first step is first scheduled, it takes the sendable mailbox with the most first-contact room today, and every message of the enrolment carries that `mailbox_id`. Only an unsent first step may move, when its mailbox is paused or removed.
 2. **Per mailbox:** dispatch, the refresh before a send (`Refresher.RefreshMailbox`), and the next slot.
 3. **A rejected login** pauses only that mailbox (`login_rejected`), not the whole channel.
-4. **`(*Runner).SendPreflightTest(ctx, mailboxID, to)`** sends one plain preflight message through the guard with action `preflight_test`: `Authorize`, `Begin`, the mailbox's `Send`, then `Confirm` or `Fail` (invariant 1). Wire `email.Config.Pool` in `internal/app/wire.go`.
+4. **`(*Runner).SendPreflightTest(ctx, mailboxID, to)`** sends one plain preflight message through the guard with action `preflight_test`: `Authorize`, `Begin`, the mailbox's `Send`, then `Confirm` or `Fail` (invariant 1). Wire `email.Config.Pool` and `safety.WithPool` in `internal/app/wire.go` (CO-055 leaves both unwired, so `main` behaves as version 1 until this lands).
 5. **`refused()`:** `mailbox_paused` waits; `server_cap` and `fleet_server_cap` wait for the retry time; `mailbox_removed` ends the enrolment.
 
 ## Interfaces
