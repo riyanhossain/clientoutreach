@@ -10,7 +10,7 @@ difficulty: D3
 profile: claude-high
 reviewers: []
 depends_on: [CO-034, CO-037, CO-038, CO-040, CO-041, CO-043, CO-044]
-owns: [internal/e2e/fleet_test.go, internal/e2e/fleet_harness_test.go]
+owns: [internal/e2e/fleet_test.go, internal/e2e/fleet_harness_test.go, internal/fleet/app/app.go, internal/fleet/app/poller.go, internal/fleet/app/export_test.go, internal/fleet/sampler/sampler.go]
 ---
 
 ## Context

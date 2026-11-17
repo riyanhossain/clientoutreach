@@ -148,6 +148,10 @@ func (c *Client) Restart(ctx, name string) error
 // has its secrets file, a fresh one has neither, so a fresh install reaches the first run.
 func (a *App) Run(ctx, screen http.Handler) error
 func (a *App) Samples(ctx, container string, since time.Time) ([]fleet.Sample, error) // resource history for the screens
+func (a *App) Prepare(ctx) error  // Run's start steps (first List, empty slots, adopting bot-1); Run calls it
+func (a *App) Refresh(ctx)        // one poll round and one sampler round, as the tickers do; lets a test drive the fleet without sleeping
+func (a *App) API() http.Handler  // the internal API Run serves
+// fleet/sampler: func (s *Sampler) RunOnce(ctx), the existing round
 
 // settings: the countries a bot may target (the New bot picker and code validation)
 func TargetCountries() []Country
