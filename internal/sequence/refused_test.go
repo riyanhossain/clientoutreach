@@ -38,23 +38,48 @@ func (e *env) joinFleet(f safety.Fleet) {
 		e.notify, e.log, e.clock, e.refresher)
 }
 
-func TestFleetRefusalsStopTheEnrollment(t *testing.T) {
-	tests := []struct{ answer, wantReason string }{
-		{"suppressed", "suppressed"},
-		{"held", "fleet_held"},
-	}
-	for _, tt := range tests {
-		t.Run(tt.answer, func(t *testing.T) {
-			e := newEnv(t)
-			e.joinFleet(fleetAnswer{res: fleetclient.CheckResult{Reason: tt.answer, HolderSlot: 2}})
-			s := e.approvedSequence(t, "smile")
-			e.schedule(t, s.steps[0], t0)
+func TestFleetSuppressedStopsTheEnrollment(t *testing.T) {
+	e := newEnv(t)
+	e.joinFleet(fleetAnswer{res: fleetclient.CheckResult{Reason: "suppressed"}})
+	s := e.approvedSequence(t, "smile")
+	e.schedule(t, s.steps[0], t0)
 
-			e.mustSend(t, s.steps[0])
+	e.mustSend(t, s.steps[0])
 
-			assertStoppedUnsent(t, e, s, tt.wantReason)
-		})
+	assertStoppedUnsent(t, e, s, "suppressed")
+}
+
+func TestHeldWithLapseRetriesThen(t *testing.T) {
+	lapse := at(30, 10, 0) // a Monday, inside working hours
+	f := &fleetAnswer{res: fleetclient.CheckResult{Reason: "held", HolderSlot: 2, HeldUntil: lapse}}
+	e := newEnv(t)
+	e.joinFleet(f)
+	s := e.approvedSequence(t, "smile")
+	e.schedule(t, s.steps[0], t0)
+
+	e.mustSend(t, s.steps[0])
+	assertRescheduledUnsent(t, e, s.steps[0], lapse)
+
+	// The hold has lapsed, so the fleet now allows the send.
+	f.res = fleetclient.CheckResult{Allowed: true}
+	e.clock.Advance(lapse.Sub(t0))
+	e.mustSend(t, s.steps[0])
+
+	if m := e.message(t, s.steps[0]); m.Status != message.StatusSent || len(e.mail.Sent()) != 1 {
+		t.Errorf("at the lapse step 1 is %q and the server received %d messages, want sent and 1", m.Status, len(e.mail.Sent()))
 	}
+}
+
+// The holder's lead replied, so the fleet gives no lapse.
+func TestHeldForGoodEndsTheEnrolment(t *testing.T) {
+	e := newEnv(t)
+	e.joinFleet(fleetAnswer{res: fleetclient.CheckResult{Reason: "held", HolderSlot: 2}})
+	s := e.approvedSequence(t, "smile")
+	e.schedule(t, s.steps[0], t0)
+
+	e.mustSend(t, s.steps[0])
+
+	assertStoppedUnsent(t, e, s, "fleet_held")
 }
 
 func TestFleetUnreachableIsRetriedInFiveMinutes(t *testing.T) {

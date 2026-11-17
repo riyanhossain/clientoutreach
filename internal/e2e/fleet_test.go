@@ -10,7 +10,7 @@ import (
 
 	"github.com/riyanhossain/clientoutreach/internal/channel/email/emailtest"
 	"github.com/riyanhossain/clientoutreach/internal/fleetclient"
-	"github.com/riyanhossain/clientoutreach/internal/safety"
+	"github.com/riyanhossain/clientoutreach/internal/message"
 )
 
 var gentleCare = dentist(102, "gentlecare.example.net")
@@ -40,9 +40,8 @@ func TestStopRequestReachesEveryBot(t *testing.T) {
 	}
 }
 
-// Bot 2 is blocked by fleet_held, which ends its enrolment for good
-// (architecture-fleet §9; re-enrolment is follow-up #150), so "may email it"
-// is shown by bot 2's own guard asking the fleet about a send to the lead.
+// Bot 2's sequence waits while bot 1 holds a business: until the hold lapses
+// when its lead never replied, and for good when it did.
 func TestOneBotPerPersonForThirtyDays(t *testing.T) {
 	fh := newFleetHarness(t)
 	fh.addInstance(1, t.TempDir(), brightSmile, gentleCare)
@@ -55,8 +54,9 @@ func TestOneBotPerPersonForThirtyDays(t *testing.T) {
 	replied := sent[1]
 	bot1.mail.Deliver(replyTo(bot1.harness, replied, recipient(t, replied), "Yes, this sounds useful."))
 	fh.advance(tick)
+	quiet, answered := recipient(t, sent[0]), recipient(t, replied)
 
-	// Bot 2 is created and qualifies both businesses the same day.
+	// Day 0: bot 2 is created and qualifies both businesses the same day.
 	bot2 := fh.createBot("Dentists west")
 	day := fh.clock.Now().YearDay()
 	fh.findAndDraft(bot2)
@@ -70,22 +70,42 @@ func TestOneBotPerPersonForThirtyDays(t *testing.T) {
 	if first := bot2.firstBlockAt("fleet_held"); first.YearDay() != day {
 		t.Errorf("bot 2 was first held on day %d, want the day bot 1 wrote, %d", first.YearDay(), day)
 	}
+	lapse := bot1.step(bot1.leadAt(quiet.host).ID, 1).SentAt.Add(30 * 24 * time.Hour)
+	if m := bot2.step(bot2.leadAt(quiet.host).ID, 1); m.Status != message.StatusScheduled || !m.ScheduledAt.Equal(lapse) {
+		t.Errorf("bot 2's first contact to %s is %q at %v, want scheduled at the lapse, %v", quiet.host, m.Status, m.ScheduledAt, lapse)
+	}
+	if status, reason := bot2.enrollment(quiet.host); status != "active" {
+		t.Errorf("bot 2's enrolment of %s is %q (%q), want active", quiet.host, status, reason)
+	}
+	if status, reason := bot2.enrollment(answered.host); status != "stopped" || reason != "fleet_held" {
+		t.Errorf("bot 2's enrolment of %s, which replied to bot 1, is %q (%q), want stopped (fleet_held)", answered.host, status, reason)
+	}
 
-	quiet, answered := recipient(t, sent[0]), recipient(t, replied)
-	for bot1.sentCount() < 4 { // the unanswered lead's two follow-ups
+	for bot1.sentCount() < 4 { // the unanswered lead's two follow-ups, which renew bot 1's hold
 		if fh.clock.Now().After(start.Add(30 * 24 * time.Hour)) {
 			t.Fatalf("bot 1 sent %d messages in a month, want both follow-ups too", bot1.sentCount())
 		}
 		fh.advance(2 * time.Hour)
 	}
 	lastToQuiet := fh.clock.Now()
+
+	// Day 31 after bot 1's last email, with no reply: bot 2's own sequence writes.
 	fh.advanceTo(lastToQuiet.Add(31*24*time.Hour), 24*time.Hour)
-	if d := bot2.authorize(quiet); !d.Allowed {
-		t.Errorf("31 days after bot 1's last email, bot 2's send to %s = %+v, want allowed", quiet.host, d)
+	m := bot2.step(bot2.leadAt(quiet.host).ID, 1)
+	if m.Status != message.StatusSent || m.SentAt.Before(lastToQuiet.Add(30*24*time.Hour)) {
+		t.Errorf("bot 2's first contact to %s is %q, sent at %v; want sent once bot 1's renewed hold lapsed, %v",
+			quiet.host, m.Status, m.SentAt, lastToQuiet.Add(30*24*time.Hour))
 	}
+	if n := bot2.blocked("fleet_held"); n != 3 {
+		t.Errorf("bot 2 had %d sends blocked with fleet_held, want 3: both on day 0, then %s at the first lapse", n, quiet.host)
+	}
+
+	// Day 90, with a reply: nothing from bot 2.
 	fh.advanceTo(lastToQuiet.Add(90*24*time.Hour), 24*time.Hour)
-	if d := bot2.authorize(answered); d.Reason != "fleet_held" {
-		t.Errorf("90 days on, bot 2's send to %s, which replied to bot 1, = %+v, want fleet_held", answered.host, d)
+	for _, raw := range bot2.mail.Sent() {
+		if recipient(t, raw).host == answered.host {
+			t.Errorf("bot 2 wrote to %s, which replied to bot 1", answered.host)
+		}
 	}
 }
 
@@ -249,14 +269,14 @@ func recipient(t *testing.T, raw emailtest.RawMessage) business {
 	return business{}
 }
 
-// authorize asks b's guard whether a first contact to biz may go out now.
-func (b *bot) authorize(biz business) safety.Decision {
+// enrollment is the status and stop reason of b's enrolment of the business
+// at host.
+func (b *bot) enrollment(host string) (status, stopReason string) {
 	b.t.Helper()
-	l := b.leadAt(biz.host)
-	d, err := b.app.Guard().Authorize(b.ctx, safety.Send{Channel: "email", Action: "first_contact",
-		LeadID: l.ID, MessageID: b.step(l.ID, 1).ID, To: biz.address()})
-	b.check(err, "authorizing a send")
-	return d
+	err := b.db().QueryRowContext(b.ctx, `SELECT status, stop_reason FROM enrollments WHERE lead_id = ?`,
+		b.leadAt(host).ID).Scan(&status, &stopReason)
+	b.check(err, "reading an enrolment")
+	return status, stopReason
 }
 
 // firstBlockAt is when b first blocked a send for reason.

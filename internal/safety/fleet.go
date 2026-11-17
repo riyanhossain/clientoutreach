@@ -34,9 +34,10 @@ func WithFleet(f Fleet) Option {
 }
 
 // fleetReason asks the fleet whether s, to lead l, may go out, and returns ""
-// when it may. A suppressed answer also puts s.To on the local list. No
-// answer at all refuses the send for five minutes: a bot never sends without
-// the fleet's answer.
+// when it may. A suppressed answer also puts s.To on the local list. A held
+// answer refuses until the hold lapses, or with no retry time when it never
+// will. No answer at all refuses the send for five minutes: a bot never sends
+// without the fleet's answer.
 func (g *Guard) fleetReason(ctx context.Context, l leadInfo, s Send) (string, time.Time, error) {
 	if g.fleet == nil {
 		return "", time.Time{}, nil
@@ -53,8 +54,9 @@ func (g *Guard) fleetReason(ctx context.Context, l leadInfo, s Send) (string, ti
 		return reasonFleetSuppressed, time.Time{}, err
 	}
 	// Another bot holds the contact. A refusal this version does not know
-	// is treated the same way: it still refuses.
-	return reasonFleetHeld, time.Time{}, nil
+	// is treated the same way: it still refuses. The retry at the lapse asks
+	// the fleet again in full, so a hold renewed by then refuses again.
+	return reasonFleetHeld, res.HeldUntil, nil
 }
 
 // recheckFleet asks the fleet again as Begin starts, so a stop that reached

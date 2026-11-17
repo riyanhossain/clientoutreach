@@ -29,12 +29,15 @@ type CheckRequest struct {
 }
 
 // CheckResult is the fleet's answer to a check or a claim. Reason is "" when
-// Allowed, else "suppressed" or "held"; HolderSlot names the holding bot when
-// Reason is "held".
+// Allowed, else "suppressed" or "held". When Reason is "held", HolderSlot
+// names the holding bot and HeldUntil is when the hold lapses; HeldUntil is
+// zero when the holder's lead replied, since that hold never lapses, and for
+// every other answer.
 type CheckResult struct {
 	Allowed    bool
 	Reason     string
 	HolderSlot int
+	HeldUntil  time.Time
 }
 
 // Claim tells the fleet that the bot in Slot wrote to Email, and to the

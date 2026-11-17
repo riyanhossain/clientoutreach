@@ -123,7 +123,25 @@ func TestFleetSuppressedBlocksAndIsCopiedLocally(t *testing.T) {
 	}
 }
 
-func TestFleetHeldBlocks(t *testing.T) {
+func TestHeldWithLapseRetriesThen(t *testing.T) {
+	f := newFakeFleet()
+	e := newFleetEnv(t, f)
+	l := e.lead(t, "Example Dental", "example.com", "US")
+	lapse := t0.Add(20 * 24 * time.Hour)
+	f.answer = fleetclient.CheckResult{Reason: "held", HolderSlot: 2, HeldUntil: lapse}
+
+	d := e.authorize(t, e.send(t, l, "email", "first_contact", to))
+
+	checkReason(t, d, "fleet_held")
+	if !d.RetryAt.Equal(lapse) {
+		t.Errorf("RetryAt = %v, want the lapse %v", d.RetryAt, lapse)
+	}
+	checkBlocked(t, e, l.ID, "fleet_held")
+}
+
+// The holder's lead replied, so the fleet gives no lapse. A refusal without a
+// retry time is what makes the sequence runner end the enrolment.
+func TestHeldForGoodEndsTheEnrolment(t *testing.T) {
 	f := newFakeFleet()
 	e := newFleetEnv(t, f)
 	l := e.lead(t, "Example Dental", "example.com", "US")

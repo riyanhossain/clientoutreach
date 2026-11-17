@@ -61,10 +61,13 @@ func wantContact(t *testing.T, s *fleet.Store, kind, value string, want contact)
 	}
 }
 
+// held is the answer for a contact slot holds until until, or for good when
+// until is zero.
+func held(slot int, until time.Time) fleetclient.CheckResult {
+	return fleetclient.CheckResult{Reason: "held", HolderSlot: slot, HeldUntil: until}
+}
+
 func TestCheckRules(t *testing.T) {
-	held := func(slot int) fleetclient.CheckResult {
-		return fleetclient.CheckResult{Reason: "held", HolderSlot: slot}
-	}
 	allowed := fleetclient.CheckResult{Allowed: true}
 	suppressed := fleetclient.CheckResult{Reason: "suppressed"}
 
@@ -107,7 +110,7 @@ func TestCheckRules(t *testing.T) {
 				clk.Advance(29 * day)
 			},
 			req:  fleetclient.CheckRequest{Slot: 1, To: "info@example.com"},
-			want: held(2),
+			want: held(2, start.Add(30*day)),
 		},
 		{
 			name: "business domain held by another slot",
@@ -115,7 +118,7 @@ func TestCheckRules(t *testing.T) {
 				claim(t, s, fleetclient.Claim{Slot: 2, Email: "info@example.com", Domain: "example.com", At: clk.Now()})
 			},
 			req:  fleetclient.CheckRequest{Slot: 1, To: "sales@example.com", Domain: "https://www.example.com/"},
-			want: held(2),
+			want: held(2, start.Add(30*day)),
 		},
 		{
 			name: "held and replied after 90 days",
@@ -124,7 +127,7 @@ func TestCheckRules(t *testing.T) {
 				clk.Advance(90 * day)
 			},
 			req:  fleetclient.CheckRequest{Slot: 1, To: "info@example.com"},
-			want: held(2),
+			want: held(2, time.Time{}),
 		},
 		{
 			name: "held by the same slot",
@@ -188,6 +191,74 @@ func TestCheckRules(t *testing.T) {
 	}
 }
 
+func TestCheckReportsWhenAHoldLapses(t *testing.T) {
+	const email, domain = "info@example.com", "example.com"
+	cases := []struct {
+		name  string
+		setup func(t *testing.T, s *fleet.Store, clk *clock.Fake)
+		want  fleetclient.CheckResult
+	}{
+		{
+			name: "one hold, 30 days after its last message",
+			setup: func(t *testing.T, s *fleet.Store, clk *clock.Fake) {
+				claim(t, s, fleetclient.Claim{Slot: 2, Email: email, At: clk.Now()})
+				clk.Advance(10 * day)
+			},
+			want: held(2, start.Add(30*day)),
+		},
+		{
+			name: "the business held after the address",
+			setup: func(t *testing.T, s *fleet.Store, clk *clock.Fake) {
+				claim(t, s, fleetclient.Claim{Slot: 2, Email: email, At: clk.Now()})
+				clk.Advance(5 * day)
+				claim(t, s, fleetclient.Claim{Slot: 2, Email: "sales@example.com", Domain: domain, At: clk.Now()})
+			},
+			want: held(2, start.Add(35*day)),
+		},
+		{
+			name: "the address held after the business",
+			setup: func(t *testing.T, s *fleet.Store, clk *clock.Fake) {
+				claim(t, s, fleetclient.Claim{Slot: 2, Email: "sales@example.com", Domain: domain, At: clk.Now()})
+				clk.Advance(5 * day)
+				claim(t, s, fleetclient.Claim{Slot: 2, Email: email, At: clk.Now()})
+			},
+			want: held(2, start.Add(35*day)),
+		},
+		{
+			name: "a replied hold gives zero",
+			setup: func(t *testing.T, s *fleet.Store, clk *clock.Fake) {
+				claim(t, s, fleetclient.Claim{Slot: 2, Email: email, At: clk.Now(), Replied: true})
+			},
+			want: held(2, time.Time{}),
+		},
+		{
+			name: "a replied hold beside one that lapses gives zero",
+			setup: func(t *testing.T, s *fleet.Store, clk *clock.Fake) {
+				claim(t, s, fleetclient.Claim{Slot: 2, Email: email, At: clk.Now(), Replied: true})
+				clk.Advance(5 * day)
+				claim(t, s, fleetclient.Claim{Slot: 2, Email: "sales@example.com", Domain: domain, At: clk.Now()})
+			},
+			want: held(2, time.Time{}),
+		},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			s, clk := newStore(t)
+			c.setup(t, s, clk)
+
+			got, err := s.Check(t.Context(), fleetclient.CheckRequest{Slot: 1, To: email, Domain: domain})
+
+			if err != nil || got != c.want {
+				t.Errorf("Check = %+v, %v, want %+v", got, err, c.want)
+			}
+			// A claim answers with the same rows, so a refused claim says the same.
+			if got := claim(t, s, fleetclient.Claim{Slot: 1, Email: email, Domain: domain, At: clk.Now()}); got != c.want {
+				t.Errorf("Claim = %+v, want %+v", got, c.want)
+			}
+		})
+	}
+}
+
 func TestCheckRefusesInvalidRequests(t *testing.T) {
 	s, _ := newStore(t)
 
@@ -235,8 +306,8 @@ func TestClaimRules(t *testing.T) {
 	// Another slot is refused within 30 days of last_at, and nothing changes.
 	clk.Advance(29 * day)
 	eventsBefore := count(t, s, "events")
-	if res := claim(t, s, both(2, false)); res != (fleetclient.CheckResult{Reason: "held", HolderSlot: 1}) {
-		t.Errorf("claim by slot 2 after 29 days = %+v, want held by 1", res)
+	if res, want := claim(t, s, both(2, false)), held(1, refreshed.Add(30*day)); res != want {
+		t.Errorf("claim by slot 2 after 29 days = %+v, want %+v", res, want)
 	}
 	wantContact(t, s, "email", email, contact{holder: 1, firstAt: start, lastAt: refreshed})
 	if n := count(t, s, "events"); n != eventsBefore {
@@ -340,7 +411,7 @@ func TestConcurrentClaimsHaveOneWinner(t *testing.T) {
 	for i, res := range results {
 		want := fleetclient.CheckResult{Allowed: true}
 		if slotOf(i) != winner {
-			want = fleetclient.CheckResult{Reason: "held", HolderSlot: winner}
+			want = held(winner, start.Add(30*day))
 		}
 		if res != want {
 			t.Errorf("claim %d by slot %d = %+v, want %+v", i, slotOf(i), res, want)
