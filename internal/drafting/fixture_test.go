@@ -14,6 +14,7 @@ import (
 	"github.com/riyanhossain/clientoutreach/internal/clock"
 	"github.com/riyanhossain/clientoutreach/internal/drafting"
 	"github.com/riyanhossain/clientoutreach/internal/leads"
+	"github.com/riyanhossain/clientoutreach/internal/llm"
 	"github.com/riyanhossain/clientoutreach/internal/llm/llmtest"
 	"github.com/riyanhossain/clientoutreach/internal/message"
 	"github.com/riyanhossain/clientoutreach/internal/notify"
@@ -60,6 +61,7 @@ type env struct {
 	campaigns  *campaign.Service
 	llm        *llmtest.Fake
 	svc        *drafting.Service
+	newService func(llm.Client) *drafting.Service
 	leadID     int64
 	enrollment campaign.Enrollment
 }
@@ -83,7 +85,10 @@ func newEnv(t *testing.T, ids []identity, replies ...string) env {
 	cs := campaign.New(db, st, ld, safety.New(db, st, l, n, c), l, c)
 	e := env{db: db, settings: st, log: l, messages: message.New(db, c), approvals: approval.New(db, st, l, c),
 		campaigns: cs, llm: llmtest.NewFake(replies...)}
-	e.svc = drafting.New(db, e.llm, st, cs, ld, e.messages, e.approvals, n, l, c)
+	e.newService = func(lc llm.Client) *drafting.Service {
+		return drafting.New(db, lc, st, cs, ld, e.messages, e.approvals, n, l, c)
+	}
+	e.svc = e.newService(e.llm)
 
 	if err := st.SeedCountries(t.Context()); err != nil {
 		t.Fatalf("seeding countries: %v", err)

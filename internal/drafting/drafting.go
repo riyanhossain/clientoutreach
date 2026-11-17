@@ -55,12 +55,13 @@ func New(db *sql.DB, lc llm.Client, st *settings.Store, cs *campaign.Service, ld
 
 // sequence is what one enrolment's drafts are written from.
 type sequence struct {
-	en      campaign.Enrollment
-	lead    leads.Lead
-	to      string
-	steps   []campaign.Step
-	profile settings.OwnerProfile
-	user    string
+	en       campaign.Enrollment
+	lead     leads.Lead
+	to       string
+	steps    []campaign.Step
+	findings []sitecheck.Finding
+	profile  settings.OwnerProfile
+	user     string
 }
 
 // draft writes and queues the sequence of enrolment id. Outcomes the owner
@@ -127,7 +128,7 @@ func (s *Service) load(ctx context.Context, en campaign.Enrollment, p settings.O
 	if err != nil {
 		return sequence{}, false, err
 	}
-	return sequence{en: en, lead: lead, to: to, steps: steps, profile: p, user: user}, true, nil
+	return sequence{en: en, lead: lead, to: to, steps: steps, findings: check.Findings, profile: p, user: user}, true, nil
 }
 
 // recipient picks the lead's email address to write to: a published one
@@ -153,8 +154,9 @@ func recipient(lead leads.Lead, ids []leads.Identity) (string, bool) {
 	return best, bestRank >= 0
 }
 
-// write makes at most two model calls: the second only when code rejected
-// the first reply, listing why.
+// write makes at most two drafting calls, the second only when code rejected
+// the first reply, listing why, and then the fact check of a trusted
+// campaign's sequence.
 func (s *Service) write(ctx context.Context, seq sequence) error {
 	reply, model, probs, err := s.complete(ctx, seq, seq.user)
 	if err != nil {
@@ -174,7 +176,11 @@ func (s *Service) write(ctx context.Context, seq sequence) error {
 		}
 		return s.campaigns.Stop(ctx, seq.en.ID, reasonInvalid)
 	}
-	return s.save(ctx, seq, reply, model)
+	matched, err := s.checkFacts(ctx, seq, reply)
+	if err != nil {
+		return err
+	}
+	return s.save(ctx, seq, reply, model, matched)
 }
 
 func (s *Service) complete(ctx context.Context, seq sequence, user string) (draftReply, string, []string, error) {
@@ -208,9 +214,9 @@ func (s *Service) escalate(ctx context.Context, en campaign.Enrollment, reason s
 
 // save stores one draft per step, moves the enrolment to pending_approval
 // and submits the sequence, all in one transaction. The enrolment moves
-// before SubmitTx so that auto mode, which approves inside it, has the last
-// word.
-func (s *Service) save(ctx context.Context, seq sequence, reply draftReply, model string) error {
+// before SubmitTx so that a trusted approval, which happens inside it, has the
+// last word.
+func (s *Service) save(ctx context.Context, seq sequence, reply draftReply, model string, factsMatched bool) error {
 	slices.SortFunc(reply.Steps, func(a, b draftStep) int { return cmp.Compare(a.StepNo, b.StepNo) })
 	footer := message.Footer(seq.profile)
 	err := store.InTx(ctx, s.db, func(tx *sql.Tx) error {
@@ -240,7 +246,7 @@ func (s *Service) save(ctx context.Context, seq sequence, reply draftReply, mode
 			return cmp.Or(err, errors.New("enrolment left drafting while it was being drafted"))
 		}
 		_, err = s.approvals.SubmitTx(ctx, tx, approval.Item{Kind: "sequence", EnrollmentID: seq.en.ID,
-			LeadID: seq.lead.ID}, ids)
+			LeadID: seq.lead.ID, FactsMatched: factsMatched}, ids)
 		return err
 	})
 	if err != nil {
