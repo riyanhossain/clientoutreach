@@ -1,6 +1,6 @@
-// Package approval is the queue of drafts waiting for the owner, and the
-// owner's decisions on them. It only decides: the sequence runner schedules
-// and sends the messages it approves.
+// Package approval is the queue of drafts waiting for the owner, the owner's
+// decisions on them, and each campaign's trust. It only decides: the
+// sequence runner schedules and sends the messages it approves.
 package approval
 
 import (
@@ -8,6 +8,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -23,18 +24,28 @@ import (
 var ErrNotPending = errors.New("approval item is not pending")
 
 const (
-	kindSequence = "sequence"
-	kindReply    = "reply"
+	kindSequence  = "sequence"
+	kindReply     = "reply"
+	kindSpotCheck = "spot_check"
 
 	statusPending  = "pending"
 	statusApproved = "approved"
 	statusRejected = "rejected"
 	statusSnoozed  = "snoozed"
+
+	// An approval's cause says who decided it: the owner, or a trusted
+	// campaign at submission.
+	causeOwner   = "owner"
+	causeTrusted = "trusted"
 )
 
-// Item is one entry in the queue: a whole sequence for an enrolment, or a
-// single drafted reply. Kind is "sequence" or "reply"; Status is "pending",
-// "approved", "rejected" or "snoozed". A zero EnrollmentID means none.
+// Item is one entry in the queue: a whole sequence for an enrolment, a
+// single drafted reply, or a spot check of a sequence that a trusted
+// campaign sent without waiting. Kind is "sequence", "reply" or
+// "spot_check"; Status is "pending", "approved", "rejected" or "snoozed". A
+// zero EnrollmentID means none. FactsMatched is set by drafting when the
+// fact check matched every statement of a sequence; Submit reads it, and it
+// is not stored.
 type Item struct {
 	ID           int64
 	Kind         string
@@ -43,26 +54,29 @@ type Item struct {
 	Urgent       bool
 	Status       string
 	CreatedAt    time.Time
+	FactsMatched bool
 }
 
 // Service reads and decides approval items.
 type Service struct {
 	db       *sql.DB
-	settings *settings.Store
 	log      *actionlog.Log
 	messages *message.Store
 	clock    clock.Clock
 }
 
-// New returns a Service over db.
-func New(db *sql.DB, st *settings.Store, l *actionlog.Log, c clock.Clock) *Service {
-	return &Service{db: db, settings: st, log: l, messages: message.New(db, c), clock: c}
+// New returns a Service over db. It no longer reads settings, since trust
+// replaced auto mode (architecture-fleet §13.3); the parameter keeps the
+// constructor architecture §3.1 names.
+func New(db *sql.DB, _ *settings.Store, l *actionlog.Log, c clock.Clock) *Service {
+	return &Service{db: db, log: l, messages: message.New(db, c), clock: c}
 }
 
 // Submit queues it with its messages, which must all be outbound drafts, and
-// returns the new item's id. it.ID and it.Status are ignored. When auto mode
-// is on for the channel and action of every message, the item is approved at
-// once.
+// returns the new item's id. it.ID and it.Status are ignored. A sequence
+// whose FactsMatched is true is approved at once when its campaign is
+// trusted; anything else waits for the owner, and a reply always does
+// (invariant 17).
 func (s *Service) Submit(ctx context.Context, it Item, messageIDs []int64) (int64, error) {
 	var id int64
 	err := store.InTx(ctx, s.db, func(tx *sql.Tx) error {
@@ -90,87 +104,27 @@ func (s *Service) submit(ctx context.Context, tx *sql.Tx, it Item, messageIDs []
 	if len(messageIDs) == 0 {
 		return 0, errors.New("no messages")
 	}
-	auto, err := s.checkDrafts(ctx, tx, it.Kind, messageIDs)
+	if err := checkDrafts(ctx, tx, messageIDs); err != nil {
+		return 0, err
+	}
+	id, err := s.insert(ctx, tx, it, messageIDs)
 	if err != nil {
 		return 0, err
 	}
-	res, err := tx.ExecContext(ctx, `INSERT INTO approval_items
-		(kind, enrollment_id, lead_id, urgent, status, reject_reason, created_at)
-		VALUES (?, ?, ?, ?, ?, '', ?)`,
-		it.Kind, nullID(it.EnrollmentID), it.LeadID, it.Urgent, statusPending, store.Ms(s.clock.Now()))
-	if err != nil {
-		return 0, fmt.Errorf("inserting item: %w", err)
-	}
-	id, err := res.LastInsertId()
-	if err != nil {
-		return 0, fmt.Errorf("reading item id: %w", err)
-	}
-	for _, mid := range messageIDs {
-		if _, err := tx.ExecContext(ctx,
-			`INSERT INTO approval_messages (item_id, message_id) VALUES (?, ?)`, id, mid); err != nil {
-			return 0, fmt.Errorf("linking message %d: %w", mid, err)
-		}
-	}
-	if _, err := s.log.RecordTx(ctx, tx, actionlog.Entry{
-		Type: actionlog.ApprovalSubmitted, LeadID: it.LeadID,
-		Detail: map[string]any{"item_id": id, "kind": it.Kind, "message_ids": messageIDs},
-	}); err != nil {
-		return 0, err
-	}
-	if auto {
-		if err := s.approve(ctx, tx, id, "auto"); err != nil {
+	if it.Kind == kindSequence && it.FactsMatched {
+		if err := s.approveTrusted(ctx, tx, id, it, messageIDs); err != nil {
 			return 0, err
 		}
 	}
 	return id, nil
 }
 
-// checkDrafts confirms every message is an outbound draft, and reports
-// whether auto mode covers all of them. It reads through tx because the
-// drafts may have been inserted in it, and the pool's one connection is
-// held by tx.
-func (s *Service) checkDrafts(ctx context.Context, tx *sql.Tx, kind string, messageIDs []int64) (bool, error) {
-	st := s.settings.WithTx(tx)
-	auto := true
-	for _, id := range messageIDs {
-		var channel, direction, status string
-		var stepNo sql.NullInt64
-		err := tx.QueryRowContext(ctx, `SELECT channel, direction, status, step_no FROM messages WHERE id = ?`, id).
-			Scan(&channel, &direction, &status, &stepNo)
-		if err != nil {
-			return false, fmt.Errorf("reading message %d: %w", id, err)
-		}
-		if direction != message.DirectionOut || status != message.StatusDraft {
-			return false, fmt.Errorf("message %d is %s with status %q, not an outbound draft",
-				id, direction, status)
-		}
-		on, err := st.AutoMode(ctx, channel, action(kind, int(stepNo.Int64)))
-		if err != nil {
-			return false, err
-		}
-		auto = auto && on
-	}
-	return auto, nil
-}
-
-// action names what a message does (architecture §6.2), which is how auto
-// mode is keyed: a reply, the first step of a sequence, or a later step.
-func action(kind string, stepNo int) string {
-	switch {
-	case kind == kindReply:
-		return "reply"
-	case stepNo <= 1:
-		return "first_contact"
-	default:
-		return "follow_up"
-	}
-}
-
 // Approve approves a pending item: its messages become "approved" and, for a
-// sequence, its enrolment becomes "active".
+// sequence, its enrolment becomes "active". Approving a spot check changes
+// only the item.
 func (s *Service) Approve(ctx context.Context, itemID int64) error {
 	err := store.InTx(ctx, s.db, func(tx *sql.Tx) error {
-		return s.approve(ctx, tx, itemID, "owner")
+		return s.approve(ctx, tx, itemID, causeOwner)
 	})
 	if err != nil {
 		return fmt.Errorf("approving item %d: %w", itemID, err)
@@ -178,15 +132,19 @@ func (s *Service) Approve(ctx context.Context, itemID int64) error {
 	return nil
 }
 
-// approve records cause ("owner" or "auto") so the log tells the owner's
-// decisions from the ones auto mode made.
+// approve records cause so the log tells the owner's decisions from trusted
+// ones; only the owner's count towards trust.
 func (s *Service) approve(ctx context.Context, tx *sql.Tx, itemID int64, cause string) error {
 	it, err := pendingItem(ctx, tx, itemID)
 	if err != nil {
 		return err
 	}
-	if err := setMessages(ctx, tx, itemID, message.StatusApproved); err != nil {
-		return err
+	// A spot check's messages were approved with its sequence and may have
+	// gone out; setting them approved again would send them again.
+	if it.Kind != kindSpotCheck {
+		if err := setMessages(ctx, tx, itemID, message.StatusApproved); err != nil {
+			return err
+		}
 	}
 	if it.Kind == kindSequence {
 		if err := s.setEnrollment(ctx, tx, it.EnrollmentID, "active", ""); err != nil {
@@ -203,16 +161,26 @@ func (s *Service) approve(ctx context.Context, tx *sql.Tx, itemID int64, cause s
 		WHERE am.item_id = ? AND m.original_body IS NOT NULL)`, itemID).Scan(&edited); err != nil {
 		return fmt.Errorf("checking for edits: %w", err)
 	}
-	_, err = s.log.RecordTx(ctx, tx, actionlog.Entry{
-		Type: actionlog.ApprovalApproved, LeadID: it.LeadID,
-		Detail: map[string]any{"item_id": itemID, "edited": edited, "cause": cause},
-	})
-	return err
+	campaignID, err := campaignOf(ctx, tx, it.EnrollmentID)
+	if err != nil {
+		return err
+	}
+	if _, err := s.log.RecordTx(ctx, tx, actionlog.Entry{
+		Type: actionlog.ApprovalApproved, CampaignID: campaignID, LeadID: it.LeadID,
+		Detail: map[string]any{"item_id": itemID, "kind": it.Kind, "edited": edited, "cause": cause},
+	}); err != nil {
+		return err
+	}
+	if it.Kind == kindSequence && cause == causeOwner {
+		return s.promote(ctx, tx, campaignID)
+	}
+	return nil
 }
 
 // Reject rejects a pending item for the owner's reason, which must not be
 // blank and is stored as given. Its messages become "rejected" and, for a
-// sequence, its enrolment is stopped.
+// sequence, its enrolment is stopped. A rejected spot check stops what is
+// left of its sequence and returns its campaign to review all.
 func (s *Service) Reject(ctx context.Context, itemID int64, reason string) error {
 	if strings.TrimSpace(reason) == "" {
 		return fmt.Errorf("rejecting item %d: a reason is required", itemID)
@@ -222,13 +190,12 @@ func (s *Service) Reject(ctx context.Context, itemID int64, reason string) error
 		if err != nil {
 			return err
 		}
-		if err := setMessages(ctx, tx, itemID, message.StatusRejected); err != nil {
+		campaignID, err := campaignOf(ctx, tx, it.EnrollmentID)
+		if err != nil {
 			return err
 		}
-		if it.Kind == kindSequence {
-			if err := s.setEnrollment(ctx, tx, it.EnrollmentID, "stopped", "rejected"); err != nil {
-				return err
-			}
+		if err := s.withdraw(ctx, tx, it, campaignID); err != nil {
+			return err
 		}
 		if _, err := tx.ExecContext(ctx, `UPDATE approval_items
 			SET status = ?, reject_reason = ?, decided_at = ? WHERE id = ?`,
@@ -236,8 +203,8 @@ func (s *Service) Reject(ctx context.Context, itemID int64, reason string) error
 			return fmt.Errorf("updating item: %w", err)
 		}
 		_, err = s.log.RecordTx(ctx, tx, actionlog.Entry{
-			Type: actionlog.ApprovalRejected, LeadID: it.LeadID, Reason: reason,
-			Detail: map[string]any{"item_id": itemID},
+			Type: actionlog.ApprovalRejected, CampaignID: campaignID, LeadID: it.LeadID, Reason: reason,
+			Detail: map[string]any{"item_id": itemID, "kind": it.Kind},
 		})
 		return err
 	})
@@ -245,6 +212,32 @@ func (s *Service) Reject(ctx context.Context, itemID int64, reason string) error
 		return fmt.Errorf("rejecting item %d: %w", itemID, err)
 	}
 	return nil
+}
+
+// withdraw keeps a rejected item's messages from going out. A spot check's
+// sequence may be partly sent, so only its waiting messages are cancelled,
+// and its enrolment stops only while it is active.
+func (s *Service) withdraw(ctx context.Context, tx *sql.Tx, it Item, campaignID int64) error {
+	if it.Kind != kindSpotCheck {
+		if err := setMessages(ctx, tx, it.ID, message.StatusRejected); err != nil {
+			return err
+		}
+		if it.Kind == kindSequence {
+			return s.setEnrollment(ctx, tx, it.EnrollmentID, "stopped", "rejected")
+		}
+		return nil
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE messages SET status = ?
+		WHERE id IN (SELECT message_id FROM approval_messages WHERE item_id = ?) AND status IN (?, ?)`,
+		message.StatusCancelled, it.ID, message.StatusApproved, message.StatusScheduled); err != nil {
+		return fmt.Errorf("cancelling waiting messages: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE enrollments SET status = 'stopped', stop_reason = ?, updated_at = ?
+		WHERE id = ? AND status = 'active'`,
+		causeSpotCheckRejected, store.Ms(s.clock.Now()), it.EnrollmentID); err != nil {
+		return fmt.Errorf("stopping enrollment %d: %w", it.EnrollmentID, err)
+	}
+	return s.setTrust(ctx, tx, campaignID, levelReviewAll, causeSpotCheckRejected)
 }
 
 // Snooze hides a pending item until a future time, when Pending returns it
@@ -275,25 +268,32 @@ func (s *Service) Snooze(ctx context.Context, itemID int64, until time.Time) err
 }
 
 // EditMessage replaces a queued message's subject and body while its item is
-// pending. The first edit keeps the drafted body in original_body, so the
-// owner's changes can be compared with what the model wrote. The log gets
-// lengths, never the text.
+// pending and the message has not started to go out. The first edit keeps
+// the drafted body in original_body, so the owner's changes can be compared
+// with what the model wrote. The log gets lengths, never the text. Editing a
+// spot check returns its campaign to review all.
 func (s *Service) EditMessage(ctx context.Context, messageID int64, subject, body string) error {
 	err := store.InTx(ctx, s.db, func(tx *sql.Tx) error {
-		var status, oldBody string
+		var kind, itemStatus, status, oldBody string
+		var enrollmentID sql.NullInt64
 		var leadID int64
-		err := tx.QueryRowContext(ctx, `SELECT i.status, i.lead_id, m.body FROM approval_messages am
+		err := tx.QueryRowContext(ctx, `SELECT i.kind, i.status, i.enrollment_id, i.lead_id, m.status, m.body
+			FROM approval_messages am
 			JOIN approval_items i ON i.id = am.item_id
 			JOIN messages m ON m.id = am.message_id
-			WHERE am.message_id = ? ORDER BY i.id DESC LIMIT 1`, messageID).Scan(&status, &leadID, &oldBody)
+			WHERE am.message_id = ? ORDER BY i.id DESC LIMIT 1`, messageID).
+			Scan(&kind, &itemStatus, &enrollmentID, &leadID, &status, &oldBody)
 		if errors.Is(err, sql.ErrNoRows) {
 			return fmt.Errorf("message is not in the approval queue: %w", err)
 		}
 		if err != nil {
 			return fmt.Errorf("reading message: %w", err)
 		}
-		if status != statusPending {
+		if itemStatus != statusPending {
 			return ErrNotPending
+		}
+		if !slices.Contains([]string{message.StatusDraft, message.StatusApproved, message.StatusScheduled}, status) {
+			return fmt.Errorf("the message is %s and can no longer change", status)
 		}
 		// original_body on the right-hand side reads the row before the update,
 		// so it is set from the current body only when it is still NULL.
@@ -302,11 +302,20 @@ func (s *Service) EditMessage(ctx context.Context, messageID int64, subject, bod
 			subject, body, messageID); err != nil {
 			return fmt.Errorf("updating message: %w", err)
 		}
-		_, err = s.log.RecordTx(ctx, tx, actionlog.Entry{
+		if _, err := s.log.RecordTx(ctx, tx, actionlog.Entry{
 			Type: actionlog.ApprovalEdited, LeadID: leadID,
 			Detail: map[string]any{"message_id": messageID, "old_length": len(oldBody), "new_length": len(body)},
-		})
-		return err
+		}); err != nil {
+			return err
+		}
+		if kind != kindSpotCheck {
+			return nil
+		}
+		campaignID, err := campaignOf(ctx, tx, enrollmentID.Int64)
+		if err != nil {
+			return err
+		}
+		return s.setTrust(ctx, tx, campaignID, levelReviewAll, causeSpotCheckEdited)
 	})
 	if err != nil {
 		return fmt.Errorf("editing message %d: %w", messageID, err)
@@ -338,8 +347,9 @@ func setMessages(ctx context.Context, tx *sql.Tx, itemID int64, status string) e
 	return nil
 }
 
-// setEnrollment is the only write approval makes to enrollments (architecture
-// §3.1). A missing enrolment is an error, so the decision rolls back.
+// setEnrollment is the only write approval makes to enrollments besides a
+// rejected spot check's stop (architecture §3.1). A missing enrolment is an
+// error, so the decision rolls back.
 func (s *Service) setEnrollment(ctx context.Context, tx *sql.Tx, id int64, status, stopReason string) error {
 	res, err := tx.ExecContext(ctx, `UPDATE enrollments SET status = ?, stop_reason = ?, updated_at = ?
 		WHERE id = ?`, status, stopReason, store.Ms(s.clock.Now()), id)
