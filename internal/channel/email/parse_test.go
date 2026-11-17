@@ -303,7 +303,6 @@ Content-Type: message/delivery-status
 
 Reporting-MTA: dns; mail-delivery.example.com
 Received-From-MTA: dns; outreach@example.com
-Arrival-Date: Mon, 16 Nov 2026 02:00:00 -0800 (PST)
 
 Final-Recipient: rfc822; nobody@example.net
 Action: failed
@@ -366,6 +365,7 @@ func TestRefusalNeedsAPermanentSpamPolicyOrBlocklistReason(t *testing.T) {
 		{"unknown user behind a named filter", "5.1.1", "smtp; 550 5.1.1 <nobody@example.net>: Recipient address rejected: User unknown (Barracuda)", false},
 		{"refusal words outside 5.7", "5.3.0", "smtp; 554 5.3.0 Attachment type blocked by the recipient's file policy", false},
 		{"no status", "", "smtp; 550 5.7.1 spam", false},
+		{"report over the 64 KiB cap", "5.7.1", "smtp; 550 5.7.1 spam " + strings.Repeat("x", 70<<10), true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
