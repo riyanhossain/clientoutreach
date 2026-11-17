@@ -95,7 +95,7 @@ A fleet package never opens an instance database, and no instance package import
 type Goal string // "book_calls" | "get_signups" | "grow_audience"
 type Suppression struct{ Slot int; Kind /* "email"|"domain" */, Value, Reason string }
 type CheckRequest struct{ Slot int; To, Domain, Name, Country string }
-type CheckResult struct{ Allowed bool; Reason /* ""|"suppressed"|"held" */ string; HolderSlot int }
+type CheckResult struct{ Allowed bool; Reason /* ""|"suppressed"|"held" */ string; HolderSlot int; HeldUntil time.Time /* when a "held" lapses; zero when the holder's lead replied, and for every other answer */ }
 type Claim struct{ Slot int; Email, Domain string; At time.Time; Replied bool }
 type Summary struct{ /* §7 */ }
 type Configure struct{ Name string; Goal Goal; Identity settings.OwnerProfile; BudgetMicros int64; Countries []string }
@@ -222,7 +222,7 @@ Every request carries `Authorization: Bearer <that bot's own token>`. The token 
 **Check rules**, first match wins:
 
 1. `To`, or the domain of `To` when it is not a free-mail domain, is on the shared do-not-contact list → `suppressed`.
-2. `To` or `Domain` is in the contact register, held by another slot, and that holder's lead replied or its `last_at` is under 30 days ago → `held`, with `HolderSlot`.
+2. `To` or `Domain` is in the contact register, held by another slot, and that holder's lead replied or its `last_at` is under 30 days ago → `held`, with `HolderSlot` and `HeldUntil`: the latest `last_at` of those holds plus 30 days, or zero when a holder's lead replied.
 3. Otherwise allowed.
 
 A malformed request is 400 (`fleet.ErrInvalid`).
@@ -320,12 +320,12 @@ The goal changes what the last pipeline stage is called on screen: "Call booked"
 
 Architecture §9 invariant 1 gains one step. With a fleet configured, `safety.Guard.Authorize` calls `fleetclient.Check` after the local do-not-contact check and before the country check:
 
-- not allowed → the send is blocked with reason `fleet_suppressed` or `fleet_held`; `fleet_suppressed` also adds the address to the local list;
+- not allowed → the send is blocked with reason `fleet_suppressed` or `fleet_held`; `fleet_suppressed` also adds the address to the local list, and `fleet_held` retries at the answer's `HeldUntil` when it is set;
 - the fleet cannot be reached → blocked with reason `fleet_unreachable` and a retry time five minutes on. **A bot never sends without the fleet's answer.**
 
 After a send is confirmed, the instance claims the address and the lead's domain. When a reply arrives, it claims again with `Replied` true. The `fleet.sync` job also walks `send.succeeded` and `reply.received` actions after `fleet_claim_cursor` and claims each one, so a claim lost while the fleet was down is made later; repeating a claim is harmless.
 
-`Begin` asks the fleet again at its start, before its transaction: the instance database has one connection, so an HTTP call inside the transaction would stall it. A refusal or an unreachable fleet there is `ErrNotNow`. In the sequence runner, `fleet_suppressed` ends the enrolment as `suppressed`, `fleet_held` ends it with reason `fleet_held`, and `fleet_unreachable` waits for its retry time.
+`Begin` asks the fleet again at its start, before its transaction: the instance database has one connection, so an HTTP call inside the transaction would stall it. A refusal or an unreachable fleet there is `ErrNotNow`. In the sequence runner, `fleet_suppressed` ends the enrolment as `suppressed`; `fleet_held` waits for the hold to lapse at `HeldUntil`, where the send is checked again in full, and ends the enrolment with reason `fleet_held` when `HeldUntil` is zero because the holder's lead replied; and `fleet_unreachable` waits for its retry time.
 
 `Guard.Suppress` also sends email and domain entries to the fleet. Entries made while the fleet was down, and every entry that existed before the instance joined a fleet, are sent at start and every five minutes, in id order from `fleet_suppression_cursor`.
 

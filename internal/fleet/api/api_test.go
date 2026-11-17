@@ -133,7 +133,7 @@ func TestAPITokenIdentifiesSlot(t *testing.T) {
 	if _, err := client(srv, tokens[2], 3).Claim(ctx, fleetclient.Claim{Email: lead.To, Domain: lead.Domain, At: clk.Now()}); err != nil {
 		t.Fatalf("bot 3 Claim: %v", err)
 	}
-	held := fleetclient.CheckResult{Reason: "held", HolderSlot: 3}
+	held := fleetclient.CheckResult{Reason: "held", HolderSlot: 3, HeldUntil: clk.Now().Add(30 * 24 * time.Hour)}
 	if res, err := client(srv, tokens[0], 1).Check(ctx, lead); err != nil || res != held {
 		t.Errorf("bot 1 Check after bot 3's claim = %+v, %v; want %+v", res, err, held)
 	}
@@ -204,7 +204,7 @@ func TestAPICheckSuppressClaimRoundTrip(t *testing.T) {
 	}
 
 	// Bot 2 is told bot 1 holds it.
-	held := fleetclient.CheckResult{Reason: "held", HolderSlot: 1}
+	held := fleetclient.CheckResult{Reason: "held", HolderSlot: 1, HeldUntil: clk.Now().Add(30 * 24 * time.Hour)}
 	if res, err := bot2.Check(ctx, lead); err != nil || res != held {
 		t.Errorf("bot 2 Check = %+v, %v, want %+v", res, err, held)
 	}

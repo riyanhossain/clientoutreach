@@ -3,7 +3,6 @@ package fleet
 import (
 	"context"
 	"database/sql"
-	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -64,29 +63,36 @@ func (s *Store) check(ctx context.Context, tx *sql.Tx, slot int, email, domain s
 	if suppressed {
 		return fleetclient.CheckResult{Reason: "suppressed"}, nil
 	}
-	holder, held, err := s.holder(ctx, tx, slot, email, domain)
+	res, held, err := s.hold(ctx, tx, slot, email, domain)
 	if err != nil || !held {
 		return fleetclient.CheckResult{Allowed: true}, err
 	}
-	return fleetclient.CheckResult{Reason: "held", HolderSlot: holder}, nil
+	return res, nil
 }
 
-// holder returns the slot, other than slot, that holds email or domain: its
-// lead replied, or it wrote less than holdFor ago. An empty domain matches
-// nothing, since the register never stores one.
-func (s *Store) holder(ctx context.Context, tx *sql.Tx, slot int, email, domain string) (int, bool, error) {
-	var holder int
-	err := tx.QueryRowContext(ctx, `SELECT holder_slot FROM contacts
+// hold returns the "held" answer when a slot other than slot holds email or
+// domain: its lead replied, or it wrote less than holdFor ago. HeldUntil is
+// when the latest of those holds lapses, or zero when a holder's lead
+// replied, since that hold never lapses. An empty domain matches nothing,
+// since the register never stores one.
+func (s *Store) hold(ctx context.Context, tx *sql.Tx, slot int, email, domain string) (fleetclient.CheckResult, bool, error) {
+	// Over no rows the aggregates are NULL, so an invalid holder means free.
+	var holder sql.Null[int]
+	var replied bool
+	var lastAt int64
+	err := tx.QueryRowContext(ctx, `SELECT MIN(holder_slot), COALESCE(MAX(replied), 0), COALESCE(MAX(last_at), 0)
+		FROM contacts
 		WHERE ((kind = 'email' AND value = ?) OR (kind = 'domain' AND value = ?))
-			AND holder_slot != ? AND (replied = 1 OR last_at > ?)
-		LIMIT 1`, email, domain, slot, ms(s.clock.Now().Add(-holdFor))).Scan(&holder)
-	if errors.Is(err, sql.ErrNoRows) {
-		return 0, false, nil
+			AND holder_slot != ? AND (replied = 1 OR last_at > ?)`,
+		email, domain, slot, ms(s.clock.Now().Add(-holdFor))).Scan(&holder, &replied, &lastAt)
+	if err != nil || !holder.Valid {
+		return fleetclient.CheckResult{}, false, err
 	}
-	if err != nil {
-		return 0, false, err
+	res := fleetclient.CheckResult{Reason: "held", HolderSlot: holder.V}
+	if !replied {
+		res.HeldUntil = fromMs(lastAt).Add(holdFor)
 	}
-	return holder, true, nil
+	return res, true, nil
 }
 
 // Claim records that the bot in c.Slot wrote to c.Email, and to the business
@@ -109,13 +115,10 @@ func (s *Store) Claim(ctx context.Context, c fleetclient.Claim) (fleetclient.Che
 
 	var res fleetclient.CheckResult
 	err := s.inTx(ctx, func(tx *sql.Tx) error {
-		holder, held, err := s.holder(ctx, tx, c.Slot, email, domain)
-		if err != nil {
+		var held bool
+		var err error
+		if res, held, err = s.hold(ctx, tx, c.Slot, email, domain); err != nil || held {
 			return err
-		}
-		if held {
-			res = fleetclient.CheckResult{Reason: "held", HolderSlot: holder}
-			return nil
 		}
 		for _, v := range []struct{ kind, value string }{{"email", email}, {"domain", domain}} {
 			if v.value == "" {
