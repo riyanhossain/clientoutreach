@@ -130,6 +130,7 @@ func (s *Service) Save(ctx context.Context, c Campaign, steps []Step, variants [
 	if len(c.SourceConfig) == 0 {
 		c.SourceConfig = json.RawMessage("{}")
 	}
+	existed := c.ID != 0
 
 	err = store.InTx(ctx, s.db, func(tx *sql.Tx) error {
 		var taken bool
@@ -144,7 +145,7 @@ func (s *Service) Save(ctx context.Context, c Campaign, steps []Step, variants [
 		if c.ID, err = saveCampaign(ctx, tx, c, string(countries), store.Ms(s.clock.Now())); err != nil {
 			return err
 		}
-		return saveStepsAndVariants(ctx, tx, c.ID, steps, variants)
+		return s.saveSequence(ctx, tx, c.ID, existed, steps, variants)
 	})
 	if err != nil {
 		return Campaign{}, fmt.Errorf("saving campaign %q: %w", c.Name, err)
@@ -270,15 +271,26 @@ func (s *Service) Get(ctx context.Context, id int64) (Campaign, []Step, []Varian
 	if err != nil {
 		return Campaign{}, nil, nil, fmt.Errorf("getting campaign %d: %w", id, err)
 	}
-	steps, err := s.steps(ctx, id)
-	if err != nil {
-		return Campaign{}, nil, nil, err
-	}
-	variants, err := s.variants(ctx, id)
+	steps, variants, err := sequenceOf(ctx, s.db, id)
 	if err != nil {
 		return Campaign{}, nil, nil, err
 	}
 	return c, steps, variants, nil
+}
+
+// querier is a *sql.DB or a *sql.Tx.
+type querier interface {
+	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+}
+
+// sequenceOf reads campaignID's steps in order and its variants through q.
+func sequenceOf(ctx context.Context, q querier, campaignID int64) ([]Step, []Variant, error) {
+	steps, err := listSteps(ctx, q, campaignID)
+	if err != nil {
+		return nil, nil, err
+	}
+	variants, err := listVariants(ctx, q, campaignID)
+	return steps, variants, err
 }
 
 // List returns every campaign, oldest first.
@@ -309,8 +321,8 @@ func (s *Service) listCampaigns(ctx context.Context, status string, onlyID int64
 	return campaigns, nil
 }
 
-func (s *Service) steps(ctx context.Context, campaignID int64) ([]Step, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, campaign_id, step_no, offset_days, brief FROM campaign_steps
+func listSteps(ctx context.Context, q querier, campaignID int64) ([]Step, error) {
+	rows, err := q.QueryContext(ctx, `SELECT id, campaign_id, step_no, offset_days, brief FROM campaign_steps
 		WHERE campaign_id = ? ORDER BY step_no`, campaignID)
 	if err != nil {
 		return nil, fmt.Errorf("listing steps of campaign %d: %w", campaignID, err)
@@ -327,8 +339,8 @@ func (s *Service) steps(ctx context.Context, campaignID int64) ([]Step, error) {
 	return steps, rows.Err()
 }
 
-func (s *Service) variants(ctx context.Context, campaignID int64) ([]Variant, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, campaign_id, name, brief, active FROM variants
+func listVariants(ctx context.Context, q querier, campaignID int64) ([]Variant, error) {
+	rows, err := q.QueryContext(ctx, `SELECT id, campaign_id, name, brief, active FROM variants
 		WHERE campaign_id = ? ORDER BY id`, campaignID)
 	if err != nil {
 		return nil, fmt.Errorf("listing variants of campaign %d: %w", campaignID, err)

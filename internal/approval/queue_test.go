@@ -94,33 +94,10 @@ func TestPendingOrdersUrgentThenOldest(t *testing.T) {
 	}
 }
 
-func TestAutoModeApprovesImmediately(t *testing.T) {
+func TestAutoModeNoLongerApproves(t *testing.T) {
 	f := newFixture(t)
 	if err := f.settings.Set(t.Context(), "auto_mode",
 		map[string]bool{"email/first_contact": true, "email/follow_up": true}); err != nil {
-		t.Fatalf("setting auto_mode: %v", err)
-	}
-	itemID, ids := f.submitSequence(t)
-
-	if got := f.item(t, itemID).Status; got != "approved" {
-		t.Errorf("item status = %q, want approved", got)
-	}
-	if got := f.statuses(t, ids); !slices.Equal(got, []string{"approved", "approved"}) {
-		t.Errorf("message statuses = %v, want approved", got)
-	}
-	if status, _ := f.enrollment(t); status != "active" {
-		t.Errorf("enrollment status = %q, want active", status)
-	}
-	es := f.actions(t, actionlog.ApprovalApproved)
-	if len(es) != 1 || es[0].Detail["cause"] != "auto" {
-		t.Errorf("approval.approved actions = %+v, want one with cause auto", es)
-	}
-}
-
-func TestAutoModeNeedsEveryMessage(t *testing.T) {
-	f := newFixture(t)
-	if err := f.settings.Set(t.Context(), "auto_mode",
-		map[string]bool{"email/first_contact": true}); err != nil {
 		t.Fatalf("setting auto_mode: %v", err)
 	}
 	itemID, ids := f.submitSequence(t)
