@@ -141,6 +141,76 @@ Five failure modes the PRD implies but does not spell out. Each is pinned by a t
 | CO-066 | The two-megabyte cut-off test doesn't depend on machine load (follow-up #200) | R3 | 20 | D1 | 048 |
 | CO-067 | Stop requests count people, and a stop pause always returns trust to review all | R3 | 21 | D4 | 059 |
 | CO-068 | The Channels screen points to Connections, never to a file | R3 | 22 | D1 | 061 |
+| CO-069 | Measure lead supply for the owner's first non-website brief | R4 | 24 | D3 | 064 |
+| CO-070 | R4 schema and shared names | R4 | 24 | D4 | 064 |
+| CO-071 | The brief and starting point reach the bot; the fleet's search shapes | R4 | 24 | D3 | 064 |
+| CO-072 | Designs for brief, strategy and evidence | R4 | 24 | D2 | 064 |
+| CO-073 | Read one public page safely | R4 | 24 | D3 | 064 |
+| CO-074 | The strategist: propose, edit, dictate, approve | R4 | 25 | D4 | 070, 071 |
+| CO-075 | Evidence from the lead's own site | R4 | 25 | D3 | 070, 073 |
+| CO-076 | Scoring against the brief, with evidence | R4 | 25 | D3 | 070, 071 |
+| CO-077 | Drafting and the fact check use the evidence | R4 | 25 | D4 | 070, 071 |
+| CO-078 | The search container and the fleet's search API | R4 | 25 | D3 | 069, 071 |
+| CO-079 | Web search and page reading as lead sources | R4 | 26 | D3 | 069, 070, 071, 073, 075 |
+| CO-080 | Brief, Strategy and evidence on screen | R4 | 26 | D2 | 072, 074 |
+| CO-081 | The fleet shows each bot's strategy | R4 | 26 | D2 | 070, 071, 072 |
+| CO-082 | Owner guide and lead-sources runbook | R4 | 27 | D2 | 078, 080 |
+| CO-089 | R4 end to end | R4 | 28 | D3 | 074, 075, 076, 077, 078, 079, 080, 081, 082 |
+| CO-090 | Social publishing schema | R5 | 30 | D4 | 089 |
+| CO-091 | Publishing names: settings, config, action types and summary fields | R5 | 30 | D4 | 089 |
+| CO-092 | The Publisher interface, the Postiz channel and a fake Postiz | R5 | 30 | D3 | 089 |
+| CO-093 | Designs for posts, publishing connections and the fleet's Publishing screen | R5 | 30 | D2 | 089 |
+| CO-094 | The social publishing runbook, and Postiz's facts confirmed | R5 | 30 | D2 | 089 |
+| CO-095 | Posts: the store, the rules a post must pass, and the owner's decisions | R5 | 31 | D3 | 090, 091 |
+| CO-096 | The safety guard publishes posts | R5 | 31 | D4 | 090, 091 |
+| CO-097 | Postiz in the Compose stack, created but not started | R5 | 31 | D3 | 094 |
+| CO-098 | The bot's Postiz key and networks on the Connections screen | R5 | 31 | D4 | 091, 092, 093 |
+| CO-099 | The weekly batch: planning and drafting posts | R5 | 32 | D3 | 095 |
+| CO-100 | Posts go out through the guard | R5 | 32 | D4 | 092, 095, 096, 098 |
+| CO-101 | Postiz reports back: outcomes and stopped networks | R5 | 32 | D3 | 092, 095, 098 |
+| CO-102 | The fleet turns publishing on and off and sets up networks | R5 | 32 | D3 | 094, 097 |
+| CO-103 | Posts on screen: the week's batch, published posts and networks on Channels | R5 | 32 | D3 | 093, 095, 096, 098 |
+| CO-104 | The fleet's Publishing screen and the publisher's port | R5 | 33 | D4 | 093, 102 |
+| CO-105 | Posts on the fleet screen: summary counts and Needs you | R5 | 33 | D2 | 091, 095 |
+| CO-109 | R5 end to end | R5 | 34 | D3 | 090, 091, 092, 093, 094, 095, 096, 097, 098, 099, 100, 101, 102, 103, 104, 105 |
+| ID | Title | Release | Wave | Difficulty | Depends on |
+|---|---|---|---|---|---|
+| CO-110 | The browser environment image | R6 | 36 | D3 | 109 |
+| CO-111 | Fleet schema for environments, accounts and shared caps | R6 | 36 | D4 | 109 |
+| CO-112 | Signals, message actions and the shapes both sides share | R6 | 36 | D4 | 109 |
+| CO-113 | Designs for environments, remote sign-in and social approvals | R6 | 36 | D2 | 109 |
+| CO-114 | Turn-taking: one lease per environment | R6 | 36 | D4 | 109 |
+| CO-115 | Browser containers on their own networks | R6 | 37 | D4 | 110 |
+| CO-116 | The fleet drives a browser | R6 | 37 | D3 | 110, 112 |
+| CO-117 | The shared lists take handles, and the fleet's check knows accounts | R6 | 37 | D4 | 111, 112 |
+| CO-118 | The guard for browser channels | R6 | 37 | D4 | 112 |
+| CO-119 | A bot's browser channel | R6 | 37 | D4 | 112 |
+| CO-120 | LinkedIn's pages | R6 | 38 | D4 | 116 |
+| CO-121 | The fleet runs environments and serves the browser API | R6 | 38 | D4 | 111, 114, 115, 116, 117 |
+| CO-122 | Finding people by their posts | R6 | 38 | D3 | 112, 119 |
+| CO-123 | Drafts for comments, connection requests and messages | R6 | 38 | D4 | 112, 118 |
+| CO-124 | The remote sign-in runbook | R6 | 38 | D2 | 110, 113, 115 |
+| CO-125 | Environments on the fleet's screens | R6 | 39 | D3 | 113, 120, 121 |
+| CO-126 | A bot sends and reads on LinkedIn | R6 | 39 | D4 | 118, 119, 122, 123 |
+| CO-127 | Social work on a bot's screens | R6 | 39 | D2 | 113, 119, 122, 123 |
+| CO-128 | The remote view, behind the owner key | R6 | 40 | D4 | 113, 115, 121, 125 |
+| CO-129 | R6 end to end | R6 | 41 | D3 | 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127, 128 |
+| ID | Title | Release | Wave | Difficulty | Depends on |
+|---|---|---|---|---|---|
+| CO-130 | Improvement tables, action types and the suggestions count | R7 | 42 | D4 | 129 |
+| CO-131 | Designs for comparison, experiments, quality and suggestions | R7 | 42 | D2 | 129 |
+| CO-132 | Counts, rates and how sure they are | R7 | 42 | D3 | 129 |
+| CO-133 | Experiments follow each campaign's angles | R7 | 43 | D3 | 130, 132 |
+| CO-134 | The suggestion register keeps only suggestions with evidence | R7 | 43 | D3 | 130, 132 |
+| CO-135 | Campaigns compared side by side | R7 | 43 | D2 | 131, 132 |
+| CO-136 | The Quality screen | R7 | 43 | D2 | 131, 132 |
+| CO-137 | Applying a suggestion, only on the owner's word | R7 | 44 | D4 | 130, 134 |
+| CO-138 | The weekly review, and suggestions from experiments | R7 | 44 | D3 | 130, 132, 133, 134 |
+| CO-139 | The Experiments screen | R7 | 44 | D2 | 131, 132, 133 |
+| CO-140 | Suggestions waiting, on Overview and the fleet screen | R7 | 44 | D2 | 130, 134 |
+| CO-141 | Model-written suggestions, a new brief for a step or a new angle to try | R7 | 45 | D3 | 132, 133, 134, 138 |
+| CO-142 | The Suggestions screen with the weekly review, evidence and Apply | R7 | 45 | D2 | 131, 132, 134, 137, 138 |
+| CO-149 | R7 end to end | R7 | 46 | D3 | 130, 131, 132, 133, 134, 135, 136, 137, 138, 139, 140, 141, 142 |
 | CO-026 | Integration pass and go-live runbook | R1 | 8 | D3 | 010, 014, 015, 018, 020, 021, 022, 023, 024, 025 |
 
 A task's wave is one more than the highest wave among its dependencies. Tasks in the same wave can run in parallel.

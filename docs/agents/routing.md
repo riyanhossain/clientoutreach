@@ -78,6 +78,64 @@ Notes:
 
 The D4s decide who is contacted, from which address and how often, whether a draft sends without the owner, or they hold a password (CO-061).
 
+### Release R4: any niche, with a strategy
+
+| Difficulty → profile | Tasks |
+|---|---|
+| **D4 → `claude-xhigh`** (3) | CO-070 R4 schema and shared names · CO-074 The strategist · CO-077 Drafting and the fact check use the evidence |
+| **D3 → `claude-high`** (8) | CO-069 Measure lead supply · CO-071 The brief and starting point reach the bot · CO-073 Read one public page safely · CO-075 Evidence from the lead's own site · CO-076 Scoring against the brief · CO-078 The search container and the fleet's search API · CO-079 Web search and page reading as lead sources · CO-089 R4 end to end |
+| **D2 → `claude-high`** (4) | CO-072 Designs for brief, strategy and evidence · CO-080 Brief, Strategy and evidence on screen · CO-081 The fleet shows each bot's strategy · CO-082 Owner guide and lead-sources runbook |
+
+CO-070 is D4 because it is R4's only migration, and every other R4 task builds on its tables and names. CO-074 is D4 because it decides what runs: only an approved version may create or change a campaign, and a slip there hunts and drafts without the owner's say. CO-077 is D4 because it writes what a real person reads under the owner's name, and a trusted campaign sends it without review.
+
+### Release R5: social publishing
+
+| Difficulty → profile | Tasks |
+|---|---|
+| **D4 → `claude-xhigh`** (6) | CO-090 Social publishing schema · CO-091 Publishing names · CO-096 The guard publishes posts · CO-098 Postiz key and networks on Connections · CO-100 Posts go out through the guard · CO-104 Fleet Publishing screen and the publisher's port |
+| **D3 → `claude-high`** (8) | CO-092 Publisher interface, Postiz channel and fake · CO-095 Posts store, rules and decisions · CO-097 Postiz in the Compose stack · CO-099 The weekly batch · CO-101 Outcomes and stopped networks · CO-102 Fleet turns publishing on and sets up networks · CO-103 Posts on screen · CO-109 R5 end to end |
+| **D2 → `claude-high`** (3) | CO-093 Designs · CO-094 Social publishing runbook · CO-105 Posts on the fleet screen |
+
+- **CO-090 is D4** because it rebuilds `send_ledger`, the table that "never twice" (invariant 2) rests on, and a lost or mangled row would let a message go out again.
+- **CO-091 is D4** because its post-cap default decides how many posts reach a public network each day, and its shared names (settings, config, action types, summary fields) are frozen once every later task builds on them.
+- **CO-096 is D4** because it is the safety guard: every post must take invariant 1's path, and a bug there publishes twice or past a pause.
+- **CO-098 is D4** because it handles a key (the bot's Postiz key), which must never appear in a page, log, action, error or URL.
+- **CO-100 is D4** because it is the only code that hands a post to a public network, and a post once published cannot be recalled.
+- **CO-104 is D4** because it puts a third-party program behind the owner's browser credential, and a mistake there gives Postiz, or anything on the machine, the key that opens every screen.
+
+### Release R6: browser channels
+
+| Difficulty → profile | Tasks |
+|---|---|
+| **D4 → `claude-xhigh`** (12) | CO-111 Fleet schema for environments, accounts and shared caps · CO-112 Signals, message actions and the shared shapes · CO-114 Turn-taking: one lease per environment · CO-115 Browser containers on their own networks · CO-117 The shared lists take handles, and the fleet's check knows accounts · CO-118 The guard for browser channels · CO-119 A bot's browser channel · CO-120 LinkedIn's pages · CO-121 The fleet runs environments and serves the browser API · CO-123 Drafts for comments, connection requests and messages · CO-126 A bot sends and reads on LinkedIn · CO-128 The remote view, behind the owner key |
+| **D3 → `claude-high`** (5) | CO-110 The browser environment image · CO-116 The fleet drives a browser · CO-122 Finding people by their posts · CO-125 Environments on the fleet's screens · CO-129 R6 end to end |
+| **D2 → `claude-high`** (3) | CO-113 Designs for environments, remote sign-in and social approvals · CO-124 The remote sign-in runbook · CO-127 Social work on a bot's screens |
+
+Why each D4 is D4:
+
+- **CO-111** is the only R6 fleet migration, and it rebuilds the shared do-not-contact and contact tables, which must keep every row (invariant 10).
+- **CO-112** is the only R6 instance migration, and it adds the names every later R6 task builds on.
+- **CO-114** is the turn-taking itself, the release's exit condition, and a concurrency mistake there lets two bots drive one account at once.
+- **CO-115** decides which containers can reach a browser and its view, which is what keeps bots strangers (invariant 11).
+- **CO-117** decides whether a person who opted out, or whom another bot holds, is contacted on LinkedIn, and enforces the shared caps.
+- **CO-118** is the safety guard for a new channel, including the rule that contact follows a signal.
+- **CO-119** decides whether a send counts as not sent or as an unknown outcome, the difference between a safe retry and a duplicate message to a person.
+- **CO-120** clicks "send" to real people once the owner goes live, and must stop before sending on every challenge.
+- **CO-121** runs every action under the lease and the shared caps, stops an account on a challenge, and filters each bot's inbox to its own people.
+- **CO-123** decides that no social draft is sent without the owner, and handles untrusted post text that could try to steer the model.
+- **CO-126** is the send path for a new channel (invariant 1) and handles stop requests that arrive there.
+- **CO-128** puts the owner's sign-in stream behind the owner key, and a mistake there exposes a signed-in social account.
+
+### Release R7: improvement tools
+
+| Difficulty → profile | Tasks |
+|---|---|
+| **D4 → `claude-xhigh`** (2) | CO-130 Improvement tables and action types · CO-137 Applying a suggestion |
+| **D3 → `claude-high`** (6) | CO-132 Counts, rates and how sure they are · CO-133 Experiments · CO-134 Suggestion register · CO-138 Weekly review · CO-141 Model-written suggestions · CO-149 R7 end to end |
+| **D2 → `claude-high`** (6) | CO-131 Designs · CO-135 Campaigns compared · CO-136 Quality screen · CO-139 Experiments screen · CO-140 Suggestions waiting · CO-142 Suggestions screen |
+
+CO-130 is D4 because it is R7's only migration, and a merged migration can never be edited. CO-137 is D4 because it is the only R7 code that changes what new leads receive, and it must act only on the owner's click, never twice, never on a stale change and never on a guardrail.
+
 CO-033 and CO-034 are D4 because they decide whether someone who opted out, or who another bot is already talking to, gets contacted. CO-040 is D4 because it handles keys and passwords. CO-043 and CO-044 are D4 because they are what keeps one bot from reaching another (invariant 11).
 
 ## Merge policy
