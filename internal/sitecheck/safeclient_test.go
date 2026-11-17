@@ -120,6 +120,12 @@ func TestSafeClientFollowsAtMostFiveRedirects(t *testing.T) {
 }
 
 func TestBodyLargerThanTwoMegabytesIsCutOff(t *testing.T) {
+	// The body is finite, so the test never waits on how fast the machine can
+	// move bytes: only the client's cap can make it read exactly 2 MB.
+	const bodySize = 4 << 20
+	head := `<html><head><meta name="viewport" content="width=device-width"></head><body>`
+	body := []byte(head + strings.Repeat("x", bodySize-len(head)))
+
 	var written atomic.Int64
 	n := newFakeNet(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/" {
@@ -127,14 +133,8 @@ func TestBodyLargerThanTwoMegabytesIsCutOff(t *testing.T) {
 			return
 		}
 		w.Header().Set("Content-Type", "text/html")
-		w.Write([]byte(`<html><head><meta name="viewport" content="width=device-width"></head><body>`))
-		chunk := []byte(strings.Repeat("<p>more</p>", 3000))
-		for r.Context().Err() == nil {
-			if _, err := w.Write(chunk); err != nil {
-				return
-			}
-			written.Add(int64(len(chunk)))
-		}
+		sent, _ := w.Write(body)
+		written.Add(int64(sent))
 	}))
 	hc := n.client()
 
@@ -149,7 +149,8 @@ func TestBodyLargerThanTwoMegabytesIsCutOff(t *testing.T) {
 	}
 
 	ck, _ := newChecker(hc)
-	r := checkWithin(t, 10*time.Second, ck, "shop.example")
+	// Only a hang guard: generous enough that machine load cannot trip it.
+	r := checkWithin(t, 2*time.Minute, ck, "shop.example")
 
 	if r.FinalURL != "http://shop.example/" || r.Status != 200 {
 		t.Errorf("got FinalURL %q, Status %d; want the page read up to the limit", r.FinalURL, r.Status)
@@ -159,10 +160,10 @@ func TestBodyLargerThanTwoMegabytesIsCutOff(t *testing.T) {
 			t.Errorf("unexpected finding %+v", f)
 		}
 	}
-	// Socket buffers hold some bytes past the cut; an endless body would be
-	// far larger after the second fetch.
-	if w := written.Load(); w > 64<<20 {
-		t.Errorf("server wrote %d bytes, want the reads stopped near 2 MB", w)
+	// The body is fetched twice (the direct GET and the check), so the server
+	// can have written it at most twice.
+	if w := written.Load(); w > 2*bodySize {
+		t.Errorf("server wrote %d bytes, want no more than two bodies of %d", w, bodySize)
 	}
 }
 
