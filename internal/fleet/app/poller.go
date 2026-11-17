@@ -69,6 +69,13 @@ func (a *App) Samples(ctx context.Context, container string, since time.Time) ([
 	return a.store.Samples(ctx, container, since)
 }
 
+// Refresh runs one poll round and one sampler round, as Run's tickers do, so
+// a test can drive the fleet without waiting for them.
+func (a *App) Refresh(ctx context.Context) {
+	a.pollRound(ctx)
+	a.sampler.RunOnce(ctx)
+}
+
 func (a *App) poll(ctx context.Context) {
 	ticker := time.NewTicker(pollInterval)
 	defer ticker.Stop()
