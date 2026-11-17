@@ -1,0 +1,238 @@
+# Your own mail server
+
+This guide sets up a mail server on a machine you rent, so your bots can send more email than a Gmail mailbox allows. It is optional: a bot that sends through Gmail or another mailbox works without it ([PRD-v2 §9.4](../PRD-v2.md#94-three-ways-to-send-chosen-per-bot)).
+
+You do every step yourself, in a web browser, a terminal connected to the rented machine, and your domain's DNS settings. You never edit a file in the Outreach folder.
+
+**No part of Outreach, and no agent or worker that builds or runs it, ever logs in to your mail server.** Your bots reach it only the way any email program does: each mailbox signs in with its own password to send (SMTP) and to read replies (IMAP). The administrator password stays with you. Outreach also reads your domains' public DNS records and looks your server's address up on public blocklists; neither needs a login.
+
+Every name, address and password below is a placeholder. `example.com`, `example.net` and `mail.example.com` stand for your domains and your server's name; `192.0.2.10` stands for your server's address. Use your own.
+
+## What you will end up with
+
+- One rented Linux machine running **Stalwart**, an open-source mail server, named `mail.example.com`, at `192.0.2.10`.
+- **One domain for each bot**, such as `example.com` for bot 1 and `example.net` for bot 2. Two different businesses never share a domain.
+- **3 to 5 mailboxes on each domain**, such as `anna@example.com`, `ben@example.com` and `chris@example.com`.
+- Each mailbox added to its bot on the bot's **Settings → Connections** screen, with its domain's preflight passed.
+
+Plan on about two hours, much of it waiting for DNS changes to spread.
+
+## 1. Rent the machine
+
+Any provider will do. Choose a plan that has all of these:
+
+| Need | Why |
+|---|---|
+| **A fixed IPv4 address** that stays yours while you rent the machine | Receiving servers judge your mail partly by this address. Stalwart needs a static public address [S2]. |
+| **At least 2 GB of memory**; 4 GB if the price difference is small | Stalwart's sizing page starts at a 2 GiB host. At its default settings its memory limits add up to about 1.4 GiB on a small server whose mailboxes are small, and to about 2.4 GiB if its large-account caches fill [S3, S4]. |
+| **Port 25 open in both directions** | Mail between servers travels on port 25 [S2]. Many providers block it on new accounts. Ask support before you pay, and keep their answer. |
+| **A reverse name you can set** for the address (also called reverse DNS or PTR) | Receivers check that the address names your server. Only the provider of the address can set it; your domain's DNS cannot [S5]. Look for it in the provider's control panel, or ask support. |
+| **A recent Debian or Ubuntu** | Stalwart's installer runs on Linux, macOS and FreeBSD [S2]; a plain Linux server is the simplest. |
+| **Outgoing HTTPS allowed** | The installer downloads Stalwart from GitHub [S2]. |
+
+Write down the machine's IPv4 address. The rest of this guide calls it `192.0.2.10`.
+
+If the provider has a firewall, allow incoming connections on these ports:
+
+| Port | For |
+|---|---|
+| 22 | Your own login, to install Stalwart (step 3) |
+| 25 | Mail from other servers |
+| 443 | The web admin, and the server's certificate |
+| 587 | Your bots sending mail |
+| 993 | Your bots reading replies |
+| 8080 | The setup page only; close it again in step 4.2 |
+
+## 2. Buy the domains and point them at the server
+
+### 2.1 One domain per bot
+
+Buy one domain for each bot that will send from this server, from any domain seller. Don't use your main business domain: a problem with cold email should never touch the address your customers already write to.
+
+### 2.2 Give the server a name
+
+In the DNS settings of the **first** domain (`example.com` here), add an **A record**:
+
+| Type | Name | Value |
+|---|---|---|
+| A | `mail.example.com` | `192.0.2.10` |
+
+`mail.example.com` is now the server's name. Every bot domain, `example.net` included, uses this same name for its mail.
+
+### 2.3 Set the reverse name
+
+In the **machine provider's** control panel, set the reverse name of `192.0.2.10` to `mail.example.com`. It must match the A record exactly: the preflight checks that the address names the server, and that the name leads back to the address.
+
+DNS changes take from a few minutes to a day to appear everywhere. Carry on with step 3 meanwhile.
+
+## 3. Install Stalwart
+
+Every fact about Stalwart in this guide was checked against its official documentation on 17 November 2026, when its newest release was v1.1.1 [S7]. Each one names its source in square brackets; the [sources](#sources) are listed at the end. If a screen looks different, follow Stalwart's own page.
+
+### 3.1 Is it free?
+
+Yes, for everything this guide uses. Stalwart's Community edition is open source under the AGPL-3.0 licence and needs no subscription [S1, S6]. A paid Enterprise edition adds features for large and multi-tenant setups, such as tenants, AI spam classification and stored telemetry [S1]. DKIM signing, the web admin and certificates from Let's Encrypt are in the Community edition [S6], and it can host mail for any number of domains [S1]. Nothing here needs a licence key.
+
+### 3.2 Run the installer
+
+Log in to the machine with the details your provider gave you. On a Mac or Linux computer, open Terminal and type `ssh root@192.0.2.10`. Then paste these two lines, one at a time [S2]:
+
+```sh
+curl --proto '=https' --tlsv1.2 -sSf https://get.stalw.art/install.sh -o install.sh
+sudo sh install.sh
+```
+
+When it finishes it prints `Finish setup at: http://<host>:8080/admin` [S2].
+
+Stalwart starts in a setup mode and prints a temporary administrator account: the user name `admin` and a random 16-character password. To see it again, paste [S2]:
+
+```sh
+sudo journalctl -u stalwart -n 200 | grep -A8 'bootstrap mode'
+```
+
+A new temporary password is made each time the server starts in setup mode, so use the most recent one [S2].
+
+### 3.3 The setup wizard
+
+1. Open `http://192.0.2.10:8080/admin` in your browser. It must start with `http://`, not `https://` [S2].
+2. Sign in as `admin` with the temporary password.
+3. The wizard asks for the **server hostname** and the **first mail domain** [S8]. Enter `mail.example.com` and `example.com`.
+4. If it offers to manage your DNS through your DNS provider, **don't choose a provider**. You will add the records by hand in step 5. When records are added by hand, Stalwart makes each domain's DKIM keys once and never changes them [S9], so the record you publish stays the one the preflight checks.
+5. Create the permanent administrator account the wizard asks for [S8]. Choose a long password and keep it in your password manager. **No one else needs it: not Outreach, and not any agent.**
+6. When the wizard has finished, restart the server [S2]:
+
+   ```sh
+   sudo systemctl restart stalwart
+   ```
+
+After the restart Stalwart opens its mail ports and the web admin on port 443, and gets a certificate from Let's Encrypt [S8]. That needs the A record from step 2.2 to be in place. From now on the web admin is at `https://mail.example.com/admin` [S8].
+
+## 4. Make the server ready for your bots
+
+Do these in the web admin, `https://mail.example.com/admin`, signed in as your administrator.
+
+### 4.1 Open port 587 for sending
+
+Outreach sends on port 587 with STARTTLS, as it does with Gmail. Stalwart does not open 587 by default; it opens 25, 465, 993 and a few others [S10].
+
+1. Open **Settings › Network › Listeners** and create a listener [S10]:
+   - **Name:** `submission`
+   - **Protocol:** SMTP
+   - **Bind address:** `[::]:587`
+   - Leave the TLS and implicit-TLS options unset. A listener set this way offers STARTTLS [S10].
+2. Restart the server with `sudo systemctl restart stalwart`. Listener changes apply only after a restart [S10].
+
+### 4.2 Close the setup page
+
+Stalwart advises removing the plain-HTTP listener on port 8080 before real use [S2]. In **Settings › Network › Listeners**, delete the `http` listener on port 8080 [S10], restart the server, and close port 8080 in the provider's firewall.
+
+### 4.3 Add the other bot domains
+
+For each further bot domain (`example.net` here), open **Management › Domains › Domains** and create a domain with that name; the name is the only field you must fill in [S11]. Leave its DNS management manual, for the reason in step 3.3. Stalwart makes the domain's DKIM keys when you add it [S9, S11].
+
+### 4.4 Add 3 to 5 mailboxes per domain
+
+For each mailbox, open **Management › Directory › Accounts** and create an account [S12]:
+
+- **Name:** the part before the `@`, such as `anna`. Stalwart builds the address from the name and the domain [S12].
+- **Domain:** the bot's domain, such as `example.com`.
+- **Password:** a long random password, different for each mailbox. The mailbox signs in with its full address, such as `anna@example.com` [S12], and this password.
+
+Use people's first names, not words like "sales" or "outreach". Keep each password in your password manager: you paste it into the bot in step 6, and Outreach never shows it again.
+
+Three mailboxes per domain is a good start. Add a fourth and a fifth when the bot keeps reaching its cap.
+
+## 5. Publish the DNS records
+
+Stalwart shows the records each domain needs: open **Management › Domains › Domains**, open the domain's menu, and choose **View Zone File** [S5, S11]. It lists more records than the preflight checks, such as MTA-STS, TLS reporting, SRV and autoconfiguration records [S5]. Those are optional.
+
+The five below are the ones the preflight checks, and **every bot domain needs all five**. Add them in the DNS settings of each bot domain. The examples are for `example.com`; for `example.net`, change only the domain part and keep `mail.example.com` and `192.0.2.10` as they are.
+
+| Check | Type | Name | Value |
+|---|---|---|---|
+| **MX** | MX | `example.com` | `10 mail.example.com.` |
+| **SPF** | TXT | `example.com` | `v=spf1 ip4:192.0.2.10 -all` |
+| **DKIM** | TXT | `<selector>._domainkey.example.com` | `v=DKIM1; k=rsa; p=<public key from the zone file>` |
+| **DMARC** | TXT | `_dmarc.example.com` | `v=DMARC1; p=none` |
+| **PTR** | set at the machine provider (step 2.3) | `192.0.2.10` | `mail.example.com` |
+
+What each one is for:
+
+- **MX** tells the world which server receives mail for the domain. Without it, replies to your bots are not delivered [S5].
+- **SPF** says which address may send for the domain. Write the server's address out as `ip4:192.0.2.10`, as above, even though Stalwart's zone file suggests `v=spf1 mx -all` [S5]: the preflight looks for the server's address in the record. A domain may have only **one** SPF record [S5]; if your domain seller added one, replace it.
+- **DKIM** lets receivers check that a message really came from your server, unchanged. Stalwart makes two keys per domain, one RSA and one Ed25519, and signs every message with both; a receiver that cannot check Ed25519 checks the RSA signature instead [S9]. Copy **both** DKIM records from the zone file exactly. The part before `._domainkey` is the **selector**, built from a version, the key type and a date, such as `v1-ed25519-20260101` [S9]. Write down the selector of the **RSA** key: the preflight asks for it.
+- **DMARC** tells receivers what to do with mail that fails SPF and DKIM. Stalwart suggests starting with `p=none`, which asks receivers only to watch [S5]. The preflight checks that a DMARC record exists.
+- **PTR** is the reverse name from step 2.3. The preflight checks that `192.0.2.10` names `mail.example.com`, and that `mail.example.com` leads back to `192.0.2.10`.
+
+## 6. Add the mailboxes to the bot
+
+Open the bot's own screens (bot 1 is at `http://127.0.0.1:7801`) and go to **Settings → Connections**.
+
+1. **The mail server.** In the mail-server panel, enter the server's name, `mail.example.com`, and its address, `192.0.2.10`. Every bot that uses this server gets the same two values.
+2. **Each mailbox.** Under **Add a mailbox**, choose **Your own mail server**, then enter:
+   - the address, such as `anna@example.com`;
+   - the mailbox's password from step 4.4;
+   - if the form asks for them, the sending server `mail.example.com:587` and the reading server `mail.example.com:993`.
+
+   Press **Test connection**. It signs in and sends nothing. When it works, add the mailbox. The password is stored inside that bot and is never shown again.
+3. Repeat for every mailbox on that bot's domain. Each bot gets only its own domain's mailboxes.
+
+A new own-server mailbox shows as **not ready**, and sends nothing, until its domain has passed the preflight.
+
+## 7. Run the preflight
+
+The preflight runs once per domain, on the same screen.
+
+1. **Check the records.** Enter the RSA selector from step 5 if asked, and run the check. It reads the five records from public DNS and names, in plain words, each one that is missing or wrong. Fix any that fail at your domain seller or machine provider, wait a few minutes, and check again.
+2. **Send a test.** Type an address of your own that no bot will ever write to, such as a personal mailbox, and press **Send a test**. The bot sends one short message through your server. A test can go only to an address you type, never to a lead or an address on the do-not-contact list, and at most once an hour per domain.
+3. **Look at what arrived.** It should be in the inbox, not in spam. Most mail programs can show a message's headers (in Gmail, **Show original**); they should say SPF, DKIM and DMARC **pass**.
+4. **Confirm it.** Press **It arrived**. The domain is now ready, and its mailboxes start sending at their next slot.
+
+If the test doesn't arrive, or lands in spam, don't confirm it. Check each record again, and give a new domain a day before you try again.
+
+## 8. The first six weeks
+
+Everything your server sends leaves from one address, `192.0.2.10`, and receivers form their opinion of a new address slowly. Two ramps keep your bots within that. You don't set them; they are built in. The figures are the current planning figures ([architecture-fleet §13.3](../architecture-fleet.md#133-rules)).
+
+- **Each mailbox** starts at 5 new contacts a day and rises to its own cap, 30 by default, over 21 days.
+- **The whole server** starts at 20 new contacts a day, counting every mailbox of every bot on it, and rises evenly to 300 a day over 42 days from its first send.
+
+On any day the **lower** limit wins. If the mailboxes together would allow more than the server does, the server's figure holds and they share it.
+
+| Week | Each mailbox, about | The whole server, about |
+|---|---|---|
+| 1 | 5 to 12 a day | 20 to 60 a day |
+| 2 | 13 to 20 | 65 to 105 |
+| 3 | 22 to 29 | 115 to 155 |
+| 4 | 30 | 160 to 200 |
+| 5 | 30 | 205 to 245 |
+| 6 | 30 | 255 to 300 |
+
+So for the first weeks your server sends little, however many mailboxes you add. That is on purpose. The ramps limit new contacts only: follow-ups and replies to people already in a conversation have caps of their own. The Connections screen shows where each mailbox is in its ramp.
+
+## 9. When something goes wrong
+
+- **A mailbox pauses itself** when too many of its messages bounce, too many people ask it to stop, or a receiving server refuses its mail as spam. Only that mailbox stops, and the bot tells you.
+- **Every own-server mailbox pauses at once** when a refusal names your server's address, or the daily blocklist lookup finds the address listed. This holds for every bot that uses the server.
+- **A paused mailbox sends nothing, not even replies**, until you press **Resume** on the Connections screen. Replies waiting to go out stay visible. Find out what caused the pause before you resume.
+- **A mailbox stopped because its login was rejected**: its password changed on the server. Enter the new password for it on the Connections screen, test the connection, and press **Resume**.
+- **The server itself** (its queue, logs and disk) is yours to look after, in the web admin. Outreach cannot see inside it, because it never logs in.
+
+## Sources
+
+Every fact about Stalwart above cites one of these. All were read on **17 November 2026**.
+
+| | Source | What it supports |
+|---|---|---|
+| S1 | [Enterprise edition](https://stalw.art/docs/server/enterprise/) | Two editions on one binary; Community needs no subscription; the Enterprise-only features; any number of domains |
+| S2 | [Install on Linux, macOS and FreeBSD](https://stalw.art/docs/install/platform/linux/) | The install commands; root and outgoing HTTPS needed; a static public address and port 25 open both ways; the temporary `admin` account and the command that shows it; the setup page on port 8080 over plain HTTP; `systemctl restart stalwart`; removing the port-8080 listener before real use |
+| S3 | [System requirements](https://stalw.art/docs/install/requirements) | Memory limits at the defaults on a 2 GiB host; the large-account caches stay empty without large accounts |
+| S4 | [Sizing memory](https://stalw.art/docs/performance/memory) | 2429 MiB of limits at every default; 1405 MiB on a small host whose large-account caches stay empty |
+| S5 | [DNS records](https://stalw.art/docs/install/dns/) | MX, SPF (`v=spf1 mx -all`; one record per domain), DKIM, DMARC (start with `p=none`) and the optional records; reverse DNS is set by the address's provider; **View Zone File** under Management › Domains › Domains |
+| S6 | [Compare editions](https://stalw.art/compare) | Community under AGPL-3.0; DKIM signing, the web admin and ACME certificates included in Community |
+| S7 | [Stalwart on GitHub](https://github.com/stalwartlabs/stalwart) and its [releases](https://github.com/stalwartlabs/stalwart/releases) | Licensed under AGPL-3.0 or a commercial licence; v1.1.1, released 16 November 2026 |
+| S8 | [Get started](https://stalw.art/docs/install/get-started) | Setup mode on port 8080; the wizard asks for the hostname and first domain and creates the permanent administrator; after a restart, mail ports and HTTPS on 443 with a Let's Encrypt certificate; the web admin at `https://<hostname>/admin` |
+| S9 | [DKIM](https://stalw.art/docs/mta/authentication/dkim/) and [DKIM key rotation](https://stalw.art/docs/domains/dkim-rotation) | One RSA and one Ed25519 key by default, both signing; the selector format; with DNS managed by hand, keys are made once and never rotated |
+| S10 | [Listeners](https://stalw.art/docs/server/listener/) | The default listeners (25, 465, 993, 995, 4190, 443, 8080), without 587; a `submission` listener on `[::]:587` offering STARTTLS, under Settings › Network › Listeners; changes apply after a restart |
+| S11 | [Domains](https://stalw.art/docs/domains/) | Creating a domain under Management › Domains › Domains with only a name; DKIM keys made with the domain; View Zone File |
+| S12 | [Accounts](https://stalw.art/docs/auth/accounts/) and [Managing accounts](https://stalw.art/docs/auth/accounts/manage) | Creating an account under Management › Directory › Accounts; the name is the part before `@` and the address is derived; the account signs in with its address; the password is set when the account is created |
