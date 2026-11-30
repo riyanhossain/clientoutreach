@@ -50,8 +50,8 @@ func TestResolveAreaRefusesASecondRequestWithinOneSecond(t *testing.T) {
 	_, _ = f.src.ResolveArea(t.Context(), "Austin, Texas", "US")
 	f.clk.Advance(500 * time.Millisecond)
 	_, err := f.src.ResolveArea(t.Context(), "Austin, Texas", "US")
-	if err == nil || errors.Is(err, osm.ErrAreaNotFound) {
-		t.Errorf("second ResolveArea error = %v, want a too-soon error", err)
+	if !errors.Is(err, osm.ErrRateLimited) {
+		t.Errorf("second ResolveArea error = %v, want ErrRateLimited", err)
 	}
 	if calls != 1 {
 		t.Errorf("Nominatim received %d requests, want 1", calls)

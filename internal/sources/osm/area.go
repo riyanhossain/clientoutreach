@@ -20,6 +20,10 @@ const nominatimInterval = time.Second
 // ErrAreaNotFound means Nominatim found no area by that name in the country.
 var ErrAreaNotFound = errors.New("area not found")
 
+// ErrRateLimited means a request came within a second of the last, so it was
+// not sent; the caller tries again a second later.
+var ErrRateLimited = errors.New("the place search allows one request a second")
+
 // Area is a place leads are fetched from, as stored in a campaign's source
 // config. OSMAreaID is the Overpass area id of the place's boundary.
 type Area struct {
@@ -57,7 +61,7 @@ func (s *Source) ResolveArea(ctx context.Context, name, country string) (Area, e
 	defer s.nominatimMu.Unlock()
 	now := s.clock.Now()
 	if now.Sub(s.lastNominatim) < nominatimInterval {
-		return Area{}, fmt.Errorf("resolving area %q: the place search allows one request a second; try again", name)
+		return Area{}, fmt.Errorf("resolving area %q: %w; try again", name, ErrRateLimited)
 	}
 	s.lastNominatim = now
 	var places []nominatimPlace
