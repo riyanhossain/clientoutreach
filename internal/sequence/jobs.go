@@ -241,15 +241,28 @@ func (r *Runner) reslot(ctx context.Context, m message.Message) error {
 	return r.setScheduled(ctx, m.ID, message.StatusScheduled, t)
 }
 
-// alertUnresolved raises a needs_review alert, naming the lead, for each send
-// whose outcome is unknown. Such a send is never retried; the alert stays
-// one per lead while unread.
+// alertUnresolved raises a needs_review alert for each send whose outcome is
+// unknown: for an email naming the lead, one per lead while unread; for a
+// post naming the network and never a lead, one per ledger row while unread.
+// Such a send is never retried.
 func (r *Runner) alertUnresolved(ctx context.Context) error {
 	entries, err := r.guard.Unresolved(ctx)
 	if err != nil {
 		return err
 	}
 	for _, e := range entries {
+		if e.PostTargetID != 0 {
+			// The row id is in the title because alerts without a lead are
+			// de-duplicated by title alone.
+			title := fmt.Sprintf("A post may or may not have gone out (#%d)", e.ID)
+			body := fmt.Sprintf("A post to %s was interrupted before Postiz confirmed it. "+
+				"It will not be retried: check the network, then mark it published or not on the Channels screen.",
+				e.Channel)
+			if err := r.notify.Alert(ctx, notify.KindNeedsReview, title, body, 0); err != nil {
+				return err
+			}
+			continue
+		}
 		m, err := r.messages.Get(ctx, e.MessageID)
 		if err != nil {
 			return err
