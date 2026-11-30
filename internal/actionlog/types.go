@@ -61,6 +61,17 @@ const (
 	SourcePageRead    = "source.page_read"
 )
 
+// R5 action types, from architecture-fleet §15.4.
+const (
+	PostDrafted   = "post.drafted"
+	PostApproved  = "post.approved"
+	PostEdited    = "post.edited"
+	PostRejected  = "post.rejected"
+	PostCancelled = "post.cancelled"
+	PostPublished = "post.published"
+	PostFailed    = "post.failed"
+)
+
 // Results an action can have.
 const (
 	ResultSuccess Result = "success"
@@ -81,7 +92,8 @@ func knownType(t string) bool {
 		PreflightChecked, PreflightTestSent, PreflightTestConfirmed, MailserverChecked,
 		CampaignTrustChanged, DraftChecked,
 		StrategyProposed, StrategyEdited, StrategyApproved, StrategyDiscarded, StrategyFailed, StrategyApplied,
-		EvidenceGathered, SourceSearched, SourcePageRead:
+		EvidenceGathered, SourceSearched, SourcePageRead,
+		PostDrafted, PostApproved, PostEdited, PostRejected, PostCancelled, PostPublished, PostFailed:
 		return true
 	}
 	return false

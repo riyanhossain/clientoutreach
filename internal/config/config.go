@@ -14,16 +14,19 @@ const defaultAddr = "127.0.0.1:7878"
 
 // Config holds the paths and listen address the program runs with. Container
 // is true when OUTREACH_CONTAINER=1, which lets Addr be any address. Version
-// is the build's version; main sets it, Load leaves it empty.
+// is the build's version; main sets it, Load leaves it empty. PostizAPI is
+// Postiz's public API as this bot reaches it, empty when the bot does not
+// publish.
 type Config struct {
 	DataDir, DBPath, SecretsPath, Addr string
 	Container                          bool
 	Version                            string
+	PostizAPI                          string
 }
 
 // Load reads OUTREACH_CONTAINER, OUTREACH_DATA_DIR, OUTREACH_ADDR,
-// OUTREACH_SECRETS and, in a container, TZ; applies the defaults; and creates
-// the data directory with mode 0700 if it is missing.
+// OUTREACH_SECRETS, OUTREACH_POSTIZ_API and, in a container, TZ; applies the
+// defaults; and creates the data directory with mode 0700 if it is missing.
 func Load() (Config, error) {
 	container := os.Getenv("OUTREACH_CONTAINER") == "1"
 	addr := os.Getenv("OUTREACH_ADDR")
@@ -66,6 +69,7 @@ func Load() (Config, error) {
 		SecretsPath: secrets,
 		Addr:        addr,
 		Container:   container,
+		PostizAPI:   os.Getenv("OUTREACH_POSTIZ_API"),
 	}, nil
 }
 

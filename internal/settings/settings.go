@@ -145,7 +145,8 @@ func (s *Store) WorkingHours(ctx context.Context) (WorkingHours, error) {
 }
 
 // CapFor returns the daily cap for a channel and action. A pair with no cap
-// entry gets 0, so nothing new can be sent until the owner sets one.
+// entry gets 0, so nothing new can be sent until the owner sets one, except
+// that a social network's post reads as that network's default post cap.
 func (s *Store) CapFor(ctx context.Context, channel, action string) (int, error) {
 	var caps []Cap
 	if err := s.Get(ctx, "caps", &caps); err != nil {
@@ -155,6 +156,9 @@ func (s *Store) CapFor(ctx context.Context, channel, action string) (int, error)
 		if c.Channel == channel && c.Action == action {
 			return c.PerDay, nil
 		}
+	}
+	if action == "post" {
+		return defaultPostCap(channel), nil
 	}
 	return 0, nil
 }
