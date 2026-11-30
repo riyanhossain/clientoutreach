@@ -199,8 +199,8 @@ func TestUninstallRemovesContainersAndKeepsVolumes(t *testing.T) {
 		t.Errorf("output = %q, want where the data volumes are", out)
 	}
 	calls := strings.Join(s.calls(), "\n")
-	if !strings.Contains(calls, "compose down\n") || strings.Contains(calls, "down -v") || strings.Contains(calls, "--volumes") || strings.Contains(calls, "volume rm") {
-		t.Errorf("calls = %q, want compose down without removing volumes", calls)
+	if !strings.Contains(calls, "compose --profile publishing down\n") || strings.Contains(calls, "down -v") || strings.Contains(calls, "--volumes") || strings.Contains(calls, "volume rm") {
+		t.Errorf("calls = %q, want compose --profile publishing down without removing volumes", calls)
 	}
 }
 

@@ -46,7 +46,7 @@ if ! docker info >/dev/null 2>&1; then
 fi
 
 if [ "${1:-}" = --uninstall ]; then
-	docker compose down
+	docker compose --profile publishing down
 	say "The containers are removed. Your data is still in these Docker volumes:"
 	docker volume ls --quiet --filter label=com.docker.compose.project=outreach
 	say "Run sh install.sh to start again with the same data."
@@ -86,6 +86,12 @@ for service in FLEET BOT_1 BOT_2 BOT_3 BOT_4 BOT_5; do
 		printf 'OUTREACH_%s_OWNER_KEY=%s\n' "$service" "$key" >>.env
 	fi
 done
+for secret in POSTIZ_JWT_SECRET POSTIZ_DB_PASSWORD TEMPORAL_DB_PASSWORD; do
+	if ! grep -q "^${secret}=" .env; then
+		value=$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')
+		printf '%s=%s\n' "$secret" "$value" >>.env
+	fi
+done
 
 # One optional secrets file per bot; keys are normally entered on screen.
 mkdir -p secrets
@@ -108,6 +114,11 @@ fi
 # Recreating every container restarts the fleet after the bots, so it stops
 # the containers of empty slots again. Volumes are never recreated.
 docker compose up --detach --build --force-recreate
+
+# Create the optional publishing containers without starting them. --no-recreate
+# keeps their running or stopped state and their data untouched on a re-run.
+say "Creating optional publishing services (off by default; about 5.2 GB on disk)..."
+docker compose --profile publishing create --no-recreate postiz-postgres postiz-redis temporal-postgresql temporal postiz
 
 say "Waiting for the fleet to start..."
 fleet=$(docker compose ps --quiet fleet)

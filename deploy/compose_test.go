@@ -3,12 +3,14 @@
 package deploy
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"maps"
 	"os"
 	"os/exec"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -20,8 +22,24 @@ type composeConfig struct {
 	Services map[string]service `json:"services"`
 }
 
+// memLimit accepts both quoted ("268435456") and numeric (268435456) byte
+// counts across Docker Compose versions.
+type memLimit int64
+
+func (m *memLimit) UnmarshalJSON(b []byte) error {
+	n, err := strconv.ParseInt(string(bytes.Trim(b, `"`)), 10, 64)
+	if err != nil {
+		return err
+	}
+	*m = memLimit(n)
+	return nil
+}
+
 type service struct {
 	ContainerName string            `json:"container_name"`
+	Image         string            `json:"image"`
+	Restart       string            `json:"restart"`
+	MemLimit      memLimit          `json:"mem_limit"`
 	Privileged    bool              `json:"privileged"`
 	CapAdd        []string          `json:"cap_add"`
 	Labels        map[string]string `json:"labels"`
@@ -29,6 +47,8 @@ type service struct {
 	Volumes       []volume          `json:"volumes"`
 	Networks      map[string]any    `json:"networks"`
 	Environment   map[string]string `json:"environment"`
+	DependsOn     map[string]any    `json:"depends_on"`
+	Command       []string          `json:"command"`
 }
 
 type port struct {
@@ -38,9 +58,10 @@ type port struct {
 }
 
 type volume struct {
-	Type   string `json:"type"`
-	Source string `json:"source"`
-	Target string `json:"target"`
+	Type     string `json:"type"`
+	Source   string `json:"source"`
+	Target   string `json:"target"`
+	ReadOnly bool   `json:"read_only"`
 }
 
 // problems lists every way cfg breaks invariants 11 to 13: a port published
@@ -58,6 +79,9 @@ func problems(cfg composeConfig) []string {
 		}
 		if name == "docker-proxy" && len(s.Ports) > 0 {
 			out = append(out, "docker-proxy publishes a port")
+		}
+		if s.Labels["outreach.group"] == "publishing" && len(s.Ports) > 0 {
+			out = append(out, name+" is a publishing service and publishes a port")
 		}
 		if s.Privileged || len(s.CapAdd) > 0 {
 			out = append(out, name+" is privileged or adds capabilities")
@@ -113,19 +137,37 @@ const sharedToken = "old-shared-token"
 
 func botToken(slot int) string { return fmt.Sprintf("compose-bot-%d-token", slot) }
 
-const fleetOwnerKey = "compose-fleet-owner-key"
+const (
+	fleetOwnerKey      = "compose-fleet-owner-key"
+	postizJWTSecret    = "compose-postiz-jwt-secret"
+	postizDBPassword   = "compose-postiz-db-password"
+	temporalDBPassword = "compose-temporal-db-password"
+)
 
 func botOwnerKey(slot int) string { return fmt.Sprintf("compose-bot-%d-owner-key", slot) }
 
 // loadCompose reads docker-compose.yml as Compose does, with .env holding a
-// time zone, each bot's own token and an older install's shared token.
-func loadCompose(t *testing.T) composeConfig {
+// time zone, each bot's own token, owner keys, Postiz secrets and an older
+// install's shared token. Optional profiles are passed as --profile flags.
+func loadCompose(t *testing.T, profiles ...string) composeConfig {
 	t.Helper()
 	if _, err := exec.LookPath("docker"); err != nil {
 		t.Skip("docker is not installed; CI runs this test")
 	}
-	cmd := exec.Command("docker", "compose", "--project-directory", "..", "-f", "../docker-compose.yml", "config", "--format", "json")
-	cmd.Env = append(os.Environ(), "TZ=UTC", "OUTREACH_FLEET_TOKEN="+sharedToken, "OUTREACH_FLEET_OWNER_KEY="+fleetOwnerKey)
+	args := []string{"compose", "--project-directory", "..", "-f", "../docker-compose.yml"}
+	for _, p := range profiles {
+		args = append(args, "--profile", p)
+	}
+	args = append(args, "config", "--format", "json")
+	cmd := exec.Command("docker", args...)
+	cmd.Env = append(os.Environ(),
+		"TZ=UTC",
+		"OUTREACH_FLEET_TOKEN="+sharedToken,
+		"OUTREACH_FLEET_OWNER_KEY="+fleetOwnerKey,
+		"POSTIZ_JWT_SECRET="+postizJWTSecret,
+		"POSTIZ_DB_PASSWORD="+postizDBPassword,
+		"TEMPORAL_DB_PASSWORD="+temporalDBPassword,
+	)
 	for slot := 1; slot <= 5; slot++ {
 		cmd.Env = append(cmd.Env, fmt.Sprintf("OUTREACH_BOT_%d_TOKEN=%s", slot, botToken(slot)),
 			fmt.Sprintf("OUTREACH_BOT_%d_OWNER_KEY=%s", slot, botOwnerKey(slot)))
@@ -216,6 +258,12 @@ func TestComposeChecksCatchEveryUnsafeChange(t *testing.T) {
 		{"proxy publishing", func(c composeConfig) {
 			edit(c, "docker-proxy", func(s *service) { s.Ports = []port{{HostIP: "127.0.0.1", Published: "2375"}} })
 		}, "docker-proxy publishes a port"},
+		{"publishing service publishing a port", func(c composeConfig) {
+			c.Services["postiz"] = service{
+				Labels: map[string]string{"outreach.role": "service", "outreach.group": "publishing"},
+				Ports:  []port{{HostIP: "127.0.0.1", Published: "5000"}},
+			}
+		}, "postiz is a publishing service and publishes a port"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -253,7 +301,7 @@ func TestComposeGivesEachBotOnlyItsOwnToken(t *testing.T) {
 }
 
 // The owner's browser reaches every screen through the fleet's one listener:
-// the main screen on 7878 and bot n's dashboard on 7800+n.
+// the main screen on 7878, bot n's dashboard on 7800+n, and the publisher on 7809.
 func TestComposePublishesEveryScreenOnTheFleet(t *testing.T) {
 	cfg := loadCompose(t)
 	var got []string
@@ -261,7 +309,7 @@ func TestComposePublishesEveryScreenOnTheFleet(t *testing.T) {
 		got = append(got, fmt.Sprintf("%s:%s:%d", p.HostIP, p.Published, p.Target))
 	}
 	want := []string{"127.0.0.1:7878:7878", "127.0.0.1:7801:7878", "127.0.0.1:7802:7878", "127.0.0.1:7803:7878",
-		"127.0.0.1:7804:7878", "127.0.0.1:7805:7878"}
+		"127.0.0.1:7804:7878", "127.0.0.1:7805:7878", "127.0.0.1:7809:7878"}
 	if !slices.Equal(got, want) {
 		t.Errorf("the fleet publishes %v, want %v", got, want)
 	}
