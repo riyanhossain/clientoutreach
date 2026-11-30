@@ -1,0 +1,168 @@
+{{define "title"}}Strategy{{end}}
+
+{{define "where"}}
+<dl class="kv">
+  <dt>Places</dt><dd>{{if .Places}}<span class="chips">{{range .Places}}<span class="chip">{{.}}</span>{{end}}</span>{{else}}<span class="muted">None</span>{{end}}</dd>
+  <dt>Map categories</dt><dd>{{if .Categories}}<span class="chips">{{range .Categories}}<span class="chip mono">{{.}}</span>{{end}}</span>{{else}}<span class="muted">None</span>{{end}}</dd>
+  <dt>Search phrases</dt><dd>{{if .Phrases}}<ul style="padding-left:18px;display:flex;flex-direction:column;gap:4px">{{range .Phrases}}<li>{{.}}</li>{{end}}</ul>{{else if .WebSearch}}<span class="muted">None (map data only)</span>{{else}}<span class="muted">Not available without web search</span>{{end}}</dd>
+  <dt>Pages to read</dt><dd>{{if .Pages}}<ul style="padding-left:18px;display:flex;flex-direction:column;gap:4px">{{range .Pages}}<li class="mono">{{.}}</li>{{end}}</ul>{{else}}<span class="muted">None</span>{{end}}</dd>
+</dl>
+{{end}}
+
+{{define "steps"}}
+<div class="stack" style="gap:10px">
+  {{- with .Strip}}<div>{{.}}</div>{{end}}
+  {{- range .Steps}}<div><span class="lbl">Day {{.OffsetDays}}</span> <span class="muted">{{.Brief}}</span></div>{{end}}
+</div>
+{{end}}
+
+{{define "content"}}
+<div class="title-row"><div><h1>Strategy</h1><p class="sub"><b>{{.SubLead}}</b> {{.SubRest}}</p></div><div class="actions"><a class="btn outline" href="/brief">{{if .HasBrief}}Read the brief{{else}}Write the brief{{end}}</a></div></div>
+<div style="margin-top:20px" class="stack">
+  {{- if not .WebSearch}}
+  <div class="notice" style="background:var(--raised);color:var(--text);border-color:var(--border)">
+    <span><b style="font-weight:500">Web search is not set up on this bot.</b> Strategies here find leads through open map data (places and map categories) and specific listing pages you name, and do not offer search phrases.</span>
+  </div>
+  {{- end}}
+
+  {{- if not .HasBrief}}
+  <section class="card"><div class="card-h"><h2>No brief yet</h2></div><div class="card-b"><p class="empty">This bot has no brief yet, so it cannot propose a strategy or file one from your words. Write what you offer and who it is for first.</p><div style="display:flex;justify-content:flex-end;margin-top:12px"><a class="btn primary" href="/brief">Write the brief</a></div></div></section>
+  {{- end}}
+
+  {{- if and .Candidate (eq .Candidate.Status "writing")}}
+  <section class="card"><div class="card-h"><h2>Being written</h2></div><div class="card-b">
+    <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px"><b style="font-weight:500">Version {{.Candidate.Version}}</b><span class="pill {{.Candidate.PillClass}}">{{.Candidate.StatusLabel}}</span><span class="small muted">{{.Candidate.OriginLine}}</span></div>
+    <p class="muted">The planning model is writing sections from your brief and profile (or filing your words into sections).{{if .Approved}} Version {{.Approved.Version}} keeps running unchanged while you wait.{{else}} Nothing runs until you approve it.{{end}}</p>
+  </div></section>
+  {{- end}}
+
+  {{- if and .Candidate (eq .Candidate.Status "failed")}}
+  <section class="card"><div class="card-h"><h2>Failed to write</h2></div><div class="card-b">
+    <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px"><b style="font-weight:500">Version {{.Candidate.Version}}</b><span class="pill {{.Candidate.PillClass}}">{{.Candidate.StatusLabel}}</span><span class="small muted">{{.Candidate.OriginLine}}</span></div>
+    <p style="color:var(--negative)">{{.Candidate.FailReason}}</p>
+    {{- if .HasBrief}}
+    <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px"><a class="btn outline sm" href="/settings">Open Settings</a><a class="btn outline sm" href="/settings/connections">Open Connections</a><form method="post" action="/strategy/propose"><button class="btn outline sm">Propose again</button></form></div>
+    {{- end}}
+  </div></section>
+  {{- end}}
+
+  {{- if and .Candidate (eq .Candidate.Status "proposed") .Candidate.Missing}}
+  <div class="notice" style="align-items:flex-start;flex-direction:column;gap:8px">
+    <div style="display:flex;align-items:center;justify-content:space-between;width:100%;gap:12px;flex-wrap:wrap">
+      <b style="font-weight:500">What the bot didn't have for version {{.Candidate.Version}}</b>
+      <span class="small">It used only your brief, your profile and countries with email on, and left these out rather than guessing</span>
+    </div>
+    <ul style="padding-left:18px;display:flex;flex-direction:column;gap:4px">{{range .Candidate.Missing}}<li>{{.}}</li>{{end}}</ul>
+    <p class="small">Add them on <a href="/brief" style="text-decoration:underline">Brief</a> or <a href="/settings/profile" style="text-decoration:underline">Your profile</a> and propose again, or <a href="/strategy/{{.Candidate.ID}}?edit=1" style="text-decoration:underline">edit version {{.Candidate.Version}}</a> directly.</p>
+  </div>
+  {{- end}}
+
+  {{- if .Both}}
+  <section class="card">
+    <div class="card-h" style="padding-bottom:14px">
+      <div><h2>Email strategy, section by section</h2><p class="muted">Nothing runs from a version until you approve it, and the bot never changes its own strategy.</p></div>
+      <span class="small muted">Channel: Email</span>
+    </div>
+    <div style="padding:14px var(--card-pad);border-top:1px solid var(--border);background:var(--raised)">
+      <div class="grid2" style="align-items:start">
+        <div style="display:flex;flex-direction:column;gap:6px">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><b style="font-weight:500">Version {{.Candidate.Version}}</b><span class="pill {{.Candidate.PillClass}}">{{.Candidate.StatusLabel}}</span><span class="small muted">{{.Candidate.OriginLine}}</span></div>
+          <p class="small muted">{{.Candidate.Summary}}{{with .Candidate.DictatedText}} Filed from what you wrote: "{{.}}"{{end}}</p>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:6px">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><b style="font-weight:500">Version {{.Approved.Version}}</b><span class="pill {{.Approved.PillClass}}">{{.Approved.StatusLabel}}</span><span class="small muted">{{.Approved.OriginLine}}</span></div>
+          <p class="small muted">{{.Approved.Summary}}{{with .Approved.DictatedText}} Filed from what you wrote: "{{.}}"{{end}}</p>
+        </div>
+      </div>
+    </div>
+    <div style="padding:16px var(--card-pad);border-top:1px solid var(--rule)"><p class="small muted" style="margin-bottom:8px">Who to reach</p><div class="grid2" style="align-items:start"><div style="min-width:0"><p>{{.Candidate.Section.Who}}</p></div><div style="min-width:0"><p>{{.Approved.Section.Who}}</p></div></div></div>
+    <div style="padding:16px var(--card-pad);border-top:1px solid var(--rule)"><p class="small muted" style="margin-bottom:8px">Where to find them</p><div class="grid2" style="align-items:start"><div style="min-width:0">{{template "where" .Candidate.Section}}</div><div style="min-width:0">{{template "where" .Approved.Section}}</div></div></div>
+    <div style="padding:16px var(--card-pad);border-top:1px solid var(--rule)"><p class="small muted" style="margin-bottom:8px">What makes a fit, and which kind of evidence</p><div class="grid2" style="align-items:start"><div style="min-width:0"><p style="margin-bottom:6px"><span class="pill {{.Candidate.Section.EvidencePill}}">{{.Candidate.Section.EvidenceLabel}}</span></p><p class="muted">{{.Candidate.Section.Fit}}</p></div><div style="min-width:0"><p style="margin-bottom:6px"><span class="pill {{.Approved.Section.EvidencePill}}">{{.Approved.Section.EvidenceLabel}}</span></p><p class="muted">{{.Approved.Section.Fit}}</p></div></div></div>
+    <div style="padding:16px var(--card-pad);border-top:1px solid var(--rule)"><p class="small muted" style="margin-bottom:8px">The angles</p><div class="grid2" style="align-items:start"><div style="min-width:0"><ol style="padding-left:18px;display:flex;flex-direction:column;gap:6px">{{range .Candidate.Section.Angles}}<li>{{.}}</li>{{end}}</ol></div><div style="min-width:0"><ol style="padding-left:18px;display:flex;flex-direction:column;gap:6px">{{range .Approved.Section.Angles}}<li>{{.}}</li>{{end}}</ol></div></div></div>
+    <div style="padding:16px var(--card-pad);border-top:1px solid var(--rule)"><p class="small muted" style="margin-bottom:8px">The steps and days</p><div class="grid2" style="align-items:start"><div style="min-width:0">{{template "steps" .Candidate.Section}}</div><div style="min-width:0">{{template "steps" .Approved.Section}}</div></div></div>
+    <div style="padding:16px var(--card-pad);border-top:1px solid var(--rule)"><p class="small muted" style="margin-bottom:8px">Daily volume</p><div class="grid2" style="align-items:start"><div style="min-width:0"><p><span class="num" style="font-weight:500">{{.Candidate.Section.DailyVolume}}</span> new contacts a day <span class="muted">(within this bot's mailbox and server caps)</span></p></div><div style="min-width:0"><p><span class="num" style="font-weight:500">{{.Approved.Section.DailyVolume}}</span> new contacts a day <span class="muted">(within this bot's mailbox and server caps)</span></p></div></div></div>
+    <div style="padding:16px var(--card-pad);border-top:1px solid var(--rule)"><p class="small muted" style="margin-bottom:8px">When to stop</p><div class="grid2" style="align-items:start"><div style="min-width:0"><p>{{.Candidate.Section.StopWhen}}</p></div><div style="min-width:0"><p>{{.Approved.Section.StopWhen}}</p></div></div></div>
+    <div style="padding:16px var(--card-pad);border-top:1px solid var(--rule)"><p class="small muted" style="margin-bottom:8px">How success is judged</p><div class="grid2" style="align-items:start"><div style="min-width:0"><p>{{.Candidate.Section.Success}}</p></div><div style="min-width:0"><p>{{.Approved.Section.Success}}</p></div></div></div>
+    <div class="bar-actions">
+      <span class="small muted">Approving version {{.Candidate.Version}} supersedes version {{.Approved.Version}} for new leads. Sequences already approved finish as they were approved, and changed angles or steps return the campaign to review all.</span>
+      <span class="spacer"></span>
+      <form method="post" action="/strategy/{{.Candidate.ID}}/discard"><button class="btn text danger">Discard</button></form>
+      <a class="btn outline" href="/strategy/{{.Candidate.ID}}?edit=1">Edit</a>
+      <form method="post" action="/strategy/{{.Candidate.ID}}/approve"><button class="btn primary">Approve version {{.Candidate.Version}}</button></form>
+    </div>
+  </section>
+  {{- else if .Single}}
+  <section class="card">
+    <div class="card-h" style="padding-bottom:14px">
+      <div><h2>Email strategy, section by section</h2><p class="muted">Nothing runs from a version until you approve it, and the bot never changes its own strategy.</p></div>
+      <span class="small muted">Channel: Email</span>
+    </div>
+    <div style="padding:14px var(--card-pad);border-top:1px solid var(--border);background:var(--raised)">
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><b style="font-weight:500">Version {{.Single.Version}}</b><span class="pill {{.Single.PillClass}}">{{.Single.StatusLabel}}</span><span class="small muted">{{.Single.OriginLine}}</span></div>
+      <p class="small muted" style="margin-top:4px">{{.Single.Summary}}{{with .Single.DictatedText}} Filed from what you wrote: "{{.}}"{{end}}</p>
+    </div>
+    {{- with .Single.Section}}
+    <div style="padding:16px var(--card-pad);border-top:1px solid var(--rule)"><p class="small muted" style="margin-bottom:8px">Who to reach</p><p>{{.Who}}</p></div>
+    <div style="padding:16px var(--card-pad);border-top:1px solid var(--rule)"><p class="small muted" style="margin-bottom:8px">Where to find them</p>{{template "where" .}}</div>
+    <div style="padding:16px var(--card-pad);border-top:1px solid var(--rule)"><p class="small muted" style="margin-bottom:8px">What makes a fit, and which kind of evidence</p><p style="margin-bottom:6px"><span class="pill {{.EvidencePill}}">{{.EvidenceLabel}}</span></p><p class="muted">{{.Fit}}</p></div>
+    <div style="padding:16px var(--card-pad);border-top:1px solid var(--rule)"><p class="small muted" style="margin-bottom:8px">The angles</p><ol style="padding-left:18px;display:flex;flex-direction:column;gap:6px">{{range .Angles}}<li>{{.}}</li>{{end}}</ol></div>
+    <div style="padding:16px var(--card-pad);border-top:1px solid var(--rule)"><p class="small muted" style="margin-bottom:8px">The steps and days</p>{{template "steps" .}}</div>
+    <div style="padding:16px var(--card-pad);border-top:1px solid var(--rule)"><p class="small muted" style="margin-bottom:8px">Daily volume</p><p><span class="num" style="font-weight:500">{{.DailyVolume}}</span> new contacts a day <span class="muted">(within this bot's mailbox and server caps)</span></p></div>
+    <div style="padding:16px var(--card-pad);border-top:1px solid var(--rule)"><p class="small muted" style="margin-bottom:8px">When to stop</p><p>{{.StopWhen}}</p></div>
+    <div style="padding:16px var(--card-pad);border-top:1px solid var(--rule)"><p class="small muted" style="margin-bottom:8px">How success is judged</p><p>{{.Success}}</p></div>
+    {{- end}}
+    <div class="bar-actions">
+      {{- if eq .Single.Status "proposed"}}
+      <span class="small muted">Nothing hunts or drafts until you approve this version.</span>
+      <span class="spacer"></span>
+      <form method="post" action="/strategy/{{.Single.ID}}/discard"><button class="btn text danger">Discard</button></form>
+      <a class="btn outline" href="/strategy/{{.Single.ID}}?edit=1">Edit</a>
+      <form method="post" action="/strategy/{{.Single.ID}}/approve"><button class="btn primary">Approve version {{.Single.Version}}</button></form>
+      {{- else}}
+      <span class="small muted">Editing creates a new proposed version and leaves version {{.Single.Version}} running until you approve the new one.</span>
+      <span class="spacer"></span>
+      <a class="btn outline" href="/strategy/{{.Single.ID}}?edit=1">Edit</a>
+      {{- end}}
+    </div>
+  </section>
+  {{- else if and .HasBrief (not .Candidate)}}
+  <section class="card"><div class="card-h"><h2>No strategy yet</h2></div><div class="card-b"><p class="empty">No strategy yet. Nothing hunts, scores or drafts until you approve a version. Ask the bot to propose one from your brief, or write one in plain words below.</p><div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px"><form method="post" action="/strategy/propose"><button class="btn primary">Propose a strategy</button></form></div></div></section>
+  {{- end}}
+
+  {{- if .HasBrief}}
+  <section class="set" style="padding-bottom:8px">
+    <div><h2>Make a new version</h2><p class="desc">Three ways, freely mixed: let the bot propose from your brief and profile, edit any version field by field, or write the plan in your own words for the bot to file into sections.</p><p class="desc">Every route produces a proposed version that waits for your approval before anything runs.</p></div>
+    <div class="stack">
+      <form class="panel" method="post" action="/strategy/propose" style="flex-direction:row;align-items:center;justify-content:space-between;flex-wrap:wrap">
+        <div><b style="font-weight:500">Ask the bot for a proposal</b><p class="small muted" style="margin-top:2px">Reads only your brief, your profile, the goal, the starting-point hint, and the countries where email is on.</p></div>
+        <button class="btn secondary">Propose a strategy</button>
+      </form>
+      <form class="panel" method="post" action="/strategy/dictate">
+        <div class="field">
+          <label for="dictated_text">Write or paste a strategy in plain words</label>
+          <textarea class="area" id="dictated_text" name="text" rows="4" style="min-height:96px" placeholder="Describe who to reach, where to look, what to check on their site, how many emails to send and when to stop.">{{.DictatedText}}</textarea>
+          {{- with .DictateError}}<p class="small" role="alert" style="color:var(--negative)">{{.}}</p>{{end}}
+        </div>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><span class="small muted">Nothing is added beyond what you state here.</span><button class="btn outline">File into sections</button></div>
+      </form>
+    </div>
+  </section>
+  {{- end}}
+
+  {{- if .History}}
+  <section class="card"><div class="card-h"><h2>Version history</h2><span class="small muted">Newest first, superseded and discarded versions kept</span></div><div class="card-b flush">
+    <table><thead><tr><th>Version</th><th>Status</th><th class="opt">How it was made</th><th class="opt">Notes</th><th class="num"></th></tr></thead><tbody>
+      {{- range .History}}
+      <tr>
+        <td class="id">Version {{.Version}}<span class="two">{{.When}}</span><span class="m-sub">{{if .Failed}}{{.FailReason}}{{else}}{{.Note}}{{end}}</span></td>
+        <td><span class="pill {{.Pill}}">{{.StatusLabel}}</span></td>
+        <td class="opt"><span class="muted">{{.Origin}}</span></td>
+        <td class="opt"><div style="white-space:normal;padding-block:8px">{{if .Failed}}<span style="color:var(--negative)">{{.FailReason}}</span>{{else}}<span class="muted">{{.Note}}</span>{{end}}{{with .DictatedText}}<span class="two" style="white-space:normal">Your words: "{{.}}"</span>{{end}}</div></td>
+        <td class="num">{{if .Editable}}<a class="btn outline sm" href="/strategy/{{.ID}}?edit=1">Edit</a>{{else if .CanView}}<a class="btn text sm" href="/strategy/{{.ID}}">View</a>{{else}}<span class="muted">–</span>{{end}}</td>
+      </tr>
+      {{- end}}
+    </tbody></table>
+  </div></section>
+  {{- end}}
+</div>
+{{end}}

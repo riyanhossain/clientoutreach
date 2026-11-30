@@ -2,17 +2,20 @@ package web
 
 import (
 	"cmp"
+	"context"
 	"database/sql"
 	"errors"
 	"fmt"
 	"html/template"
 	"net/http"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/riyanhossain/clientoutreach/internal/actionlog"
+	"github.com/riyanhossain/clientoutreach/internal/evidence"
 	"github.com/riyanhossain/clientoutreach/internal/leads"
 	"github.com/riyanhossain/clientoutreach/internal/message"
 	"github.com/riyanhossain/clientoutreach/internal/sitecheck"
@@ -31,6 +34,9 @@ type leadView struct {
 	Scored            bool
 	Checked           bool
 	Findings          []findingRow
+	Quotes            []quoteRow
+	EvidenceFrom      string
+	EvidenceDate      string
 	Timeline          []timelineRow
 	Legend            []legendItem
 	Strip             template.HTML
@@ -38,6 +44,13 @@ type leadView struct {
 }
 
 type findingRow struct{ Label, Detail string }
+
+type quoteRow struct {
+	BearsLabel, BearsClass string
+	Quote                  string
+	PageURL, PageLabel     string
+	SafeURL                bool
+}
 
 type timelineRow struct {
 	at                  time.Time
@@ -128,6 +141,10 @@ func (s *Server) renderLead(w http.ResponseWriter, r *http.Request, id int64, st
 	if strip, start, ok := sequenceStrip(msgs, 344); ok {
 		v.Strip, v.StripStart = strip, start.In(now.Location()).Format("Mon 2 Jan")
 	}
+	if err := s.loadLeadQuotes(ctx, l, now, &v); err != nil {
+		s.fail(w, r, err)
+		return
+	}
 	actions, err := s.d.Log.List(ctx, actionlog.Filter{LeadID: id, Limit: timelineLimit})
 	if err != nil {
 		s.fail(w, r, err)
@@ -135,6 +152,26 @@ func (s *Server) renderLead(w http.ResponseWriter, r *http.Request, id int64, st
 	}
 	v.Timeline = timeline(actions, msgs, now, goal)
 	s.render(w, r, "leads/detail", v)
+}
+
+func (s *Server) loadLeadQuotes(ctx context.Context, l leads.Lead, now time.Time, v *leadView) error {
+	quotes, err := evidence.ForLead(ctx, s.d.DB, l.ID)
+	if err != nil {
+		return err
+	}
+	for _, q := range quotes {
+		label, cls := bearsOnLabel(q.BearsOn)
+		pageLabel, safe := shortPageURL(q.PageURL)
+		v.Quotes = append(v.Quotes, quoteRow{
+			BearsLabel: label, BearsClass: cls, Quote: q.Quote,
+			PageURL: q.PageURL, PageLabel: pageLabel, SafeURL: safe,
+		})
+	}
+	if len(quotes) > 0 {
+		v.EvidenceFrom = cmp.Or(l.Domain, l.Website, l.Name)
+		v.EvidenceDate = quotes[len(quotes)-1].FoundAt.In(now.Location()).Format("2 Jan")
+	}
+	return nil
 }
 
 // timeline merges a lead's actions and messages, newest first.
@@ -186,6 +223,10 @@ func describeAction(e actionlog.Entry, goal string) (title, note, kind string) {
 		title = fmt.Sprintf("Scored %v", e.Detail["score"])
 	case actionlog.SitecheckDone:
 		title = "Site checked"
+	case actionlog.EvidenceGathered:
+		title = "Evidence gathered"
+	case actionlog.DraftChecked:
+		title = "Draft checked"
 	case actionlog.EnrollmentCreated:
 		title = "Enrolled in a campaign"
 	case actionlog.EnrollmentStopped:
@@ -260,4 +301,26 @@ func findingLabel(code string) string {
 	default:
 		return code
 	}
+}
+
+func bearsOnLabel(bearsOn string) (label, pill string) {
+	switch bearsOn {
+	case "what":
+		return "What they do", ""
+	case "who":
+		return "Who they serve", ""
+	case "need":
+		return "Visible need", "data"
+	default:
+		return "Quote", ""
+	}
+}
+
+func shortPageURL(raw string) (string, bool) {
+	u, err := url.Parse(raw)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return raw, false
+	}
+	short := u.Host + strings.TrimSuffix(u.RequestURI(), "/")
+	return short, true
 }

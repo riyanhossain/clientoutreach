@@ -1,0 +1,94 @@
+{{define "title"}}Edit version {{.BasedOnVersion}}{{end}}
+
+{{define "err"}}{{with .}}<p class="small" role="alert" style="color:var(--negative)">{{.}}</p>{{end}}{{end}}
+
+{{define "content"}}
+<style>
+.ev-card { position: relative; cursor: pointer; display: flex; flex-direction: column; gap: 4px; }
+.ev-card input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.ev-card:has(input:checked) { border-color: var(--text); }
+.ev-card:has(input:focus-visible) { outline: 2px solid var(--text); outline-offset: 2px; }
+</style>
+<form method="post" action="/strategy/{{.ID}}/edit">
+<p class="small muted" style="margin-bottom:8px"><a href="/strategy">Strategy</a> / Edit version {{.BasedOnVersion}}</p>
+<div class="title-row">
+  <div><h1>Edit version {{.BasedOnVersion}}</h1><p class="sub"><b>Saving creates a new proposed version</b>{{if .ApprovedVersion}} and leaves version {{.ApprovedVersion}} running until you approve the new one.{{else}} that waits for your approval before anything runs.{{end}}</p></div>
+  <div class="actions"><a class="btn secondary" href="/strategy">Cancel</a><button class="btn primary">Save as proposed version</button></div>
+</div>
+{{- if .ErrorCount}}
+<div class="notice" role="alert" style="margin-top:20px;background:var(--pill-negative-bg);color:var(--pill-negative-ink);border-color:transparent">
+  <span><b style="font-weight:500">{{.ErrorCount}} {{if eq .ErrorCount 1}}field needs{{else}}fields need{{end}} fixing before this version can be saved.</b> Nothing was created yet; each problem is shown beside its field below.</span>
+</div>
+{{- end}}
+<div style="margin-top:8px">
+  <section class="set"><div><h2>Who to reach</h2><p class="desc">One section for Email. Describe the businesses this bot should contact in plain words.</p></div>
+    <div class="panel">
+      <div class="grid2"><div class="field"><span class="lbl">Channel</span><span class="input muted" style="background:var(--raised)">Email</span></div><div class="field"><span class="lbl">Based on</span><span class="input muted" style="background:var(--raised)">{{.BasedOnSummary}}</span></div></div>
+      <div class="field" style="min-width:0"><label for="who">Who to reach</label><textarea class="area" id="who" name="who" rows="3">{{.Who}}</textarea>{{template "err" index .Errors "who"}}</div>
+    </div></section>
+
+  <section class="set"><div><h2>Where to find them</h2><p class="desc">Give at least one source: open map places with categories, web search phrases, or specific listing pages to read. Places must be in countries where cold email is switched on.</p></div>
+    <div class="panel">
+      {{template "err" index .Errors "where"}}
+      <div class="field" style="min-width:0"><label for="places">Places (one town or city per line, with country)</label><textarea class="area" id="places" name="places" rows="3"{{if index .Errors "places"}} style="border-color:var(--negative)"{{end}}>{{.Places}}</textarea>{{template "err" index .Errors "places"}}</div>
+      <div class="field" style="min-width:0"><label for="categories">Map categories (one per line, such as healthcare=dentist)</label><textarea class="area mono" id="categories" name="categories" rows="3" spellcheck="false"{{if index .Errors "categories"}} style="border-color:var(--negative)"{{end}}>{{.Categories}}</textarea>{{template "err" index .Errors "categories"}}</div>
+      {{- if .WebSearch}}
+      <div class="field" style="min-width:0"><label for="phrases">Search phrases (up to 10, one per line)</label><textarea class="area" id="phrases" name="phrases" rows="3"{{if index .Errors "phrases"}} style="border-color:var(--negative)"{{end}}>{{.Phrases}}</textarea>
+        {{- with index .Errors "phrases"}}{{template "err" .}}{{else}}<p class="small muted">{{.PhraseCount}} of 10 phrases used. Only offered when web search is set up.</p>{{end}}</div>
+      {{- else}}
+      <p class="small muted">Web search is not set up on this bot, so search phrases are not offered here.</p>
+      {{- end}}
+      <div class="field" style="min-width:0"><label for="pages">Pages to read (up to 20 listing URLs, one per line)</label><textarea class="area mono" id="pages" name="pages" rows="3" spellcheck="false"{{if index .Errors "pages"}} style="border-color:var(--negative)"{{end}}>{{.Pages}}</textarea>{{template "err" index .Errors "pages"}}</div>
+    </div></section>
+
+  <section class="set"><div><h2>Fit and evidence</h2><p class="desc">Choose what the bot gathers from each lead's site and how scoring should judge whether they fit your brief.</p></div>
+    <div class="panel">
+      <div class="field"><span class="lbl">Kind of evidence</span>
+        <div class="grid2">
+          <label class="input ev-card"><input type="radio" name="evidence" value="quotes"{{if eq .Evidence "quotes"}} checked{{end}}><b style="font-weight:500">Quotes from the lead's own site</b><span class="small muted">Reads up to 3 pages on their site and keeps exact quotes bearing on what they do, who they serve, and a visible need.</span></label>
+          <label class="input ev-card"><input type="radio" name="evidence" value="site_check"{{if eq .Evidence "site_check"}} checked{{end}}><b style="font-weight:500">Website check</b><span class="small muted">Checks mobile layout, load speed, freshness and HTTPS. Available only when map places are set.</span></label>
+        </div>
+        {{template "err" index .Errors "evidence"}}
+      </div>
+      <div class="field" style="min-width:0"><label for="fit">What makes a lead a fit on their own site</label><textarea class="area" id="fit" name="fit" rows="3">{{.Fit}}</textarea><p class="small muted">Scoring and evidence gathering look for this on the lead's own pages.</p></div>
+    </div></section>
+
+  <section class="set"><div><h2>The angles</h2><p class="desc">One or two opening angles. Each angle becomes a campaign variant; changing an angle returns a trusted campaign to review all.</p></div>
+    <div class="panel">
+      <div class="field" style="min-width:0"><label for="angle_1">Angle 1</label><textarea class="area" id="angle_1" name="angle_1" rows="3"{{if index .Errors "angle_1"}} style="border-color:var(--negative)"{{end}}>{{.Angle1}}</textarea>{{template "err" index .Errors "angle_1"}}</div>
+      <div class="field" style="min-width:0"><label for="angle_2">Angle 2 (optional)</label><textarea class="area" id="angle_2" name="angle_2" rows="3"{{if index .Errors "angle_2"}} style="border-color:var(--negative)"{{end}}>{{.Angle2}}</textarea>
+        {{- with index .Errors "angle_2"}}{{template "err" .}}{{else}}<p class="small muted">At most 2 angles.</p>{{end}}</div>
+    </div></section>
+
+  <section class="set"><div><h2>The steps and days</h2><p class="desc">Between 1 and 3 emails. Day 0 is the first email; any reply or stop request cancels the remaining steps.</p>{{with .Strip}}<p style="margin-top:16px">{{.}}</p>{{end}}</div>
+    <div class="panel">
+      <div style="display:grid;grid-template-columns:96px minmax(0,1fr);gap:16px;align-items:start">
+        <div class="field" style="min-width:0"><label for="step_1_day">Step 1 day</label><input class="input" id="step_1_day" name="step_1_day" inputmode="numeric" value="{{(index .Steps 0).Offset}}"{{if index .Errors "step_1_day"}} style="border-color:var(--negative)"{{end}}>{{template "err" index .Errors "step_1_day"}}</div>
+        <div class="field" style="min-width:0"><label for="step_1_brief">What step 1 says</label><textarea class="area" id="step_1_brief" name="step_1_brief" rows="3"{{if index .Errors "step_1_brief"}} style="border-color:var(--negative)"{{end}}>{{(index .Steps 0).Brief}}</textarea>{{template "err" index .Errors "step_1_brief"}}</div>
+      </div>
+      <div style="display:grid;grid-template-columns:96px minmax(0,1fr);gap:16px;align-items:start">
+        <div class="field" style="min-width:0"><label for="step_2_day">Step 2 day</label><input class="input" id="step_2_day" name="step_2_day" inputmode="numeric" value="{{(index .Steps 1).Offset}}"{{if index .Errors "step_2_day"}} style="border-color:var(--negative)"{{end}}>{{template "err" index .Errors "step_2_day"}}</div>
+        <div class="field" style="min-width:0"><label for="step_2_brief">What step 2 says</label><textarea class="area" id="step_2_brief" name="step_2_brief" rows="3"{{if index .Errors "step_2_brief"}} style="border-color:var(--negative)"{{end}}>{{(index .Steps 1).Brief}}</textarea>{{template "err" index .Errors "step_2_brief"}}</div>
+      </div>
+      <div style="display:grid;grid-template-columns:96px minmax(0,1fr);gap:16px;align-items:start">
+        <div class="field" style="min-width:0"><label for="step_3_day">Step 3 day</label><input class="input" id="step_3_day" name="step_3_day" inputmode="numeric" value="{{(index .Steps 2).Offset}}"{{if index .Errors "step_3_day"}} style="border-color:var(--negative)"{{end}}>{{template "err" index .Errors "step_3_day"}}</div>
+        <div class="field" style="min-width:0"><label for="step_3_brief">What step 3 says</label><textarea class="area" id="step_3_brief" name="step_3_brief" rows="3"{{if index .Errors "step_3_brief"}} style="border-color:var(--negative)"{{end}}>{{(index .Steps 2).Brief}}</textarea>{{template "err" index .Errors "step_3_brief"}}</div>
+      </div>
+      <p class="small muted">1 to 3 steps. Changing a step returns a trusted campaign to review all.</p>
+    </div></section>
+
+  <section class="set"><div><h2>Volume, stopping and success</h2><p class="desc">Daily volume sets the campaign's target from 1 to 50 new contacts a day. Your mailbox warm-up and server caps still apply on every send.</p></div>
+    <div class="panel">
+      <div style="max-width:340px"><div class="field" style="min-width:0"><label for="daily_volume">Daily volume (1 to 50)</label><input class="input" id="daily_volume" name="daily_volume" inputmode="numeric" value="{{.DailyVolume}}"{{if index .Errors "daily_volume"}} style="border-color:var(--negative)"{{end}}>{{template "err" index .Errors "daily_volume"}}</div></div>
+      <div class="grid2">
+        <div class="field" style="min-width:0"><label for="stop_when">When to stop</label><textarea class="area" id="stop_when" name="stop_when" rows="3">{{.StopWhen}}</textarea></div>
+        <div class="field" style="min-width:0"><label for="success">How success is judged</label><textarea class="area" id="success" name="success" rows="3">{{.Success}}</textarea></div>
+      </div>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;padding-top:8px;border-top:1px solid var(--rule);flex-wrap:wrap">
+        <span class="small muted">Valid edits save as version {{.NextVersion}} (Proposed, edited by you) and return to Strategy for approval.</span>
+        <div style="display:flex;gap:8px"><a class="btn outline" href="/strategy">Cancel</a><button class="btn secondary">Save as proposed version</button></div>
+      </div>
+    </div></section>
+</div>
+</form>
+{{end}}

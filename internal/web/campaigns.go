@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"strconv"
 
+	"github.com/riyanhossain/clientoutreach/internal/campaign"
 	"github.com/riyanhossain/clientoutreach/internal/settings"
 	"github.com/riyanhossain/clientoutreach/internal/sources/osm"
 )
@@ -127,8 +128,10 @@ func (s *Server) saveCampaign(w http.ResponseWriter, r *http.Request, id int64) 
 	}
 	form := parseCampaignForm(r.PostForm)
 	form.ID = id
-	if id != 0 && r.PostForm.Get("review_all") != "" {
-		err := s.d.Approvals.SetTrust(ctx, id, "review_all", "owner")
+	var stored campaign.Campaign
+	if id != 0 {
+		var err error
+		stored, _, _, err = s.d.Campaigns.Get(ctx, id)
 		if errors.Is(err, sql.ErrNoRows) {
 			http.NotFound(w, r)
 			return
@@ -137,8 +140,14 @@ func (s *Server) saveCampaign(w http.ResponseWriter, r *http.Request, id int64) 
 			s.fail(w, r, err)
 			return
 		}
-		s.renderCampaign(w, r, form)
-		return
+		if r.PostForm.Get("review_all") != "" {
+			if err := s.d.Approvals.SetTrust(ctx, id, "review_all", "owner"); err != nil {
+				s.fail(w, r, err)
+				return
+			}
+			s.renderCampaign(w, r, form)
+			return
+		}
 	}
 	if r.PostForm.Get("find") != "" {
 		if err := s.findArea(ctx, &form); err != nil {
@@ -147,7 +156,7 @@ func (s *Server) saveCampaign(w http.ResponseWriter, r *http.Request, id int64) 
 		}
 	}
 	if len(form.Errors) == 0 {
-		c, steps, variants, err := form.campaign()
+		c, steps, variants, err := form.campaign(stored)
 		if err != nil {
 			s.fail(w, r, err)
 			return
