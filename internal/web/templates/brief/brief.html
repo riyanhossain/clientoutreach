@@ -1,0 +1,32 @@
+{{define "title"}}Brief{{end}}
+
+{{define "content"}}
+<div class="title-row"><div><h1>Brief</h1><p class="sub"><b>What this bot offers, to whom, and what it must never say.</b> The bot plans its strategy from this page and your profile, and drafts may state only facts written here, on your profile, or quoted from a lead's own site.</p></div><div class="actions"><a class="btn outline" href="/strategy">Open strategy</a></div></div>
+<div style="margin-top:16px">
+  <section class="set"><div><h2>In your own words</h2><p class="desc">Describe the offer, the kind of business that buys it, where to look, the proof you can stand behind, and anything the bot must never promise.</p><p class="desc">Saving changes what this bot reads the next time it proposes a strategy or writes a draft. Running campaigns keep their approved strategy until you approve a new version.</p></div>
+    <form class="panel" method="post" action="/brief">
+      <div class="field"><label for="brief">The brief</label><textarea class="area" id="brief" name="brief" rows="9" style="min-height:220px">{{.Brief}}</textarea></div>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><span class="small muted">{{if .Saved}}Saved for this bot only.{{else}}Not saved yet.{{end}}</span><button class="btn primary">Save brief</button></div>
+    </form></section>
+  <section class="set"><div><h2>Starting point</h2><p class="desc">Set once when this bot was created, to give the first strategy proposal a sensible direction. It cannot be edited here; your brief above always wins when the two differ.</p></div>
+    <div class="panel" style="gap:10px">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap"><span class="lbl">Direction for the first proposal</span><span class="pill">Read-only</span></div>
+      {{- if .StartHint}}
+      <p class="muted">{{.StartHint}}</p>
+      {{- else}}
+      <p class="muted">You choose the channel and direction in your brief above.</p>
+      {{- end}}
+      <p class="small muted">When a bot starts from nothing, this line says only that you choose the channel.</p>
+    </div></section>
+  <section class="set"><div><h2>Who the bot speaks as</h2><p class="desc">Your name, business, postal address, booking link, services, past work and prices live on your profile under Settings. Every outbound email ends with that identity and the opt-out line.</p></div>
+    <div class="panel">
+      <dl class="kv">
+        <dt>Speaks as</dt><dd>{{with .SpeaksAs}}{{.}}{{else}}<span class="muted">Not set yet</span>{{end}}</dd>
+        <dt>Postal address</dt><dd>{{with .PostalAddress}}{{.}}{{else}}<span class="muted">Not set yet</span>{{end}}</dd>
+        <dt>Booking link</dt><dd>{{with .BookingURL}}{{.}}{{else}}<span class="muted">Not set yet</span>{{end}}</dd>
+        <dt>Proof and prices</dt><dd>{{with .ProofAndPrices}}{{.}}{{else}}<span class="muted">None added yet</span>{{end}}</dd>
+      </dl>
+      <div style="display:flex;justify-content:flex-end"><a class="btn outline" href="/settings/profile">Edit your profile</a></div>
+    </div></section>
+</div>
+{{end}}

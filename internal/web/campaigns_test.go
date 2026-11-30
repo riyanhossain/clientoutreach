@@ -199,6 +199,104 @@ func TestCampaignNameBriefAndPlaceAreEscaped(t *testing.T) {
 	}
 }
 
+func TestCampaignEditKeepsStrategyAndSource(t *testing.T) {
+	f := newCampaignFixture(t)
+	var strategyID int64
+	err := f.db.QueryRowContext(t.Context(), `INSERT INTO strategies
+		(version, status, origin, dictated_text, sections_json, missing_json, fail_reason, created_at, decided_at)
+		VALUES (1, 'approved', 'bot', '', '[]', '[]', '', ?, ?) RETURNING id`,
+		store.Ms(t0), store.Ms(t0)).Scan(&strategyID)
+	if err != nil {
+		t.Fatalf("inserting strategy: %v", err)
+	}
+
+	// 1. Editing a strategy-created web campaign keeps StrategyID, Source "web", and its SourceConfig.
+	webCfg, err := json.Marshal(campaign.SourceConfig{
+		Phrases:  []string{"dental clinic austin tx"},
+		Pages:    []string{"https://austinclinics.example/directory"},
+		Evidence: campaign.EvidenceQuotes,
+		Fit:      "Mentions phone-only booking.",
+	})
+	if err != nil {
+		t.Fatalf("encoding web config: %v", err)
+	}
+	webCamp, err := f.campaigns.Save(t.Context(), campaign.Campaign{
+		Name: "Web clinics", Segment: "A", Source: "web", SourceConfig: webCfg, Channel: "email",
+		Countries: []string{"US"}, DailyCap: 20, MinScore: 60, Status: "active", StrategyID: strategyID,
+	}, nil, []campaign.Variant{{Name: "Angle 1", Brief: "Open with booking quote", Active: true}})
+	if err != nil {
+		t.Fatalf("saving web campaign: %v", err)
+	}
+
+	editWeb := campaignForm("Web clinics renamed")
+	editWeb.Set("status", "paused")
+	editWeb.Set("daily_cap", "15")
+	editWeb.Set("variant_name", "Angle 1")
+	editWeb.Set("variant_brief", "Open with booking quote")
+	editWeb.Set("variant_active", "0")
+	redirectTo(t, f.postForm(t, fmt.Sprintf("/campaigns/%d", webCamp.ID), fmt.Sprintf("/campaigns/%d", webCamp.ID), editWeb))
+
+	gotWeb, _, _, err := f.campaigns.Get(t.Context(), webCamp.ID)
+	if err != nil {
+		t.Fatalf("Get web campaign: %v", err)
+	}
+	var gotWebCfg campaign.SourceConfig
+	if err := json.Unmarshal(gotWeb.SourceConfig, &gotWebCfg); err != nil {
+		t.Fatalf("decoding saved web config: %v", err)
+	}
+	if gotWeb.StrategyID != strategyID || gotWeb.Source != "web" || gotWeb.Status != "paused" || gotWeb.DailyCap != 15 {
+		t.Errorf("edited web campaign = %+v, want StrategyID %d, Source web, paused, cap 15", gotWeb, strategyID)
+	}
+	if gotWebCfg.Evidence != campaign.EvidenceQuotes || gotWebCfg.Fit != "Mentions phone-only booking." ||
+		len(gotWebCfg.Phrases) != 1 || len(gotWebCfg.Pages) != 1 {
+		t.Errorf("edited web SourceConfig = %+v", gotWebCfg)
+	}
+
+	// 2. Editing a strategy-created osm quotes campaign keeps StrategyID, Evidence "quotes" and Fit.
+	osmQuotesCfg, err := json.Marshal(campaign.SourceConfig{
+		Areas:      []osm.Area{{Country: "US", Name: "Austin, Texas", OSMAreaID: austinAreaID}},
+		Categories: []string{"amenity=dentist"},
+		Evidence:   campaign.EvidenceQuotes,
+		Fit:        "Mentions manual appointment requests.",
+	})
+	if err != nil {
+		t.Fatalf("encoding osm quotes config: %v", err)
+	}
+	osmCamp, err := f.campaigns.Save(t.Context(), campaign.Campaign{
+		Name: "OSM quotes clinics", Segment: "A", Source: "osm", SourceConfig: osmQuotesCfg, Channel: "email",
+		Countries: []string{"US"}, DailyCap: 20, MinScore: 60, Status: "active", StrategyID: strategyID,
+	}, nil, []campaign.Variant{{Name: "Angle 1", Brief: "Open with quote", Active: true}})
+	if err != nil {
+		t.Fatalf("saving osm quotes campaign: %v", err)
+	}
+
+	editOSM := campaignForm("OSM quotes clinics")
+	editOSM.Set("daily_cap", "25")
+	editOSM.Set("area_name", "Austin, Texas")
+	editOSM.Set("area_country", "US")
+	editOSM.Set("area_id", fmt.Sprint(austinAreaID))
+	editOSM.Set("category", "amenity=dentist")
+	editOSM.Set("variant_name", "Angle 1")
+	editOSM.Set("variant_brief", "Open with quote")
+	editOSM.Set("variant_active", "0")
+	redirectTo(t, f.postForm(t, fmt.Sprintf("/campaigns/%d", osmCamp.ID), fmt.Sprintf("/campaigns/%d", osmCamp.ID), editOSM))
+
+	gotOSM, _, _, err := f.campaigns.Get(t.Context(), osmCamp.ID)
+	if err != nil {
+		t.Fatalf("Get osm quotes campaign: %v", err)
+	}
+	var gotOSMCfg campaign.SourceConfig
+	if err := json.Unmarshal(gotOSM.SourceConfig, &gotOSMCfg); err != nil {
+		t.Fatalf("decoding saved osm config: %v", err)
+	}
+	if gotOSM.StrategyID != strategyID || gotOSM.Source != "osm" || gotOSM.DailyCap != 25 {
+		t.Errorf("edited osm campaign = %+v, want StrategyID %d, Source osm, cap 25", gotOSM, strategyID)
+	}
+	if gotOSMCfg.Evidence != campaign.EvidenceQuotes || gotOSMCfg.Fit != "Mentions manual appointment requests." {
+		t.Errorf("edited osm SourceConfig lost quotes evidence or fit: %+v", gotOSMCfg)
+	}
+}
+
 // saveCampaign stores a valid draft campaign through the service.
 func (f campaignFixture) saveCampaign(t *testing.T, name string, variants []campaign.Variant) campaign.Campaign {
 	t.Helper()

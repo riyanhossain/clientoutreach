@@ -55,12 +55,6 @@ type countryChoice struct {
 	On, Off, Chosen  bool
 }
 
-// osmConfig is an osm campaign's source config (architecture §4).
-type osmConfig struct {
-	Areas      []osm.Area `json:"areas"`
-	Categories []string   `json:"categories"`
-}
-
 // maxSteps is campaign.Save's limit; the form always offers this many rows.
 const maxSteps = 3
 
@@ -98,7 +92,7 @@ func campaignFormOf(c campaign.Campaign, steps []campaign.Step, variants []campa
 		form.FindCountry = c.Countries[0]
 	}
 	if c.Source == "osm" {
-		var cfg osmConfig
+		var cfg campaign.SourceConfig
 		if err := json.Unmarshal(c.SourceConfig, &cfg); err != nil {
 			return campaignForm{}, fmt.Errorf("decoding source config of campaign %d: %w", c.ID, err)
 		}
@@ -168,18 +162,35 @@ func parseCampaignForm(f url.Values) campaignForm {
 }
 
 // campaign is the form as campaign.Save takes it. Call it only when the form
-// has no Errors. A campaign with places or categories hunts in map data.
-func (f campaignForm) campaign() (campaign.Campaign, []campaign.Step, []campaign.Variant, error) {
+// has no Errors. On edit, stored's StrategyID, any Source the form doesn't
+// offer with its SourceConfig, and an osm campaign's Evidence and Fit are kept.
+func (f campaignForm) campaign(stored campaign.Campaign) (campaign.Campaign, []campaign.Step, []campaign.Variant, error) {
 	dailyCap, _ := strconv.Atoi(f.DailyCap)
 	minScore, _ := strconv.Atoi(f.MinScore)
-	c := campaign.Campaign{ID: f.ID, Name: f.Name, Segment: f.Segment, Source: "manual", Channel: "email",
-		Countries: f.chosen, DailyCap: dailyCap, MinScore: minScore, Status: f.Status}
-	if len(f.Areas) > 0 || len(f.Categories) > 0 {
-		cfg, err := json.Marshal(osmConfig{Areas: append([]osm.Area{}, f.Areas...), Categories: append([]string{}, f.Categories...)})
+	c := campaign.Campaign{
+		ID: f.ID, Name: f.Name, Segment: f.Segment, Source: "manual", Channel: "email",
+		Countries: f.chosen, DailyCap: dailyCap, MinScore: minScore, Status: f.Status,
+		StrategyID: stored.StrategyID,
+	}
+	switch {
+	case stored.ID != 0 && stored.Source != "osm" && stored.Source != "manual":
+		c.Source, c.SourceConfig = stored.Source, stored.SourceConfig
+	case len(f.Areas) > 0 || len(f.Categories) > 0:
+		var cfg campaign.SourceConfig
+		if stored.Source == "osm" && len(stored.SourceConfig) > 0 {
+			if err := json.Unmarshal(stored.SourceConfig, &cfg); err != nil {
+				return campaign.Campaign{}, nil, nil, fmt.Errorf("decoding stored source config: %w", err)
+			}
+		} else {
+			cfg.Evidence = campaign.EvidenceSiteCheck
+		}
+		cfg.Areas = append([]osm.Area{}, f.Areas...)
+		cfg.Categories = append([]string{}, f.Categories...)
+		raw, err := json.Marshal(cfg)
 		if err != nil {
 			return campaign.Campaign{}, nil, nil, fmt.Errorf("encoding source config: %w", err)
 		}
-		c.Source, c.SourceConfig = "osm", cfg
+		c.Source, c.SourceConfig = "osm", raw
 	}
 	var steps []campaign.Step
 	for i, row := range f.Steps {

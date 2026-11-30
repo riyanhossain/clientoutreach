@@ -24,11 +24,26 @@
       {{- if .Scored}}<p><span class="num" style="font-size:24px;letter-spacing:-0.02em">{{.Lead.Score}}</span> <span class="muted">out of 100</span></p>{{with .Lead.ScoreReason}}<p class="muted" style="margin-top:6px">{{.}}</p>{{end}}
       {{- else}}<p class="muted">Not scored yet.</p>{{end}}
     </div></section>
+    {{- if .Quotes}}
+    <section class="card"><div class="card-h"><h2>Evidence from their site</h2><span class="small muted">{{len .Quotes}} {{if eq (len .Quotes) 1}}quote{{else}}quotes{{end}}</span></div><div class="card-b flush">
+      <div class="rows">
+        {{- range .Quotes}}
+        <div style="flex-direction:column;align-items:stretch;gap:6px;padding-block:12px">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap"><span class="pill {{.BearsClass}}">{{.BearsLabel}}</span>{{if .SafeURL}}<a class="small muted" href="{{.PageURL}}" target="_blank" rel="noopener noreferrer" style="text-decoration:underline">{{.PageLabel}}</a>{{else}}<span class="small muted">{{.PageLabel}}</span>{{end}}</div>
+          <p>"{{.Quote}}"</p>
+        </div>
+        {{- end}}
+      </div>
+      <p class="small muted" style="padding:10px var(--card-pad) 12px;border-top:1px solid var(--rule)">Quoted word for word from {{.EvidenceFrom}} on {{.EvidenceDate}}. Never rewritten by the model.</p>
+    </div></section>
+    {{- end}}
+    {{- if or .Checked (not .Quotes)}}
     <section class="card"><div class="card-h"><h2>Site check</h2></div><div class="card-b">
       {{- if not .Checked}}<p class="muted">Not checked yet.</p>
       {{- else if .Findings}}<dl class="kv" style="grid-template-columns:132px minmax(0,1fr)">{{range .Findings}}<dt>{{.Label}}</dt><dd>{{.Detail}}</dd>{{end}}</dl>
       {{- else}}<p class="muted">No problems found.</p>{{end}}
     </div></section>
+    {{- end}}
     <section class="card"><div class="card-h"><h2>How to reach them</h2></div><div class="card-b">
       {{- if .Identities}}<dl class="kv" style="grid-template-columns:132px minmax(0,1fr)">{{range .Identities}}<dt>{{if eq .Kind "email"}}Email{{else}}{{.Channel}} {{.Kind}}{{end}}</dt><dd>{{.Value}}{{if .Published}}<br><span class="small muted">published on their site</span>{{end}}</dd>{{end}}</dl>
       {{- else}}<p class="muted">No address or handle yet.</p>{{end}}

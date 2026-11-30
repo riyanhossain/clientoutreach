@@ -1,0 +1,61 @@
+{{define "title"}}Version {{.Version}} | Strategy{{end}}
+
+{{define "content"}}
+<p class="small muted" style="margin-bottom:8px"><a href="/strategy">Strategy</a> / Version {{.Version}}</p>
+<div class="title-row">
+  <div><h1>Version {{.Version}}</h1><p class="sub"><span class="pill {{.PillClass}}">{{.StatusLabel}}</span> {{.OriginLine}}. {{.Summary}}</p></div>
+  <div class="actions">
+    <a class="btn secondary" href="/strategy">Back to strategy</a>
+    {{- if .Section}}<a class="btn outline" href="/strategy/{{.ID}}?edit=1">Edit</a>{{end}}
+  </div>
+</div>
+
+<div style="margin-top:20px" class="stack">
+  {{- if .Missing}}
+  <div class="notice" style="align-items:flex-start;flex-direction:column;gap:8px">
+    <b style="font-weight:500">What the bot didn't have for version {{.Version}}</b>
+    <ul style="padding-left:18px;display:flex;flex-direction:column;gap:4px">{{range .Missing}}<li>{{.}}</li>{{end}}</ul>
+  </div>
+  {{- end}}
+
+  {{- if eq .Status "failed"}}
+  <section class="card"><div class="card-h"><h2>Failed to write</h2></div><div class="card-b"><p style="color:var(--negative)">{{.FailReason}}</p></div></section>
+  {{- else if .Section}}
+  <section class="card">
+    <div class="card-h" style="padding-bottom:14px">
+      <div><h2>Email strategy</h2>{{with .DictatedText}}<p class="muted">Filed from what you wrote: "{{.}}"</p>{{end}}</div>
+      <span class="small muted">Channel: Email</span>
+    </div>
+    <div style="padding:16px var(--card-pad);border-top:1px solid var(--rule)"><p class="small muted" style="margin-bottom:8px">Who to reach</p><p>{{.Section.Who}}</p></div>
+    <div style="padding:16px var(--card-pad);border-top:1px solid var(--rule)"><p class="small muted" style="margin-bottom:8px">Where to find them</p>
+      <dl class="kv">
+        <dt>Places</dt><dd>{{if .Section.Places}}<span class="chips">{{range .Section.Places}}<span class="chip">{{.}}</span>{{end}}</span>{{else}}<span class="muted">None</span>{{end}}</dd>
+        <dt>Map categories</dt><dd>{{if .Section.Categories}}<span class="chips">{{range .Section.Categories}}<span class="chip mono">{{.}}</span>{{end}}</span>{{else}}<span class="muted">None</span>{{end}}</dd>
+        <dt>Search phrases</dt><dd>{{if .Section.Phrases}}<ul style="padding-left:18px;display:flex;flex-direction:column;gap:4px">{{range .Section.Phrases}}<li>{{.}}</li>{{end}}</ul>{{else if .Section.WebSearch}}<span class="muted">None (map data only)</span>{{else}}<span class="muted">Not available without web search</span>{{end}}</dd>
+        <dt>Pages to read</dt><dd>{{if .Section.Pages}}<ul style="padding-left:18px;display:flex;flex-direction:column;gap:4px">{{range .Section.Pages}}<li class="mono">{{.}}</li>{{end}}</ul>{{else}}<span class="muted">None</span>{{end}}</dd>
+      </dl>
+    </div>
+    <div style="padding:16px var(--card-pad);border-top:1px solid var(--rule)"><p class="small muted" style="margin-bottom:8px">What makes a fit, and which kind of evidence</p><p style="margin-bottom:6px"><span class="pill {{.Section.EvidencePill}}">{{.Section.EvidenceLabel}}</span></p><p class="muted">{{.Section.Fit}}</p></div>
+    <div style="padding:16px var(--card-pad);border-top:1px solid var(--rule)"><p class="small muted" style="margin-bottom:8px">The angles</p><ol style="padding-left:18px;display:flex;flex-direction:column;gap:6px">{{range .Section.Angles}}<li>{{.}}</li>{{end}}</ol></div>
+    <div style="padding:16px var(--card-pad);border-top:1px solid var(--rule)"><p class="small muted" style="margin-bottom:8px">The steps and days</p>
+      <div class="stack" style="gap:10px">
+        {{- with .Section.Strip}}<div>{{.}}</div>{{end}}
+        {{- range .Section.Steps}}<div><span class="lbl">Day {{.OffsetDays}}</span> <span class="muted">{{.Brief}}</span></div>{{end}}
+      </div>
+    </div>
+    <div style="padding:16px var(--card-pad);border-top:1px solid var(--rule)"><p class="small muted" style="margin-bottom:8px">Daily volume</p><p><span class="num" style="font-weight:500">{{.Section.DailyVolume}}</span> new contacts a day <span class="muted">(within this bot's mailbox and server caps)</span></p></div>
+    <div style="padding:16px var(--card-pad);border-top:1px solid var(--rule)"><p class="small muted" style="margin-bottom:8px">When to stop</p><p>{{.Section.StopWhen}}</p></div>
+    <div style="padding:16px var(--card-pad);border-top:1px solid var(--rule)"><p class="small muted" style="margin-bottom:8px">How success is judged</p><p>{{.Section.Success}}</p></div>
+    {{- if eq .Status "proposed"}}
+    <div class="bar-actions">
+      <span class="small muted">Waiting for your decision.</span>
+      <span class="spacer"></span>
+      <form method="post" action="/strategy/{{.ID}}/discard"><button class="btn text danger">Discard</button></form>
+      <a class="btn outline" href="/strategy/{{.ID}}?edit=1">Edit</a>
+      <form method="post" action="/strategy/{{.ID}}/approve"><button class="btn primary">Approve version {{.Version}}</button></form>
+    </div>
+    {{- end}}
+  </section>
+  {{- end}}
+</div>
+{{end}}

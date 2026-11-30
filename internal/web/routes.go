@@ -26,6 +26,7 @@ import (
 	"github.com/riyanhossain/clientoutreach/internal/sequence"
 	"github.com/riyanhossain/clientoutreach/internal/settings"
 	"github.com/riyanhossain/clientoutreach/internal/sources/osm"
+	"github.com/riyanhossain/clientoutreach/internal/strategy"
 	"github.com/riyanhossain/clientoutreach/internal/summary"
 )
 
@@ -72,6 +73,7 @@ type Deps struct {
 	// removes and resumes. Sequences sends the owner's preflight test.
 	Pool      *pool.Service
 	Sequences *sequence.Runner
+	Strategy  *strategy.Service
 }
 
 func (s *Server) routes(mux *http.ServeMux) {
@@ -123,4 +125,13 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /settings/connections/domains/{domain}/check", s.checkDomain)
 	mux.HandleFunc("POST /settings/connections/domains/{domain}/test", s.sendDomainTest)
 	mux.HandleFunc("POST /settings/connections/domains/{domain}/arrived", s.confirmDomainTest)
+	mux.HandleFunc("GET /brief", s.briefPage)
+	mux.HandleFunc("POST /brief", s.saveBrief)
+	mux.HandleFunc("GET /strategy", s.strategyPage)
+	mux.HandleFunc("GET /strategy/{id}", s.strategyVersionPage)
+	mux.HandleFunc("POST /strategy/propose", s.proposeStrategy)
+	mux.HandleFunc("POST /strategy/dictate", s.dictateStrategy)
+	mux.HandleFunc("POST /strategy/{id}/edit", s.editStrategy)
+	mux.HandleFunc("POST /strategy/{id}/approve", s.approveStrategy)
+	mux.HandleFunc("POST /strategy/{id}/discard", s.discardStrategy)
 }
