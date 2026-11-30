@@ -39,6 +39,29 @@ func TestSettingsFormShowsDefaults(t *testing.T) {
 	}
 }
 
+func TestModelTasksIncludePlan(t *testing.T) {
+	f := newFixture(t)
+
+	body := f.get(t, "/settings")
+
+	want := `<label for="model.plan">Planning strategies</label><input class="input mono" id="model.plan" name="model.plan" value=""`
+	if !strings.Contains(body, want) {
+		t.Errorf("settings page lacks %q", want)
+	}
+}
+
+func TestSavingPlanModelStoresIt(t *testing.T) {
+	f := newFixture(t)
+	form := sendingForm()
+	form.Set("model.plan", "example/strong-model")
+
+	f.postForm(t, "/settings", form)
+
+	if got, err := f.settings.ModelFor(t.Context(), "plan"); err != nil || got != "example/strong-model" {
+		t.Errorf("ModelFor(plan) = %q, %v; want example/strong-model", got, err)
+	}
+}
+
 func TestSavingCapsPersistsAndRecordsAction(t *testing.T) {
 	f := newFixture(t)
 	form := sendingForm()

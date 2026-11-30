@@ -47,6 +47,20 @@ const (
 	DraftChecked           = "draft.checked"
 )
 
+// R4 action types, from architecture-fleet §14.3. Their Detail holds counts
+// only, and a strategy.* row names its version by strategy_id and version.
+const (
+	StrategyProposed  = "strategy.proposed"
+	StrategyEdited    = "strategy.edited"
+	StrategyApproved  = "strategy.approved"
+	StrategyDiscarded = "strategy.discarded"
+	StrategyFailed    = "strategy.failed"
+	StrategyApplied   = "strategy.applied"
+	EvidenceGathered  = "evidence.gathered"
+	SourceSearched    = "source.searched"
+	SourcePageRead    = "source.page_read"
+)
+
 // Results an action can have.
 const (
 	ResultSuccess Result = "success"
@@ -65,7 +79,9 @@ func knownType(t string) bool {
 		ChannelStopped, ChannelResumed, SettingsChanged,
 		MailboxAdded, MailboxRemoved, MailboxPaused, MailboxResumed,
 		PreflightChecked, PreflightTestSent, PreflightTestConfirmed, MailserverChecked,
-		CampaignTrustChanged, DraftChecked:
+		CampaignTrustChanged, DraftChecked,
+		StrategyProposed, StrategyEdited, StrategyApproved, StrategyDiscarded, StrategyFailed, StrategyApplied,
+		EvidenceGathered, SourceSearched, SourcePageRead:
 		return true
 	}
 	return false

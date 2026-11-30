@@ -2,6 +2,7 @@ package campaign_test
 
 import (
 	"database/sql"
+	"encoding/json"
 	"strings"
 	"testing"
 	"time"
@@ -176,5 +177,79 @@ func TestStepChangeReturnsToReviewAll(t *testing.T) {
 				t.Errorf("campaign.trust_changed actions = %+v, want one from trusted to review_all for steps_changed", es)
 			}
 		})
+	}
+}
+
+// strategy inserts an approved strategy version and returns its id.
+func (e env) strategy(t *testing.T) int64 {
+	t.Helper()
+	return e.exec(t, `INSERT INTO strategies (version, status, origin, dictated_text, sections_json, missing_json,
+		fail_reason, created_at) VALUES (1, 'approved', 'bot', '', '[]', '[]', '', 0)`)
+}
+
+func TestSaveAcceptsWebSourceAndStrategyID(t *testing.T) {
+	e := newEnv(t)
+	strategyID := e.strategy(t)
+	c := validCampaign("Dentists")
+	c.Source, c.StrategyID = "web", strategyID
+	c.SourceConfig = json.RawMessage(`{"phrases":["dentist in Austin"],"evidence":"quotes"}`)
+
+	saved, err := e.svc.Save(t.Context(), c, nil, nil)
+	if err != nil {
+		t.Fatalf("Save: %v", err)
+	}
+
+	got, _, _, err := e.svc.Get(t.Context(), saved.ID)
+	if err != nil {
+		t.Fatalf("Get: %v", err)
+	}
+	if got.Source != "web" || got.StrategyID != strategyID {
+		t.Errorf("Get = source %q, strategy %d; want web, %d", got.Source, got.StrategyID, strategyID)
+	}
+	list, err := e.svc.List(t.Context())
+	if err != nil || len(list) != 1 || list[0].StrategyID != strategyID {
+		t.Errorf("List = %+v, %v; want the campaign with strategy %d", list, err, strategyID)
+	}
+}
+
+func TestSaveStoresNoStrategyAsNull(t *testing.T) {
+	e := newEnv(t)
+	c := validCampaign("Dentists")
+	c.StrategyID = e.strategy(t)
+	updated := e.campaign(t, c)
+	updated.StrategyID = 0
+	if _, err := e.svc.Save(t.Context(), updated, nil, nil); err != nil {
+		t.Fatalf("updating: %v", err)
+	}
+	e.campaign(t, validCampaign("Plumbers"))
+
+	if n := e.count(t, `SELECT COUNT(*) FROM campaigns WHERE strategy_id IS NULL`); n != 2 {
+		t.Errorf("campaigns without a strategy stored as NULL = %d, want 2", n)
+	}
+	if got, _, _, err := e.svc.Get(t.Context(), updated.ID); err != nil || got.StrategyID != 0 {
+		t.Errorf("Get = strategy %d, %v; want 0", got.StrategyID, err)
+	}
+}
+
+func TestSaveRefusesAnUnusableSourceConfig(t *testing.T) {
+	e := newEnv(t)
+	tests := []struct{ name, source, config string }{
+		{"osm config that is not JSON", "osm", `{"areas":`},
+		{"osm areas of the wrong shape", "osm", `{"areas":"Austin"}`},
+		{"web config that is not JSON", "web", `phrases`},
+		{"osm naming another evidence", "osm", `{"evidence":"guess"}`},
+		{"web naming empty evidence", "web", `{"evidence":""}`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			c := validCampaign("Dentists")
+			c.Source, c.SourceConfig = tt.source, json.RawMessage(tt.config)
+			if _, err := e.svc.Save(t.Context(), c, nil, nil); err == nil || !strings.Contains(err.Error(), "source config") {
+				t.Errorf("Save error = %v, want one about the source config", err)
+			}
+		})
+	}
+	if n := e.count(t, `SELECT COUNT(*) FROM campaigns`); n != 0 {
+		t.Errorf("campaigns stored = %d, want 0", n)
 	}
 }

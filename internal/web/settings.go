@@ -303,7 +303,9 @@ func settingChanged(ctx context.Context, st *settings.Store, c setting) (bool, e
 }
 
 // llmTasks are the tasks the owner picks a model for (llm.Task).
-func llmTasks() []string { return []string{"score", "classify", "extract", "draft", "reply", "review"} }
+func llmTasks() []string {
+	return []string{"score", "classify", "extract", "draft", "reply", "review", "plan"}
+}
 
 func capField(c settings.Cap) string { return "cap." + c.Channel + "." + c.Action }
 

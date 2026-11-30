@@ -22,7 +22,8 @@ import (
 )
 
 // Campaign is a named combination of segment, lead source, channel, message
-// sequence and daily cap. Status is "draft", "active" or "paused".
+// sequence and daily cap. Source is "osm", "web" or "manual"; Status is
+// "draft", "active" or "paused".
 type Campaign struct {
 	ID                             int64
 	Name, Segment, Source, Channel string
@@ -30,6 +31,7 @@ type Campaign struct {
 	Countries                      []string
 	DailyCap, MinScore             int
 	Status                         string
+	StrategyID                     int64 // the strategy version that last applied it; 0 for none
 }
 
 // Step is one message of a campaign's sequence, sent OffsetDays after the first.
@@ -111,6 +113,9 @@ func (s *Service) Save(ctx context.Context, c Campaign, steps []Step, variants [
 	if len(variants) == 0 {
 		variants = []Variant{{Name: "default", Active: true}}
 	}
+	if len(c.SourceConfig) == 0 {
+		c.SourceConfig = json.RawMessage("{}")
+	}
 	if err := validate(c, steps, variants); err != nil {
 		return Campaign{}, err
 	}
@@ -126,9 +131,6 @@ func (s *Service) Save(ctx context.Context, c Campaign, steps []Step, variants [
 	countries, err := json.Marshal(append([]string{}, c.Countries...))
 	if err != nil {
 		return Campaign{}, fmt.Errorf("saving campaign: %w", err)
-	}
-	if len(c.SourceConfig) == 0 {
-		c.SourceConfig = json.RawMessage("{}")
 	}
 	existed := c.ID != 0
 
@@ -162,8 +164,8 @@ func validate(c Campaign, steps []Step, variants []Variant) error {
 		return fmt.Errorf("segment %q is not A, B or C", c.Segment)
 	case c.Channel != "email":
 		return fmt.Errorf("channel %q is not email", c.Channel)
-	case c.Source != "osm" && c.Source != "manual":
-		return fmt.Errorf("source %q is not osm or manual", c.Source)
+	case !slices.Contains([]string{"osm", "web", "manual"}, c.Source):
+		return fmt.Errorf("source %q is not osm, web or manual", c.Source)
 	case !slices.Contains([]string{"draft", "active", "paused"}, c.Status):
 		return fmt.Errorf("status %q is not draft, active or paused", c.Status)
 	case c.DailyCap < 1 || c.DailyCap > 50:
@@ -172,6 +174,9 @@ func validate(c Campaign, steps []Step, variants []Variant) error {
 		return fmt.Errorf("min score %d is not from 0 to 100", c.MinScore)
 	case len(steps) > 3:
 		return fmt.Errorf("a campaign has one to three steps, not %d", len(steps))
+	}
+	if err := checkSourceConfig(c); err != nil {
+		return err
 	}
 	for i, st := range steps {
 		switch {
@@ -202,18 +207,21 @@ func validate(c Campaign, steps []Step, variants []Variant) error {
 
 // saveCampaign inserts c, or updates it when c.ID is set, and returns its id.
 func saveCampaign(ctx context.Context, tx *sql.Tx, c Campaign, countries string, nowMs int64) (int64, error) {
+	strategyID := sql.NullInt64{Int64: c.StrategyID, Valid: c.StrategyID != 0}
 	if c.ID == 0 {
 		res, err := tx.ExecContext(ctx, `INSERT INTO campaigns (name, segment, source, source_config_json, channel,
-			countries_json, daily_cap, min_score, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			c.Name, c.Segment, c.Source, string(c.SourceConfig), c.Channel, countries, c.DailyCap, c.MinScore, c.Status, nowMs)
+			countries_json, daily_cap, min_score, status, strategy_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			c.Name, c.Segment, c.Source, string(c.SourceConfig), c.Channel, countries, c.DailyCap, c.MinScore, c.Status,
+			strategyID, nowMs)
 		if err != nil {
 			return 0, err
 		}
 		return res.LastInsertId()
 	}
 	res, err := tx.ExecContext(ctx, `UPDATE campaigns SET name = ?, segment = ?, source = ?, source_config_json = ?,
-		channel = ?, countries_json = ?, daily_cap = ?, min_score = ?, status = ? WHERE id = ?`,
-		c.Name, c.Segment, c.Source, string(c.SourceConfig), c.Channel, countries, c.DailyCap, c.MinScore, c.Status, c.ID)
+		channel = ?, countries_json = ?, daily_cap = ?, min_score = ?, status = ?, strategy_id = ? WHERE id = ?`,
+		c.Name, c.Segment, c.Source, string(c.SourceConfig), c.Channel, countries, c.DailyCap, c.MinScore, c.Status,
+		strategyID, c.ID)
 	if err != nil {
 		return 0, err
 	}
@@ -249,12 +257,14 @@ func saveStepsAndVariants(ctx context.Context, tx *sql.Tx, campaignID int64, ste
 	return nil
 }
 
-const campaignColumns = `id, name, segment, source, source_config_json, channel, countries_json, daily_cap, min_score, status`
+const campaignColumns = `id, name, segment, source, source_config_json, channel, countries_json, daily_cap, min_score,
+	status, COALESCE(strategy_id, 0)`
 
 func scanCampaign(scan func(dest ...any) error) (Campaign, error) {
 	var c Campaign
 	var config, countries string
-	err := scan(&c.ID, &c.Name, &c.Segment, &c.Source, &config, &c.Channel, &countries, &c.DailyCap, &c.MinScore, &c.Status)
+	err := scan(&c.ID, &c.Name, &c.Segment, &c.Source, &config, &c.Channel, &countries, &c.DailyCap, &c.MinScore, &c.Status,
+		&c.StrategyID)
 	if err != nil {
 		return Campaign{}, err
 	}

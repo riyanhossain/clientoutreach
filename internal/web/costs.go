@@ -207,6 +207,8 @@ func taskName(task string) string {
 		return "Drafting replies"
 	case "review":
 		return "Reviewing drafts"
+	case "plan":
+		return "Planning strategies"
 	default:
 		return task
 	}
