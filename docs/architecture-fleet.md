@@ -792,8 +792,8 @@ type Publisher interface {
 }
 
 // channel/postiz
-type Account struct{ ID, Network, Name string; Disabled, NeedsReconnect bool }
-func New(baseURL string, sec *secrets.Store, network string, hc *http.Client) *Channel // key: secrets "postiz_key"
+type Account struct{ ID, Network, Name string; Disabled bool } // Postiz's public API has no "needs reconnecting" field (CO-092)
+func New(baseURL string, sec *secrets.Store, network string, hc *http.Client, c clock.Clock) *Channel // key: secrets "postiz_key"; c bounds Outcome's window
 func Accounts(ctx, baseURL, key string, hc *http.Client) ([]Account, error)          // the key's workspace only; for the Connections test
 func (c *Channel) Name() string; Health(ctx) channel.Health; Publish(ctx, p channel.Post) (string, error); Outcome(ctx, externalID string) (channel.PostOutcome, error)
 // channel/postiz/postiztest
@@ -878,7 +878,7 @@ func (s *Service) UIURL() string
 - **Action types:** `post.drafted`, `post.approved`, `post.edited`, `post.rejected`, `post.cancelled`, `post.published`, `post.failed`. The guard records `send.blocked`, `send.attempted`, `send.succeeded` and `send.failed` for posts, with the network as `Channel`, action `post` and `post_target_id` in `Detail`.
 - **Fleet event kinds:** `publishing.started`, `publishing.stopped`, `publishing.network_set` (the network's name only).
 - **Block reasons:** none new. A post can be refused with `paused`, `channel_stopped`, `cap_reached` or `outside_hours`.
-- **Channel stop reasons:** `reconnect_needed` (Postiz says the account must be signed in again), `publish_refused` (Postiz refused a hand-off), `publish_failed` (Postiz reports a post failed on the network).
+- **Channel stop reasons:** `reconnect_needed` (Postiz shows the account disabled; the owner signs it in again on Postiz. Its public API doesn't report a needed sign-in, which shows up as a failed post instead), `publish_refused` (Postiz refused a hand-off), `publish_failed` (Postiz reports a post failed on the network).
 - **Settings:**
 
 | Key | Type | Default |
@@ -914,9 +914,12 @@ func (s *Service) UIURL() string
   - has no lead, so the do-not-contact, fleet, country, ramp, mailbox and server checks do not apply. A post reaches no person, so it does not ask the fleet; invariant 9 governs messages to people;
   - `Begin` re-checks the cap and the 90-second gap in its transaction, keyed by `post_target_id`;
   - `Confirm` and `Fail` record the outcome and the network's last success, with no ramp, no claim and no mailbox.
-- **Outcomes** (`posts.check`): `published` stores the link (http or https only) and records `post.published`. `failed` records `post.failed` and stops the network (`publish_failed`). `pending` after 24 hours is treated as failed. A network whose account Postiz marks disabled or needing reconnection stops (`reconnect_needed`) with one `channel_stopped` alert. Only the owner's Resume on Channels starts a network again.
+- **Outcomes** (`posts.check`): `published` stores the link (http or https only) and records `post.published`. `failed` records `post.failed` and stops the network (`publish_failed`). `pending` after 24 hours is treated as failed. A network whose account Postiz marks disabled stops (`reconnect_needed`) with one `channel_stopped` alert. Only the owner's Resume on Channels starts a network again.
 - **Unresolved hand-offs** appear on Channels beside unresolved emails. "It went out" is `Confirm` plus `MarkHandedOver`; "It did not" is `Fail` plus `Requeue`.
 - **Approval, trust and auto-mode never touch posts.** `approval_items`, campaign trust and `auto_mode` are for email; posts have their own decisions above.
+- **Postiz's public API** (checked against its source on 2026-12-01, CO-092):
+  - There is no read of one post. `Outcome` lists posts from now minus 48 hours to now plus 1 hour and finds the id; a missing id is `pending`.
+  - The create-post limit (`API_LIMIT`, 90 an hour by default, answered with 429) counts per organization, so per bot workspace.
 - **Postiz's public API** is reached only at `OUTREACH_POSTIZ_API`, with the bot's `postiz_key` in the `Authorization` header. Calls are bounded in time and size and follow no redirects. Its answers are untrusted text: escaped on screen, never `template.HTML`. Its create-post rate limit is per installation; at the caps above five bots stay well under it.
 
 ### 15.6 Fleet: turning publishing on, network setup, and the publisher's port
