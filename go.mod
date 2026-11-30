@@ -6,6 +6,7 @@ require (
 	github.com/emersion/go-imap/v2 v2.0.0-beta.9
 	github.com/emersion/go-message v0.18.2
 	github.com/parquet-go/parquet-go v0.33.0
+	github.com/rivo/uniseg v0.4.7
 	golang.org/x/net v0.62.0
 	modernc.org/sqlite v1.62.0
 )

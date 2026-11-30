@@ -21,6 +21,7 @@ import (
 	"github.com/riyanhossain/clientoutreach/internal/message"
 	"github.com/riyanhossain/clientoutreach/internal/notify"
 	"github.com/riyanhossain/clientoutreach/internal/pool"
+	"github.com/riyanhossain/clientoutreach/internal/posts"
 	"github.com/riyanhossain/clientoutreach/internal/safety"
 	"github.com/riyanhossain/clientoutreach/internal/secrets"
 	"github.com/riyanhossain/clientoutreach/internal/sequence"
@@ -74,6 +75,7 @@ type Deps struct {
 	Pool      *pool.Service
 	Sequences *sequence.Runner
 	Strategy  *strategy.Service
+	Posts     *posts.Service
 }
 
 func (s *Server) routes(mux *http.ServeMux) {

@@ -30,6 +30,7 @@ import (
 	"github.com/riyanhossain/clientoutreach/internal/message"
 	"github.com/riyanhossain/clientoutreach/internal/notify"
 	"github.com/riyanhossain/clientoutreach/internal/pool"
+	"github.com/riyanhossain/clientoutreach/internal/posts"
 	"github.com/riyanhossain/clientoutreach/internal/safety"
 	"github.com/riyanhossain/clientoutreach/internal/scoring"
 	"github.com/riyanhossain/clientoutreach/internal/secrets"
@@ -192,6 +193,7 @@ func build(ctx context.Context, cfg config.Config, o Options) (a *App, err error
 	a.jobs.Register("source.web.read", webSource.HandleRead)
 	overtureReader := overture.NewReader(&http.Client{Timeout: 2 * time.Minute}, o.OvertureCatalogURL)
 	a.jobs.Register("source.overture.fetch", overture.New(overtureReader, a.leads, a.jobs, c).HandleFetch)
+	postStore := posts.New(db, a.settings, a.log, c)
 	a.web = web.New(web.Deps{DB: db, Settings: a.settings, Log: a.log, Jobs: a.jobs, Clock: c,
 		Leads: a.leads, Guard: guard, Approvals: approvals, Notifier: a.notify, Messages: messages,
 		Campaigns: campaigns, OSM: osmSource, Email: emailChannel,
@@ -202,6 +204,7 @@ func build(ctx context.Context, cfg config.Config, o Options) (a *App, err error
 		Model:    a.llm,
 		OwnerKey: os.Getenv("OUTREACH_OWNER_KEY"),
 		Pool:     mailboxes, Sequences: sequences,
-		Strategy: strategies})
+		Strategy: strategies,
+		Posts:    postStore})
 	return a, nil
 }
