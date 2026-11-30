@@ -82,7 +82,7 @@ The D4s decide who is contacted, from which address and how often, whether a dra
 
 **Workers for R4 are Antigravity agents** (owner, 2026-11-30); the PM stays Claude. Profiles by difficulty: D4 `agy-neon-xhigh` (`gemini-4-neon-xhigh`), D3 `agy-neon-high` (`gemini-4-neon-high`), D2 `agy-carbon-high` (`gemini-4-carbon-high`), D1 `agy-carbon-medium` (`gemini-4-carbon-medium`). The effort is part of each model id, so no separate `--effort` is passed. Escalation: Carbon medium → Carbon high → Neon high → Neon xhigh, then the PM asks the owner. R5 follows the same routing (owner, 2026-11-30); R6 and R7 stay on Claude profiles until the owner says otherwise.
 
-**Foundational and most complex R4 tasks stay on Claude Opus** (owner, 2026-11-30): CO-070 (schema and the shared names every R4 task builds on) and CO-074 (the strategist) and CO-077 (drafting and the fact check) on `claude-xhigh`; CO-071 (the brief reaching the bot, and the shared fleet names) on `claude-high`.
+**Foundational and most complex R4 tasks stay on Claude Opus** (owner, 2026-11-30): CO-070 (schema and the shared names every R4 task builds on) and CO-074 (the strategist) and CO-077 (drafting and the fact check) on `claude-xhigh`; CO-071 (the brief reaching the bot, and the shared fleet names) and CO-084 (Overture in the strategist's prompts and what an approved strategy starts) on `claude-high`. CO-083, the Overture reader, is on `agy-neon-high`. CO-078 was dropped after CO-069 (no web search in R4).
 
 
 | Difficulty → profile | Tasks |

@@ -493,7 +493,8 @@ PRD-v2 §7 and §8. Instance-side names unless a line says "fleet". A bot with n
 
 New packages, in architecture §3's order:
 - **`evidence`** (after `sitecheck`, before `scoring`): quotes from a lead's own site, their store, and the job that gathers them.
-- **`sources/web`** (after `evidence`): leads from web search and from pages the approved strategy names.
+- **`sources/web`** (after `evidence`): leads from pages the approved strategy names (no web search in R4).
+- **`sources/overture`** (after `sources/osm`): leads from the Overture Maps places dataset, read from its public Parquet files with no account (CO-083). New dependency `github.com/parquet-go/parquet-go` (Apache-2.0, pure Go), approved here.
 - **`strategy`** (after `campaign`): the bot's strategy, its versions, and applying the approved one to campaigns.
 - **fleet `fleet/search`**: not built in R4 (see §14.5).
 
@@ -538,6 +539,22 @@ func (s *Store) BotStartHint(ctx) (string, error)
 // fleet/start: Point.Hint string, one line for the strategist (CO-071)
 // fleet/app:   CreateBot(ctx, name, goal, brief, hint string, identity, budgetMicros, countries); hint follows brief (CO-071)
 // app:         fleetClient() (*fleetclient.Client, error) // nil, nil when standalone; fleetOptions builds on it (CO-071)
+
+// sources/osm (CO-084): Area gains BBox [4]float64 `json:"bbox,omitempty"` // west, south, east, north, from Nominatim
+// strategy (CO-084):    Where gains OvertureCategories []string // Overture basic_category labels
+// campaign (CO-084):    SourceConfig gains OvertureCategories []string `json:"overture_categories"`
+// app (CO-084):         Options gains OvertureCatalogURL string // "": overture.CatalogURL
+
+// sources/overture (CO-083)
+const CatalogURL = "https://stac.overturemaps.org/catalog.json"
+type Place struct{ ID, Name, Category, Website, Locality, Country string; Confidence float64 }
+var ErrSchemaChanged error // the newest release lacks a column read here, or changed its type
+func Categories() []string  // Overture's basic_category labels, embedded
+func IsCategory(s string) bool
+func NewReader(hc *http.Client, catalogURL string) *Reader
+func (r *Reader) Places(ctx, bbox [4]float64, categories []string) ([]Place, error) // open, with a website, highest confidence first
+func New(rd *Reader, ld *leads.Service, q *jobs.Queue, c clock.Clock) *Source
+func (s *Source) HandleFetch(ctx, payload json.RawMessage) error // source.overture.fetch
 
 // campaign (CO-070)
 // Campaign gains StrategyID int64 (0 is NULL).
@@ -636,6 +653,7 @@ func (c *Client) Search(ctx, r fleetclient.SearchRequest) (fleetclient.SearchRes
 - `lead.evidence {lead_id, fit}`
 - `source.web.search`: not built in R4 (no web search, CO-069).
 - `source.web.read {campaign_id, url, as: site|listing, fit}`
+- `source.overture.fetch {campaign_id, bbox, categories, evidence, fit}`: one per area of a campaign with Overture categories (CO-083, CO-084). At most 200 new leads per fetch, highest confidence first; never an identity.
 - `source.osm.fetch` gains `evidence` and `fit`, so a map-data campaign that gathers quotes sends its leads to `lead.evidence` instead of `sitecheck.run`.
 
 **Action types:** `strategy.proposed`, `strategy.edited`, `strategy.approved`, `strategy.discarded`, `strategy.failed`, `strategy.applied`; `evidence.gathered`; `source.searched`; `source.page_read`.
@@ -645,8 +663,8 @@ func (c *Client) Search(ctx, r fleetclient.SearchRequest) (fleetclient.SearchRes
 
 | Prompt | Version | Task | Used |
 |---|---|---|---|
-| `strategy.propose` | 1 | `plan` | `strategy.write`, origin `bot` |
-| `strategy.file` | 1 | `plan` | `strategy.write`, origin `dictated` |
+| `strategy.propose` | 1, then 2 (CO-084: lists Overture categories) | `plan` | `strategy.write`, origin `bot` |
+| `strategy.file` | 1, then 2 (CO-084) | `plan` | `strategy.write`, origin `dictated` |
 | `evidence.quotes` | 1 | `extract` | `lead.evidence` |
 | `source.page` | 1 | `extract` | `source.web.read` |
 | `score.fit` | 2 | `score` | with a brief; version 1 without |
@@ -683,6 +701,8 @@ func (c *Client) Search(ctx, r fleetclient.SearchRequest) (fleetclient.SearchRes
 - **Bots never reach searxng.** They call `POST /api/v1/search` on the fleet with their own token, and the fleet keeps one pace for all bots.
 
 ### 14.6 Rules
+
+- **Overture reads only what its catalog names.** It reads `latest` from the official STAC catalog, never a pinned release (releases are kept 60 days), and follows a file URL only on `https://overturemaps-us-west-2.s3.us-west-2.amazonaws.com` or the catalog's own host. It reads only row groups that overlap the area. A missing or retyped column is `ErrSchemaChanged`, never a guess.
 
 - **Nothing runs until approved.** Only `Approve`, from an owner POST, sets `approved`. Within `strategy`, only `HandleApply` creates or changes campaigns, and it does nothing unless its version is still the approved one.
 - **A version is made only by the owner:** `Propose`, `Dictate` and `Edit`, each from an owner POST. A strategy needs a brief: `Propose` and `Dictate` refuse while `bot_brief` is empty.
