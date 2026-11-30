@@ -110,7 +110,7 @@ func TestTestListsOnlyThisWorkspacesAccounts(t *testing.T) {
 	f := newPublishingFixture(t, p.URL)
 
 	page := text(readOK(t, f.postForm(t, "/settings/connections/publishing/test", publishingForm(postizKey, "3"))))
-	for _, want := range []string{"Found 1 connected account across 1 network", "Account found: Northlane Studio", "No Mastodon account"} {
+	for _, want := range []string{"Found 1 connected account across 1 network", "Account found: Northlane Studio · up to 300 characters, cap 2 a day.", "No Mastodon account"} {
 		if !strings.Contains(page, want) {
 			t.Errorf("the test's page does not say %q:\n%s", want, page)
 		}

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/riyanhossain/clientoutreach/internal/channel/postiz"
+	"github.com/riyanhossain/clientoutreach/internal/posts"
 	"github.com/riyanhossain/clientoutreach/internal/secrets"
 	"github.com/riyanhossain/clientoutreach/internal/settings"
 )
@@ -182,9 +183,9 @@ func (s *Server) fillPublishing(ctx context.Context, v *connectionsView, now tim
 // newNetworkRow says what the test found for network and whether it can be
 // chosen: only with exactly one account in the workspace.
 func newNetworkRow(network string, in *publishingInput, capPerDay int) networkRow {
-	name := networkName(network)
+	name, limit := networkName(network), posts.Limit(network)
 	row := networkRow{Network: network, Name: name, Chosen: slices.Contains(in.networks, network),
-		Note: fmt.Sprintf("Cap %d a day.", capPerDay)}
+		Note: fmt.Sprintf("Up to %d characters, cap %d a day.", limit, capPerDay)}
 	if !in.tested {
 		return row
 	}
@@ -195,7 +196,7 @@ func newNetworkRow(network string, in *publishingInput, capPerDay int) networkRo
 		row.Note = "No " + name + " account is connected in this bot's workspace. Cannot be chosen: connect one in the publisher, then press Test."
 	case 1:
 		row.Pill, row.PillClass = "1 account", "pos"
-		row.Note = fmt.Sprintf("Account found: %s · cap %d a day.", accounts[0].Name, capPerDay)
+		row.Note = fmt.Sprintf("Account found: %s · up to %d characters, cap %d a day.", accounts[0].Name, limit, capPerDay)
 		if accounts[0].Disabled {
 			row.Pill, row.PillClass = "Sign in again", "warn"
 			row.Note += " Sign in again in the publisher before resuming on Channels."
