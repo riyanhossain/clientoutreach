@@ -10,7 +10,7 @@ difficulty: D4
 profile: claude-xhigh
 reviewers: []
 depends_on: [CO-070, CO-071]
-owns: [internal/strategy/**]
+owns: [internal/strategy/**, internal/sources/osm/area.go, internal/sources/osm/area_test.go]
 ---
 
 ## Context

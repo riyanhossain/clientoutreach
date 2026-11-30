@@ -602,7 +602,7 @@ type Version struct {
 }
 type AreaResolver interface {
 	ResolveArea(ctx, name, country string) (osm.Area, error)
-} // *osm.Source satisfies it
+} // *osm.Source satisfies it; its one-a-second refusal wraps osm.ErrRateLimited (internal/sources/osm/area.go)
 func WithWebSearch() Option // the bot can search the web: proposals may use search phrases
 func New(db *sql.DB, st *settings.Store, model llm.Client, cs *campaign.Service, areas AreaResolver, q *jobs.Queue, l *actionlog.Log, c clock.Clock, opts ...Option) *Service
 // Reading
@@ -636,7 +636,7 @@ func (c *Client) Search(ctx, r fleetclient.SearchRequest) (fleetclient.SearchRes
 
 **Job kinds:**
 - `strategy.write {strategy_id}`: proposes (origin `bot`) or files dictated text into sections (origin `dictated`).
-- `strategy.apply {strategy_id}`: resolves places, retrying on Nominatim's one-a-second limit, then calls `campaign.Save`.
+- `strategy.apply {strategy_id, next_place}`: resolves places, then calls `campaign.Save`. On `errors.Is(err, osm.ErrRateLimited)` it requeues itself a second later with `next_place`, the index of the place to resume from (omitted, so 0, when Approve queues it), so a place Nominatim doesn't find is never looked up twice. Any other error is returned and the queue backs off.
 - `lead.evidence {lead_id, fit}`
 - `source.web.search {campaign_id, phrase, countries, fit}`
 - `source.web.read {campaign_id, url, as: site|listing, fit}`
