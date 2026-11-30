@@ -17,7 +17,9 @@ import (
 	"github.com/riyanhossain/clientoutreach/internal/actionlog"
 	"github.com/riyanhossain/clientoutreach/internal/approval"
 	"github.com/riyanhossain/clientoutreach/internal/campaign"
+	"github.com/riyanhossain/clientoutreach/internal/channel"
 	"github.com/riyanhossain/clientoutreach/internal/channel/email"
+	"github.com/riyanhossain/clientoutreach/internal/channel/postiz"
 	"github.com/riyanhossain/clientoutreach/internal/clock"
 	"github.com/riyanhossain/clientoutreach/internal/config"
 	"github.com/riyanhossain/clientoutreach/internal/drafting"
@@ -194,6 +196,15 @@ func build(ctx context.Context, cfg config.Config, o Options) (a *App, err error
 	overtureReader := overture.NewReader(&http.Client{Timeout: 2 * time.Minute}, o.OvertureCatalogURL)
 	a.jobs.Register("source.overture.fetch", overture.New(overtureReader, a.leads, a.jobs, c).HandleFetch)
 	postStore := posts.New(db, a.settings, a.log, c)
+	// Each network publishes through this bot's own Postiz workspace (R5-6).
+	var publishers map[string]channel.Publisher
+	if cfg.PostizAPI != "" {
+		postizClient := &http.Client{Timeout: time.Minute}
+		publishers = map[string]channel.Publisher{}
+		for _, n := range settings.SocialNetworks() {
+			publishers[n] = postiz.New(cfg.PostizAPI, sec, n, postizClient, c)
+		}
+	}
 	a.web = web.New(web.Deps{DB: db, Settings: a.settings, Log: a.log, Jobs: a.jobs, Clock: c,
 		Leads: a.leads, Guard: guard, Approvals: approvals, Notifier: a.notify, Messages: messages,
 		Campaigns: campaigns, OSM: osmSource, Email: emailChannel,
@@ -204,7 +215,8 @@ func build(ctx context.Context, cfg config.Config, o Options) (a *App, err error
 		Model:    a.llm,
 		OwnerKey: os.Getenv("OUTREACH_OWNER_KEY"),
 		Pool:     mailboxes, Sequences: sequences,
-		Strategy: strategies,
-		Posts:    postStore})
+		Strategy:  strategies,
+		Posts:     postStore,
+		PostizAPI: cfg.PostizAPI, Publishers: publishers})
 	return a, nil
 }

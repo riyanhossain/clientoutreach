@@ -26,6 +26,7 @@ type connectionsInput struct {
 	serverTest             *testResult
 	domain, testTo         string // the domain just acted on, and the test's address as typed
 	domainResult           *testResult
+	publishing             *publishingInput // the Publishing panel's form, when it was posted
 }
 
 // connectionsView is the Connections screen.
@@ -43,6 +44,7 @@ type connectionsView struct {
 	Server            settings.MailServer
 	ServerTest        *testResult
 	Domains           []domainPanel
+	Publishing        publishingPanel
 }
 
 func (s *Server) connectionsPage(w http.ResponseWriter, r *http.Request) {
@@ -160,6 +162,10 @@ func (s *Server) renderConnections(w http.ResponseWriter, r *http.Request, in co
 		return
 	}
 	if err := s.fillPreflight(ctx, &v, now, in); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if err := s.fillPublishing(ctx, &v, now, in.publishing); err != nil {
 		s.fail(w, r, err)
 		return
 	}
