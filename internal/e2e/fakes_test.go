@@ -132,7 +132,7 @@ const (
 {"step_no":1,"subject":"Your site on phones","body":"Your home page has no mobile layout, so visitors on a phone have to pinch and zoom to read it. I build fast, mobile-friendly websites for small businesses. Would a short call next week be useful?"},
 {"step_no":2,"subject":"A quick follow-up","body":"Following up on my note about your site on phones. A layout that fits the screen keeps visitors reading. I am happy to share what I would change first."},
 {"step_no":3,"subject":"Closing the loop","body":"I will leave it here. If a mobile-friendly site becomes a priority, just reply and we can talk."}
-],"missing_facts":[]}`
+],"built_on":"not_mobile","missing_facts":[]}`
 	interestedReply = `{"class": "interested", "summary": "Wants a call next week."}`
 	replyDraft      = `{"body": "Thanks for getting back to me. Tuesday works well; I will keep it to twenty minutes.", "missing_facts": []}`
 )
