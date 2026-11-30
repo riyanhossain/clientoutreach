@@ -1,6 +1,7 @@
 package posts_test
 
 import (
+	"slices"
 	"testing"
 	"time"
 
@@ -158,12 +159,6 @@ func TestTargetTransitionsAndWrongStateErrors(t *testing.T) {
 		t.Errorf("failed target = %+v, want failed/postiz failed", gotTargets[1])
 	}
 
-	// A draft post's target cannot be handed over (invariant R5-1).
-	_, draftTargets := e.insertOne(t, week, draftPost("Still unapproved.", baseTime, "bluesky"))
-	if err := e.posts.MarkHandedOver(t.Context(), draftTargets[0].ID, "ext-nope"); err == nil {
-		t.Error("MarkHandedOver on draft post succeeded, want error")
-	}
-
 	// MarkPublished strips non-http(s) links.
 	pSafe, safeTargets := e.insertOne(t, week, draftPost("Unsafe link test.", baseTime, "bluesky"))
 	if err := e.posts.Approve(t.Context(), pSafe.ID); err != nil {
@@ -293,5 +288,100 @@ func TestExpireWeeksCancelsWhatIsLeft(t *testing.T) {
 	}
 	if n2 != 0 {
 		t.Errorf("second ExpireWeeks = %d, want 0", n2)
+	}
+}
+
+func TestHandOffRecordedAfterMidFlightEdit(t *testing.T) {
+	r := newRunEnv(t)
+	id := r.approved(t, "The text that goes out.", baseTime.Add(-time.Hour), "bluesky")
+	// The owner edits the post back to a draft while Postiz is taking it.
+	r.pubs["bluesky"] = beforePublish{Publisher: r.pubs["bluesky"], fn: func() {
+		if err := r.posts.Edit(t.Context(), id, "The owner's edited text."); err != nil {
+			t.Errorf("Edit: %v", err)
+		}
+	}}
+
+	r.tick(t)
+
+	tg := r.target(t, id, "bluesky")
+	if tg.Status != "handed_over" || tg.ExternalID == "" {
+		t.Errorf("target = %s with external id %q, want handed_over with an external id", tg.Status, tg.ExternalID)
+	}
+	p, _, err := r.posts.Get(t.Context(), id)
+	if err != nil {
+		t.Fatalf("Get: %v", err)
+	}
+	if p.Status != "draft" || p.Body != "The owner's edited text." {
+		t.Errorf("post = %s %q, want the owner's edited draft", p.Status, p.Body)
+	}
+
+	// Even approved again, the edited text never goes out.
+	if err := r.posts.Approve(t.Context(), id); err != nil {
+		t.Fatalf("Approve: %v", err)
+	}
+	r.tick(t)
+
+	want := []string{"bluesky: The text that goes out."}
+	if got := r.created(); !slices.Equal(got, want) {
+		t.Errorf("handed over = %q, want only %q", got, want)
+	}
+}
+
+func TestOnlyAWaitingTargetIsMarkedHandedOver(t *testing.T) {
+	e := newEnv(t)
+	week := "2026-12-07"
+	newTarget := func(approve bool) (int64, int64) {
+		t.Helper()
+		p, targets := e.insertOne(t, week, draftPost("A post.", baseTime, "bluesky"))
+		if approve {
+			if err := e.posts.Approve(t.Context(), p.ID); err != nil {
+				t.Fatalf("Approve: %v", err)
+			}
+		}
+		return p.ID, targets[0].ID
+	}
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	cases := []struct {
+		name  string
+		setup func() int64
+		ok    bool
+	}{
+		{"waiting of an approved post", func() int64 { _, id := newTarget(true); return id }, true},
+		{"waiting of a draft post", func() int64 { _, id := newTarget(false); return id }, true},
+		{"handed over", func() int64 {
+			_, id := newTarget(true)
+			must(e.posts.MarkHandedOver(t.Context(), id, "ext-1"))
+			return id
+		}, false},
+		{"published", func() int64 {
+			_, id := newTarget(true)
+			must(e.posts.MarkHandedOver(t.Context(), id, "ext-1"))
+			must(e.posts.MarkPublished(t.Context(), id, "https://bsky.app/profile/example/post/1", baseTime))
+			return id
+		}, false},
+		{"failed", func() int64 {
+			_, id := newTarget(true)
+			must(e.posts.MarkFailed(t.Context(), id, "refused"))
+			return id
+		}, false},
+		{"cancelled", func() int64 {
+			postID, id := newTarget(false)
+			must(e.posts.Reject(t.Context(), postID, "not this week"))
+			return id
+		}, false},
+	}
+	for _, c := range cases {
+		id := c.setup()
+		t.Run(c.name, func(t *testing.T) {
+			err := e.posts.MarkHandedOver(t.Context(), id, "ext-new")
+			if (err == nil) != c.ok {
+				t.Errorf("MarkHandedOver err = %v, want ok = %v", err, c.ok)
+			}
+		})
 	}
 }
