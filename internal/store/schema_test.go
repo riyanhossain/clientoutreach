@@ -13,8 +13,8 @@ import (
 	"github.com/riyanhossain/clientoutreach/internal/store/storetest"
 )
 
-// architectureColumns is architecture §4 and architecture-fleet §13.1, column
-// for column and in order. A " NULL" suffix marks a nullable column, as §4
+// architectureColumns is architecture §4 and architecture-fleet §13.1 and
+// §14.1, column for column and in order. A " NULL" suffix marks a nullable column, as §4
 // does; every other column is NOT NULL.
 var architectureColumns = map[string][]string{
 	"settings":          {"key", "value_json", "updated_at"},
@@ -28,7 +28,7 @@ var architectureColumns = map[string][]string{
 	"leads":             {"id", "kind", "name", "website", "domain", "country", "city", "segment", "stage", "score NULL", "score_reason", "source", "source_ref", "created_at", "updated_at"},
 	"lead_identities":   {"id", "lead_id", "channel", "kind", "value", "normalized", "published"},
 	"site_checks":       {"id", "lead_id", "checked_at", "final_url", "status", "load_ms", "findings_json", "emails_json"},
-	"campaigns":         {"id", "name", "segment", "source", "source_config_json", "channel", "countries_json", "daily_cap", "min_score", "status", "created_at", "trust", "trust_since_at NULL"},
+	"campaigns":         {"id", "name", "segment", "source", "source_config_json", "channel", "countries_json", "daily_cap", "min_score", "status", "created_at", "trust", "trust_since_at NULL", "strategy_id NULL"},
 	"campaign_steps":    {"id", "campaign_id", "step_no", "offset_days", "brief"},
 	"variants":          {"id", "campaign_id", "name", "brief", "active"},
 	"enrollments":       {"id", "lead_id", "campaign_id", "variant_id", "status", "stop_reason", "created_at", "updated_at"},
@@ -44,6 +44,10 @@ var architectureColumns = map[string][]string{
 	"mailboxes":      {"id", "way", "address", "login", "imap_addr", "smtp_addr", "domain", "cap_per_day", "status", "pause_reason", "paused_at NULL", "resumed_at NULL", "ramp_started_at NULL", "inbox_cursor_at NULL", "created_at"},
 	"mailbox_events": {"id", "mailbox_id", "kind", "message_id", "names_server", "at"},
 	"mail_domains":   {"domain", "dkim_selector", "checked_at NULL", "dns_ok", "result_json", "test_sent_at NULL", "test_passed_at NULL"},
+
+	// architecture-fleet §14.1, migration 0003.
+	"strategies": {"id", "version", "status", "origin", "based_on NULL", "dictated_text", "sections_json", "missing_json", "fail_reason", "created_at", "decided_at NULL"},
+	"evidence":   {"id", "lead_id", "quote", "page_url", "bears_on", "found_at"},
 
 	// Not in §4: the migration runner's own table, from the CO-002 task spec.
 	"schema_migrations": {"version", "applied_at"},
@@ -152,6 +156,9 @@ func TestForeignKeysMatchArchitecture(t *testing.T) {
 		"approval_messages": {"item_id -> approval_items.id", "message_id -> messages.id"},
 		"send_ledger":       {"mailbox_id -> mailboxes.id", "message_id -> messages.id"},
 		"mailbox_events":    {"mailbox_id -> mailboxes.id", "message_id -> messages.id"},
+		"campaigns":         {"strategy_id -> strategies.id"},
+		"strategies":        {"based_on -> strategies.id"},
+		"evidence":          {"lead_id -> leads.id"},
 	}
 	got := schemaList(t, storetest.New(t), `
 		SELECT m.name, f."from" || ' -> ' || f."table" || '.' || f."to"
@@ -180,6 +187,8 @@ func TestIndexesMatchArchitecture(t *testing.T) {
 		"send_ledger":     {"UNIQUE message_id", "mailbox_id,intent_at"},
 		"mailboxes":       {"UNIQUE address"},
 		"mailbox_events":  {"UNIQUE kind,message_id"},
+		"strategies":      {"UNIQUE status", "UNIQUE version"}, // status: partial, approved rows only
+		"evidence":        {"UNIQUE lead_id,page_url,quote"},
 	}
 	// Primary keys are left out: their indexes come with the PRIMARY KEY.
 	got := schemaList(t, storetest.New(t), `
@@ -271,8 +280,8 @@ func TestMigration0002AddsPoolTables(t *testing.T) {
 		`SELECT group_concat(version, ' ' ORDER BY version) FROM schema_migrations`).Scan(&versions); err != nil {
 		t.Fatalf("reading schema_migrations: %v", err)
 	}
-	if versions != "1 2" {
-		t.Errorf("applied migrations = %q, want \"1 2\"", versions)
+	if !strings.HasPrefix(versions, "1 2") {
+		t.Errorf("applied migrations = %q, want them to start \"1 2\"", versions)
 	}
 	for table, want := range map[string]int{"mailboxes": 0, "mailbox_events": 0, "mail_domains": 0,
 		"leads": 1, "campaigns": 1, "messages": 1, "send_ledger": 1} {

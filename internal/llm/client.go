@@ -13,7 +13,7 @@ import (
 )
 
 // Task is the kind of work a call does. The owner picks a model per task:
-// "score", "classify", "extract", "draft", "reply" or "review".
+// "score", "classify", "extract", "draft", "reply", "review" or "plan".
 type Task string
 
 // Request is one model call. System and User are never stored, because they
