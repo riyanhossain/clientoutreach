@@ -169,6 +169,7 @@ Five failure modes the PRD implies but does not spell out. Each is pinned by a t
 | CO-098 | The bot's Postiz key and networks on the Connections screen | R5 | 31 | D4 | 091, 092, 093 |
 | CO-099 | The weekly batch: planning and drafting posts | R5 | 32 | D3 | 095 |
 | CO-106 | The unresolved-send alert handles posts (micro-task, from CO-096) | R5 | 31 | D3 | 096 |
+| CO-107 | A hand-off is recorded even when the owner edited the post mid-flight (micro-task, from CO-100) | R5 | 33 | D3 | 100 |
 | CO-100 | Posts go out through the guard | R5 | 32 | D4 | 092, 095, 096, 098, 106 |
 | CO-101 | Postiz reports back: outcomes and stopped networks | R5 | 32 | D3 | 092, 095, 098 |
 | CO-102 | The fleet turns publishing on and off and sets up networks | R5 | 32 | D3 | 094, 097 |
