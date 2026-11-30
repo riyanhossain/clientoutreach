@@ -10,7 +10,7 @@ difficulty: D4
 profile: claude-xhigh
 reviewers: []
 depends_on: [CO-064]
-owns: [internal/store/migrations/0003_strategy_evidence.sql, internal/store/schema_test.go, internal/actionlog/types*.go, internal/evidence/store*.go, internal/campaign/campaign.go, internal/campaign/campaign_test.go, internal/campaign/sourceconfig*.go, internal/llm/client.go, internal/web/settings.go, internal/web/settings_test.go, internal/web/costs.go]
+owns: [internal/store/migrations/0003_strategy_evidence.sql, internal/store/schema_test.go, internal/store/strategy_evidence_test.go, internal/actionlog/types*.go, internal/evidence/store*.go, internal/campaign/campaign.go, internal/campaign/campaign_test.go, internal/campaign/sourceconfig*.go, internal/llm/client.go, internal/web/settings.go, internal/web/settings_test.go, internal/web/costs.go]
 ---
 
 ## Context
@@ -44,7 +44,7 @@ R4's one migration and the names every other R4 task builds on: the strategist (
 - **Produces:** the two tables and the new column, `Campaign.StrategyID`, `campaign.SourceConfig`, `campaign.EvidenceSiteCheck`, `campaign.EvidenceQuotes`, source `web`, `evidence.Quote`, `evidence.Add`, `evidence.ForLead`, the nine action types, and the `plan` task.
 
 ## Constraints
-- Additive only: every existing test passes unchanged, and no merged migration is edited.
+- Additive only: every existing test passes unchanged, and no merged migration is edited. One exception (PM, 2026-11-30): `TestMigration0002AddsPoolTables` checks that the applied versions start with "1 2" instead of equalling them, since any later migration breaks an exact match.
 - Only this task touches a migration while it's open (tasks README, rule 3).
 - `campaign.go` is 378 lines and must stay under 400: put the new config code in `sourceconfig.go`.
 - Names only: no job, prompt or screen uses them yet. `campaign/jobs.go` keeps its private config type until CO-079 replaces it.
