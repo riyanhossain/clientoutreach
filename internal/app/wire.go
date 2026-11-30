@@ -209,6 +209,11 @@ func build(ctx context.Context, cfg config.Config, o Options) (a *App, err error
 	postPlanner := posts.NewPlanner(postStore, a.llm, a.settings, a.notify, a.log, c)
 	a.jobs.Register("posts.plan", func(ctx context.Context, _ json.RawMessage) error { return postPlanner.Plan(ctx) })
 	a.jobs.Schedule("posts.plan", "posts.plan", 24*time.Hour)
+	if len(publishers) > 0 {
+		postChecker := posts.NewChecker(postStore, guard, publishers, a.settings, a.notify, c)
+		a.jobs.Register("posts.check", func(ctx context.Context, _ json.RawMessage) error { return postChecker.Check(ctx) })
+		a.jobs.Schedule("posts.check", "posts.check", 15*time.Minute)
+	}
 	a.web = web.New(web.Deps{DB: db, Settings: a.settings, Log: a.log, Jobs: a.jobs, Clock: c,
 		Leads: a.leads, Guard: guard, Approvals: approvals, Notifier: a.notify, Messages: messages,
 		Campaigns: campaigns, OSM: osmSource, Email: emailChannel,
