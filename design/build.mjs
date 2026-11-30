@@ -97,6 +97,8 @@ const ICONS = {
   plus: '<path d="M8 3.5v9M3.5 8h9"/>',
   brief: '<rect x="3" y="2" width="10" height="12" rx="1.5"/><path d="M5.5 5.5h5M5.5 8h5M5.5 10.5h3"/>',
   strategy: '<circle cx="4.5" cy="4.5" r="1.8"/><circle cx="11.5" cy="11.5" r="1.8"/><path d="M6.3 4.5h3.2a2 2 0 0 1 2 2v3.2"/>',
+  posts: '<path d="M3 3.5h10a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H6.5L3 14V4.5a1 1 0 0 1 1-1z"/><path d="M5.5 6.3h5M5.5 8.7h3.5"/>',
+  publishing: '<circle cx="4.5" cy="8" r="1.8"/><circle cx="11.5" cy="4.5" r="1.8"/><circle cx="11.5" cy="11.5" r="1.8"/><path d="M6.2 7.2l3.6-1.9M6.2 8.8l3.6 1.9"/>',
 };
 const icon = (name, size = 16) =>
   `<svg width="${size}" height="${size}" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name]}</svg>`;
@@ -138,9 +140,18 @@ const table = (head, rows, { foot = '' } = {}) =>
     .map((r) => `<tr class="${r.cls ?? ''}">${r.cells.map((c, i) => `<td class="${head[i].cls ?? ''} ${i === 0 ? 'id' : ''}">${c}</td>`).join('')}</tr>`)
     .join('')}${foot}</tbody></table>`;
 
+const POSTS_PER_WEEK = 5;
 const NAV = [
   ['overview', 'Overview', 'overview.html'],
   ['approvals', 'Approvals', 'approvals.html', waiting],
+  ['inbox', 'Inbox', 'inbox.html', approvals.replies],
+  ['leads', 'Leads', 'leads.html'],
+  ['campaigns', 'Campaigns', 'campaign.html'],
+];
+const NAV_R5 = [
+  ['overview', 'Overview', 'overview.html'],
+  ['approvals', 'Approvals', 'approvals.html', waiting],
+  ['posts', 'Posts', 'posts.html', POSTS_PER_WEEK],
   ['inbox', 'Inbox', 'inbox.html', approvals.replies],
   ['leads', 'Leads', 'leads.html'],
   ['campaigns', 'Campaigns', 'campaign.html'],
@@ -154,6 +165,17 @@ const botSide = (current) => `
     <p class="scope small muted">${esc(BOT_NAME)}</p>
     <nav class="nav" aria-label="Fleet" style="margin-bottom:12px">${navLink(current)(['fleet', 'All bots', 'fleet.html'])}</nav>
     <nav class="nav" aria-label="Main">${NAV.map(navLink(current)).join('')}</nav>
+    <p class="nav-label">The bot</p>
+    <nav class="nav" aria-label="The bot">${NAV_BOT_R4.map(navLink(current)).join('')}</nav>
+    <div class="side-foot">
+      <nav class="nav" aria-label="Settings">${navLink(current)(['settings', 'Settings', 'settings.html'])}</nav>
+      <p class="status-row small muted"><span class="dot"></span>Running since 08:02</p>
+    </div>`;
+const botSideR5 = (current) => `
+    <a class="brand" href="fleet.html">${mark()}<b>Outreach</b></a>
+    <p class="scope small muted">${esc(BOT_NAME)}</p>
+    <nav class="nav" aria-label="Fleet" style="margin-bottom:12px">${navLink(current)(['fleet', 'All bots', 'fleet.html'])}</nav>
+    <nav class="nav" aria-label="Main">${NAV_R5.map(navLink(current)).join('')}</nav>
     <p class="nav-label">The bot</p>
     <nav class="nav" aria-label="The bot">${NAV_BOT_R4.map(navLink(current)).join('')}</nav>
     <div class="side-foot">
@@ -357,10 +379,13 @@ function approvalsBody(selected) {
     ['Barton Creek Roofing', 'Spot check: first email already sent', '09:14', pill('Spot check'), 'approvals-spot-check.html'],
   ];
   assert.equal(queue.length, waiting + spotChecks);
+  const postsCard = selected === 'approvals.html'
+    ? `<section class="card" style="margin-bottom:12px"><div class="card-b" style="display:flex;align-items:center;justify-content:space-between;gap:16px;padding-block:12px;flex-wrap:wrap"><div><b style="font-weight:500">${POSTS_PER_WEEK} posts for the week of 7 Dec are waiting</b><p class="small muted" style="margin-top:2px">Weekly social posts are reviewed together on Posts and never go out automatically.</p></div><a class="btn outline sm" href="posts.html">Open Posts</a></div></section>\n`
+    : '';
   return `
 ${titleRow('Approvals', `<b>${waiting} items to decide, and ${spotChecks} spot check to look at.</b> The oldest has waited 3 h 10 m.`)}
 <div class="scope-row">${seg([`All ${waiting + spotChecks}`, `Sequences ${approvals.sequences}`, `Replies ${approvals.replies}`, `Spot checks ${spotChecks}`], `All ${waiting + spotChecks}`)}<span class="stamp">Only a trusted campaign sends without waiting. Replies always wait for you.</span></div>
-<!-- 1136 = 360 + 12 + 764 -->
+${postsCard}<!-- 1136 = 360 + 12 + 764 -->
 <div class="panes">
   <nav class="card queue" aria-label="Waiting for a decision">${queue
     .map(([name, line, at, tag, href]) => `<a href="${href ?? '#'}" ${href === selected ? 'aria-current="true"' : ''}><span class="l1"><b>${esc(name)}</b>${tag ?? ''}<span class="when num">${at}</span></span><span class="l2">${esc(line)}</span></a>`)
@@ -568,18 +593,59 @@ function rampChart() {
   const labels = [[0, '20 Nov'], [7, '27 Nov'], [13, 'Today'], [20, '10 Dec']].map(([d, t]) => `<text x="${x(d)}" y="${H - 8}" text-anchor="middle" style="fill:${d === TODAY_IDX ? 'var(--text)' : 'var(--faint)'};font-size:12px">${t}</text>`).join('');
   return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="First contacts sent per day against the daily cap">${grid}${bars}<path d="${capLine}" style="fill:none;stroke:var(--text);stroke-width:1.5;stroke-dasharray:4 3"/><text x="${x(20)}" y="${y(19) - 10}" text-anchor="end" style="fill:var(--text);font-size:12px">Cap reaches 20 on 11 Dec</text>${labels}</svg>`;
 }
+// Social networks and channel stop reasons (architecture-fleet §15.4).
+const SOCIAL_CAPS = { bluesky: 2, mastodon: 2, linkedin: 1 };
+const CHANNEL_STOP_REASONS = {
+  reconnect_needed: ['Account needs signing in again', 'Sign in to the network again in the publisher, then press Resume.'],
+  publish_refused: ['The publisher refused a post', 'The publisher rejected the hand-off before sending it. Check the account in the publisher, then press Resume.'],
+  publish_failed: ['A post failed on the network', 'The network rejected a post or left it pending for more than 24 hours. Check the reason on Posts, then press Resume.'],
+};
+const CHANNEL_NETWORKS = [
+  { network: 'bluesky', label: 'Bluesky', account: '@northlane.example', status: 'ok', sentToday: 2, cap: SOCIAL_CAPS.bluesky, note: 'Last post handed over today at 11:35', stopCode: '' },
+  { network: 'mastodon', label: 'Mastodon', account: '@northlane@social.northlane.example', status: 'stopped', sentToday: 1, cap: SOCIAL_CAPS.mastodon, note: 'Sign in to Mastodon again in the publisher', stopCode: 'reconnect_needed' },
+  { network: 'linkedin', label: 'LinkedIn', account: 'Sam Rivera (@sam.example)', status: 'stopped', sentToday: 0, cap: SOCIAL_CAPS.linkedin, note: 'A post failed on LinkedIn: Advertising API access is not yet approved', stopCode: 'publish_failed' },
+];
+assert.deepEqual(
+  new Set([...CHANNEL_NETWORKS.filter((c) => c.stopCode).map((c) => c.stopCode), 'publish_refused']),
+  new Set(Object.keys(CHANNEL_STOP_REASONS)),
+);
+const BOT1_POSTS_TODAY = sum(CHANNEL_NETWORKS, 'sentToday');
+assert.equal(BOT1_POSTS_TODAY, 3);
+
 function channelsBody() {
   const days = ['20', '21', '22', '23', '24', '25', '26', '27', '28', '29', '30', '1', '2', '3'];
   const bounces = [0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0];
   const stops = [0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0];
   assert.equal(stops.reduce((a, b) => a + b, 0), replyClasses[4][1]);
   const cell = (v) => `<td class="num" style="padding:0 6px;height:36px">${v ? v : '<span class="muted">0</span>'}</td>`;
-  const later = [['LinkedIn', 'Release 2'], ['X', 'Release 2'], ['Reddit', 'Release 3'], ['Facebook', 'Release 3'], ['Instagram', 'Release 3']];
+  const later = [['LinkedIn comments and messages', 'Release 6'], ['Shared browser sign-in', 'Release 6']];
+  const netRows = CHANNEL_NETWORKS.map((c) => ({
+    cells: [
+      `${esc(c.label)}<span class="two">${esc(c.account)}</span><span class="m-sub">${c.sentToday} of ${c.cap} today · ${esc(c.note)}</span>`,
+      `${c.status === 'ok' ? pill('Working', 'pos') : pill('Stopped', 'neg')}<span class="two" style="white-space:normal">${esc(c.note)}</span>`,
+      `${c.sentToday} <span class="muted">of ${c.cap}</span><span class="two">daily cap ${c.cap}</span>`,
+      c.status === 'stopped' ? '<button class="btn outline sm">Resume</button>' : '<span class="muted">–</span>',
+    ],
+  }));
+  const stopGuide = `<div class="rows" style="border-top:1px solid var(--rule);background:var(--raised)">
+    ${Object.values(CHANNEL_STOP_REASONS).map(([title, desc]) => `<div style="padding-block:8px"><span><span class="small" style="font-weight:500">${esc(title)}:</span> <span class="small muted">${esc(desc)}</span></span></div>`).join('')}
+  </div>`;
   return `
-${titleRow('Channels', `<b>Email is working.</b> ${sentToday} of ${capToday} first contacts sent today, the last at 11:31.`, '<button class="btn outline">Test connection</button>')}
-<div class="notice" style="margin:20px 0 12px"><span><b style="font-weight:500">1 send may or may not have gone out.</b> Step 1 to Pinecrest Plumbing lost its connection at 10:47. Check your Sent folder, then say which.</span><span style="display:flex;gap:8px;flex:none"><button class="btn outline sm">It was sent</button><button class="btn outline sm">It was not sent</button></span></div>
+${titleRow('Channels', `<b>Email and Bluesky are working; Mastodon and LinkedIn are stopped.</b> ${sentToday} of ${capToday} first contacts and ${BOT1_POSTS_TODAY} social posts went out today.`, '<button class="btn outline">Test email connection</button>')}
+<div class="notice" style="margin:20px 0 12px;align-items:flex-start;flex-direction:column;gap:8px">
+  <div><b style="font-weight:500">2 sends may or may not have gone out.</b> Check your Sent folder or the social network first, then say which. The bot never retries these on its own.</div>
+  <div class="rows" style="width:100%;margin:0;border-top:1px solid var(--pill-warning-line)">
+    <div style="padding:10px 0 6px;border-top:0;flex-wrap:wrap"><span><b style="font-weight:500">Email</b> · Step 1 to Pinecrest Plumbing, "Your booking page on phones", lost its connection at 10:47</span><span class="end" style="display:flex;gap:8px;flex:none"><button class="btn outline sm">It was sent</button><button class="btn outline sm">It was not sent</button></span></div>
+    <div style="padding:10px 0 2px;border-top:1px solid var(--pill-warning-line);flex-wrap:wrap"><span><b style="font-weight:500">Mastodon post</b> · "Most clinic websites lose phone visitors on the booking step…", connection to the publisher dropped at 11:12<span class="small" style="display:block;opacity:0.85">"It went out" marks the post handed over so the bot checks for its link; "It did not" puts it back in line to publish.</span></span><span class="end" style="display:flex;gap:8px;flex:none"><button class="btn outline sm">It went out</button><button class="btn outline sm">It did not</button></span></div>
+  </div>
+</div>
 <div class="cols" style="grid-template-columns:minmax(0,1fr) 384px">
   <div class="stack">
+    ${card(
+      'Social publishing',
+      `${table([{ t: 'Network' }, { t: 'State and stop reason' }, { t: 'Today\'s posts', cls: 'num opt' }, { t: '', cls: 'num' }], netRows)}${stopGuide}`,
+      { flush: true, right: '<a class="btn text sm" href="connections.html">Choose networks</a>' },
+    )}
     ${card('First contacts a day during ramp-up', rampChart(), { right: `<div class="legend"><span><svg width="10" height="10"><rect width="10" height="10" style="fill:var(--data)"/></svg>Sent</span><span><svg width="16" height="10"><path d="M0 5h16" style="stroke:var(--text);stroke-width:1.5;stroke-dasharray:4 3"/></svg>Daily cap</span></div>` })}
     ${card(
       'Bounces and stop requests, last 14 days',
@@ -593,7 +659,7 @@ ${titleRow('Channels', `<b>Email is working.</b> ${sentToday} of ${capToday} fir
     ${card(
       'Email',
       `<dl class="kv" style="grid-template-columns:132px minmax(0,1fr)"><dt>Status</dt><dd>${pill('Working', 'pos')}</dd><dt>Sends from</dt><dd>${OWNER.alias}</dd><dt>Last send</dt><dd class="num">Today 11:31</dd><dt>Mailbox read</dt><dd class="num">Today 11:40</dd><dt>Today's cap</dt><dd class="num">${capToday} <span class="muted">ramp day 14 of 21</span></dd><dt>Working hours</dt><dd class="num">09:00 to 17:00, Mon to Fri</dd></dl>
-       <p class="small muted" style="margin-top:14px">The password lives in secrets.env on this Mac. It is never shown here.</p>`,
+       <p class="small muted" style="margin-top:14px">Passwords are kept in this bot's own store and are never shown.</p>`,
     )}
     ${card('Coming later', `<div class="rows">${later.map(([name, rel]) => `<div><span class="muted">${name}</span><span class="end small muted">${rel}</span></div>`).join('')}</div>`, { flush: true })}
   </div>
@@ -747,12 +813,33 @@ const FLEET_BOTS = [
 for (const b of FLEET_BOTS) assert.equal(b.state === 'Planning', !b.approvedStrategy, b.name);
 assert.equal(FLEET_BOTS[3].needs, FLEET_BOTS[3].waitingStrategies);
 
+const FLEET_BOTS_R5 = [
+  { ...FLEET_BOTS[0], postsToday: BOT1_POSTS_TODAY, postsWaiting: POSTS_PER_WEEK, needs: waiting + POSTS_PER_WEEK },
+  { ...FLEET_BOTS[1], postsToday: 0, postsWaiting: 0 },
+  { ...FLEET_BOTS[2], postsToday: 2, postsWaiting: 0 },
+  { ...FLEET_BOTS[3], postsToday: 0, postsWaiting: 0 },
+];
+
 const fleetSide = (current, bots = BOTS) => {
   const needsTotal = sum(bots, 'needs');
   return `
     <a class="brand" href="fleet.html">${mark()}<b>Outreach</b></a>
     <p class="scope small muted">${esc(OWNER.name)}'s bots</p>
     <nav class="nav" aria-label="Fleet">${[['fleet', 'Fleet', 'fleet.html'], ['approvals', 'Needs you', '#', bots.length ? needsTotal : 0], ['resources', 'Resources', '#']].map(navLink(current)).join('')}</nav>
+    <p class="nav-label">Bots, ${bots.length} of ${MAX_BOTS}</p>
+    <nav class="nav" aria-label="Bots">${bots.map((b) => `<a href="${b.href}" ${current === b.slug ? 'aria-current="page"' : ''}><span class="dot ${b.state === 'Running' ? '' : 'idle'}" style="margin:0 5px"></span><span class="clip">${esc(b.name)}</span>${b.needs ? `<span class="count">${b.needs}</span>` : ''}</a>`).join('')}<a href="fleet-new-bot.html" ${current === 'new' ? 'aria-current="page"' : ''}>${icon('plus')}<span>Add a bot</span></a></nav>
+    <div class="side-foot">
+      <nav class="nav" aria-label="Settings">${navLink(current)(['settings', 'Fleet settings', '#'])}</nav>
+      <p class="status-row small muted"><span class="dot ${bots.length ? '' : 'idle'}"></span>${bots.length ? `${bots.filter((b) => b.state === 'Running').length} of ${bots.length} bots running` : 'No bots yet'}</p>
+    </div>`;
+};
+
+const fleetSideR5 = (current, bots = FLEET_BOTS_R5) => {
+  const needsTotal = sum(bots, 'needs');
+  return `
+    <a class="brand" href="fleet.html">${mark()}<b>Outreach</b></a>
+    <p class="scope small muted">${esc(OWNER.name)}'s bots</p>
+    <nav class="nav" aria-label="Fleet">${[['fleet', 'Fleet', 'fleet.html'], ['approvals', 'Needs you', '#', bots.length ? needsTotal : 0], ['publishing', 'Publishing', 'fleet-publishing.html'], ['resources', 'Resources', '#']].map(navLink(current)).join('')}</nav>
     <p class="nav-label">Bots, ${bots.length} of ${MAX_BOTS}</p>
     <nav class="nav" aria-label="Bots">${bots.map((b) => `<a href="${b.href}" ${current === b.slug ? 'aria-current="page"' : ''}><span class="dot ${b.state === 'Running' ? '' : 'idle'}" style="margin:0 5px"></span><span class="clip">${esc(b.name)}</span>${b.needs ? `<span class="count">${b.needs}</span>` : ''}</a>`).join('')}<a href="fleet-new-bot.html" ${current === 'new' ? 'aria-current="page"' : ''}>${icon('plus')}<span>Add a bot</span></a></nav>
     <div class="side-foot">
@@ -774,23 +861,18 @@ function memChart(nowMem = stackMem) {
   return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Memory used by all containers over 24 hours">${grid}${note}<path d="${line}" style="fill:none;stroke:var(--data);stroke-width:2"/>${labels}</svg>`;
 }
 
-function fleetBody() {
-  const bots = FLEET_BOTS;
-  const fNeeds = sum(bots, 'needs');
-  const fSent = sum(bots, 'sent');
-  const fCap = sum(bots, 'cap');
-  const fCents = sum(bots, 'cents');
-  const fBudget = sum(bots, 'budget');
-  const fTokIn = sum(bots, 'tokIn');
-  const fTokOut = sum(bots, 'tokOut');
-  const fMem = sum(bots, 'mem') + FLEET_SVC.mem;
-  const fCpu = Math.round((sum(bots, 'cpu') + FLEET_SVC.cpu) * 10) / 10;
-  const short = bots.find((b) => b.ready !== null && b.ready < b.capTomorrow);
-  const rows = bots.map((b) => ({
+function fleetRowR5(b) {
+  const dash = '<span class="muted">–</span>';
+  const head = `<a href="${b.href}">${esc(b.name)}</a> ${pill(b.state, STATE_PILL[b.state])}<span class="two">${b.goal}${b.state === 'Planning' ? ', no approved strategy yet' : ''}</span><span class="m-sub">${b.state === 'Stopped' ? 'Stopped' : `${b.cap ? `${b.sent} of ${b.cap} sent` : 'Not sending yet'}${b.postsToday ? `, ${b.postsToday} posts` : ''}, ${money(b.cents)} today`}</span>`;
+  if (b.state === 'Stopped') {
+    return { cells: [head, dash, dash, dash, dash, dash, dash, dash, dash, dash] };
+  }
+  return {
     cells: [
-      `<a href="${b.href}">${esc(b.name)}</a> ${pill(b.state, STATE_PILL[b.state])}<span class="two">${b.goal}${b.state === 'Planning' ? ', no approved strategy yet' : ''}</span><span class="m-sub">${b.cap ? `${b.sent} of ${b.cap} sent` : 'Not sending yet'}, ${money(b.cents)} today</span>`,
-      b.cap ? `${b.sent} <span class="muted">of ${b.cap}</span>${miniTrack(b.sent, b.cap)}` : '<span class="muted">–</span>',
-      b.ready === null ? '<span class="muted">–</span>' : `${b.ready}${b.ready < b.capTomorrow ? ` ${pill('Short', 'warn')}` : ''}<span class="two">${b.capTomorrow} can go tomorrow</span>`,
+      head,
+      b.cap ? `${b.sent} <span class="muted">of ${b.cap}</span>${miniTrack(b.sent, b.cap)}` : dash,
+      b.postsToday ? `${b.postsToday}` : '<span class="muted">0</span>',
+      b.ready === null ? dash : `${b.ready}${b.ready < b.capTomorrow ? ` ${pill('Short', 'warn')}` : ''}<span class="two">${b.capTomorrow} can go tomorrow</span>`,
       b.replies,
       b.needs ? `<b style="font-weight:500">${b.needs}</b>` : '<span class="muted">0</span>',
       b.tokIn ? `${kTok(b.tokIn + b.tokOut)}<span class="two">${kTok(b.tokIn)} in, ${kTok(b.tokOut)} out</span>` : '<span class="muted">0</span>',
@@ -798,14 +880,33 @@ function fleetBody() {
       `${b.cpu.toFixed(1)}%`,
       `${b.mem} MB`,
     ],
-  }));
+  };
+}
+assert.equal(fleetRowR5({ ...FLEET_BOTS_R5[0], state: 'Stopped' }).cells[2], '<span class="muted">–</span>');
+
+function fleetBody() {
+  const bots = FLEET_BOTS_R5;
+  const fNeeds = sum(bots, 'needs');
+  const fSent = sum(bots, 'sent');
+  const fCap = sum(bots, 'cap');
+  const fPosts = sum(bots, 'postsToday');
+  const fCents = sum(bots, 'cents');
+  const fBudget = sum(bots, 'budget');
+  const fTokIn = sum(bots, 'tokIn');
+  const fTokOut = sum(bots, 'tokOut');
+  const fMem = sum(bots, 'mem') + FLEET_SVC.mem;
+  const fCpu = Math.round((sum(bots, 'cpu') + FLEET_SVC.cpu) * 10) / 10;
+  const short = bots.find((b) => b.ready !== null && b.ready < b.capTomorrow);
+  const rows = bots.map(fleetRowR5);
   const needs = [
     ['Strategy to approve', 'Clients for the pet clinic', 'Version 1 is waiting; nothing runs until you approve it', 'Review', 'strategy.html'],
-    ['12 sequences to approve', 'Accounting firm leads', 'Oldest has waited 2 h 5 m', 'Review', '#'],
     ['2 replies to answer', BOT_NAME, '1 asks for a call, 1 asks about price', 'Open', '#'],
+    ['12 sequences to approve', 'Accounting firm leads', 'Oldest has waited 2 h 5 m', 'Review', '#'],
     [`${approvals.sequences} sequences to approve`, BOT_NAME, 'Oldest has waited 3 h 10 m', 'Review', '#'],
+    [`${POSTS_PER_WEEK} posts to approve`, BOT_NAME, 'Week of Mon 7 Dec; posts always wait for you', 'Review', 'posts.html'],
     ['3 spot checks', 'Invoicing app launch', 'Sent without waiting; 1 in 10 shown to you', 'Check', '#'],
   ];
+  assert.equal(fNeeds, 1 + 2 + 12 + approvals.sequences + POSTS_PER_WEEK + 3);
   const containers = [['fleet', 'Main screen and shared lists', FLEET_SVC.cpu, FLEET_SVC.mem, 1, 1], ...bots.map((b, i) => [`bot-${i + 1}`, b.name, b.cpu, b.mem, b.netIn, b.netOut])];
   return `
 ${titleRow('Fleet', `<b>${fNeeds} items are waiting on you across ${bots.filter((b) => b.needs).length} bots.</b> ${short.name} has ${short.ready} leads ready and room to send ${short.capTomorrow} tomorrow.`, `<a class="btn secondary" href="#">Pause all sending</a><a class="btn primary" href="#">Review ${fNeeds} items</a>`)}
@@ -813,15 +914,15 @@ ${titleRow('Fleet', `<b>${fNeeds} items are waiting on you across ${bots.filter(
 <div class="stack">
   ${kpis([
     { lead: true, k: 'Waiting on you', v: fNeeds, c: `across ${bots.filter((b) => b.needs).length} bots` },
-    { k: 'Emails sent today', v: `${fSent}<small>of ${fCap}</small>`, c: `${bots.filter((b) => b.cap).length} bots sending` },
+    { k: 'Emails sent today', v: `${fSent}<small>of ${fCap}</small>`, c: `${bots.filter((b) => b.cap).length} bots sending · ${fPosts} posts today` },
     { k: 'Replies today', v: sum(bots, 'replies'), c: '1 asks for a call' },
     { money: true, k: 'Model spend today', v: `${money(fCents)}<small>of ${money(fBudget)}</small>`, c: 'all budgets together' },
     { k: 'Tokens today', v: kTok(fTokIn + fTokOut), c: `${kTok(fTokIn)} in, ${kTok(fTokOut)} out` },
   ])}
-  <section class="card"><div class="card-h"><h2>Bots</h2><span class="small muted">${bots.length} of ${MAX_BOTS} in use</span></div><div class="card-b flush tight">${table(
-    [{ t: 'Bot' }, { t: 'Sent today' }, { t: 'Leads ready', cls: 'opt' }, { t: 'Replies', cls: 'num' }, { t: 'Needs you', cls: 'num' }, { t: 'Tokens today', cls: 'num opt' }, { t: 'Cost today', cls: 'opt' }, { t: 'CPU', cls: 'num opt' }, { t: 'Memory', cls: 'num opt' }],
+  <section class="card"><div class="card-h"><h2>Bots</h2><span class="small muted">${bots.length} of ${MAX_BOTS} in use · stopped bots show –</span></div><div class="card-b flush tight">${table(
+    [{ t: 'Bot' }, { t: 'Sent today' }, { t: 'Posts', cls: 'num opt' }, { t: 'Leads ready', cls: 'opt' }, { t: 'Replies', cls: 'num' }, { t: 'Needs you', cls: 'num' }, { t: 'Tokens today', cls: 'num opt' }, { t: 'Cost today', cls: 'opt' }, { t: 'CPU', cls: 'num opt' }, { t: 'Memory', cls: 'num opt' }],
     rows,
-    { foot: `<tr><td colspan="9"><a href="fleet-new-bot.html" class="muted" style="display:inline-flex;align-items:center;gap:8px">${icon('plus')}Add a bot. 1 place is free.</a></td></tr>` },
+    { foot: `<tr><td colspan="10"><a href="fleet-new-bot.html" class="muted" style="display:inline-flex;align-items:center;gap:8px">${icon('plus')}Add a bot. 1 place is free.</a></td></tr>` },
   )}</div></section>
   <!-- 1136 = 562 + 12 + 562 -->
   <div class="cols" style="grid-template-columns:1fr 1fr">
@@ -1014,12 +1115,46 @@ const SERVER_HOLDS = [
   ['Paused, here or by another bot', 'A refusal or a blocklist named the server. Every bot\'s server mailboxes wait until you resume one'],
 ];
 
+// Publishing panel on Connections (architecture-fleet §15.3–15.5, CO-098).
+const WORKSPACE_ACCOUNTS = [
+  { network: 'bluesky', label: 'Bluesky', limit: 300, cap: SOCIAL_CAPS.bluesky, chosen: true, accounts: [{ name: '@northlane.example', needsReconnect: false, disabled: false }] },
+  { network: 'mastodon', label: 'Mastodon', limit: 500, cap: SOCIAL_CAPS.mastodon, chosen: true, accounts: [{ name: '@northlane@social.northlane.example', needsReconnect: true, disabled: false }] },
+  { network: 'linkedin', label: 'LinkedIn', limit: 3000, cap: SOCIAL_CAPS.linkedin, chosen: false, accounts: [{ name: 'Sam Rivera (@sam.example)', needsReconnect: false, disabled: false }, { name: 'Northlane Studio (@northlane.example)', needsReconnect: false, disabled: false }] },
+];
+for (const w of WORKSPACE_ACCOUNTS) {
+  if (w.chosen) assert.equal(w.accounts.length, 1, w.network);
+}
+assert.ok(POSTS_PER_WEEK >= 0 && POSTS_PER_WEEK <= 14);
+
+function publishingNetworkRow(w) {
+  const count = w.accounts.length;
+  const canChoose = count === 1 && !w.accounts[0].disabled;
+  let foundLine;
+  let pillHtml;
+  if (count === 0) {
+    pillHtml = pill('No account');
+    foundLine = 'Cannot be chosen: no account is connected for this network in this bot\'s workspace. Connect one in the publisher, then press Test.';
+  } else if (count > 1) {
+    pillHtml = pill(`${count} accounts`, 'warn');
+    foundLine = `Found ${w.accounts.map((a) => a.name).join(' and ')}. Cannot be chosen: keep only one ${w.label} account in this bot's workspace so the bot knows which one to post from, then press Test.`;
+  } else {
+    const acc = w.accounts[0];
+    pillHtml = acc.needsReconnect ? pill('Sign in again', 'warn') : pill('1 account', 'pos');
+    foundLine = `Account found: ${acc.name} · up to ${w.limit} characters, cap ${w.cap} a day${acc.needsReconnect ? '. Sign in again in the publisher before resuming on Channels.' : ''}`;
+  }
+  const control = canChoose
+    ? `<span class="end" style="display:flex;align-items:center;gap:8px;flex:none"><span class="small muted">${w.chosen ? 'Posting' : 'Off'}</span><span class="toggle ${w.chosen ? 'on' : ''}"></span></span>`
+    : `<span class="end" style="display:flex;align-items:center;gap:8px;flex:none;opacity:0.45"><span class="small muted">Unavailable</span><span class="toggle"></span></span>`;
+  return `<div style="align-items:flex-start;padding-block:12px"><div style="min-width:0"><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><b style="font-weight:500">${esc(w.label)}</b>${pillHtml}</div><p class="small muted" style="margin-top:4px">${esc(foundLine)}</p></div>${control}</div>`;
+}
+
 function connectionsBody() {
   const paused = MAILBOXES.filter((m) => m.status === 'paused').length;
   const notReady = MAILBOXES.filter((m) => !m.ready).length;
+  const chosenNets = WORKSPACE_ACCOUNTS.filter((w) => w.chosen).map((w) => w.label).join(' and ');
   const way = 2;
   return `
-${titleRow('Connections', `<b>The model and ${MAILBOXES.length} mailboxes are connected; ${sendable.length} are sending.</b> This bot can send up to ${poolCap} new emails today. ${paused} mailboxes are paused and ${notReady} waits for its domain's checks.`)}
+${titleRow('Connections', `<b>The model, ${MAILBOXES.length} mailboxes and social publishing are connected.</b> This bot can send up to ${poolCap} new emails today and drafts ${POSTS_PER_WEEK} posts a week for ${chosenNets}. ${paused} mailboxes are paused and ${notReady} waits for its domain's checks.`)}
 ${settingsTabs('Connections')}
 <section class="set"><div><h2>The model</h2><p class="desc">Used for sorting, scoring and writing. Change which model does which job under Sending.</p></div>
   <div class="panel"><div class="grid2"><div class="field"><label>Provider</label>${select('OpenRouter')}</div>${secretField('Key', 'Set on 17 Nov')}</div>
@@ -1044,7 +1179,28 @@ ${settingsTabs('Connections')}
     <div class="rows" style="margin:0 calc(-1 * var(--card-pad)) calc(-1 * var(--card-pad));border-top:1px solid var(--rule)">${SERVER_HOLDS.map(([t, d, now]) => `<div><span>${t}<span class="small muted" style="display:block">${d}</span></span><span class="end">${now ? pill('Now', 'pos') : ''}</span></div>`).join('')}</div>
     ${saveRow}</div></section>
 <section class="set"><div><h2>Domain checks</h2><p class="desc">A mailbox on your own server sends nothing until its domain passes. The bot looks up each record the guide asks you to add, then you send yourself a test and say whether it arrived.</p><p class="desc">Fixed a record? Press Check again.</p></div>
-  <div class="stack">${DOMAINS.map(domainPanel).join('')}</div></section>`;
+  <div class="stack">${DOMAINS.map(domainPanel).join('')}</div></section>
+<section class="set"><div><h2>Publishing</h2><p class="desc">Short social posts go out through the publisher (Postiz), from a workspace dedicated to this bot. Create a workspace for this bot in the publisher, connect its social accounts there, and paste that workspace's key here.</p>
+  <p class="desc">A network can be chosen only when the test finds one connected account for it in this workspace. Every post goes to all chosen networks, fits the shortest character limit among them, and waits for your approval on Posts.</p></div>
+  <div class="stack">
+    <div class="panel">
+      <div class="grid2">${secretField('Publisher key', 'Set on 3 Dec')}<div class="field"><label>Posts per week</label><span class="input num">${POSTS_PER_WEEK}</span><span class="small muted">0 to 14 posts a week, spread across working days (0 turns weekly drafting off)</span></div></div>
+      <div class="notice" style="background:var(--pill-positive-bg);color:var(--pill-positive-ink);border-color:transparent"><span><b style="font-weight:500">Workspace tested today at 11:38.</b> Found 4 connected accounts across 3 networks in this bot's workspace.</span><button class="btn outline sm">Test</button></div>
+      <p class="small muted" style="margin-top:-6px">The key is stored inside this bot only and is never shown again. Testing with an empty key box reuses the saved key for this bot's publisher.</p>
+      <div>
+        <p class="lbl" style="margin-bottom:4px">Accounts found, and which networks this bot posts to</p>
+        <p class="small muted" style="margin-bottom:8px">A network with no account connected, or with more than one account in the same workspace, cannot be chosen until this workspace has one active account for it.</p>
+        <div class="rows" style="margin:0 calc(-1 * var(--card-pad));border-top:1px solid var(--rule)">
+          ${WORKSPACE_ACCOUNTS.map(publishingNetworkRow).join('')}
+        </div>
+      </div>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;padding-top:8px;border-top:1px solid var(--rule);flex-wrap:wrap"><span class="small muted">Need to connect or remove an account? <a href="fleet-publishing.html" style="text-decoration:underline">Open Publishing on the fleet screen</a>.</span><button class="btn secondary">Save</button></div>
+    </div>
+    <div class="panel" style="gap:8px">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap"><span class="lbl">When publishing is not set up on this machine</span>${pill('Other state')}</div>
+      <p class="empty">Social publishing is not set up on this machine yet. Turn it on and connect your networks from <a href="fleet-publishing.html" style="text-decoration:underline;color:var(--text)">Publishing on the fleet screen</a>, then paste this bot's workspace key here.</p>
+    </div>
+  </div></section>`;
 }
 
 // ------------------------------------------------------------------ R4: Brief, Strategy and Strategy edit
@@ -1473,11 +1629,476 @@ ${titleRow(`Edit version ${STRATEGY_PROPOSED.version}`, `<b>Saving creates a new
 </div>`;
 }
 
+// ------------------------------------------------------------------ R5: Posts and Fleet Publishing
+const POST_LIMITS = { bluesky: 300, mastodon: 500, linkedin: 3000 };
+const NETWORK_LABEL = { bluesky: 'Bluesky', mastodon: 'Mastodon', linkedin: 'LinkedIn' };
+const ALLOWED_POST_LINKS = new Set([OWNER.booking, 'northlane.example/work/bluebird', 'northlane.example/work/garza']);
+
+function validatePost(body, networks) {
+  const problems = [];
+  for (const net of networks) {
+    const lim = POST_LIMITS[net];
+    if (body.length > lim) {
+      problems.push(`${body.length} characters: ${body.length - lim} over ${NETWORK_LABEL[net]}'s ${lim}-character limit.`);
+    }
+  }
+  const mention = body.match(/(?:^|\s)(@[A-Za-z0-9_.-]+(?:@[A-Za-z0-9.-]+)?)/);
+  if (mention) {
+    problems.push(`Mentions ${mention[1].trim()}; posts never mention or tag anyone.`);
+  }
+  if (/\[[^\]]+\]|\{\{[^}]+\}\}/.test(body)) {
+    problems.push('Contains a placeholder that was not filled in.');
+  }
+  if (/<[a-z][^>]*>/i.test(body)) {
+    problems.push('Contains markup; posts are plain text only.');
+  }
+  const urls = body.match(/(?:https?:\/\/)?[a-z0-9.-]+\.example(?:\/[^\s.,;)]*)?/gi) ?? [];
+  for (const raw of urls) {
+    const clean = raw.replace(/^https?:\/\//i, '');
+    if (!ALLOWED_POST_LINKS.has(clean)) {
+      problems.push(`Links to ${clean}, which is not your booking link or a project on your profile.`);
+    }
+  }
+  return problems;
+}
+
+const POST_STATUS_PILL = {
+  draft: ['Waiting for you', 'warn'],
+  approved: ['Approved', 'pos'],
+  rejected: ['Rejected', 'neg'],
+  cancelled: ['Cancelled', ''],
+};
+const TARGET_STATUS_PILL = {
+  waiting: ['Waiting', ''],
+  handed_over: ['Handed over', 'data'],
+  published: ['Published', 'pos'],
+  failed: ['Failed', 'neg'],
+  cancelled: ['Cancelled', ''],
+};
+
+const WEEK_WAITING = [
+  {
+    id: 101,
+    when: 'Mon 7 Dec, 13:00',
+    status: 'draft',
+    networks: ['bluesky', 'mastodon'],
+    targets: [{ network: 'bluesky', status: 'waiting' }, { network: 'mastodon', status: 'waiting' }],
+    body: 'Most clinic websites lose phone visitors on the booking page: the form is wider than the screen, or the confirm button sits below a fixed banner. When we rebuilt the booking flow for Bluebird Dental (northlane.example/work/bluebird), everything fit one thumb-friendly screen.',
+    originalBody: '',
+    missing: [],
+  },
+  {
+    id: 102,
+    when: 'Tue 8 Dec, 13:00',
+    status: 'draft',
+    networks: ['bluesky', 'mastodon'],
+    targets: [{ network: 'bluesky', status: 'waiting' }, { network: 'mastodon', status: 'waiting' }],
+    body: 'Before paying for a full website rebuild, test two things on your own phone over cellular data: how long the home page takes to show up, and whether Chrome warns that the page is Not secure. Either fix on its own runs $400 to $900.',
+    originalBody: 'Before paying for a full website rebuild, test how long your home page takes to load on a phone and whether Chrome marks it Not secure.',
+    missing: [],
+  },
+  {
+    id: 103,
+    when: 'Wed 9 Dec, 13:00',
+    status: 'draft',
+    networks: ['bluesky', 'mastodon'],
+    targets: [{ network: 'bluesky', status: 'waiting' }, { network: 'mastodon', status: 'waiting' }],
+    body: 'A local service site only needs to answer three questions fast on a phone: what you fix, which towns you cover, and how to book or call right now. Garza Plumbing\'s new site went live in 9 days: northlane.example/work/garza',
+    originalBody: '',
+    missing: [],
+  },
+  {
+    id: 104,
+    when: 'Thu 10 Dec, 13:00',
+    status: 'draft',
+    networks: ['bluesky', 'mastodon'],
+    targets: [{ network: 'bluesky', status: 'waiting' }, { network: 'mastodon', status: 'waiting' }],
+    body: 'If patients tell your front desk they gave up trying to book from their phone, open your appointment page on a narrow screen and try picking a morning slot yourself, the way @exampleclinic did before switching to a plain single-column form that loads fast over mobile data without pinching, zooming or scrolling sideways to confirm.',
+    originalBody: '',
+    missing: [],
+    editing: true,
+  },
+  {
+    id: 105,
+    when: 'Fri 11 Dec, 13:00',
+    status: 'draft',
+    networks: ['bluesky', 'mastodon'],
+    targets: [{ network: 'bluesky', status: 'waiting' }, { network: 'mastodon', status: 'waiting' }],
+    body: 'Two website rebuild slots open for January ($1,500 to $4,000, usually two weeks from kickoff to launch). If your booking page still asks phone visitors to call the front desk instead, pick a time at northlane.example/call',
+    originalBody: '',
+    missing: ['Mobile load time before and after the Bluebird Dental rebuild: the writer wanted to cite it and left it out because it is not on your profile or brief.'],
+  },
+];
+
+const UPCOMING_POSTS = [
+  {
+    id: 95,
+    when: 'Today, Thu 3 Dec, 13:00',
+    status: 'approved',
+    networks: ['bluesky', 'mastodon'],
+    targets: [
+      { network: 'bluesky', status: 'waiting', note: 'Due at 13:00' },
+      { network: 'mastodon', status: 'waiting', note: 'Held until Mastodon is resumed on Channels' },
+    ],
+    body: 'If your contact form still sends plain unencrypted HTTP, modern browsers warn visitors before they type their phone number. Turning HTTPS on cleanly is usually an afternoon\'s work, not a full site rebuild.',
+  },
+  {
+    id: 96,
+    when: 'Fri 4 Dec, 13:00',
+    status: 'approved',
+    networks: ['bluesky', 'mastodon'],
+    targets: [
+      { network: 'bluesky', status: 'waiting', note: 'Due Fri 13:00' },
+      { network: 'mastodon', status: 'waiting', note: 'Held until Mastodon is resumed on Channels' },
+    ],
+    body: 'A phone-friendly booking page does not need a new brand or a 20-page redesign. Start with the one page patients open from map results, and make sure the confirm button stays on screen.',
+  },
+  {
+    id: 94,
+    when: 'Today, Thu 3 Dec, 11:35',
+    status: 'approved',
+    networks: ['bluesky', 'mastodon'],
+    targets: [
+      { network: 'bluesky', status: 'handed_over', note: 'Handed to the publisher at 11:35; checking for the live link' },
+      { network: 'mastodon', status: 'waiting', note: 'Held because Mastodon is stopped' },
+    ],
+    body: 'Three signs a practice website was built for desktop monitors only: tiny tap targets, a multi-column intake table, and a note asking mobile visitors to call the front desk.',
+  },
+];
+
+const PAST_POSTS = [
+  {
+    id: 93,
+    when: 'Today, Thu 3 Dec, 09:30',
+    status: 'approved',
+    body: 'When a clinic\'s footer still says © 2019, new patients wonder whether the hours and phone number are current too. Keeping a small site fast and current takes far less than starting over.',
+    targets: [
+      { network: 'bluesky', status: 'published', url: 'https://bsky.example/profile/northlane.example/post/3l9j8a', at: '09:31' },
+      { network: 'mastodon', status: 'published', url: 'https://social.northlane.example/@northlane/1135882041', at: '09:31' },
+    ],
+  },
+  {
+    id: 91,
+    when: 'Tue 1 Dec, 13:00',
+    status: 'approved',
+    body: 'Rebuilt the patient booking flow for Bluebird Dental so mobile visitors can pick an appointment without pinching or scrolling sideways: northlane.example/work/bluebird',
+    targets: [
+      { network: 'bluesky', status: 'published', url: 'https://bsky.example/profile/northlane.example/post/3l9g4k', at: 'Tue 13:01' },
+      { network: 'mastodon', status: 'failed', error: 'Sign in to Mastodon again in the publisher' },
+    ],
+  },
+  {
+    id: 89,
+    when: 'Mon 30 Nov, 13:00',
+    status: 'approved',
+    body: 'Nine days from first call to live site for Garza Plumbing, focused on phone speed and a clear service-area map: northlane.example/work/garza',
+    targets: [
+      { network: 'bluesky', status: 'published', url: 'https://bsky.example/profile/northlane.example/post/3l9e1p', at: 'Mon 13:02' },
+      { network: 'linkedin', status: 'failed', error: 'LinkedIn rejected the post: Advertising API access is not yet approved for this app' },
+    ],
+  },
+  {
+    id: 92,
+    when: 'Wed 2 Dec, 13:00',
+    status: 'cancelled',
+    reason: 'Cancelled by you at 10:15 before its scheduled time.',
+    body: 'Half of the local service sites we check take more than four seconds to show a phone number over mobile data.',
+    targets: [
+      { network: 'bluesky', status: 'cancelled' },
+      { network: 'mastodon', status: 'cancelled' },
+    ],
+  },
+  {
+    id: 85,
+    when: 'Fri 27 Nov, 13:00',
+    status: 'cancelled',
+    reason: 'Week of 23 Nov ended before this draft went out; nothing is published after its week.',
+    body: 'Short checklist before winter rush: test your quote form from a phone, check HTTPS, and make sure holiday hours match map listings.',
+    targets: [
+      { network: 'bluesky', status: 'cancelled' },
+      { network: 'mastodon', status: 'cancelled' },
+    ],
+  },
+  {
+    id: 84,
+    when: 'Thu 26 Nov, 13:00',
+    status: 'rejected',
+    reason: 'Rejected by you: Too close to Tuesday\'s post.',
+    body: 'Most independent practices don\'t need a marketing retainer, just a booking page that works on a phone.',
+    targets: [
+      { network: 'bluesky', status: 'cancelled' },
+      { network: 'mastodon', status: 'cancelled' },
+    ],
+  },
+];
+
+assert.equal(WEEK_WAITING.length, POSTS_PER_WEEK);
+assert.deepEqual(validatePost(WEEK_WAITING[0].body, WEEK_WAITING[0].networks), []);
+assert.deepEqual(validatePost(WEEK_WAITING[1].body, WEEK_WAITING[1].networks), []);
+assert.deepEqual(validatePost(WEEK_WAITING[2].body, WEEK_WAITING[2].networks), []);
+assert.equal(validatePost(WEEK_WAITING[3].body, WEEK_WAITING[3].networks).length, 2);
+assert.deepEqual(validatePost(WEEK_WAITING[4].body, WEEK_WAITING[4].networks), []);
+const READY_WEEK_POSTS = WEEK_WAITING.filter((p) => validatePost(p.body, p.networks).length === 0 && p.missing.length === 0);
+assert.equal(READY_WEEK_POSTS.length, 3);
+assert.ok(publishingNetworkRow({ network: 'linkedin', label: 'LinkedIn', limit: 3000, cap: 1, chosen: false, accounts: [] }).includes('No account'));
+
+// Every post status and every target status in architecture-fleet §15.2 appears on posts.html.
+const ALL_SAMPLE_POSTS = [...WEEK_WAITING, ...UPCOMING_POSTS, ...PAST_POSTS];
+assert.deepEqual(
+  new Set(ALL_SAMPLE_POSTS.map((p) => p.status)),
+  new Set(Object.keys(POST_STATUS_PILL)),
+);
+assert.deepEqual(
+  new Set(ALL_SAMPLE_POSTS.flatMap((p) => p.targets.map((t) => t.status))),
+  new Set(Object.keys(TARGET_STATUS_PILL)),
+);
+for (const p of PAST_POSTS) {
+  for (const t of p.targets) {
+    if (t.url) assert.match(t.url, /^https:\/\/[a-z0-9.-]+\.example\//);
+  }
+}
+
+function postLengthBar(len, networks) {
+  const shortest = Math.min(...networks.map((net) => POST_LIMITS[net]));
+  const over = len > shortest;
+  const pctUsed = Math.min((len / shortest) * 100, 100);
+  const perNet = networks
+    .map((net) => {
+      const lim = POST_LIMITS[net];
+      const bad = len > lim;
+      return `<span class="num small ${bad ? '' : 'muted'}" style="${bad ? 'color:var(--negative);font-weight:500' : ''}">${len} / ${lim} ${NETWORK_LABEL[net]}</span>`;
+    })
+    .join('<span class="small muted"> · </span>');
+  return `<div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+    <span class="track" style="width:112px;flex:none"><i style="width:${pctUsed}%;${over ? 'background:var(--negative)' : ''}"></i></span>
+    <span>${perNet}</span>
+  </div>`;
+}
+
+function renderWaitingPost(p) {
+  const problems = validatePost(p.body, p.networks);
+  const ready = problems.length === 0 && p.missing.length === 0;
+  const targets = p.targets
+    .map((t) => pill(`${NETWORK_LABEL[t.network]} · ${TARGET_STATUS_PILL[t.status][0]}`, TARGET_STATUS_PILL[t.status][1]))
+    .join('');
+  const badge = problems.length
+    ? pill('Needs fixing', 'neg')
+    : p.missing.length
+      ? pill('Missing fact', 'warn')
+      : pill('Ready to approve', 'pos');
+  return `<article class="msg" style="display:flex;flex-direction:column;gap:10px">
+    <div class="msg-h" style="margin-bottom:0;align-items:center;flex-wrap:wrap">
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+        <h3>${esc(p.when)}</h3>
+        ${badge}
+        ${p.originalBody ? '<span class="small muted">Edited by you</span>' : ''}
+        <span class="chips">${targets}</span>
+      </div>
+      ${postLengthBar(p.body.length, p.networks)}
+    </div>
+    ${p.editing
+      ? `<div class="stack" style="gap:8px;max-width:760px">
+          <span class="area" style="border-color:var(--negative)">${esc(p.body)}</span>
+          ${problems.map((err) => `<p class="small" role="alert" style="color:var(--negative)">${esc(err)}</p>`).join('')}
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+            <button class="btn secondary sm">Save edit</button>
+            <button class="btn outline sm">Cancel edit</button>
+            <span class="spacer"></span>
+            <span class="input" style="width:200px;min-height:28px;padding:4px 10px;color:var(--faint)">Reason to reject (optional)</span>
+            <button class="btn text sm danger">Reject</button>
+          </div>
+        </div>`
+      : `<div class="msg-body" style="max-width:760px"><p>${esc(p.body)}</p></div>
+        ${problems.map((err) => `<p class="small" role="alert" style="color:var(--negative)">${esc(err)}</p>`).join('')}
+        ${p.missing.length ? `<div class="notice" style="justify-content:flex-start;gap:8px;max-width:760px"><span><b style="font-weight:500">Missing fact:</b> ${esc(p.missing[0])} Editing this post clears the missing-fact hold.</span></div>` : ''}
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
+          <span class="small muted">${ready ? 'Included when you press Approve the week.' : 'Skipped by Approve the week until you edit or reject it.'}</span>
+          <div class="actions"><button class="btn text sm danger">Reject</button><button class="btn outline sm">Edit</button></div>
+        </div>`}
+  </article>`;
+}
+
+function renderUpcomingPost(p) {
+  const locked = p.targets.some((t) => t.status !== 'waiting');
+  const targets = p.targets
+    .map((t) => {
+      const [label, cls] = TARGET_STATUS_PILL[t.status];
+      return `<span style="display:inline-flex;align-items:center;gap:6px">${pill(`${NETWORK_LABEL[t.network]}: ${label}`, cls)}<span class="small muted">${esc(t.note)}</span></span>`;
+    })
+    .join('<span class="small muted"> · </span>');
+  return `<article class="msg" style="display:flex;flex-direction:column;gap:10px">
+    <div class="msg-h" style="margin-bottom:0;align-items:center;flex-wrap:wrap">
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+        <h3>${esc(p.when)}</h3>
+        ${pill(POST_STATUS_PILL[p.status][0], POST_STATUS_PILL[p.status][1])}
+      </div>
+      ${postLengthBar(p.body.length, p.networks)}
+    </div>
+    <div class="msg-body" style="max-width:760px"><p>${esc(p.body)}</p></div>
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
+      <div style="display:flex;flex-wrap:wrap;gap:6px 12px">${targets}</div>
+      ${locked
+        ? '<span class="small muted">Already handed over; can no longer be edited or cancelled</span>'
+        : '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span class="small muted">Editing returns this post to waiting for you</span><button class="btn outline sm">Edit</button><button class="btn text sm danger">Cancel</button></div>'}
+    </div>
+  </article>`;
+}
+
+function renderPastPost(p) {
+  const [stLabel, stCls] = POST_STATUS_PILL[p.status];
+  const outcomes = p.targets
+    .map((t) => {
+      const [tLabel, tCls] = TARGET_STATUS_PILL[t.status];
+      if (t.status === 'published') {
+        const shortUrl = t.url.replace(/^https:\/\//, '');
+        return `<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0">${pill(`${NETWORK_LABEL[t.network]}: ${tLabel}`, tCls)}<a class="small mono" href="${esc(t.url)}" target="_blank" rel="noopener noreferrer" style="text-decoration:underline;overflow-wrap:anywhere;min-width:0">${esc(shortUrl)}</a><span class="small muted num">${esc(t.at)}</span></div>`;
+      }
+      if (t.status === 'failed') {
+        return `<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">${pill(`${NETWORK_LABEL[t.network]}: ${tLabel}`, tCls)}<span class="small" style="color:var(--negative)">${esc(t.error)}</span><a class="small muted" href="channels.html" style="text-decoration:underline">Open Channels</a></div>`;
+      }
+      return `<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">${pill(`${NETWORK_LABEL[t.network]}: ${tLabel}`, tCls)}</div>`;
+    })
+    .join('');
+  return `<article class="msg" style="display:flex;flex-direction:column;gap:8px">
+    <div class="msg-h" style="margin-bottom:0;align-items:center;flex-wrap:wrap">
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><h3>${esc(p.when)}</h3>${pill(stLabel, stCls)}</div>
+      ${p.reason ? `<span class="small muted">${esc(p.reason)}</span>` : ''}
+    </div>
+    <div class="msg-body" style="max-width:760px"><p class="muted">${esc(p.body)}</p></div>
+    <div style="display:flex;flex-direction:column;gap:6px">${outcomes}</div>
+  </article>`;
+}
+
+function postsBody() {
+  const blockedCount = WEEK_WAITING.length - READY_WEEK_POSTS.length;
+  return `
+${titleRow('Posts', `<b>${WEEK_WAITING.length} posts for the week of Mon 7 Dec are waiting for you.</b> ${READY_WEEK_POSTS.length} are ready to approve; ${blockedCount} need an edit or rejection first.`, '<a class="btn outline" href="connections.html">Publishing settings</a>')}
+<div class="scope-row">${seg([`Waiting ${WEEK_WAITING.length}`, `To come ${UPCOMING_POSTS.length}`, `Past ${PAST_POSTS.length}`], `Waiting ${WEEK_WAITING.length}`)}<span class="stamp">Posts always wait for you and never mention anyone.</span></div>
+<div class="stack">
+  <section class="card">
+    <div class="card-h" style="padding-bottom:12px;align-items:center;flex-wrap:wrap">
+      <div><h2>Week of Mon 7 Dec</h2><p class="muted">Approving the week approves the ${READY_WEEK_POSTS.length} ready posts and leaves the ${blockedCount} with a problem or missing fact waiting for you.</p></div>
+      <button class="btn primary">Approve the week</button>
+    </div>
+    <div style="border-top:1px solid var(--border)">${WEEK_WAITING.map(renderWaitingPost).join('')}</div>
+  </section>
+  <section class="card">
+    <div class="card-h" style="padding-bottom:12px">
+      <div><h2>Approved posts to come</h2><p class="muted">Each post is handed to the publisher only when its scheduled time arrives, inside your working hours. Pausing the bot or stopping a network holds everything not yet handed over.</p></div>
+      <span class="small muted" style="white-space:nowrap;flex:none">Week of Mon 30 Nov</span>
+    </div>
+    <div style="border-top:1px solid var(--border)">${UPCOMING_POSTS.map(renderUpcomingPost).join('')}</div>
+  </section>
+  <section class="card">
+    <div class="card-h" style="padding-bottom:12px">
+      <div><h2>Published, failed and cancelled</h2><p class="muted">Live links come from the publisher once each network confirms the post. A failed post stops that network on Channels until you resume it.</p></div>
+      <span class="small muted" style="white-space:nowrap;flex:none">Recent weeks</span>
+    </div>
+    <div style="border-top:1px solid var(--border)">${PAST_POSTS.map(renderPastPost).join('')}</div>
+  </section>
+</div>`;
+}
+
+const PUBLISHING_SERVICES = [
+  { part: 'The publisher (Postiz)', role: 'Web screen for connecting accounts, and the workspace API bots hand posts to', state: 'Running', cpu: 0.6, mem: 420 },
+  { part: 'Workflow engine', role: 'Runs and tracks publishing hand-offs', state: 'Running', cpu: 0.4, mem: 340 },
+  { part: 'Publisher database', role: 'Stores workspaces and connected accounts', state: 'Running', cpu: 0.1, mem: 95 },
+  { part: 'Workflow database', role: 'Stores workflow history and schedules', state: 'Running', cpu: 0.1, mem: 85 },
+  { part: 'Publisher cache', role: 'Keeps sessions and rate limits', state: 'Running', cpu: 0.1, mem: 32 },
+];
+const PUBLISHING_MEM = sum(PUBLISHING_SERVICES, 'mem');
+const PUBLISHING_CPU = Math.round(sum(PUBLISHING_SERVICES, 'cpu') * 10) / 10;
+assert.equal(PUBLISHING_MEM, 972);
+
+const NETWORK_REQUIREMENTS = [
+  ['Bluesky', pill('Offered', 'pos'), 'Free. Needs a Bluesky app password, typed straight into the publisher when you connect the account. Nothing to set up on this page.'],
+  ['Mastodon', pill('Offered', 'pos'), 'Free. Needs the server address above. The publisher takes one Mastodon server for the whole installation, so every bot\'s Mastodon account must be on that one server.'],
+  ['LinkedIn', pill('Optional'), 'Free in money, but needs your own LinkedIn developer app, a LinkedIn Page tied to that app, and LinkedIn\'s approval for Advertising API access (requested by form).'],
+  ['Facebook, Instagram and Threads', pill('Not offered'), 'Not offered. Meta requires app review before an app can publish, Facebook posts only to Pages, and Instagram only from professional accounts.'],
+  ['X', pill('Not offered'), 'Not offered. X charges for API access to publish posts.'],
+];
+
+function fleetPublishingBody() {
+  const TYPICAL_MAX_MB = 1200;
+  const svcRows = PUBLISHING_SERVICES.map((s) => ({
+    cells: [
+      `${esc(s.part)}<span class="m-sub">${esc(s.role)} · ${s.mem} MB</span>`,
+      `<span class="muted">${esc(s.role)}</span>`,
+      pill(s.state, 'pos'),
+      `${s.cpu.toFixed(1)}%`,
+      `${s.mem} MB`,
+    ],
+  }));
+  const netRows = NETWORK_REQUIREMENTS.map(([name, statusPill, req]) => ({
+    cells: [
+      `${esc(name)}<span class="m-sub">${esc(req)}</span>`,
+      statusPill,
+      `<div style="white-space:normal;padding-block:8px" class="muted">${esc(req)}</div>`,
+    ],
+  }));
+  return `
+${titleRow('Publishing', `<b>Publishing is on.</b> The publisher (Postiz) is running on this machine and using ${PUBLISHING_MEM} MB of memory across its ${PUBLISHING_SERVICES.length} background services.`, '<button class="btn secondary">Turn off</button><a class="btn primary" href="http://127.0.0.1:7809/">Open the publisher</a>')}
+<div style="margin-top:20px" class="stack">
+  ${kpis([
+    { lead: true, k: 'Publishing', v: 'On', c: 'off by default; uses 0 MB when turned off' },
+    { k: 'Memory used now', v: `${PUBLISHING_MEM} MB`, c: `expect about 1 to 1.2 GB while on (${PUBLISHING_CPU}% CPU)` },
+    { k: 'Networks ready here', v: 3, c: 'Bluesky ready; Mastodon and LinkedIn set up' },
+    { k: 'Bots publishing', v: '2<small>of 4</small>', c: 'each bot uses its own workspace key' },
+  ])}
+  ${card(
+    'What publishing costs in memory',
+    `<div style="padding:12px var(--card-pad) 16px">
+      <div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap"><span>Memory used by the publishing services right now</span><span class="num"><b style="font-weight:500">${PUBLISHING_MEM} MB</b> <span class="muted">of ~${TYPICAL_MAX_MB} MB typical</span></span></div>
+      <div class="track" style="margin-top:8px"><i style="width:${Math.round((PUBLISHING_MEM / TYPICAL_MAX_MB) * 100)}%"></i></div>
+      <p class="small muted" style="margin-top:8px">The publisher brings its own databases and workflow engine, so it is the heaviest optional part of Outreach. Turn it off above whenever no bot is publishing to free all ${PUBLISHING_MEM} MB.</p>
+    </div>
+    ${table(
+      [{ t: 'Service' }, { t: 'What it does', cls: 'opt' }, { t: 'State' }, { t: 'CPU', cls: 'num opt' }, { t: 'Memory', cls: 'num' }],
+      svcRows,
+      { foot: `<tr><td class="muted">All publishing services</td><td class="opt"></td><td></td><td class="num opt">${PUBLISHING_CPU.toFixed(1)}%</td><td class="num">${PUBLISHING_MEM} MB</td></tr>` },
+    )}`,
+    { flush: true, right: '<span class="small muted">Measured every 15 seconds</span>' },
+  )}
+  <div>
+    <section class="set"><div><h2>The publisher (Postiz)</h2><p class="desc">Create your one login inside the publisher, then make one workspace for each bot that will post. Connect that bot's social accounts inside its workspace and copy the workspace's API key into that bot's Connections screen.</p><p class="desc">The publisher holds nothing for later: a bot hands a post over only when its scheduled time arrives.</p></div>
+      <div class="panel">
+        <dl class="kv">
+          <dt>Address</dt><dd class="mono">http://127.0.0.1:7809/</dd>
+          <dt>Access</dt><dd>This machine only, protected by your Outreach owner key</dd>
+          <dt>Workspaces</dt><dd>One workspace per bot, so one bot's key never sees another bot's accounts</dd>
+        </dl>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;padding-top:8px;border-top:1px solid var(--rule);flex-wrap:wrap"><span class="small muted">Sign in to Bluesky, Mastodon or LinkedIn accounts inside each bot's workspace.</span><a class="btn outline" href="http://127.0.0.1:7809/">Open the publisher</a></div>
+      </div></section>
+    <section class="set"><div><h2>Mastodon</h2><p class="desc">Enter the address of your Mastodon server. Outreach registers an app on that server for the publisher automatically and restarts the publisher when publishing is on.</p><p class="desc"><b style="color:var(--text);font-weight:500">One server for every bot.</b> The publisher supports one Mastodon server per installation, so every bot's Mastodon account must be on this server.</p></div>
+      <div class="panel">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap"><span class="lbl">Server registration</span>${pill('Set on 1 Dec', 'pos')}</div>
+        ${field('Mastodon server address', 'https://social.northlane.example', { mono: true })}
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><span class="small muted">Must be a public https address. The generated app secret is write-only and never shown.</span><button class="btn secondary">Save Mastodon server</button></div>
+      </div></section>
+    <section class="set"><div><h2>LinkedIn</h2><p class="desc">Optional. LinkedIn needs your own LinkedIn developer app, associated with a LinkedIn Page, with LinkedIn's Advertising API access approved.</p><p class="desc">Paste your app's client ID and client secret below. Both are write-only and never shown again.</p></div>
+      <div class="panel">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap"><span class="lbl">Developer app credentials</span>${pill('Set on 2 Dec', 'pos')}</div>
+        <div class="grid2">${secretField('Client ID', 'Set on 2 Dec')}${secretField('Client secret', 'Set on 2 Dec')}</div>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><span class="small muted">Saving keeps your Mastodon setup untouched and restarts the publisher if it is on.</span><button class="btn secondary">Save LinkedIn app</button></div>
+      </div></section>
+  </div>
+  ${card('What each network needs', table([{ t: 'Network' }, { t: 'In Outreach' }, { t: 'What it needs, in plain words', cls: 'opt' }], netRows), { flush: true })}
+  <div class="stack" style="margin-top:4px">
+    <div class="rail-h"><h2 style="font-size:16px">Other states on this screen</h2><p class="small muted">How this page looks while publishing is turned off (the default after installing), and when publishing is not installed.</p></div>
+    <div class="grid2">
+      ${card('Publishing is off', `<div style="display:flex;align-items:center;gap:8px;margin-bottom:8px">${pill('Off')}<span class="small muted">0 MB used · all ${PUBLISHING_SERVICES.length} publishing services stopped</span></div><p class="muted">Publishing starts turned off so it uses no memory until you want social posts. Saved Mastodon and LinkedIn settings stay ready for the next time you turn it on.</p><div style="display:flex;justify-content:flex-end;margin-top:12px"><button class="btn outline sm">Turn on</button></div>`)}
+      ${card('Publishing is not installed', `<p class="empty">Social publishing is not included in this installation. Run the Outreach install command again to create the publishing services; your bots, leads and emails stay untouched.</p>`)}
+    </div>
+  </div>
+</div>`;
+}
+
 // ------------------------------------------------------------------ write
 page('overview.html', { nav: 'overview', title: 'Overview', body: overviewBody() });
 page('overview-dark.html', { nav: 'overview', title: 'Overview', body: overviewBody(), theme: 'dark' });
-page('approvals.html', { nav: 'approvals', title: 'Approvals', body: approvalsBody('approvals.html') });
+page('approvals.html', { nav: 'approvals', title: 'Approvals', body: approvalsBody('approvals.html'), side: botSideR5('approvals') });
 page('approvals-spot-check.html', { nav: 'approvals', title: 'Approvals', body: approvalsBody('approvals-spot-check.html') });
+page('posts.html', { nav: 'posts', title: 'Posts', body: postsBody(), side: botSideR5('posts') });
 page('inbox.html', { nav: 'inbox', title: 'Inbox', body: inboxBody() });
 page('leads.html', { nav: 'leads', title: 'Leads', body: leadsBody() });
 page('lead.html', { nav: 'leads', title: 'Harbour Dental Studio', body: leadBody(), side: botSide('leads') });
@@ -1486,16 +2107,17 @@ page('strategy.html', { nav: 'strategy', title: 'Strategy', body: strategyBody()
 page('strategy-edit.html', { nav: 'strategy', title: 'Edit version 5', body: strategyEditBody(), side: botSide('strategy') });
 page('campaign.html', { nav: 'campaigns', title: campaigns[0].name, body: campaignBody(false) });
 page('campaign-trusted.html', { nav: 'campaigns', title: campaigns[1].name, body: campaignBody(true) });
-page('channels.html', { nav: 'channels', title: 'Channels', body: channelsBody() });
+page('channels.html', { nav: 'channels', title: 'Channels', body: channelsBody(), side: botSideR5('channels') });
 page('costs.html', { nav: 'costs', title: 'Costs', body: costsBody() });
 page('system.html', { nav: 'system', title: 'System', body: systemBody() });
 page('settings.html', { nav: 'settings', title: 'Sending', body: settingsBody() });
 page('settings-profile.html', { nav: 'settings', title: 'Your profile', body: profileBody() });
 page('settings-countries.html', { nav: 'settings', title: 'Countries', body: countriesBody() });
 page('foundations.html', { nav: '', title: 'Foundations', body: foundationsBody() });
-page('fleet.html', { nav: 'fleet', title: 'Fleet', body: fleetBody(), side: fleetSide('fleet', FLEET_BOTS) });
+page('fleet.html', { nav: 'fleet', title: 'Fleet', body: fleetBody(), side: fleetSideR5('fleet', FLEET_BOTS_R5) });
+page('fleet-publishing.html', { nav: 'publishing', title: 'Publishing', body: fleetPublishingBody(), side: fleetSideR5('publishing', FLEET_BOTS_R5) });
 page('fleet-bot.html', { nav: 'acct', title: 'Accounting firm leads', body: fleetBotBody(), side: fleetSide('acct') });
 page('fleet-new-bot.html', { nav: 'new', title: 'New bot', body: newBotBody(), side: fleetSide('new') });
 page('fleet-welcome.html', { nav: 'new', title: 'Set up your first bot', body: welcomeBody(), side: fleetSide('fleet', []) });
-page('connections.html', { nav: 'settings', title: 'Connections', body: connectionsBody() });
-console.log(`Built 24 screens into ${OUT}`);
+page('connections.html', { nav: 'settings', title: 'Connections', body: connectionsBody(), side: botSideR5('settings') });
+console.log(`Built 26 screens into ${OUT}`);
