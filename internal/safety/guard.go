@@ -46,10 +46,13 @@ const (
 // and Action is first_contact, follow_up or reply. With a pool, an email
 // names the mailbox it goes from. Action preflight_test is the owner's test
 // of a mailbox: it has no lead and no message, so LeadID and MessageID are 0.
+// Action post hands post target PostTargetID to the social network Channel,
+// and To is the network's name: it has no lead, message or mailbox.
 type Send struct {
 	Channel, Action   string
 	LeadID, MessageID int64
 	MailboxID         int64 // 0 when the guard has no pool or the channel is not email
+	PostTargetID      int64 // 0 unless Action is post
 	To                string
 }
 
@@ -100,25 +103,27 @@ func New(db *sql.DB, s *settings.Store, l *actionlog.Log, n *notify.Notifier, c 
 // fleet, the fleet's answer; for email, the lead's country and that
 // country's email mode; today's cap; with a pool, the server-wide ramp for
 // own_server first contacts; and working hours. A preflight test takes
-// testReason's checks after the mailbox's. The first check that fails
-// refuses the send and records send.blocked with its reason; a possible
-// do-not-contact match also raises a needs_review alert. An error means the
-// checks did not finish, and the send must not go out.
+// testReason's checks after the mailbox's. A post takes only the pause, its
+// network's state, its network's post cap and working hours, and a malformed
+// one is an error (checkPost). The first check that fails refuses the send
+// and records send.blocked with its reason; a possible do-not-contact match
+// also raises a needs_review alert. An error means the checks did not
+// finish, and the send must not go out.
 func (g *Guard) Authorize(ctx context.Context, s Send) (Decision, error) {
+	what := subject(s.Action, s.MessageID, s.PostTargetID)
 	reason, retryAt, err := g.check(ctx, s)
 	if err != nil {
-		return Decision{}, fmt.Errorf("authorizing message %d: %w", s.MessageID, err)
+		return Decision{}, fmt.Errorf("authorizing %s: %w", what, err)
 	}
 	if reason == "" {
 		return Decision{Allowed: true}, nil
 	}
 	_, err = g.log.Record(ctx, actionlog.Entry{
 		Type: actionlog.SendBlocked, Channel: s.Channel, LeadID: s.LeadID,
-		Result: actionlog.ResultSkipped, Reason: reason,
-		Detail: map[string]any{"message_id": s.MessageID, "action": s.Action},
+		Result: actionlog.ResultSkipped, Reason: reason, Detail: detail(s.Action, s.MessageID, s.PostTargetID),
 	})
 	if err != nil {
-		return Decision{}, fmt.Errorf("authorizing message %d: %w", s.MessageID, err)
+		return Decision{}, fmt.Errorf("authorizing %s: %w", what, err)
 	}
 	return Decision{Reason: reason, RetryAt: retryAt}, nil
 }
@@ -126,6 +131,9 @@ func (g *Guard) Authorize(ctx context.Context, s Send) (Decision, error) {
 // check runs Authorize's checks in order and returns the first failure's
 // reason and retry time, or "" when every check passes.
 func (g *Guard) check(ctx context.Context, s Send) (string, time.Time, error) {
+	if err := checkPost(s); err != nil {
+		return "", time.Time{}, err
+	}
 	paused, err := g.settings.Paused(ctx)
 	if err != nil {
 		return "", time.Time{}, err
@@ -139,6 +147,9 @@ func (g *Guard) check(ctx context.Context, s Send) (string, time.Time, error) {
 	}
 	if state.Status != statusOK {
 		return reasonChannelStopped, time.Time{}, nil
+	}
+	if s.Action == actionPost {
+		return g.limitReason(ctx, sender{channel: s.Channel}, s.Action)
 	}
 	sd, err := g.senderOf(ctx, s)
 	if err != nil {

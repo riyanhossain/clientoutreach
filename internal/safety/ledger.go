@@ -12,8 +12,9 @@ import (
 	"github.com/riyanhossain/clientoutreach/internal/store"
 )
 
-// ErrAlreadySent is returned by Begin for a message whose send succeeded or
-// has an unknown outcome. Such a message is never sent again automatically.
+// ErrAlreadySent is returned by Begin for a message or post target whose
+// send succeeded or has an unknown outcome. Such a send is never made again
+// automatically.
 var ErrAlreadySent = errors.New("message already sent or its send is unresolved")
 
 // ErrNotNow is returned by Begin, which then writes nothing, when today's cap
@@ -30,9 +31,11 @@ var ErrNotNow = errors.New("send must wait")
 // reports it: longer than any send takes, so it is not one still going out.
 const unresolvedAfter = 2 * time.Minute
 
-// LedgerEntry is a send the guard recorded just before it went out.
+// LedgerEntry is a send the guard recorded just before it went out. A post's
+// has its PostTargetID and MessageID 0.
 type LedgerEntry struct {
 	ID, MessageID   int64
+	PostTargetID    int64 // 0 unless Action is post
 	Channel, Action string
 	To              string
 	IntentAt        time.Time
@@ -48,15 +51,20 @@ type LedgerEntry struct {
 // again, and a mailbox paused since Authorize gets ErrNotNow too. In a fleet
 // it first asks the fleet again, and returns ErrNotNow unless the fleet
 // still allows the send. A preflight test has no ledger row: see beginTest.
+// A post's row is its post target's, its cap and gap are its network's, and
+// it never asks the fleet; a malformed one is an error (checkPost).
 func (g *Guard) Begin(ctx context.Context, s Send) (int64, error) {
 	id, err := g.begin(ctx, s)
 	if err != nil {
-		return 0, fmt.Errorf("beginning the send of message %d: %w", s.MessageID, err)
+		return 0, fmt.Errorf("beginning the send of %s: %w", subject(s.Action, s.MessageID, s.PostTargetID), err)
 	}
 	return id, nil
 }
 
 func (g *Guard) begin(ctx context.Context, s Send) (int64, error) {
+	if err := checkPost(s); err != nil {
+		return 0, err
+	}
 	sd, err := g.senderOf(ctx, s)
 	if err != nil {
 		return 0, err
@@ -73,8 +81,9 @@ func (g *Guard) begin(ctx context.Context, s Send) (int64, error) {
 	var id int64
 	err = store.InTx(ctx, g.db, func(tx *sql.Tx) error {
 		var failedAt sql.NullInt64
-		err := tx.QueryRowContext(ctx, `SELECT id, failed_at FROM send_ledger WHERE message_id = ?`, s.MessageID).
-			Scan(&id, &failedAt)
+		// checkPost leaves exactly one of the two set; NULL never equals.
+		err := tx.QueryRowContext(ctx, `SELECT id, failed_at FROM send_ledger WHERE message_id = ? OR post_target_id = ?`,
+			nullID(s.MessageID), nullID(s.PostTargetID)).Scan(&id, &failedAt)
 		found := !errors.Is(err, sql.ErrNoRows)
 		if found && err != nil {
 			return err
@@ -98,7 +107,7 @@ func (g *Guard) begin(ctx context.Context, s Send) (int64, error) {
 			return err
 		}
 		_, err = g.log.RecordTx(ctx, tx, actionlog.Entry{Type: actionlog.SendAttempted, Channel: s.Channel,
-			LeadID: s.LeadID, Detail: map[string]any{"message_id": s.MessageID, "action": s.Action}})
+			LeadID: s.LeadID, Detail: detail(s.Action, s.MessageID, s.PostTargetID)})
 		return err
 	})
 	return id, err
@@ -106,9 +115,9 @@ func (g *Guard) begin(ctx context.Context, s Send) (int64, error) {
 
 func insertIntent(ctx context.Context, tx *sql.Tx, s Send, nowMs int64) (int64, error) {
 	res, err := tx.ExecContext(ctx, `INSERT INTO send_ledger
-		(message_id, channel, action, to_addr, intent_at, external_id, fail_reason, mailbox_id)
-		VALUES (?, ?, ?, ?, ?, '', '', ?)`,
-		s.MessageID, s.Channel, s.Action, s.To, nowMs, nullID(s.MailboxID))
+		(message_id, post_target_id, channel, action, to_addr, intent_at, external_id, fail_reason, mailbox_id)
+		VALUES (?, ?, ?, ?, ?, ?, '', '', ?)`,
+		nullID(s.MessageID), nullID(s.PostTargetID), s.Channel, s.Action, s.To, nowMs, nullID(s.MailboxID))
 	if err != nil {
 		return 0, err
 	}
@@ -121,8 +130,10 @@ func insertIntent(ctx context.Context, tx *sql.Tx, s Send, nowMs int64) (int64, 
 // ramp, and on its mailbox's first confirmed send, that mailbox's ramp. The
 // row must be open: neither confirmed nor failed. In a fleet, an email then
 // claims its address and the lead's business with the fleet, after the
-// commit, so a claim the fleet misses never undoes the send. A negative
-// ledgerID is a preflight test's, as Begin returned it: see resolveTest.
+// commit, so a claim the fleet misses never undoes the send. A post's row
+// notes only its network's last success: no ramp, no mailbox, no claim. A
+// negative ledgerID is a preflight test's, as Begin returned it: see
+// resolveTest.
 func (g *Guard) Confirm(ctx context.Context, ledgerID int64, externalID string) error {
 	if ledgerID < 0 {
 		return g.resolveTest(ctx, -ledgerID, actionlog.Entry{Type: actionlog.SendSucceeded})
@@ -158,7 +169,7 @@ func (g *Guard) Confirm(ctx context.Context, ledgerID int64, externalID string) 
 			}
 		}
 		_, err = g.log.RecordTx(ctx, tx, actionlog.Entry{Type: actionlog.SendSucceeded, Channel: row.channel,
-			LeadID: row.leadID, Detail: map[string]any{"message_id": row.messageID, "action": row.action}})
+			LeadID: row.leadID, Detail: detail(row.action, row.messageID, row.postTargetID)})
 		return err
 	})
 	if err != nil {
@@ -201,7 +212,7 @@ func (g *Guard) Fail(ctx context.Context, ledgerID int64, reason string) error {
 		}
 		_, err = g.log.RecordTx(ctx, tx, actionlog.Entry{Type: actionlog.SendFailed, Channel: row.channel,
 			LeadID: row.leadID, Result: actionlog.ResultFailed, Reason: reason,
-			Detail: map[string]any{"message_id": row.messageID, "action": row.action}})
+			Detail: detail(row.action, row.messageID, row.postTargetID)})
 		return err
 	})
 	if err != nil {
@@ -213,19 +224,22 @@ func (g *Guard) Fail(ctx context.Context, ledgerID int64, reason string) error {
 // ledgerRow is what Confirm and Fail need from an open ledger row. The lead
 // comes from the message, so their actions appear on the lead's timeline;
 // to and the lead's website domain are what Confirm claims with the fleet.
+// A post's row has a post target instead: its message, lead, domain and
+// mailbox are zero.
 type ledgerRow struct {
 	channel, action, to, domain  string
 	messageID, leadID, mailboxID int64 // mailboxID is 0 for a send from no mailbox
+	postTargetID                 int64
 }
 
 // openRow returns ledger row ledgerID if it is neither confirmed nor failed.
 func openRow(ctx context.Context, tx *sql.Tx, ledgerID int64) (ledgerRow, error) {
 	var r ledgerRow
-	err := tx.QueryRowContext(ctx, `SELECT l.channel, l.action, l.to_addr, ld.domain, l.message_id, m.lead_id,
-			COALESCE(l.mailbox_id, 0)
-		FROM send_ledger l JOIN messages m ON m.id = l.message_id JOIN leads ld ON ld.id = m.lead_id
+	err := tx.QueryRowContext(ctx, `SELECT l.channel, l.action, l.to_addr, COALESCE(ld.domain, ''),
+			COALESCE(l.message_id, 0), COALESCE(m.lead_id, 0), COALESCE(l.mailbox_id, 0), COALESCE(l.post_target_id, 0)
+		FROM send_ledger l LEFT JOIN messages m ON m.id = l.message_id LEFT JOIN leads ld ON ld.id = m.lead_id
 		WHERE l.id = ? AND l.confirmed_at IS NULL AND l.failed_at IS NULL`, ledgerID).
-		Scan(&r.channel, &r.action, &r.to, &r.domain, &r.messageID, &r.leadID, &r.mailboxID)
+		Scan(&r.channel, &r.action, &r.to, &r.domain, &r.messageID, &r.leadID, &r.mailboxID, &r.postTargetID)
 	if err != nil {
 		return ledgerRow{}, fmt.Errorf("reading open ledger row %d: %w", ledgerID, err)
 	}
@@ -233,10 +247,11 @@ func openRow(ctx context.Context, tx *sql.Tx, ledgerID int64) (ledgerRow, error)
 }
 
 // Unresolved returns the sends with an unknown outcome, oldest first: intents
-// older than two minutes that were neither confirmed nor failed. The owner
-// resolves each one; none is retried automatically.
+// older than two minutes that were neither confirmed nor failed, emails and
+// posts alike. The owner resolves each one; none is retried automatically.
 func (g *Guard) Unresolved(ctx context.Context) ([]LedgerEntry, error) {
-	rows, err := g.db.QueryContext(ctx, `SELECT id, message_id, channel, action, to_addr, intent_at
+	rows, err := g.db.QueryContext(ctx, `SELECT id, COALESCE(message_id, 0), COALESCE(post_target_id, 0), channel,
+			action, to_addr, intent_at
 		FROM send_ledger WHERE confirmed_at IS NULL AND failed_at IS NULL AND intent_at < ?
 		ORDER BY intent_at, id`, store.Ms(g.clock.Now().Add(-unresolvedAfter)))
 	if err != nil {
@@ -247,7 +262,7 @@ func (g *Guard) Unresolved(ctx context.Context) ([]LedgerEntry, error) {
 	for rows.Next() {
 		var e LedgerEntry
 		var intentAt int64
-		if err := rows.Scan(&e.ID, &e.MessageID, &e.Channel, &e.Action, &e.To, &intentAt); err != nil {
+		if err := rows.Scan(&e.ID, &e.MessageID, &e.PostTargetID, &e.Channel, &e.Action, &e.To, &intentAt); err != nil {
 			return nil, fmt.Errorf("listing unresolved sends: %w", err)
 		}
 		e.IntentAt = store.FromMs(intentAt)
