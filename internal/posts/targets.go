@@ -56,20 +56,19 @@ func listTargets(ctx context.Context, q querier, query string, args ...any) ([]T
 	return out, nil
 }
 
-// MarkHandedOver records that a waiting target of an approved post was handed
-// over to its publisher with externalID.
+// MarkHandedOver records that a waiting target was handed over to its
+// publisher with externalID. The post's status is not checked: the owner may
+// have edited it back to a draft while it was being handed over, and the
+// network already has the earlier text.
 func (s *Service) MarkHandedOver(ctx context.Context, targetID int64, externalID string) error {
 	now := store.Ms(s.clock.Now())
 	err := store.InTx(ctx, s.db, func(tx *sql.Tx) error {
-		tg, postStatus, err := targetWithPostStatus(ctx, tx, targetID)
+		tg, _, err := targetWithPostStatus(ctx, tx, targetID)
 		if err != nil {
 			return err
 		}
 		if tg.Status != targetWaiting {
 			return fmt.Errorf("target is %s; only a waiting target can be marked handed over", tg.Status)
-		}
-		if postStatus != statusApproved {
-			return fmt.Errorf("post is %s; only an approved post can be handed over", postStatus)
 		}
 		_, err = tx.ExecContext(ctx, `UPDATE post_targets
 			SET status = ?, external_id = ?, updated_at = ? WHERE id = ?`,
