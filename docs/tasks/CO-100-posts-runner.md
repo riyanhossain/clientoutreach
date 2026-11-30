@@ -9,7 +9,7 @@ area: posts
 difficulty: D4
 profile: claude-xhigh
 reviewers: []
-depends_on: [CO-092, CO-095, CO-096, CO-098]
+depends_on: [CO-092, CO-095, CO-096, CO-098, CO-106]
 owns: [internal/posts/runner*.go]
 ---
 
