@@ -33,7 +33,7 @@ The owner also wants to **send cold email in volume**, and to **use existing ope
 | Mail | One Gmail alias | The owner's choice: Gmail (quick, limited), any mailbox, or their own mail server for volume |
 | Keys and passwords | A file edited by hand | Entered on screen, stored on the owner's machine, never shown again |
 | Model | OpenRouter only | OpenRouter by default; any compatible provider, including one running on the owner's machine |
-| Lead sources | Map data plus a website check | Map data, web search and page extraction, for any niche |
+| Lead sources | Map data plus a website check | Map data (OpenStreetMap and Overture Maps) and page reading, for any niche |
 | Social posting | Browser only | Open-source publisher over free official APIs where they exist; browser for the rest |
 | Browser | The owner's visible Chrome | Headless Chromium in a container per environment; nothing appears on screen |
 | Approval | Everything, always | Everything at first; a campaign that earns trust sends on its own, with spot checks |
@@ -190,11 +190,15 @@ Version 1 finds businesses in map data and checks their websites for faults, whi
 
 | Source | Software | Finds |
 |---|---|---|
-| Map data | OpenStreetMap, as now | Local businesses by category and place |
-| Web search | SearXNG, self-hosted | Company sites and directory pages for the strategy's search phrases |
-| Page reading | Crawl4AI, self-hosted | Turns a directory or listing page into a list of businesses, and a lead's own site into facts about it |
+| Map data | OpenStreetMap, as now, and the Overture Maps places dataset | Businesses by category and place, with their websites |
+| Page reading | A plain fetch in Go through the safe reader (`sitecheck.Read`) | Turns a listing page the owner names into a list of businesses, and a lead's own site into facts about it |
 
-Open datasets come first **(proposal)**: besides OpenStreetMap, the Overture Maps places dataset is a candidate for local businesses with websites, to be confirmed. Web search and directory pages are used only where the service's terms allow automated access, and at a low rate; the mainstream search engines and most business directories do not allow it. For niches that are not local businesses, the supply of leads from permitted sources is unknown, so **R4 begins by measuring it** for the owner's first non-website brief before anything else is built.
+Open datasets come first: besides OpenStreetMap, the Overture Maps places dataset (confirmed by CO-069 and the owner, 2026-12-01). Web search and directory pages are used only where the service's terms allow automated access, and at a low rate; the mainstream search engines and most business directories do not allow it. For niches that are not local businesses, the supply of leads from permitted sources is unknown, so **R4 begins by measuring it** for the owner's first non-website brief before anything else is built.
+
+**What the measurement found (CO-069, `docs/research/r4-lead-supply.md`; owner decisions 2026-12-01):**
+- **No web search in R4.** No search engine that is free and allows automated use found a single qualified lead, and every useful engine forbids scraping or needs a paid key. A keyed search API stays the owner's later choice.
+- **Overture Maps is built in R4.** It found 140 times more agencies with their own website than OpenStreetMap, and 29 times more Texas trades businesses.
+- **No Crawl4AI.** Of the reachable business sites tested, 78% gave useful text to a plain fetch, and most failures were dead or blocked sites a browser wouldn't fix. Pages are read in Go through the safe reader.
 
 - **Evidence replaces the website check as the general rule.** Each piece of evidence is stored as a quotation from the lead's own site with the page it came from. A lead has a few of these, bearing on the brief (what they do, who they serve, a visible gap). The website check stays as one kind of evidence, used when the offer is about websites.
 - Scoring judges fit against the bot's brief, with the evidence shown.
@@ -304,8 +308,6 @@ Finding posts to answer, commenting and messaging go through a real browser sign
   |---|---|---|
   | `fleet` | The main screen, the bot register, the shared do-not-contact list and contact register, and resource sampling | R2 |
   | `bot-1` … `bot-5` | One copy of the Go service per bot: its jobs, its safety guard, its own dashboard screens and its own database | R2 |
-  | `searxng` | Web search for lead hunting | R4 |
-  | `crawl4ai` | Page reading for lead hunting | R4 |
   | `postiz` and its services | Social publishing | R5 |
   | `browser-<name>` | One per environment | R6 |
 
@@ -400,8 +402,7 @@ Each is confirmed (licence, upkeep, memory, interface) before a task depends on 
 | Software | Role | Why not build it |
 |---|---|---|
 | Stalwart, or another open-source mail server | The owner's mail server | Mail delivery is a specialist job |
-| SearXNG | Web search | Searches many engines with no account or key |
-| Crawl4AI | Page reading | Handles modern pages and returns clean text |
+| Overture Maps places data | Lead source | Open, permissively licensed places data with websites, read with no account or key |
 | Postiz | Social publishing | Maintains the official integrations for many networks |
 | Chromium with an open-source automation layer | Browser channels | The only free route for most social actions |
 
@@ -415,7 +416,7 @@ These replace version 1's releases 2 to 4.
 |---|---|---|
 | **R2. The fleet** | One-line install on macOS and Linux; the guided first run with starting points; keys and passwords entered on screen; the service in a container, one per bot; the fleet service with the bot register, shared do-not-contact list and contact register; identity, goal, limits and budget per bot; the fleet screen with tokens, cost and resources; version 1's data becomes bot 1 | On a clean Mac and a clean Linux machine, the install line and the first run produce a working bot without a file being edited; two bots run side by side in their own containers, a stop request to one stops the other, and the fleet screen shows each one's work, cost, CPU and memory |
 | **R3. Email in volume** | The sending pool; per-mailbox caps, ramp and health; the mail-server runbook and preflight; trusted campaigns and spot checks | One bot sends through three mailboxes on the owner's server, and a mailbox that crosses a health limit pauses alone |
-| **R4. Any niche, with a strategy** | A measurement of lead supply from permitted sources for a non-website brief; brief to strategy; owner editing and dictation; web search and page reading as lead sources; evidence-based scoring and drafting | A bot with a brief unrelated to websites produces an approved strategy and qualified leads with evidence |
+| **R4. Any niche, with a strategy** | A measurement of lead supply from permitted sources for a non-website brief; brief to strategy; owner editing and dictation; Overture Maps and page reading as lead sources; evidence-based scoring and drafting | A bot with a brief unrelated to websites produces an approved strategy and qualified leads with evidence |
 | **R5. Social publishing** | Postiz; weekly post batches; per-network setup | A bot publishes an approved post to two networks |
 | **R6. Browser channels** | Environments in containers with remote sign-in; sharing and turn-taking; LinkedIn first, then others | Two bots share one environment without acting at the same time |
 | **R7. Improvement tools** | Campaign comparison, experiments, draft quality, weekly strategy suggestions | The owner applies a suggested strategy change from evidence |

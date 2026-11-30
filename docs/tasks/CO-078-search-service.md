@@ -14,6 +14,8 @@ owns: [docker-compose.yml, deploy/**, install.sh, .env.example, internal/fleet/s
 ---
 
 ## Context
+**Dropped from R4 (PM, 2026-12-01).** CO-069 found no free search engine that allows automated use and yields leads, so web search is dropped, as the owner's recorded default says. The issue is closed as not planned. This spec stays as the design if the owner later accepts a keyed search API.
+
 Bots need web search to find leads outside map data (PRD-v2 §8 and §12), but they must never reach the search service themselves (invariant 21). SearXNG runs as a fleet service on its own network, and bots ask the fleet, which keeps one pace for all of them. CO-069 gives the engine allowlist and the pace; CO-071 made the shapes and the bot's client.
 
 **First confirm, with links in the PR:** SearXNG's current documentation (JSON output, the settings file's keys, the limiter, the secret-key variable, engine selection), its licence, its memory needs on both processor families, and a current image tag. AGPL is likely: it stays a separate, unmodified, optional service pulled from its publisher (PRD-v2 §17).
