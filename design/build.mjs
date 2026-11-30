@@ -95,6 +95,8 @@ const ICONS = {
   fleet: '<path d="M8 2.5l5.5 3L8 8.5 2.5 5.5z"/><path d="M2.5 9l5.5 3 5.5-3"/>',
   resources: '<rect x="2.5" y="3" width="11" height="4" rx="1"/><rect x="2.5" y="9" width="11" height="4" rx="1"/><path d="M5 5h.01M5 11h.01"/>',
   plus: '<path d="M8 3.5v9M3.5 8h9"/>',
+  brief: '<rect x="3" y="2" width="10" height="12" rx="1.5"/><path d="M5.5 5.5h5M5.5 8h5M5.5 10.5h3"/>',
+  strategy: '<circle cx="4.5" cy="4.5" r="1.8"/><circle cx="11.5" cy="11.5" r="1.8"/><path d="M6.3 4.5h3.2a2 2 0 0 1 2 2v3.2"/>',
 };
 const icon = (name, size = 16) =>
   `<svg width="${size}" height="${size}" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name]}</svg>`;
@@ -144,8 +146,20 @@ const NAV = [
   ['campaigns', 'Campaigns', 'campaign.html'],
 ];
 const NAV_BOT = [['channels', 'Channels', 'channels.html'], ['costs', 'Costs', 'costs.html'], ['system', 'System', 'system.html']];
+const NAV_BOT_R4 = [['brief', 'Brief', 'brief.html'], ['strategy', 'Strategy', 'strategy.html'], ...NAV_BOT];
 const navLink = (current) => ([id, label, href, count]) =>
   `<a href="${href}" ${id === current ? 'aria-current="page"' : ''}>${icon(id)}<span>${label}</span>${count ? `<span class="count">${count}</span>` : ''}</a>`;
+const botSide = (current) => `
+    <a class="brand" href="fleet.html">${mark()}<b>Outreach</b></a>
+    <p class="scope small muted">${esc(BOT_NAME)}</p>
+    <nav class="nav" aria-label="Fleet" style="margin-bottom:12px">${navLink(current)(['fleet', 'All bots', 'fleet.html'])}</nav>
+    <nav class="nav" aria-label="Main">${NAV.map(navLink(current)).join('')}</nav>
+    <p class="nav-label">The bot</p>
+    <nav class="nav" aria-label="The bot">${NAV_BOT_R4.map(navLink(current)).join('')}</nav>
+    <div class="side-foot">
+      <nav class="nav" aria-label="Settings">${navLink(current)(['settings', 'Settings', 'settings.html'])}</nav>
+      <p class="status-row small muted"><span class="dot"></span>Running since 08:02</p>
+    </div>`;
 
 const BOT_NAME = 'Web clients, Austin';
 function page(file, { nav, title, body, theme = 'light', side = '' }) {
@@ -422,6 +436,22 @@ ${titleRow('Leads', `<b>${n(funnel[0].n)} leads.</b> ${funnel[1].n} qualified, $
 }
 
 // ------------------------------------------------------------------ Lead detail
+const BEARS_ON = {
+  what: ['What they do', ''],
+  who: ['Who they serve', ''],
+  need: ['Visible need', 'data'],
+};
+const LEAD_QUOTES = [
+  { bearsOn: 'what', pageUrl: 'https://harbourdental.example/services', quote: 'General, restorative and cosmetic dentistry from a four-chair family practice on South Lamar.' },
+  { bearsOn: 'who', pageUrl: 'https://harbourdental.example/about', quote: 'Caring for Austin families and downtown commuters since 2014, with 7:30 am appointments Tuesday to Friday.' },
+  { bearsOn: 'need', pageUrl: 'https://harbourdental.example/contact', quote: 'Our online booking form works best on a desktop screen; from a phone, please call the front desk to book.' },
+];
+assert.ok(LEAD_QUOTES.length <= 5);
+assert.deepEqual(LEAD_QUOTES.map((q) => q.bearsOn), ['what', 'who', 'need']);
+for (const q of LEAD_QUOTES) {
+  assert.ok(q.quote.length <= 300, q.quote);
+  assert.ok(q.pageUrl.startsWith('https://harbourdental.example/'), q.pageUrl);
+}
 function leadBody() {
   const dot = (kind) => `<svg width="12" height="12" viewBox="0 0 12 12">${MARK[kind](6, 6)}</svg>`;
   const tl = [
@@ -435,9 +465,18 @@ function leadBody() {
     ['Fri 27 Nov 16:12', 'sent', '<b>Sequence drafted</b>', '3 emails, cost $0.02.'],
     ['Fri 27 Nov 16:10', 'sent', '<b>Enrolled in Austin clinics</b>', 'Angle: "Lead with the phone layout".'],
     ['Fri 27 Nov 15:58', 'sent', '<b>Scored 82 and qualified</b>', 'Cost $0.003.'],
+    ['Fri 27 Nov 15:58', 'sent', '<b>Evidence gathered</b>', `${LEAD_QUOTES.length} quotes from 3 pages on harbourdental.example.`],
     ['Fri 27 Nov 15:57', 'sent', '<b>Site checked</b>', '3 problems found, 1 address published.'],
     ['Fri 27 Nov 15:41', 'sent', '<b>Found in map data</b>', 'Dentists in Austin, Texas.'],
   ];
+  const quotes = `<div class="rows">${LEAD_QUOTES.map((q) => {
+    const [label, cls] = BEARS_ON[q.bearsOn];
+    const shortUrl = q.pageUrl.replace(/^https:\/\//, '');
+    return `<div style="flex-direction:column;align-items:stretch;gap:6px;padding-block:12px">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">${pill(label, cls)}<a class="small muted" href="${esc(q.pageUrl)}" target="_blank" rel="noopener noreferrer" style="text-decoration:underline">${esc(shortUrl)}</a></div>
+      <p>"${esc(q.quote)}"</p>
+    </div>`;
+  }).join('')}</div><p class="small muted" style="padding:10px var(--card-pad) 12px;border-top:1px solid var(--rule)">Quoted word for word from harbourdental.example on 27 Nov. Never rewritten by the model.</p>`;
   return `
 <p class="small muted" style="margin-bottom:8px"><a href="leads.html">Leads</a> / Harbour Dental Studio</p>
 ${titleRow('Harbour Dental Studio', `<b>Asked for a call 38 minutes ago.</b> harbourdental.example, Austin, US.`, `<span style="width:170px">${select('Stage: Positive')}</span><a class="btn primary" href="inbox.html">Answer reply</a>`)}
@@ -446,7 +485,8 @@ ${titleRow('Harbour Dental Studio', `<b>Asked for a call 38 minutes ago.</b> har
   <div class="stack">
     ${card('Sequence', `${strip([{ day: 0, kind: 'sent' }, { day: 3, kind: 'reply' }, { day: 4, kind: 'cancelled' }, { day: 10, kind: 'cancelled' }], 344)}<div class="ends"><span>Day 0, Mon 30 Nov</span><span>Day 10</span></div><dl class="kv" style="grid-template-columns:132px minmax(0,1fr);margin-top:16px"><dt>Emailed</dt><dd>info@harbourdental.example<br><span class="small muted">published on their site</span></dd><dt>Replied from</dt><dd>dana@harbourdental.example</dd></dl>`)}
     ${card('Why it qualified', `<p><span class="num" style="font-size:24px;letter-spacing:-0.02em">82</span> <span class="muted">out of 100</span></p><p class="muted" style="margin-top:6px">A clinic that takes bookings online, with a booking page that does not work on a phone.</p>`)}
-    ${card('Site check, 27 Nov', `<dl class="kv" style="grid-template-columns:132px minmax(0,1fr)"><dt>Phone layout</dt><dd>No viewport tag; the page is 980 px wide on a phone</dd><dt>Speed</dt><dd>The page took 5.2 s to arrive</dd><dt>Freshness</dt><dd>Footer says © 2019</dd><dt>HTTPS</dt><dd class="muted">Fine</dd></dl>`)}
+    ${card('Evidence from their site', quotes, { flush: true, right: `<span class="small muted">${LEAD_QUOTES.length} quotes</span>` })}
+    ${card('Site check, 27 Nov', `<dl class="kv" style="grid-template-columns:132px minmax(0,1fr)"><dt>Phone layout</dt><dd>No viewport tag; the page is 980 px wide on a phone</dd><dt>Speed</dt><dd>The page took 5.2 s to arrive</dd><dt>Freshness</dt><dd>Footer says © 2019</dd><dt>HTTPS</dt><dd class="muted">Fine</dd></dl>`, { right: '<span class="small muted">For website checks</span>' })}
   </div>
 </div>`;
 }
@@ -698,21 +738,33 @@ const STATE_PILL = { Running: 'pos', Paused: '', Stopped: 'neg', Planning: 'data
 const kTok = (k) => (k >= 1000 ? `${(k / 1000).toFixed(2)}M` : `${k}k`);
 const miniTrack = (a, b) => `<span class="track" style="display:block;width:96px;margin-top:6px"><i style="width:${b ? Math.min((a / b) * 100, 100) : 0}%"></i></span>`;
 
-const fleetSide = (current, bots = BOTS) => `
+// R4 fleet view: slot 4 has no approved strategy yet, so its row shows Planning and Needs you lists Strategy to approve.
+// BOTS stays unchanged above so fleet-bot.html and fleet-new-bot.html keep their exact figures.
+const FLEET_BOTS = [
+  ...BOTS.slice(0, 3).map((b) => ({ ...b, approvedStrategy: true, waitingStrategies: 0 })),
+  { slug: 'pet', name: 'Clients for the pet clinic', goal: 'Book calls', state: 'Planning', approvedStrategy: false, waitingStrategies: 1, sent: 0, cap: 0, ready: null, capTomorrow: 0, replies: 0, needs: 1, tokIn: 14, tokOut: 3, cents: 2, budget: 100, cpu: 0.2, mem: 42, netIn: 1, netOut: 1, senders: '1 ramping', href: 'strategy.html' },
+];
+for (const b of FLEET_BOTS) assert.equal(b.state === 'Planning', !b.approvedStrategy, b.name);
+assert.equal(FLEET_BOTS[3].needs, FLEET_BOTS[3].waitingStrategies);
+
+const fleetSide = (current, bots = BOTS) => {
+  const needsTotal = sum(bots, 'needs');
+  return `
     <a class="brand" href="fleet.html">${mark()}<b>Outreach</b></a>
     <p class="scope small muted">${esc(OWNER.name)}'s bots</p>
-    <nav class="nav" aria-label="Fleet">${[['fleet', 'Fleet', 'fleet.html'], ['approvals', 'Needs you', '#', bots.length ? fleetNeeds : 0], ['resources', 'Resources', '#']].map(navLink(current)).join('')}</nav>
+    <nav class="nav" aria-label="Fleet">${[['fleet', 'Fleet', 'fleet.html'], ['approvals', 'Needs you', '#', bots.length ? needsTotal : 0], ['resources', 'Resources', '#']].map(navLink(current)).join('')}</nav>
     <p class="nav-label">Bots, ${bots.length} of ${MAX_BOTS}</p>
     <nav class="nav" aria-label="Bots">${bots.map((b) => `<a href="${b.href}" ${current === b.slug ? 'aria-current="page"' : ''}><span class="dot ${b.state === 'Running' ? '' : 'idle'}" style="margin:0 5px"></span><span class="clip">${esc(b.name)}</span>${b.needs ? `<span class="count">${b.needs}</span>` : ''}</a>`).join('')}<a href="fleet-new-bot.html" ${current === 'new' ? 'aria-current="page"' : ''}>${icon('plus')}<span>Add a bot</span></a></nav>
     <div class="side-foot">
       <nav class="nav" aria-label="Settings">${navLink(current)(['settings', 'Fleet settings', '#'])}</nav>
       <p class="status-row small muted"><span class="dot ${bots.length ? '' : 'idle'}"></span>${bots.length ? `${bots.filter((b) => b.state === 'Running').length} of ${bots.length} bots running` : 'No bots yet'}</p>
     </div>`;
+};
 
-function memChart() {
+function memChart(nowMem = stackMem) {
   const W = 700, H = 276, L = 52, R = 12, T = 14, B = 28, MAX = 300;
   // Stack memory in MB, one point per hour for 24 hours; the last point is now.
-  const pts = [181, 181, 180, 180, 181, 180, 181, 182, 205, 214, 219, 221, 220, 222, 224, 221, 219, 222, 225, 223, 220, 219, 221, stackMem];
+  const pts = [181, 181, 180, 180, 181, 180, 181, 182, 205, 214, 219, 221, 220, 222, 224, 221, 219, 222, 225, 223, 220, 219, 221, nowMem];
   const x = (i) => L + (i * (W - L - R)) / (pts.length - 1);
   const y = (v) => T + (H - T - B) * (1 - v / MAX);
   const grid = [0, 100, 200, 300].map((v) => `<path d="M${L} ${y(v)}H${W - R}" style="stroke:var(--grid);stroke-width:1"/><text x="${L - 8}" y="${y(v) + 4}" text-anchor="end" style="fill:var(--faint);font-size:12px">${v} MB</text>`).join('');
@@ -723,10 +775,20 @@ function memChart() {
 }
 
 function fleetBody() {
-  const short = BOTS.find((b) => b.ready !== null && b.ready < b.capTomorrow);
-  const rows = BOTS.map((b) => ({
+  const bots = FLEET_BOTS;
+  const fNeeds = sum(bots, 'needs');
+  const fSent = sum(bots, 'sent');
+  const fCap = sum(bots, 'cap');
+  const fCents = sum(bots, 'cents');
+  const fBudget = sum(bots, 'budget');
+  const fTokIn = sum(bots, 'tokIn');
+  const fTokOut = sum(bots, 'tokOut');
+  const fMem = sum(bots, 'mem') + FLEET_SVC.mem;
+  const fCpu = Math.round((sum(bots, 'cpu') + FLEET_SVC.cpu) * 10) / 10;
+  const short = bots.find((b) => b.ready !== null && b.ready < b.capTomorrow);
+  const rows = bots.map((b) => ({
     cells: [
-      `<a href="${b.href}">${esc(b.name)}</a> ${pill(b.state, STATE_PILL[b.state])}<span class="two">${b.goal}</span><span class="m-sub">${b.sent} of ${b.cap} sent, ${money(b.cents)} today</span>`,
+      `<a href="${b.href}">${esc(b.name)}</a> ${pill(b.state, STATE_PILL[b.state])}<span class="two">${b.goal}${b.state === 'Planning' ? ', no approved strategy yet' : ''}</span><span class="m-sub">${b.cap ? `${b.sent} of ${b.cap} sent` : 'Not sending yet'}, ${money(b.cents)} today</span>`,
       b.cap ? `${b.sent} <span class="muted">of ${b.cap}</span>${miniTrack(b.sent, b.cap)}` : '<span class="muted">–</span>',
       b.ready === null ? '<span class="muted">–</span>' : `${b.ready}${b.ready < b.capTomorrow ? ` ${pill('Short', 'warn')}` : ''}<span class="two">${b.capTomorrow} can go tomorrow</span>`,
       b.replies,
@@ -738,37 +800,38 @@ function fleetBody() {
     ],
   }));
   const needs = [
-    ['12 sequences to approve', 'Accounting firm leads', 'Oldest has waited 2 h 5 m', 'Review'],
-    ['2 replies to answer', BOT_NAME, '1 asks for a call, 1 asks about price', 'Open'],
-    [`${approvals.sequences} sequences to approve`, BOT_NAME, 'Oldest has waited 3 h 10 m', 'Review'],
-    ['3 spot checks', 'Invoicing app launch', 'Sent without waiting; 1 in 10 shown to you', 'Check'],
+    ['Strategy to approve', 'Clients for the pet clinic', 'Version 1 is waiting; nothing runs until you approve it', 'Review', 'strategy.html'],
+    ['12 sequences to approve', 'Accounting firm leads', 'Oldest has waited 2 h 5 m', 'Review', '#'],
+    ['2 replies to answer', BOT_NAME, '1 asks for a call, 1 asks about price', 'Open', '#'],
+    [`${approvals.sequences} sequences to approve`, BOT_NAME, 'Oldest has waited 3 h 10 m', 'Review', '#'],
+    ['3 spot checks', 'Invoicing app launch', 'Sent without waiting; 1 in 10 shown to you', 'Check', '#'],
   ];
-  const containers = [['fleet', 'Main screen and shared lists', FLEET_SVC.cpu, FLEET_SVC.mem, 1, 1], ...BOTS.map((b, i) => [`bot-${i + 1}`, b.name, b.cpu, b.mem, b.netIn, b.netOut])];
+  const containers = [['fleet', 'Main screen and shared lists', FLEET_SVC.cpu, FLEET_SVC.mem, 1, 1], ...bots.map((b, i) => [`bot-${i + 1}`, b.name, b.cpu, b.mem, b.netIn, b.netOut])];
   return `
-${titleRow('Fleet', `<b>${fleetNeeds} items are waiting on you across ${BOTS.filter((b) => b.needs).length} bots.</b> ${short.name} has ${short.ready} leads ready and room to send ${short.capTomorrow} tomorrow.`, `<a class="btn secondary" href="#">Pause all sending</a><a class="btn primary" href="#">Review ${fleetNeeds} items</a>`)}
+${titleRow('Fleet', `<b>${fNeeds} items are waiting on you across ${bots.filter((b) => b.needs).length} bots.</b> ${short.name} has ${short.ready} leads ready and room to send ${short.capTomorrow} tomorrow.`, `<a class="btn secondary" href="#">Pause all sending</a><a class="btn primary" href="#">Review ${fNeeds} items</a>`)}
 <div class="scope-row">${seg(['Today', '7 days', '30 days'], 'Today')}<span class="stamp">Updated ${NOW}</span></div>
 <div class="stack">
   ${kpis([
-    { lead: true, k: 'Waiting on you', v: fleetNeeds, c: `across ${BOTS.filter((b) => b.needs).length} bots` },
-    { k: 'Emails sent today', v: `${fleetSent}<small>of ${fleetCap}</small>`, c: `${BOTS.filter((b) => b.cap).length} bots sending` },
-    { k: 'Replies today', v: sum(BOTS, 'replies'), c: '1 asks for a call' },
-    { money: true, k: 'Model spend today', v: `${money(fleetCents)}<small>of ${money(fleetBudget)}</small>`, c: 'all budgets together' },
-    { k: 'Tokens today', v: kTok(fleetTokIn + fleetTokOut), c: `${kTok(fleetTokIn)} in, ${kTok(fleetTokOut)} out` },
+    { lead: true, k: 'Waiting on you', v: fNeeds, c: `across ${bots.filter((b) => b.needs).length} bots` },
+    { k: 'Emails sent today', v: `${fSent}<small>of ${fCap}</small>`, c: `${bots.filter((b) => b.cap).length} bots sending` },
+    { k: 'Replies today', v: sum(bots, 'replies'), c: '1 asks for a call' },
+    { money: true, k: 'Model spend today', v: `${money(fCents)}<small>of ${money(fBudget)}</small>`, c: 'all budgets together' },
+    { k: 'Tokens today', v: kTok(fTokIn + fTokOut), c: `${kTok(fTokIn)} in, ${kTok(fTokOut)} out` },
   ])}
-  <section class="card"><div class="card-h"><h2>Bots</h2><span class="small muted">${BOTS.length} of ${MAX_BOTS} in use</span></div><div class="card-b flush tight">${table(
+  <section class="card"><div class="card-h"><h2>Bots</h2><span class="small muted">${bots.length} of ${MAX_BOTS} in use</span></div><div class="card-b flush tight">${table(
     [{ t: 'Bot' }, { t: 'Sent today' }, { t: 'Leads ready', cls: 'opt' }, { t: 'Replies', cls: 'num' }, { t: 'Needs you', cls: 'num' }, { t: 'Tokens today', cls: 'num opt' }, { t: 'Cost today', cls: 'opt' }, { t: 'CPU', cls: 'num opt' }, { t: 'Memory', cls: 'num opt' }],
     rows,
     { foot: `<tr><td colspan="9"><a href="fleet-new-bot.html" class="muted" style="display:inline-flex;align-items:center;gap:8px">${icon('plus')}Add a bot. 1 place is free.</a></td></tr>` },
   )}</div></section>
   <!-- 1136 = 562 + 12 + 562 -->
   <div class="cols" style="grid-template-columns:1fr 1fr">
-    <section class="card"><div class="card-h"><h2>Needs you</h2><span class="small muted">Most urgent first</span></div><div class="card-b flush"><div class="rows">${needs.map(([what, bot, note, act]) => `<a href="#"><span><b style="font-weight:500">${what}</b> <span class="muted">${esc(bot)}</span><br><span class="small muted">${note}</span></span><span class="end btn outline sm">${act}</span></a>`).join('')}</div></div></section>
-    ${card('Memory used by the whole stack', memChart(), { right: `<span class="small muted">${stackMem} MB now, ${stackCpu}% CPU</span>` })}
+    <section class="card"><div class="card-h"><h2>Needs you</h2><span class="small muted">Most urgent first</span></div><div class="card-b flush"><div class="rows">${needs.map(([what, bot, note, act, href]) => `<a href="${href}"><span><b style="font-weight:500">${what}</b> <span class="muted">${esc(bot)}</span><br><span class="small muted">${note}</span></span><span class="end btn outline sm">${act}</span></a>`).join('')}</div></div></section>
+    ${card('Memory used by the whole stack', memChart(fMem), { right: `<span class="small muted">${fMem} MB now, ${fCpu}% CPU</span>` })}
   </div>
   ${card('Containers', table(
     [{ t: 'Container' }, { t: 'Runs', cls: 'opt' }, { t: 'CPU', cls: 'num' }, { t: 'Memory', cls: 'num' }, { t: 'Received today', cls: 'num opt' }, { t: 'Sent today', cls: 'num opt' }, { t: 'Up since', cls: 'num opt' }],
     containers.map(([n, runs, cpu, mem, i, o]) => ({ cells: [`<span class="mono">${n}</span>`, `<span class="muted">${esc(runs)}</span>`, `${cpu.toFixed(1)}%`, `${mem} MB`, `${i} MB`, `${o} MB`, '08:02'] })),
-    { foot: `<tr><td class="muted">Whole stack</td><td class="opt"></td><td class="num">${stackCpu.toFixed(1)}%</td><td class="num">${stackMem} MB</td><td class="num opt">${sum(BOTS, 'netIn') + 1} MB</td><td class="num opt">${sum(BOTS, 'netOut') + 1} MB</td><td class="opt"></td></tr>` },
+    { foot: `<tr><td class="muted">Whole stack</td><td class="opt"></td><td class="num">${fCpu.toFixed(1)}%</td><td class="num">${fMem} MB</td><td class="num opt">${sum(bots, 'netIn') + 1} MB</td><td class="num opt">${sum(bots, 'netOut') + 1} MB</td><td class="opt"></td></tr>` },
   ), { flush: true, right: '<span class="small muted">Measured every 15 seconds</span>' })}
 </div>`;
 }
@@ -853,18 +916,31 @@ ${titleRow('Set up your first bot', `<b>Step 3 of ${steps.length}.</b> About ten
     <nav class="card queue" style="position:static" aria-label="Steps">${steps.map(([t, st], i) => `<a href="#" ${st === 'Now' ? 'aria-current="true"' : ''}><span class="l1"><b>${i + 1}. ${t}</b><span class="when">${st === 'Done' ? pill('Done', 'pos') : ''}</span></span></a>`).join('')}</nav>
     ${card('Always on, in every bot', `<ul style="list-style:none;display:flex;flex-direction:column;gap:10px">${rules.map((r) => `<li class="muted">${r}</li>`).join('')}</ul><p class="small muted" style="margin-top:12px">You answer for what your bots send. These rules cannot be switched off.</p>`)}
   </div>
-  <section class="card">
-    <div class="card-h"><div><h2>Connect a model</h2><p class="muted">The model reads, sorts and writes for this bot. You pay the provider directly, and each bot stops for the day when its budget is spent.</p></div></div>
-    <div class="card-b"><div class="stack" style="gap:16px;max-width:620px">
-      <div class="field"><label>Provider</label>${select('OpenRouter')}<span class="small muted">Any provider that speaks the same interface works, including a model running on this machine, which costs nothing.</span></div>
-      ${field('Key', 'Paste your key')}
-      <div class="grid2">${field('For sorting and scoring', 'deepseek/deepseek-chat', { mono: true })}${field('For writing', 'anthropic/claude-haiku-5.5', { mono: true })}</div>
-      ${field('Daily budget for this bot', '$1.00')}
-      <div class="notice" style="background:var(--pill-positive-bg);color:var(--pill-positive-ink);border-color:transparent"><span><b style="font-weight:500">Connected.</b> Both models answered, in 1.2 s and 2.1 s. This test cost less than a cent.</span><button class="btn outline sm">Test again</button></div>
-      <p class="small muted">The key is stored on this machine, inside this bot only, and is never shown again.</p>
-    </div></div>
-    <div class="bar-actions"><button class="btn text">Back</button><span class="spacer"></span><button class="btn outline">Skip for now</button><button class="btn primary">Continue</button></div>
-  </section>
+  <div class="stack">
+    <section class="card">
+      <div class="card-h"><div><h2>Connect a model</h2><p class="muted">The model plans the strategy, scores leads and writes drafts for this bot. You pay the provider directly, and each bot stops for the day when its budget is spent.</p></div></div>
+      <div class="card-b"><div class="stack" style="gap:16px;max-width:620px">
+        <div class="field"><label>Provider</label>${select('OpenRouter')}<span class="small muted">Any provider that speaks the same interface works, including a model running on this machine, which costs nothing.</span></div>
+        ${field('Key', 'Paste your key')}
+        <div class="grid2">${field('For sorting and scoring', 'deepseek/deepseek-chat', { mono: true })}${field('For planning and writing', 'anthropic/claude-haiku-5.5', { mono: true })}</div>
+        <p class="small muted" style="margin-top:-8px">The first model sorts leads, classifies replies and picks quotes from a lead's site. The second proposes strategies, writes emails and checks facts.</p>
+        ${field('Daily budget for this bot', '$1.00')}
+        <div class="notice" style="background:var(--pill-positive-bg);color:var(--pill-positive-ink);border-color:transparent"><span><b style="font-weight:500">Connected.</b> Both models answered, in 1.2 s and 2.1 s. This test cost less than a cent.</span><button class="btn outline sm">Test again</button></div>
+        <p class="small muted">The key is stored on this machine, inside this bot only, and is never shown again.</p>
+      </div></div>
+      <div class="bar-actions"><button class="btn text">Back</button><span class="spacer"></span><button class="btn outline">Skip for now</button><button class="btn primary">Continue</button></div>
+    </section>
+    <p class="rail-h small muted">Step 5 of ${steps.length}, after connecting a way to send</p>
+    <section class="card">
+      <div class="card-h"><div><h2>Read the proposed strategy</h2><p class="muted">${esc(BOT_NAME)} is set up and proposing its first strategy from your brief.</p></div></div>
+      <div class="card-b"><div class="stack" style="gap:12px;max-width:620px">
+        <p>The planning model reads your brief and profile and proposes who to reach, where to find them, which evidence to look for, and the sequence to send. Nothing hunts, drafts or sends until you approve that strategy.</p>
+        <p>On the Strategy screen you can approve the proposal as it stands, edit any field, or write the strategy yourself in plain words.</p>
+        <p class="small muted">Skipped a connection? Without a model yet, the Strategy screen asks you to connect one first so it can write a proposal. Without a mailbox yet, you can still review and approve the strategy before connecting a way to send.</p>
+      </div></div>
+      <div class="bar-actions"><a class="btn text" href="fleet.html">Go to the Fleet</a><span class="spacer"></span><a class="btn secondary" href="strategy.html">Open its strategy</a></div>
+    </section>
+  </div>
 </div>`;
 }
 
@@ -971,6 +1047,432 @@ ${settingsTabs('Connections')}
   <div class="stack">${DOMAINS.map(domainPanel).join('')}</div></section>`;
 }
 
+// ------------------------------------------------------------------ R4: Brief, Strategy and Strategy edit
+const BOT_START = {
+  title: STARTS[0][0],
+  hint: 'Email to businesses with a visible need.',
+};
+const BOT_BRIEF = [
+  'What you do: Rebuild slow or phone-broken websites and online booking pages for independent clinics and local service businesses, usually in two weeks.',
+  'Who hires you: Owner-run dental, physiotherapy, veterinary, chiropractic and optometry practices, plus established home-service trades with 3 to 25 staff.',
+  'Where they are: Austin and Round Rock in Texas first; Toronto and nearby Ontario towns where a business publishes its contact address.',
+  'Work you can show: Rebuilt the booking flow for Bluebird Dental (northlane.example/work/bluebird) and launched Garza Plumbing\'s new site in 9 days (northlane.example/work/garza). Phone layout fixes run $400 to $900; full rebuilds run $1,500 to $4,000.',
+  'Never say: Never claim a specific percentage increase in bookings or search rankings, never name a clinic\'s competitors, and never offer ongoing ad management.',
+].join('\n\n');
+
+function briefBody() {
+  return `
+${titleRow('Brief', `<b>What this bot offers, to whom, and what it must never say.</b> The bot plans its strategy from this page and your profile, and drafts may state only facts written here, on your profile, or quoted from a lead's own site.`, '<a class="btn outline" href="strategy.html">Open strategy</a>')}
+<div style="margin-top:16px">
+  <section class="set"><div><h2>In your own words</h2><p class="desc">Describe the offer, the kind of business that buys it, where to look, the proof you can stand behind, and anything the bot must never promise.</p><p class="desc">Saving changes what this bot reads the next time it proposes a strategy or writes a draft. Running campaigns keep their approved strategy until you approve a new version.</p></div>
+    <div class="panel"><div class="field"><label>The brief</label><span class="area" style="min-height:220px">${esc(BOT_BRIEF)}</span></div>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><span class="small muted">Saved for this bot only. Last updated Mon 30 Nov at 08:45.</span><button class="btn primary">Save brief</button></div></div></section>
+  <section class="set"><div><h2>Starting point</h2><p class="desc">Set once when this bot was created, to give the first strategy proposal a sensible direction. It cannot be edited here; your brief above always wins when the two differ.</p></div>
+    <div class="panel" style="gap:10px">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap"><span class="lbl">${esc(BOT_START.title)}</span>${pill('Read-only')}</div>
+      <p class="muted">${esc(BOT_START.hint)}</p>
+      <p class="small muted">When a bot starts from nothing, this line says only that you choose the channel.</p>
+    </div></section>
+  <section class="set"><div><h2>Who the bot speaks as</h2><p class="desc">Your name, business, postal address, booking link, services, past work and prices live on your profile under Settings. Every outbound email ends with that identity and the opt-out line.</p></div>
+    <div class="panel">
+      <dl class="kv">
+        <dt>Speaks as</dt><dd>${esc(OWNER.name)}, ${esc(OWNER.business)}</dd>
+        <dt>Postal address</dt><dd>${esc(OWNER.address)}</dd>
+        <dt>Booking link</dt><dd>${esc(OWNER.booking)}</dd>
+        <dt>Proof and prices</dt><dd>2 past projects linked; phone layout fixes $400 to $900, full rebuilds $1,500 to $4,000</dd>
+      </dl>
+      <div style="display:flex;justify-content:flex-end"><a class="btn outline" href="settings-profile.html">Edit your profile</a></div>
+    </div></section>
+</div>`;
+}
+
+// Validation rules (architecture-fleet §14.6): checked on the sample versions so the screens and rules stay in lockstep.
+const EMAIL_ALLOWED_COUNTRIES = new Set(
+  Object.values(COUNTRIES).flat().filter(([, mode]) => mode !== 'Off').map(([c]) => c),
+);
+EMAIL_ALLOWED_COUNTRIES.add('US');
+EMAIL_ALLOWED_COUNTRIES.add('CA');
+const EVIDENCE_LABEL = {
+  site_check: 'Website check (layout, speed and HTTPS on map-data leads)',
+  quotes: 'Quotes from the lead\'s own site (word for word)',
+};
+function validateStrategySection(sec, { webSearch = true } = {}) {
+  const errs = {};
+  if (sec.channel !== 'email') errs.channel = 'Email is the only channel supported here.';
+  if (!sec.who.trim()) errs.who = 'Describe who this bot should reach.';
+  const hasPlaces = sec.where.places.length > 0 && sec.where.categories.length > 0;
+  if (!hasPlaces && sec.where.phrases.length === 0 && sec.where.pages.length === 0) {
+    errs.where = 'Give at least one way to find leads: places with map categories, search phrases, or pages to read.';
+  }
+  const offPlace = sec.where.places.find((p) => {
+    const country = p.split(',').at(-1).trim();
+    return !EMAIL_ALLOWED_COUNTRIES.has(country);
+  });
+  if (offPlace) {
+    const country = offPlace.split(',').at(-1).trim();
+    errs.places = `${country} has cold email switched off under Countries. Keep places in countries where email is on, or check its rule in Settings first.`;
+  }
+  if (sec.where.categories.some((c) => !/^[a-z0-9_]+=[a-z0-9_]+$/.test(c))) {
+    errs.categories = 'Write each map category with an equals sign, such as healthcare=dentist or shop=bakery.';
+  }
+  if (!webSearch && sec.where.phrases.length > 0) {
+    errs.phrases = 'Web search is not available on this bot, so search phrases cannot be used.';
+  } else if (sec.where.phrases.length > 10) {
+    errs.phrases = 'Use at most 10 search phrases.';
+  }
+  if (sec.where.pages.length > 20 || sec.where.pages.some((u) => !/^https?:\/\/[^/\s]+\.[^/\s]+/.test(u))) {
+    errs.pages = 'Every page address must start with https:// or http://, with at most 20 pages.';
+  }
+  if (!['site_check', 'quotes'].includes(sec.evidence)) {
+    errs.evidence = 'Choose either quotes from the lead\'s own site or a website check.';
+  } else if (sec.evidence === 'site_check' && sec.where.places.length === 0) {
+    errs.evidence = 'A website check can be used only when places are set.';
+  }
+  if (!sec.fit.trim()) errs.fit = 'Say what makes a lead a fit on their own site.';
+  if (sec.angles.length < 1 || sec.angles.length > 2 || sec.angles.some((a) => !a.trim())) {
+    errs.angles = 'Give one or two opening angles.';
+  }
+  if (sec.steps.length < 1 || sec.steps.length > 3 || sec.steps.some((s) => !s.brief.trim())) {
+    errs.steps = 'Give between 1 and 3 email steps, each with what it says.';
+  }
+  if (!Number.isInteger(sec.dailyVolume) || sec.dailyVolume < 1 || sec.dailyVolume > 50) {
+    errs.dailyVolume = 'Enter a daily volume from 1 to 50. Your mailbox and server caps still limit what goes out each day.';
+  }
+  if (!sec.stopWhen.trim()) errs.stopWhen = 'Say when to stop writing to a lead.';
+  if (!sec.success.trim()) errs.success = 'Say how success is judged.';
+  return errs;
+}
+
+const STRATEGY_APPROVED = {
+  version: 2,
+  status: 'approved',
+  origin: 'dictated',
+  createdAt: 'Mon 30 Nov 08:52',
+  decidedAt: 'Mon 30 Nov 09:00',
+  dictatedText: 'Reach independent dental, physio and vet clinics in Austin and Round Rock. Check their site on a phone first; if the booking page overflows on mobile or loads over plain HTTP, send a 3-step sequence over 10 days offering a two-week fix, up to 15 new clinics a day. Stop on any reply or stop request.',
+  missing: [],
+  section: {
+    channel: 'email',
+    who: 'Independent dental, physiotherapy and veterinary clinics in Greater Austin that publish a website',
+    where: {
+      places: ['Austin, Texas, US', 'Round Rock, Texas, US'],
+      categories: ['healthcare=dentist', 'healthcare=physiotherapist', 'amenity=veterinary'],
+      phrases: [],
+      pages: [],
+    },
+    evidence: 'site_check',
+    fit: 'The clinic takes patient appointments and its site overflows on a phone screen, takes over 4 seconds to load, or lacks HTTPS.',
+    angles: [
+      'Lead with what happens on their booking page on a phone, and offer a short screen recording.',
+      'Lead with how long the home page takes to load on mobile.',
+    ],
+    steps: [
+      { day: 0, brief: 'One concrete website fault found on their site, why mobile visitors drop off, and an offer to send a two-minute screen recording. Under 90 words.' },
+      { day: 4, brief: 'One second finding from the site check, or the Bluebird Dental booking rebuild, offering just the smaller fix.' },
+      { day: 10, brief: 'Short closing note leaving a reply open; no further follow-up.' },
+    ],
+    dailyVolume: 15,
+    stopWhen: 'Any reply, a stop request, a bounce, or no website fault found',
+    success: 'Booked calls and positive replies per 100 clinics contacted',
+  },
+};
+
+const STRATEGY_PROPOSED = {
+  version: 5,
+  status: 'proposed',
+  origin: 'bot',
+  createdAt: 'Today 11:20',
+  decidedAt: '',
+  missing: [
+    'Whether you want Canadian clinics included now (Canada is set to published addresses only, so Ontario towns in your brief were left out until you confirm).',
+    'Your typical turnaround time for fixing only a booking form, if shorter than a full two-week rebuild.',
+  ],
+  section: {
+    channel: 'email',
+    who: 'Owner-run dental, physiotherapy, chiropractic and optometry practices with 3 to 25 staff in Austin and Round Rock',
+    where: {
+      places: ['Austin, Texas, US', 'Round Rock, Texas, US'],
+      categories: ['healthcare=dentist', 'healthcare=physiotherapist', 'healthcare=chiropractor', 'healthcare=optometrist'],
+      phrases: ['"book an appointment" dentist austin tx', 'independent physical therapy clinic round rock tx', 'family optometry practice south austin'],
+      pages: ['https://centraltexashealth.example/practices', 'https://austinclinics.example/directory'],
+    },
+    evidence: 'quotes',
+    fit: 'Exact lines on the practice\'s own pages showing they treat local patients directly and mention phone-only booking, manual appointment requests, or an outdated form.',
+    angles: [
+      'Open with the exact booking wording quoted from their contact page, paired with the Bluebird Dental rebuild.',
+      'Open with commuter or family appointment hours quoted from their site and a $400 to $900 phone-layout fix.',
+    ],
+    steps: [
+      { day: 0, brief: 'Quote one line from their own site showing who they serve and the booking friction, mention Bluebird Dental, and offer a two-minute walkthrough. Under 90 words.' },
+      { day: 4, brief: 'Offer the standalone phone-layout fix ($400 to $900 on your profile) if a full rebuild is more than they need right now.' },
+      { day: 10, brief: 'Polite closing note; no further email unless they reply.' },
+    ],
+    dailyVolume: 25,
+    stopWhen: 'Any reply, a stop request, a bounce, or when their site names a hospital network or retained agency',
+    success: 'Positive replies and booked calls per 100 practices contacted',
+  },
+};
+
+assert.deepEqual(validateStrategySection(STRATEGY_APPROVED.section), {});
+assert.deepEqual(validateStrategySection(STRATEGY_PROPOSED.section), {});
+
+const STRATEGY_STATUS_PILL = {
+  writing: ['Being written', 'data'],
+  proposed: ['Proposed', 'warn'],
+  approved: ['Approved', 'pos'],
+  superseded: ['Superseded', ''],
+  discarded: ['Discarded', ''],
+  failed: ['Failed', 'neg'],
+};
+const STRATEGY_ORIGIN_LABEL = {
+  bot: 'Proposed by the bot',
+  owner: 'Edited by you',
+  dictated: 'From your own words',
+};
+const STRATEGY_VERSIONS = [
+  { version: 5, status: 'proposed', origin: 'bot', when: 'Today 11:20', note: '2 missing facts listed; waiting for your decision', act: '<a class="btn outline sm" href="strategy-edit.html">Edit</a>' },
+  { version: 4, status: 'discarded', origin: 'owner', basedOn: 2, when: 'Wed 2 Dec', note: 'Edited from version 2, then discarded without approving', act: '<a class="btn text sm" href="strategy-edit.html">View</a>' },
+  { version: 3, status: 'failed', origin: 'bot', when: 'Tue 1 Dec', failReason: 'No model was chosen for planning. Pick a writing model under Settings, Connections, then ask for a proposal again.', act: '<span class="muted">–</span>' },
+  { version: 2, status: 'approved', origin: 'dictated', when: 'Mon 30 Nov', note: 'Running now on Austin clinics', dictatedText: STRATEGY_APPROVED.dictatedText, act: '<a class="btn text sm" href="strategy-edit.html">View</a>' },
+  { version: 1, status: 'superseded', origin: 'bot', when: 'Mon 30 Nov', note: 'Replaced when version 2 was approved', act: '<a class="btn text sm" href="strategy-edit.html">View</a>' },
+];
+assert.equal(STRATEGY_VERSIONS.filter((v) => v.status === 'approved').length, 1);
+assert.deepEqual(
+  new Set([...STRATEGY_VERSIONS.map((v) => v.status), 'writing']),
+  new Set(Object.keys(STRATEGY_STATUS_PILL)),
+);
+assert.deepEqual(new Set(STRATEGY_VERSIONS.map((v) => v.origin)), new Set(Object.keys(STRATEGY_ORIGIN_LABEL)));
+
+function renderWhere(w) {
+  const places = w.places.length ? `<span class="chips">${w.places.map((p) => `<span class="chip">${esc(p)}</span>`).join('')}</span>` : '<span class="muted">None</span>';
+  const cats = w.categories.length ? `<span class="chips">${w.categories.map((c) => `<span class="chip mono">${esc(c)}</span>`).join('')}</span>` : '<span class="muted">None</span>';
+  const phrases = w.phrases.length
+    ? `<ul style="padding-left:18px;display:flex;flex-direction:column;gap:4px">${w.phrases.map((p) => `<li>${esc(p)}</li>`).join('')}</ul>`
+    : '<span class="muted">None (map data only)</span>';
+  const pages = w.pages.length
+    ? `<ul style="padding-left:18px;display:flex;flex-direction:column;gap:4px">${w.pages.map((u) => `<li class="mono">${esc(u)}</li>`).join('')}</ul>`
+    : '<span class="muted">None</span>';
+  return `<dl class="kv">
+    <dt>Places</dt><dd>${places}</dd>
+    <dt>Map categories</dt><dd>${cats}</dd>
+    <dt>Search phrases</dt><dd>${phrases}</dd>
+    <dt>Pages to read</dt><dd>${pages}</dd>
+  </dl>`;
+}
+
+function renderSteps(steps) {
+  return `<div class="stack" style="gap:10px">
+    <div>${strip(steps.map((s) => ({ day: s.day, kind: 'planned' })), 220)}</div>
+    ${steps.map((s) => `<div><span class="lbl">Day ${s.day}</span> <span class="muted">${esc(s.brief)}</span></div>`).join('')}
+  </div>`;
+}
+
+function strategyBand(label, leftHtml, rightHtml) {
+  return `<div style="padding:16px var(--card-pad);border-top:1px solid var(--rule)">
+    <p class="small muted" style="margin-bottom:8px">${esc(label)}</p>
+    <div class="grid2" style="align-items:start"><div style="min-width:0">${leftHtml}</div><div style="min-width:0">${rightHtml}</div></div>
+  </div>`;
+}
+
+function strategyBody() {
+  const p = STRATEGY_PROPOSED;
+  const a = STRATEGY_APPROVED;
+  const statusPill = (st) => pill(STRATEGY_STATUS_PILL[st][0], STRATEGY_STATUS_PILL[st][1]);
+  const missingBox = `<div class="notice" style="align-items:flex-start;flex-direction:column;gap:8px">
+    <div style="display:flex;align-items:center;justify-content:space-between;width:100%;gap:12px;flex-wrap:wrap">
+      <b style="font-weight:500">What the bot didn't have for version ${p.version}</b>
+      <span class="small">It used only your brief, your profile and countries with email on, and left these out rather than guessing</span>
+    </div>
+    <ul style="padding-left:18px;display:flex;flex-direction:column;gap:4px">${p.missing.map((m) => `<li>${esc(m)}</li>`).join('')}</ul>
+    <p class="small">Add them on <a href="brief.html" style="text-decoration:underline">Brief</a> or <a href="settings-profile.html" style="text-decoration:underline">Your profile</a> and propose again, or <a href="strategy-edit.html" style="text-decoration:underline">edit version ${p.version}</a> directly.</p>
+  </div>`;
+
+  const comparison = `<section class="card">
+    <div class="card-h" style="padding-bottom:14px">
+      <div><h2>Email strategy, section by section</h2><p class="muted">Nothing runs from a version until you approve it, and the bot never changes its own strategy.</p></div>
+      <span class="small muted">Channel: Email</span>
+    </div>
+    <div style="padding:14px var(--card-pad);border-top:1px solid var(--border);background:var(--raised)">
+      <div class="grid2" style="align-items:start">
+        <div style="display:flex;flex-direction:column;gap:6px">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><b style="font-weight:500">Version ${p.version}</b>${statusPill(p.status)}<span class="small muted">${STRATEGY_ORIGIN_LABEL[p.origin]}, ${p.createdAt.toLowerCase()}</span></div>
+          <p class="small muted">Waiting for your decision. Does not hunt or draft until approved.</p>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:6px">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><b style="font-weight:500">Version ${a.version}</b>${statusPill(a.status)}<span class="small muted">${STRATEGY_ORIGIN_LABEL[a.origin]}, ${a.decidedAt}</span></div>
+          <p class="small muted">In use now on Austin clinics. Filed from what you wrote: "${esc(a.dictatedText)}"</p>
+        </div>
+      </div>
+    </div>
+    ${strategyBand('Who to reach', `<p>${esc(p.section.who)}</p>`, `<p>${esc(a.section.who)}</p>`)}
+    ${strategyBand('Where to find them', renderWhere(p.section.where), renderWhere(a.section.where))}
+    ${strategyBand(
+      'What makes a fit, and which kind of evidence',
+      `<p style="margin-bottom:6px">${pill('Quotes from their own site', 'data')}</p><p class="muted">${esc(p.section.fit)}</p>`,
+      `<p style="margin-bottom:6px">${pill('Website check')}</p><p class="muted">${esc(a.section.fit)}</p>`,
+    )}
+    ${strategyBand(
+      'The angles',
+      `<ol style="padding-left:18px;display:flex;flex-direction:column;gap:6px">${p.section.angles.map((x) => `<li>${esc(x)}</li>`).join('')}</ol>`,
+      `<ol style="padding-left:18px;display:flex;flex-direction:column;gap:6px">${a.section.angles.map((x) => `<li>${esc(x)}</li>`).join('')}</ol>`,
+    )}
+    ${strategyBand('The steps and days', renderSteps(p.section.steps), renderSteps(a.section.steps))}
+    ${strategyBand(
+      'Daily volume',
+      `<p><span class="num" style="font-weight:500">${p.section.dailyVolume}</span> new contacts a day <span class="muted">(within this bot's mailbox and server caps)</span></p>`,
+      `<p><span class="num" style="font-weight:500">${a.section.dailyVolume}</span> new contacts a day <span class="muted">(within this bot's mailbox and server caps)</span></p>`,
+    )}
+    ${strategyBand('When to stop', `<p>${esc(p.section.stopWhen)}</p>`, `<p>${esc(a.section.stopWhen)}</p>`)}
+    ${strategyBand('How success is judged', `<p>${esc(p.section.success)}</p>`, `<p>${esc(a.section.success)}</p>`)}
+    <div class="bar-actions">
+      <span class="small muted">Approving version ${p.version} supersedes version ${a.version} for new leads. Sequences already approved finish as they were approved, and changed angles or steps return the campaign to review all.</span>
+      <span class="spacer"></span>
+      <button class="btn text danger">Discard</button>
+      <a class="btn outline" href="strategy-edit.html">Edit</a>
+      <button class="btn primary">Approve version ${p.version}</button>
+    </div>
+  </section>`;
+
+  const createSection = `<section class="set" style="padding-bottom:8px">
+    <div><h2>Make a new version</h2><p class="desc">Three ways, freely mixed: let the bot propose from your brief and profile, edit any version field by field, or write the plan in your own words for the bot to file into sections.</p><p class="desc">Every route produces a proposed version that waits for your approval before anything runs.</p></div>
+    <div class="stack">
+      <div class="panel" style="flex-direction:row;align-items:center;justify-content:space-between;flex-wrap:wrap">
+        <div><b style="font-weight:500">Ask the bot for a proposal</b><p class="small muted" style="margin-top:2px">Reads only your brief, your profile, the goal, the starting-point hint, and the countries where email is on.</p></div>
+        <button class="btn secondary">Propose a strategy</button>
+      </div>
+      <div class="panel">
+        <div class="field">
+          <label>Write or paste a strategy in plain words</label>
+          <span class="area" style="min-height:96px;color:var(--muted)">Describe who to reach, where to look, what to check on their site, how many emails to send and when to stop. The bot files only what you wrote into the sections above for you to check and approve.</span>
+        </div>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><span class="small muted">Nothing is added beyond what you state here.</span><button class="btn outline">File into sections</button></div>
+      </div>
+    </div>
+  </section>`;
+
+  const historyRows = STRATEGY_VERSIONS.map((v) => {
+    const origin = `${STRATEGY_ORIGIN_LABEL[v.origin]}${v.basedOn ? `, from version ${v.basedOn}` : ''}`;
+    let detail = v.failReason
+      ? `<span style="color:var(--negative)">${esc(v.failReason)}</span>`
+      : `<span class="muted">${esc(v.note)}</span>`;
+    if (v.dictatedText) {
+      detail += `<span class="two" style="white-space:normal">Your words: "${esc(v.dictatedText)}"</span>`;
+    }
+    const mobileNote = v.failReason || v.note;
+    return {
+      cells: [
+        `Version ${v.version}<span class="two">${esc(v.when)}</span><span class="m-sub">${esc(mobileNote)}</span>`,
+        statusPill(v.status),
+        `<span class="muted">${esc(origin)}</span>`,
+        `<div style="white-space:normal;padding-block:8px">${detail}</div>`,
+        v.act,
+      ],
+    };
+  });
+
+  const otherStates = `<div class="stack" style="margin-top:12px">
+    <div class="rail-h"><h2 style="font-size:16px">Other states on this screen</h2><p class="small muted">How this page looks before a brief or strategy exists, while a version is being written, when planning fails, and when web search is not set up.</p></div>
+    <div class="grid2">
+      ${card('No brief yet', `<p class="empty">This bot has no brief yet, so it cannot propose a strategy or file one from your words. Write what you offer and who it is for first.</p><div style="display:flex;justify-content:flex-end;margin-top:12px"><a class="btn outline sm" href="brief.html">Write the brief</a></div>`)}
+      ${card('No strategy yet', `<p class="empty">No strategy yet. Nothing hunts, scores or drafts until you approve a version. Ask the bot to propose one from your brief, or write one in plain words above.</p><div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px"><button class="btn outline sm">Propose a strategy</button></div>`)}
+    </div>
+    <div class="grid2">
+      ${card('Being written', `<div style="display:flex;align-items:center;gap:8px;margin-bottom:8px"><b style="font-weight:500">Version 6</b>${statusPill('writing')}<span class="small muted">Started 18 seconds ago</span></div><p class="muted">The planning model is writing sections from your brief and profile (or filing your words into sections). Version ${a.version} keeps running unchanged while you wait.</p>`)}
+      ${card('Failed to write', `<div style="display:flex;align-items:center;gap:8px;margin-bottom:8px"><b style="font-weight:500">Version 3</b>${statusPill('failed')}<span class="small muted">Tue 1 Dec 09:15</span></div><p style="color:var(--negative)">No model was chosen for planning. Pick a writing model under Settings, Connections, then ask for a proposal again.</p><div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px"><a class="btn outline sm" href="connections.html">Open Connections</a><button class="btn outline sm">Propose again</button></div>`)}
+    </div>
+    ${card('Bot without web search', `<div class="notice" style="background:var(--raised);color:var(--text);border-color:var(--border)"><span><b style="font-weight:500">Web search is not set up on this bot.</b> Strategies here find leads through open map data (places and map categories) and specific listing pages you name, and do not offer search phrases.</span></div>`)}
+  </div>`;
+
+  return `
+${titleRow('Strategy', `<b>Version ${p.version} is proposed and waiting for your decision,</b> beside version ${a.version} which is running now. Nothing runs until you approve it.`, '<a class="btn outline" href="brief.html">Read the brief</a>')}
+<div style="margin-top:20px" class="stack">
+  ${missingBox}
+  ${comparison}
+  ${createSection}
+  ${card('Version history', table([{ t: 'Version' }, { t: 'Status' }, { t: 'How it was made', cls: 'opt' }, { t: 'Notes', cls: 'opt' }, { t: '', cls: 'num' }], historyRows), { flush: true, right: '<span class="small muted">Newest first, superseded and discarded versions kept</span>' })}
+  ${otherStates}
+</div>`;
+}
+
+// Invalid edit sample for strategy-edit.html: exercises field-level validation beside each problem field.
+const STRATEGY_EDIT_INVALID = {
+  ...STRATEGY_PROPOSED.section,
+  where: {
+    places: ['Austin, Texas, US', 'London, United Kingdom'],
+    categories: ['healthcare=dentist', 'dentists'],
+    phrases: STRATEGY_PROPOSED.section.where.phrases,
+    pages: ['https://centraltexashealth.example/practices', 'austinclinics.example/directory'],
+  },
+  dailyVolume: 75,
+};
+const EDIT_PROBLEMS = validateStrategySection(STRATEGY_EDIT_INVALID);
+assert.deepEqual(Object.keys(EDIT_PROBLEMS).sort(), ['categories', 'dailyVolume', 'pages', 'places']);
+
+const editField = (label, value, { area = false, mono = false, hint = '', err = '' } = {}) => `
+  <div class="field" style="min-width:0">
+    <label>${esc(label)}</label>
+    <span class="${area ? 'area' : 'input'} ${mono ? 'mono' : ''}" style="overflow-wrap:anywhere;${err ? 'border-color:var(--negative)' : ''}">${esc(value)}</span>
+    ${err ? `<p class="small" role="alert" style="color:var(--negative)">${esc(err)}</p>` : hint ? `<p class="small muted">${esc(hint)}</p>` : ''}
+  </div>`;
+
+function strategyEditBody() {
+  const s = STRATEGY_EDIT_INVALID;
+  const errCount = Object.keys(EDIT_PROBLEMS).length;
+  const evidenceCards = [
+    ['quotes', 'Quotes from the lead\'s own site', 'Reads up to 3 pages on their site and keeps exact quotes bearing on what they do, who they serve, and a visible need.'],
+    ['site_check', 'Website check', 'Checks mobile layout, load speed, freshness and HTTPS. Available only when map places are set.'],
+  ];
+  return `
+<p class="small muted" style="margin-bottom:8px"><a href="strategy.html">Strategy</a> / Edit version ${STRATEGY_PROPOSED.version}</p>
+${titleRow(`Edit version ${STRATEGY_PROPOSED.version}`, `<b>Saving creates a new proposed version</b> and leaves version ${STRATEGY_APPROVED.version} running until you approve the new one.`, `<a class="btn secondary" href="strategy.html">Cancel</a><button class="btn primary">Save as proposed version</button>`)}
+<div class="notice" role="alert" style="margin-top:20px;background:var(--pill-negative-bg);color:var(--pill-negative-ink);border-color:transparent">
+  <span><b style="font-weight:500">${errCount} fields need fixing before this version can be saved.</b> Nothing was created yet; each problem is shown beside its field below.</span>
+</div>
+<div style="margin-top:8px">
+  <section class="set"><div><h2>Who to reach</h2><p class="desc">One section for Email. Describe the businesses this bot should contact in plain words.</p></div>
+    <div class="panel">
+      <div class="grid2"><div class="field"><label>Channel</label><span class="input muted" style="background:var(--raised)">Email</span></div><div class="field"><label>Based on</label><span class="input muted" style="background:var(--raised)">Version ${STRATEGY_PROPOSED.version} (proposed today at 11:20)</span></div></div>
+      ${editField('Who to reach', s.who, { area: true })}
+    </div></section>
+  <section class="set"><div><h2>Where to find them</h2><p class="desc">Give at least one source: open map places with categories, web search phrases, or specific listing pages to read. Places must be in countries where cold email is switched on.</p></div>
+    <div class="panel">
+      ${editField('Places (one town or city per line, with country)', s.where.places.join('\n'), { area: true, err: EDIT_PROBLEMS.places })}
+      ${editField('Map categories (one per line, such as healthcare=dentist)', s.where.categories.join('\n'), { area: true, mono: true, err: EDIT_PROBLEMS.categories })}
+      ${editField('Search phrases (up to 10, one per line)', s.where.phrases.join('\n'), { area: true, hint: '3 of 10 phrases used. Only offered when web search is set up.' })}
+      ${editField('Pages to read (up to 20 listing URLs, one per line)', s.where.pages.join('\n'), { area: true, mono: true, err: EDIT_PROBLEMS.pages })}
+    </div></section>
+  <section class="set"><div><h2>Fit and evidence</h2><p class="desc">Choose what the bot gathers from each lead's site and how scoring should judge whether they fit your brief.</p></div>
+    <div class="panel">
+      <div class="field"><label>Kind of evidence</label>
+        <div class="grid2">${evidenceCards.map(([k, t, d]) => `<div class="input" style="display:flex;flex-direction:column;gap:4px;${s.evidence === k ? 'border-color:var(--text)' : ''}"><b style="font-weight:500">${esc(t)}</b><span class="small muted">${esc(d)}</span></div>`).join('')}</div>
+      </div>
+      ${editField('What makes a lead a fit on their own site', s.fit, { area: true, hint: Object.values(EVIDENCE_LABEL).join(' · ') && 'Scoring and evidence gathering look for this on the lead\'s own pages.' })}
+    </div></section>
+  <section class="set"><div><h2>The angles</h2><p class="desc">One or two opening angles. Each angle becomes a campaign variant; changing an angle returns a trusted campaign to review all.</p></div>
+    <div class="panel">
+      ${editField('Angle 1', s.angles[0], { area: true })}
+      ${editField('Angle 2 (optional)', s.angles[1], { area: true, hint: 'At most 2 angles.' })}
+    </div></section>
+  <section class="set"><div><h2>The steps and days</h2><p class="desc">Between 1 and 3 emails. Day 0 is the first email; any reply or stop request cancels the remaining steps.</p><p style="margin-top:16px">${strip(s.steps.map((st) => ({ day: st.day, kind: 'planned' })), 220)}</p></div>
+    <div class="panel">
+      ${s.steps.map((st, idx) => `<div style="display:grid;grid-template-columns:96px minmax(0,1fr);gap:16px;align-items:start">${editField(`Step ${idx + 1} day`, String(st.day))}${editField(`What step ${idx + 1} says`, st.brief, { area: true })}</div>`).join('')}
+      <p class="small muted">1 to 3 steps. Changing a step returns a trusted campaign to review all.</p>
+    </div></section>
+  <section class="set"><div><h2>Volume, stopping and success</h2><p class="desc">Daily volume sets the campaign's target from 1 to 50 new contacts a day. Your mailbox warm-up and server caps still apply on every send.</p></div>
+    <div class="panel">
+      <div style="max-width:340px">${editField('Daily volume (1 to 50)', String(s.dailyVolume), { err: EDIT_PROBLEMS.dailyVolume })}</div>
+      <div class="grid2">
+        ${editField('When to stop', s.stopWhen, { area: true })}
+        ${editField('How success is judged', s.success, { area: true })}
+      </div>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;padding-top:8px;border-top:1px solid var(--rule);flex-wrap:wrap">
+        <span class="small muted">Valid edits save as version 6 (Proposed, edited by you) and return to Strategy for approval.</span>
+        <div style="display:flex;gap:8px"><a class="btn outline" href="strategy.html">Cancel</a><button class="btn secondary">Save as proposed version</button></div>
+      </div>
+    </div></section>
+</div>`;
+}
+
 // ------------------------------------------------------------------ write
 page('overview.html', { nav: 'overview', title: 'Overview', body: overviewBody() });
 page('overview-dark.html', { nav: 'overview', title: 'Overview', body: overviewBody(), theme: 'dark' });
@@ -978,7 +1480,10 @@ page('approvals.html', { nav: 'approvals', title: 'Approvals', body: approvalsBo
 page('approvals-spot-check.html', { nav: 'approvals', title: 'Approvals', body: approvalsBody('approvals-spot-check.html') });
 page('inbox.html', { nav: 'inbox', title: 'Inbox', body: inboxBody() });
 page('leads.html', { nav: 'leads', title: 'Leads', body: leadsBody() });
-page('lead.html', { nav: 'leads', title: 'Harbour Dental Studio', body: leadBody() });
+page('lead.html', { nav: 'leads', title: 'Harbour Dental Studio', body: leadBody(), side: botSide('leads') });
+page('brief.html', { nav: 'brief', title: 'Brief', body: briefBody(), side: botSide('brief') });
+page('strategy.html', { nav: 'strategy', title: 'Strategy', body: strategyBody(), side: botSide('strategy') });
+page('strategy-edit.html', { nav: 'strategy', title: 'Edit version 5', body: strategyEditBody(), side: botSide('strategy') });
 page('campaign.html', { nav: 'campaigns', title: campaigns[0].name, body: campaignBody(false) });
 page('campaign-trusted.html', { nav: 'campaigns', title: campaigns[1].name, body: campaignBody(true) });
 page('channels.html', { nav: 'channels', title: 'Channels', body: channelsBody() });
@@ -988,9 +1493,9 @@ page('settings.html', { nav: 'settings', title: 'Sending', body: settingsBody() 
 page('settings-profile.html', { nav: 'settings', title: 'Your profile', body: profileBody() });
 page('settings-countries.html', { nav: 'settings', title: 'Countries', body: countriesBody() });
 page('foundations.html', { nav: '', title: 'Foundations', body: foundationsBody() });
-page('fleet.html', { nav: 'fleet', title: 'Fleet', body: fleetBody(), side: fleetSide('fleet') });
+page('fleet.html', { nav: 'fleet', title: 'Fleet', body: fleetBody(), side: fleetSide('fleet', FLEET_BOTS) });
 page('fleet-bot.html', { nav: 'acct', title: 'Accounting firm leads', body: fleetBotBody(), side: fleetSide('acct') });
 page('fleet-new-bot.html', { nav: 'new', title: 'New bot', body: newBotBody(), side: fleetSide('new') });
 page('fleet-welcome.html', { nav: 'new', title: 'Set up your first bot', body: welcomeBody(), side: fleetSide('fleet', []) });
 page('connections.html', { nav: 'settings', title: 'Connections', body: connectionsBody() });
-console.log(`Built 21 screens into ${OUT}`);
+console.log(`Built 24 screens into ${OUT}`);
