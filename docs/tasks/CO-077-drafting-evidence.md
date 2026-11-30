@@ -7,7 +7,7 @@ priority: P0
 size: M
 area: drafting
 difficulty: D4
-profile: claude-xhigh
+profile: agy-neon-xhigh
 reviewers: []
 depends_on: [CO-070, CO-071]
 owns: [internal/drafting/**]

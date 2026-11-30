@@ -80,6 +80,9 @@ The D4s decide who is contacted, from which address and how often, whether a dra
 
 ### Release R4: any niche, with a strategy
 
+**Workers for R4 are Antigravity agents** (owner, 2026-11-30); the PM stays Claude. Profiles by difficulty: D4 `agy-neon-xhigh` (`gemini-4-neon-xhigh`), D3 `agy-neon-high` (`gemini-4-neon-high`), D2 `agy-carbon-high` (`gemini-4-carbon-high`), D1 `agy-carbon-medium` (`gemini-4-carbon-medium`). The effort is part of each model id, so no separate `--effort` is passed. Escalation: Carbon medium → Carbon high → Neon high → Neon xhigh, then the PM asks the owner. R5 to R7 stay on Claude profiles until the owner says otherwise.
+
+
 | Difficulty → profile | Tasks |
 |---|---|
 | **D4 → `claude-xhigh`** (3) | CO-070 R4 schema and shared names · CO-074 The strategist · CO-077 Drafting and the fact check use the evidence |

@@ -7,7 +7,7 @@ priority: P0
 size: M
 area: store
 difficulty: D4
-profile: claude-xhigh
+profile: agy-neon-xhigh
 reviewers: []
 depends_on: [CO-064]
 owns: [internal/store/migrations/0003_strategy_evidence.sql, internal/store/schema_test.go, internal/actionlog/types*.go, internal/evidence/store*.go, internal/campaign/campaign.go, internal/campaign/campaign_test.go, internal/campaign/sourceconfig*.go, internal/llm/client.go, internal/web/settings.go, internal/web/settings_test.go, internal/web/costs.go]

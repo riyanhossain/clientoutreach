@@ -7,7 +7,7 @@ priority: P0
 size: S
 area: scoring
 difficulty: D3
-profile: claude-high
+profile: agy-neon-high
 reviewers: []
 depends_on: [CO-070, CO-071]
 owns: [internal/scoring/**]

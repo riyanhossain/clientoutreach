@@ -7,7 +7,7 @@ priority: P0
 size: M
 area: fleet
 difficulty: D3
-profile: claude-high
+profile: agy-neon-high
 reviewers: []
 depends_on: [CO-069, CO-071]
 owns: [docker-compose.yml, deploy/**, install.sh, .env.example, internal/fleet/search/**, internal/fleet/api/**, internal/fleet/app/wire.go, internal/fleet/app/app.go, cmd/outreach/fleet.go, cmd/outreach/fleet_test.go]

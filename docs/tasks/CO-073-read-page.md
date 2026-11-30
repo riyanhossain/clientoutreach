@@ -7,7 +7,7 @@ priority: P0
 size: S
 area: sitecheck
 difficulty: D3
-profile: claude-high
+profile: agy-neon-high
 reviewers: []
 depends_on: [CO-064]
 owns: [internal/sitecheck/read*.go]

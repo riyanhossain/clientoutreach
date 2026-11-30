@@ -7,7 +7,7 @@ priority: P0
 size: L
 area: sources
 difficulty: D3
-profile: claude-high
+profile: agy-neon-high
 reviewers: []
 depends_on: [CO-069, CO-070, CO-071, CO-073, CO-075]
 owns: [internal/sources/web/**, internal/campaign/jobs*.go, internal/sources/osm/job*.go, internal/app/build.go]

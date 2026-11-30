@@ -7,7 +7,7 @@ priority: P0
 size: M
 area: evidence
 difficulty: D3
-profile: claude-high
+profile: agy-neon-high
 reviewers: []
 depends_on: [CO-070, CO-073]
 owns: [internal/evidence/gather*.go, internal/evidence/prompt*.go]
