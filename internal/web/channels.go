@@ -4,30 +4,35 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"slices"
 	"strconv"
 	"time"
 
 	"github.com/riyanhossain/clientoutreach/internal/message"
 	"github.com/riyanhossain/clientoutreach/internal/safety"
+	"github.com/riyanhossain/clientoutreach/internal/settings"
 	"github.com/riyanhossain/clientoutreach/internal/store"
 )
 
 // problemDays is how far back the bounce and stop-request table looks.
 const problemDays = 14
 
-// channelsView is the channel screen. R1 has one channel, email.
+// channelsView is the channel screen: email and any chosen social networks.
 type channelsView struct {
-	Status, Reason string // safety.State's: "ok", "stopped" or "disabled"
+	Status, Reason string // safety.State's for email: "ok", "stopped" or "disabled"
 	LastSuccess    string
 	FirstSent      int
 	FirstCap       int
 	Ramp           string // where the ramp-up is, or empty once it is over
 	Today          []todaySends
-	Test           *healthResult // set after Test connection
+	Test           *healthResult // set after Test connection or a refused resume
 	// TurnOn offers Turn on email: the channel is disabled and Test
 	// connection just passed. The page itself never logs in to the mailbox.
 	TurnOn         bool
 	Unresolved     []unresolvedRow
+	ShowSocial     bool
+	Networks       []socialNetworkRow
+	PostsToday     int
 	Days           []int // day of the month of each column, oldest first
 	Bounces, Stops []int
 	BounceTotal    int
@@ -46,6 +51,9 @@ type healthResult struct {
 
 type unresolvedRow struct {
 	ID            int64
+	IsPost        bool
+	Network       string
+	Excerpt       string
 	Lead, Subject string
 	StepNo        int
 	At            string
@@ -70,14 +78,24 @@ func (s *Server) testEmail(w http.ResponseWriter, r *http.Request) {
 	s.renderChannels(w, r, &res)
 }
 
-// resumeChannel turns email on, from disabled or stopped, only while the
-// mailbox answers: an "ok" channel that cannot log in would fail every send.
-// A bot growing an audience never sends cold email (architecture-fleet §8).
+// resumeChannel turns email or a social network on, from disabled or stopped,
+// only while its underlying connection answers ok.
 func (s *Server) resumeChannel(w http.ResponseWriter, r *http.Request) {
-	if r.PathValue("name") != "email" {
+	name := r.PathValue("name")
+	if name == "email" {
+		s.resumeEmail(w, r)
+		return
+	}
+	if !slices.Contains(settings.SocialNetworks(), name) {
 		http.NotFound(w, r)
 		return
 	}
+	s.resumeSocialNetwork(w, r, name)
+}
+
+// resumeEmail turns email on only when the bot's goal allows cold email and
+// the mailbox answers ok.
+func (s *Server) resumeEmail(w http.ResponseWriter, r *http.Request) {
 	goal, err := s.d.Settings.BotGoal(r.Context())
 	if err != nil {
 		s.fail(w, r, err)
@@ -102,8 +120,17 @@ func (s *Server) resumeChannel(w http.ResponseWriter, r *http.Request) {
 // resolveSent records the owner's answer that an unresolved send did go out.
 func (s *Server) resolveSent(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	e, m, ok := s.findUnresolved(w, r)
+	e, ok := s.findUnresolvedEntry(w, r)
 	if !ok {
+		return
+	}
+	if e.PostTargetID != 0 {
+		s.resolvePostSent(w, r, e)
+		return
+	}
+	m, err := s.d.Messages.Get(ctx, e.MessageID)
+	if err != nil {
+		s.fail(w, r, err)
 		return
 	}
 	if err := s.d.Guard.Confirm(ctx, e.ID, ""); err != nil {
@@ -118,12 +145,21 @@ func (s *Server) resolveSent(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/channels", http.StatusSeeOther)
 }
 
-// resolveNotSent records that an unresolved send did not go out and puts
-// the message back in the queue at the channel's next free slot.
+// resolveNotSent records that an unresolved send did not go out and puts it
+// back in line to send or publish.
 func (s *Server) resolveNotSent(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	e, m, ok := s.findUnresolved(w, r)
+	e, ok := s.findUnresolvedEntry(w, r)
 	if !ok {
+		return
+	}
+	if e.PostTargetID != 0 {
+		s.resolvePostNotSent(w, r, e)
+		return
+	}
+	m, err := s.d.Messages.Get(ctx, e.MessageID)
+	if err != nil {
+		s.fail(w, r, err)
 		return
 	}
 	if err := s.d.Guard.Fail(ctx, e.ID, "the owner found it was not sent"); err != nil {
@@ -143,33 +179,26 @@ func (s *Server) resolveNotSent(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/channels", http.StatusSeeOther)
 }
 
-// findUnresolved returns the unresolved send {id} and its message, or
-// answers the request itself and reports false.
-func (s *Server) findUnresolved(w http.ResponseWriter, r *http.Request) (safety.LedgerEntry, message.Message, bool) {
-	ctx := r.Context()
+// findUnresolvedEntry returns the unresolved ledger entry {id}, or answers
+// the request itself and reports false.
+func (s *Server) findUnresolvedEntry(w http.ResponseWriter, r *http.Request) (safety.LedgerEntry, bool) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil {
 		http.NotFound(w, r)
-		return safety.LedgerEntry{}, message.Message{}, false
+		return safety.LedgerEntry{}, false
 	}
-	entries, err := s.d.Guard.Unresolved(ctx)
+	entries, err := s.d.Guard.Unresolved(r.Context())
 	if err != nil {
 		s.fail(w, r, err)
-		return safety.LedgerEntry{}, message.Message{}, false
+		return safety.LedgerEntry{}, false
 	}
 	for _, e := range entries {
-		if e.ID != id {
-			continue
+		if e.ID == id {
+			return e, true
 		}
-		m, err := s.d.Messages.Get(ctx, e.MessageID)
-		if err != nil {
-			s.fail(w, r, err)
-			return safety.LedgerEntry{}, message.Message{}, false
-		}
-		return e, m, true
 	}
 	http.NotFound(w, r)
-	return safety.LedgerEntry{}, message.Message{}, false
+	return safety.LedgerEntry{}, false
 }
 
 func (s *Server) renderChannels(w http.ResponseWriter, r *http.Request, test *healthResult) {
@@ -197,6 +226,9 @@ func (s *Server) channelsView(ctx context.Context) (channelsView, error) {
 		v.LastSuccess = when(state.LastSuccess, now)
 	}
 	if err := s.addTodaysSends(ctx, &v, now); err != nil {
+		return channelsView{}, err
+	}
+	if err := s.addSocialNetworks(ctx, &v, now); err != nil {
 		return channelsView{}, err
 	}
 	if v.Unresolved, err = s.unresolvedRows(ctx, now); err != nil {
@@ -246,8 +278,7 @@ func (s *Server) addTodaysSends(ctx context.Context, v *channelsView, now time.T
 }
 
 // firstContactCap is today's email first-contact cap as safety.Guard enforces
-// it and, while the ramp-up is in progress, a note saying so. The guard
-// computes the cap, so the screen cannot drift from it.
+// it and, while the ramp-up is in progress, a note saying so.
 func (s *Server) firstContactCap(ctx context.Context) (int, string, error) {
 	limit, ramping, err := s.d.Guard.EffectiveCap(ctx, "email", "first_contact")
 	if err != nil || !ramping {
@@ -275,6 +306,14 @@ func (s *Server) unresolvedRows(ctx context.Context, now time.Time) ([]unresolve
 	}
 	var out []unresolvedRow
 	for _, e := range entries {
+		if e.PostTargetID != 0 {
+			row, err := s.unresolvedPostRow(ctx, e, now)
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, row)
+			continue
+		}
 		m, err := s.d.Messages.Get(ctx, e.MessageID)
 		if err != nil {
 			return nil, err

@@ -3,6 +3,9 @@
 {{define "content"}}
 <div class="title-row"><div><h1>Approvals</h1><p class="sub">{{if .Total}}<b>{{.Total}} {{if eq .Total 1}}item{{else}}items{{end}} to decide.</b> The oldest has waited {{.Oldest}}.{{else}}<b>Nothing to decide.</b> New drafts appear here before anything is sent.{{end}}</p></div></div>
 <div class="scope-row"><div class="seg" role="group" aria-label="Kind">{{range .Kinds}}<a href="{{.Href}}"><span aria-pressed="{{.Current}}">{{.Label}} {{.Count}}</span></a>{{end}}</div><span class="stamp">Only a trusted campaign sends without waiting. Replies always wait for you.</span></div>
+{{- if .WaitingPosts}}
+<section class="card" style="margin-bottom:12px"><div class="card-b" style="display:flex;align-items:center;justify-content:space-between;gap:16px;padding-block:12px;flex-wrap:wrap"><div><b style="font-weight:500">{{.WaitingPostsText}}</b><p class="small muted" style="margin-top:2px">Weekly social posts are reviewed together on Posts and never go out automatically.</p></div><a class="btn outline sm" href="/posts">Open Posts</a></div></section>
+{{- end}}
 {{- if .Item}}
 <div class="panes">
   <nav class="card queue" aria-label="Waiting for a decision">

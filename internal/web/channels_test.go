@@ -2,6 +2,7 @@ package web_test
 
 import (
 	"fmt"
+	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"strings"
@@ -9,9 +10,14 @@ import (
 	"time"
 
 	"github.com/riyanhossain/clientoutreach/internal/approval"
+	"github.com/riyanhossain/clientoutreach/internal/channel"
 	"github.com/riyanhossain/clientoutreach/internal/channel/email"
+	"github.com/riyanhossain/clientoutreach/internal/channel/postiz"
+	"github.com/riyanhossain/clientoutreach/internal/channel/postiz/postiztest"
 	"github.com/riyanhossain/clientoutreach/internal/message"
+	"github.com/riyanhossain/clientoutreach/internal/posts"
 	"github.com/riyanhossain/clientoutreach/internal/safety"
+	"github.com/riyanhossain/clientoutreach/internal/secrets"
 	"github.com/riyanhossain/clientoutreach/internal/settings"
 	"github.com/riyanhossain/clientoutreach/internal/store"
 	"github.com/riyanhossain/clientoutreach/internal/web"
@@ -352,5 +358,234 @@ func TestGrowAudienceCannotTurnEmailOn(t *testing.T) {
 	}
 	if state, err := f.guard.ChannelState(t.Context(), "email"); err != nil || state.Status != "disabled" {
 		t.Errorf("email state after a refused turn-on: %+v, %v; want disabled", state, err)
+	}
+}
+
+type channelsPubFixture struct {
+	campaignFixture
+	posts   *posts.Service
+	postiz  *postiztest.Server
+	secrets *secrets.Store
+}
+
+func newChannelsPubFixture(t *testing.T) channelsPubFixture {
+	t.Helper()
+	f := newCampaignFixture(t)
+	ps := posts.New(f.db, f.settings, f.log, f.clk)
+	sec, err := secrets.Open(t.TempDir())
+	if err != nil {
+		t.Fatalf("opening secrets: %v", err)
+	}
+	if err := sec.Set("postiz_key", postsTestKey); err != nil {
+		t.Fatalf("setting postiz key: %v", err)
+	}
+	pz := postiztest.New(t)
+	pubs := map[string]channel.Publisher{}
+	for _, net := range settings.SocialNetworks() {
+		pubs[net] = postiz.New(pz.URL, sec, net, http.DefaultClient, f.clk)
+	}
+	cfg := f.mail.Config
+	cfg.Clock = f.clk
+	srv := httptest.NewServer(web.New(web.Deps{
+		DB: f.db, Settings: f.settings, Log: f.log, Jobs: f.jobs, Clock: f.clk,
+		Campaigns: f.campaigns, Email: email.New(cfg), Guard: f.guard, Messages: f.messages,
+		Approvals: f.approvals, Posts: ps, PostizAPI: pz.URL, Publishers: pubs, Secrets: sec,
+	}).Handler())
+	t.Cleanup(srv.Close)
+	f.srv = srv
+	return channelsPubFixture{campaignFixture: f, posts: ps, postiz: pz, secrets: sec}
+}
+
+func (f channelsPubFixture) unresolvedPost(t *testing.T, network, body string) (ledgerID, postID, targetID int64) {
+	t.Helper()
+	if err := f.posts.InsertDrafts(t.Context(), "2026-11-16", []posts.Post{
+		{Body: body, ScheduledAt: f.clk.Now(), Networks: []string{network}},
+	}); err != nil {
+		t.Fatalf("InsertDrafts: %v", err)
+	}
+	week, err := f.posts.Week(t.Context(), "2026-11-16")
+	if err != nil {
+		t.Fatalf("Week: %v", err)
+	}
+	p := week[len(week)-1]
+	if err := f.posts.Approve(t.Context(), p.ID); err != nil {
+		t.Fatalf("Approve: %v", err)
+	}
+	_, targets, err := f.posts.Get(t.Context(), p.ID)
+	if err != nil {
+		t.Fatalf("Get: %v", err)
+	}
+	targetID = targets[0].ID
+	ledgerID, err = f.guard.Begin(t.Context(), safety.Send{
+		Channel: network, Action: "post", PostTargetID: targetID, To: network,
+	})
+	if err != nil {
+		t.Fatalf("Begin post send: %v", err)
+	}
+	return ledgerID, p.ID, targetID
+}
+
+func TestUnresolvedPostIsResolvedByTheOwner(t *testing.T) {
+	f := newChannelsPubFixture(t)
+	if err := f.settings.SetPublishNetworks(t.Context(), []string{"bluesky", "mastodon"}); err != nil {
+		t.Fatalf("SetPublishNetworks: %v", err)
+	}
+	f.postiz.AddAccount(postsTestKey, "bluesky", "@northlane.example")
+	f.postiz.AddAccount(postsTestKey, "mastodon", "@northlane@social.northlane.example")
+	if err := f.guard.ResumeChannel(t.Context(), "bluesky"); err != nil {
+		t.Fatalf("ResumeChannel bluesky: %v", err)
+	}
+	if err := f.guard.ResumeChannel(t.Context(), "mastodon"); err != nil {
+		t.Fatalf("ResumeChannel mastodon: %v", err)
+	}
+
+	wentOutLedger, post1ID, target1ID := f.unresolvedPost(t, "bluesky", "Booking forms should fit one phone screen.")
+	f.clk.Advance(2 * time.Minute)
+	didNotLedger, post2ID, target2ID := f.unresolvedPost(t, "mastodon", "Fast mobile pages keep visitors from bouncing.")
+	f.clk.Advance(3 * time.Minute)
+
+	page := text(f.get(t, "/channels"))
+	for _, want := range []string{
+		"Bluesky post",
+		"Booking forms should fit one phone screen.",
+		"Mastodon post",
+		"Fast mobile pages keep visitors from bouncing.",
+		"It went out",
+		"It did not",
+	} {
+		if !strings.Contains(page, want) {
+			t.Errorf("GET /channels lacks %q:\n%s", want, page)
+		}
+	}
+
+	if where := redirectTo(t, f.postForm(t, fmt.Sprintf("/channels/unresolved/%d/sent", wentOutLedger), "/channels", nil)); where != "/channels" {
+		t.Fatalf("sent redirect = %q, want /channels", where)
+	}
+	if where := redirectTo(t, f.postForm(t, fmt.Sprintf("/channels/unresolved/%d/not-sent", didNotLedger), "/channels", nil)); where != "/channels" {
+		t.Fatalf("not-sent redirect = %q, want /channels", where)
+	}
+
+	_, t1s, err := f.posts.Get(t.Context(), post1ID)
+	if err != nil || len(t1s) != 1 || t1s[0].ID != target1ID || t1s[0].Status != "handed_over" {
+		t.Errorf("post 1 target after It went out = %+v, err=%v; want handed_over", t1s, err)
+	}
+	_, t2s, err := f.posts.Get(t.Context(), post2ID)
+	if err != nil || len(t2s) != 1 || t2s[0].ID != target2ID || t2s[0].Status != "waiting" {
+		t.Errorf("post 2 target after It did not = %+v, err=%v; want waiting", t2s, err)
+	}
+	if left, err := f.guard.Unresolved(t.Context()); err != nil || len(left) != 0 {
+		t.Errorf("unresolved after both answers = %+v, err=%v; want none", left, err)
+	}
+	// Because Guard.Fail marked the second row failed, Begin can reuse it.
+	if _, err := f.guard.Begin(t.Context(), safety.Send{Channel: "mastodon", Action: "post", PostTargetID: target2ID, To: "mastodon"}); err != nil {
+		t.Errorf("Begin after It did not failed: %v", err)
+	}
+}
+
+func TestUnresolvedEmailUnchanged(t *testing.T) {
+	f := newChannelsPubFixture(t)
+	if err := f.settings.SetPublishNetworks(t.Context(), []string{"mastodon"}); err != nil {
+		t.Fatalf("SetPublishNetworks: %v", err)
+	}
+	f.postiz.AddAccount(postsTestKey, "mastodon", "@northlane@social.northlane.example")
+	if err := f.guard.ResumeChannel(t.Context(), "mastodon"); err != nil {
+		t.Fatalf("ResumeChannel mastodon: %v", err)
+	}
+
+	emailSentID, emailSentMsg := f.unresolvedSend(t, 0)
+	f.clk.Advance(2 * time.Minute)
+	emailNotSentID, emailNotSentMsg := f.unresolvedSend(t, 1)
+	f.clk.Advance(2 * time.Minute)
+	postLedgerID, _, _ := f.unresolvedPost(t, "mastodon", "Coexisting unresolved post hand-off.")
+	f.clk.Advance(3 * time.Minute)
+
+	page := text(f.get(t, "/channels"))
+	for _, want := range []string{"Example Dental 0", "Example Dental 1", "It was sent", "It was not sent", "Mastodon post", "It went out"} {
+		if !strings.Contains(page, want) {
+			t.Errorf("GET /channels lacks %q:\n%s", want, page)
+		}
+	}
+
+	redirectTo(t, f.postForm(t, fmt.Sprintf("/channels/unresolved/%d/sent", emailSentID), "/channels", nil))
+	redirectTo(t, f.postForm(t, fmt.Sprintf("/channels/unresolved/%d/not-sent", emailNotSentID), "/channels", nil))
+
+	if m := f.message(t, emailSentMsg); m.Status != message.StatusSent {
+		t.Errorf("sent email status = %q, want sent", m.Status)
+	}
+	slot, err := f.guard.NextSlot(t.Context(), "email", "first_contact")
+	if err != nil {
+		t.Fatalf("NextSlot: %v", err)
+	}
+	if m := f.message(t, emailNotSentMsg); m.Status != message.StatusScheduled || !m.ScheduledAt.Equal(slot) {
+		t.Errorf("not-sent email = %q at %v, want scheduled at %v", m.Status, m.ScheduledAt, slot)
+	}
+	left, err := f.guard.Unresolved(t.Context())
+	if err != nil || len(left) != 1 || left[0].ID != postLedgerID {
+		t.Errorf("remaining unresolved = %+v, err=%v; want only post ledger %d", left, err, postLedgerID)
+	}
+}
+
+func TestChannelsShowsEachNetworkAndItsStopReason(t *testing.T) {
+	f := newChannelsPubFixture(t)
+	if err := f.settings.SetPublishNetworks(t.Context(), []string{"bluesky", "mastodon", "linkedin"}); err != nil {
+		t.Fatalf("SetPublishNetworks: %v", err)
+	}
+	f.postiz.AddAccount(postsTestKey, "bluesky", "@northlane.example")
+	mastodonAcc := f.postiz.AddAccount(postsTestKey, "mastodon", "@northlane@social.northlane.example")
+	f.postiz.Disable(mastodonAcc)
+	f.postiz.AddAccount(postsTestKey, "linkedin", "Sam Example")
+
+	if err := f.guard.ResumeChannel(t.Context(), "bluesky"); err != nil {
+		t.Fatalf("ResumeChannel bluesky: %v", err)
+	}
+	// One confirmed Bluesky post today against the default daily cap of 2.
+	ledgerID, _, _ := f.unresolvedPost(t, "bluesky", "Posted earlier today.")
+	if err := f.guard.Confirm(t.Context(), ledgerID, "postiz-1"); err != nil {
+		t.Fatalf("Confirm: %v", err)
+	}
+	if err := f.guard.StopChannel(t.Context(), "mastodon", "reconnect_needed"); err != nil {
+		t.Fatalf("StopChannel mastodon: %v", err)
+	}
+	if err := f.guard.StopChannel(t.Context(), "linkedin", "publish_failed"); err != nil {
+		t.Fatalf("StopChannel linkedin: %v", err)
+	}
+
+	raw := f.get(t, "/channels")
+	page := text(raw)
+
+	for _, want := range []string{
+		"Social publishing",
+		"Bluesky", "Working", "1 of 2", "daily cap 2",
+		"Mastodon", "Stopped", "Account needs signing in again", "0 of 2",
+		"LinkedIn", "A post failed on LinkedIn", "0 of 1", "daily cap 1",
+	} {
+		if !strings.Contains(page, want) {
+			t.Errorf("GET /channels lacks %q:\n%s", want, page)
+		}
+	}
+	for _, rawCode := range []string{"reconnect_needed", "publish_failed", "publish_refused"} {
+		if strings.Contains(page, rawCode) {
+			t.Errorf("GET /channels exposes raw stop code %q:\n%s", rawCode, page)
+		}
+	}
+	if !strings.Contains(raw, `action="/channels/mastodon/resume"`) || !strings.Contains(raw, `action="/channels/linkedin/resume"`) {
+		t.Errorf("GET /channels lacks Resume forms for stopped networks:\n%s", raw)
+	}
+
+	// Resuming Mastodon while its account is disabled in Postiz is refused.
+	refused := text(okBody(t, f.postForm(t, "/channels/mastodon/resume", "/channels", nil)))
+	if !strings.Contains(refused, "Mastodon was not resumed") {
+		t.Errorf("refused resume reads:\n%s", refused)
+	}
+	if st, err := f.guard.ChannelState(t.Context(), "mastodon"); err != nil || st.Status != "stopped" {
+		t.Errorf("mastodon state after refused resume = %+v, err=%v; want stopped", st, err)
+	}
+
+	// Resuming LinkedIn while healthy in Postiz succeeds.
+	if where := redirectTo(t, f.postForm(t, "/channels/linkedin/resume", "/channels", nil)); where != "/channels" {
+		t.Fatalf("linkedin resume redirect = %q, want /channels", where)
+	}
+	if st, err := f.guard.ChannelState(t.Context(), "linkedin"); err != nil || st.Status != "ok" {
+		t.Errorf("linkedin state after resume = %+v, err=%v; want ok", st, err)
 	}
 }

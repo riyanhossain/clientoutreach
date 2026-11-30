@@ -11,11 +11,13 @@ import (
 )
 
 type approvalsView struct {
-	Total  int
-	Oldest string // how long the oldest item has waited
-	Kinds  []kindTab
-	Queue  []queueRow
-	Item   *itemView // the item shown beside the queue; nil when the queue is empty
+	Total            int
+	Oldest           string // how long the oldest item has waited
+	Kinds            []kindTab
+	WaitingPosts     int
+	WaitingPostsText string
+	Queue            []queueRow
+	Item             *itemView // the item shown beside the queue; nil when the queue is empty
 }
 
 // kindTab is one choice of the queue's filter.
@@ -53,6 +55,10 @@ func (s *Server) approvalsPage(w http.ResponseWriter, r *http.Request) {
 	v := approvalsView{Total: len(items), Kinds: kindTabs(items, kind)}
 	if len(items) > 0 {
 		v.Oldest = waited(now.Sub(oldest(items)))
+	}
+	if v.WaitingPosts, v.WaitingPostsText, err = s.waitingPostsCard(ctx); err != nil {
+		s.fail(w, r, err)
+		return
 	}
 	for _, it := range items {
 		k := it.Kind
@@ -152,4 +158,32 @@ func waited(d time.Duration) string {
 	default:
 		return fmt.Sprintf("%d days", int(d.Hours()/24))
 	}
+}
+
+func (s *Server) waitingPostsCard(ctx context.Context) (int, string, error) {
+	if s.d.Posts == nil {
+		return 0, "", nil
+	}
+	pending, err := s.d.Posts.Pending(ctx)
+	if err != nil || len(pending) == 0 {
+		return 0, "", err
+	}
+	sameWeek := true
+	for _, p := range pending[1:] {
+		if p.WeekOf != pending[0].WeekOf {
+			sameWeek = false
+			break
+		}
+	}
+	verb := "are"
+	if len(pending) == 1 {
+		verb = "is"
+	}
+	if sameWeek {
+		if d, err := time.Parse(time.DateOnly, pending[0].WeekOf); err == nil {
+			return len(pending), fmt.Sprintf("%s for the week of %s %s waiting",
+				count(len(pending), "post", "posts"), d.Format("2 Jan"), verb), nil
+		}
+	}
+	return len(pending), fmt.Sprintf("%s %s waiting", count(len(pending), "post", "posts"), verb), nil
 }

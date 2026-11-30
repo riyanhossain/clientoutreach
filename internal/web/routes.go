@@ -145,4 +145,9 @@ func (s *Server) routes(mux *http.ServeMux) {
 		mux.HandleFunc("POST /settings/connections/publishing", s.savePublishing)
 		mux.HandleFunc("POST /settings/connections/publishing/test", s.testPublishing)
 	}
+	mux.HandleFunc("GET /posts", s.postsPage)
+	mux.HandleFunc("POST /posts/week/{week}/approve", s.approvePostWeek)
+	mux.HandleFunc("POST /posts/{id}/edit", s.editPost)
+	mux.HandleFunc("POST /posts/{id}/reject", s.rejectPost)
+	mux.HandleFunc("POST /posts/{id}/cancel", s.cancelPost)
 }
