@@ -10,7 +10,7 @@ difficulty: D3
 profile: agy-neon-high
 reviewers: []
 depends_on: [CO-094]
-owns: [docker-compose.yml, install.sh, .env.example, deploy/**, docs/runbooks/fleet-install.md]
+owns: [Dockerfile, docker-compose.yml, install.sh, .env.example, deploy/**, docs/runbooks/fleet-install.md]
 ---
 
 ## Context
