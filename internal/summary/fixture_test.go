@@ -133,3 +133,46 @@ func (e *env) action(t *testing.T, typ, channel, reason, detail string, at time.
 		duration_ms, cost_micros, detail_json) VALUES (?, ?, ?, '', 0, '', 'failed', ?, 0, 0, ?)`,
 		store.Ms(at), typ, channel, reason, detail)
 }
+
+func (e *env) setClock(at time.Time) {
+	c := clock.NewFake(at)
+	e.clock = c
+	e.pool = pool.New(e.db, e.settings, actionlog.New(e.db, c), e.notify, c)
+	e.guard = safety.New(e.db, e.settings, actionlog.New(e.db, c), e.notify, c, safety.WithPool(e.pool))
+}
+
+func (e *env) insertPost(t *testing.T, weekOf, status, body string, scheduled time.Time) int64 {
+	t.Helper()
+	var decided any
+	if status != "draft" {
+		decided = store.Ms(scheduled)
+	}
+	return e.exec(t, `INSERT INTO posts (week_of, body, status, scheduled_at, missing_json, prompt_id,
+		prompt_version, model, created_at, decided_at) VALUES (?, ?, ?, ?, '[]', 'post_batch', 1, 'example/draft', ?, ?)`,
+		weekOf, body, status, store.Ms(scheduled), store.Ms(yesterday), decided)
+}
+
+func (e *env) insertPostTarget(t *testing.T, postID int64, network, status, externalID, targetURL string, updated time.Time) int64 {
+	t.Helper()
+	var published any
+	if status == "published" {
+		published = store.Ms(updated)
+	}
+	return e.exec(t, `INSERT INTO post_targets (post_id, network, status, external_id, url, error, published_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, '', ?, ?)`,
+		postID, network, status, externalID, targetURL, published, store.Ms(updated))
+}
+
+func (e *env) postLedger(t *testing.T, targetID int64, network string, intent, confirmed, failed time.Time, externalID string) {
+	t.Helper()
+	var confirmedAt, failedAt any
+	if !confirmed.IsZero() {
+		confirmedAt = store.Ms(confirmed)
+	}
+	if !failed.IsZero() {
+		failedAt = store.Ms(failed)
+	}
+	e.exec(t, `INSERT INTO send_ledger (post_target_id, channel, action, to_addr, intent_at, confirmed_at, failed_at,
+		external_id, fail_reason) VALUES (?, ?, 'post', ?, ?, ?, ?, ?, '')`,
+		targetID, network, network, store.Ms(intent), confirmedAt, failedAt, externalID)
+}

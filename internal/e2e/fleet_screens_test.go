@@ -303,8 +303,8 @@ func botRow(t *testing.T, page string, slot int) []string {
 	for _, m := range cellRe.FindAllStringSubmatch(row, -1) {
 		cells = append(cells, text(m[1]))
 	}
-	if len(cells) != 9 {
-		t.Fatalf("bot %d's row has %d cells, want 9: %q", slot, len(cells), cells)
+	if len(cells) != 10 {
+		t.Fatalf("bot %d's row has %d cells, want 10: %q", slot, len(cells), cells)
 	}
 	return cells
 }

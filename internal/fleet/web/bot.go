@@ -86,7 +86,8 @@ func botFinding(r botRow) finding {
 func botStrip(r botRow) []kpi {
 	if !r.Figures {
 		return []kpi{{Lead: true, Label: "Needs you", Value: dash}, {Label: "Emails sent today", Value: dash},
-			{Money: true, Label: "Cost today", Value: dash}, {Label: "CPU and memory", Value: dash}}
+			{Label: "Posts today", Value: dash}, {Money: true, Label: "Cost today", Value: dash},
+			{Label: "CPU and memory", Value: dash}}
 	}
 	n := r.Sum.NeedsYou
 	usage := kpi{Label: "CPU and memory", Value: dash, Note: "its own container"}
@@ -94,12 +95,22 @@ func botStrip(r botRow) []kpi {
 		usage.Value, usage.Small = cpu(r.Res.CPUMilli), mb(r.Res.MemBytes)
 	}
 	needsNote := plural(n.Approvals, "sequence", "sequences") + " to approve"
-	if n.Approvals == 0 && r.Sum.Strategy.Waiting > 0 {
+	switch {
+	case n.Approvals > 0 && n.Posts > 0:
+		needsNote = plural(n.Approvals, "sequence", "sequences") + ", " + plural(n.Posts, "post", "posts") + " to approve"
+	case n.Approvals == 0 && n.Posts > 0:
+		needsNote = plural(n.Posts, "post", "posts") + " to approve"
+	case n.Approvals == 0 && r.Sum.Strategy.Waiting > 0:
 		needsNote = "strategy to approve"
+	}
+	postsNote := "handed over today"
+	if n.Posts > 0 {
+		postsNote = plural(n.Posts, "post", "posts") + " to approve"
 	}
 	return []kpi{
 		{Lead: true, Label: "Needs you", Value: fmt.Sprint(r.Needs), Note: needsNote},
 		{Label: "Emails sent today", Value: fmt.Sprint(r.F.Sent), Small: fmt.Sprintf("of %d", r.F.Cap), Note: "from its email channel"},
+		{Label: "Posts today", Value: fmt.Sprint(r.F.Posts), Note: postsNote},
 		{Money: true, Label: "Cost today", Value: r.F.Cost, Small: "of " + r.F.Budget,
 			Note: r.F.TokensIn + " tokens in, " + r.F.TokensOut + " out"},
 		usage,

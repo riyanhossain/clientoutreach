@@ -174,7 +174,7 @@ func TestFleetScreenMatchesInstanceSummaries(t *testing.T) {
 	for i, s := range sums {
 		row := botRow(t, page, i+1)
 		n := s.NeedsYou.Approvals + s.NeedsYou.Replies + s.NeedsYou.UnresolvedSends + s.NeedsYou.Alerts
-		got := []string{row[1], row[3], row[4], row[5], row[6], row[7], row[8]}
+		got := []string{row[1], row[4], row[5], row[6], row[7], row[8], row[9]}
 		exp := []string{fmt.Sprintf("%d of %d", s.Today.EmailsSent, s.Today.EmailCapacity), fmt.Sprint(s.Today.Replies),
 			fmt.Sprint(n), tokenCell(s), dollars(s.CostTodayMicros) + " of " + dollars(s.BudgetMicros),
 			want[i+1][0], want[i+1][1]}

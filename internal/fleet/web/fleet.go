@@ -116,7 +116,7 @@ func findingOf(rows []botRow) finding {
 
 // stripOf is the five-figure strip, summed from the rows that show figures.
 func stripOf(rows []botRow) []kpi {
-	var shown, waiting, sending, needs, sent, capacity, replies, positive int
+	var shown, waiting, sending, needs, sent, capacity, posts, replies, positive int
 	var cost, budget, in, out int64
 	for _, r := range rows {
 		if !r.Figures {
@@ -125,7 +125,8 @@ func stripOf(rows []botRow) []kpi {
 		s := r.Sum
 		shown++
 		needs += r.Needs
-		sent, capacity, replies, positive = sent+s.Today.EmailsSent, capacity+s.Today.EmailCapacity, replies+s.Today.Replies, positive+s.Today.Positive
+		sent, capacity, posts = sent+s.Today.EmailsSent, capacity+s.Today.EmailCapacity, posts+s.Today.Posts
+		replies, positive = replies+s.Today.Replies, positive+s.Today.Positive
 		cost, budget = cost+s.CostTodayMicros, budget+s.BudgetMicros
 		in, out = in+s.TokensToday.In, out+s.TokensToday.Out
 		if r.Needs > 0 {
@@ -142,7 +143,8 @@ func stripOf(rows []botRow) []kpi {
 	}
 	return []kpi{
 		{Lead: true, Label: "Waiting on you", Value: fmt.Sprint(needs), Note: "across " + plural(waiting, "bot", "bots")},
-		{Label: "Emails sent today", Value: fmt.Sprint(sent), Small: fmt.Sprintf("of %d", capacity), Note: plural(sending, "bot", "bots") + " sending"},
+		{Label: "Emails sent today", Value: fmt.Sprint(sent), Small: fmt.Sprintf("of %d", capacity),
+			Note: plural(sending, "bot", "bots") + " sending · " + plural(posts, "post", "posts") + " today"},
 		{Label: "Replies today", Value: fmt.Sprint(replies), Note: fmt.Sprintf("%d positive", positive)},
 		{Money: true, Label: "Model spend today", Value: money(cost), Small: "of " + money(budget), Note: "all budgets together"},
 		{Label: "Tokens today", Value: tokens(in + out), Note: tokens(in) + " in, " + tokens(out) + " out"},

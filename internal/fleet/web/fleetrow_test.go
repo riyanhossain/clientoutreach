@@ -138,3 +138,78 @@ func TestFleetRowShowsNoApprovedStrategy(t *testing.T) {
 		t.Errorf("stopped bot's page should show dashes, not Planning:\n%s", stopBotPage)
 	}
 }
+
+func TestStoppedBotShowsDashesForPosts(t *testing.T) {
+	withPosts := func(s *fleetclient.Summary) {
+		accounting(s)
+		s.Strategy.Approved = true
+		s.Today.Posts = 3
+		s.NeedsYou.Posts = 5
+	}
+	active := live(1, "Web clients, Austin", withPosts)
+	zeroPosts := live(2, "Accounting firm leads", func(s *fleetclient.Summary) {
+		accounting(s)
+		s.Strategy.Approved = true
+		s.Today.Posts = 0
+	})
+	stopped := live(3, "Stopped publisher", withPosts)
+	stopped.ContainerState = "exited"
+	unreachable := live(4, "Silent publisher", withPosts)
+	unreachable.Unreachable = true
+
+	h := newHarness(t, active, zeroPosts, stopped, unreachable)
+	fleetPage := h.get(t, "/")
+
+	if !strings.Contains(fleetPage, `<th class="num opt">Posts</th>`) {
+		t.Fatalf("Fleet table lacks Posts header:\n%s", fleetPage)
+	}
+	if !strings.Contains(fleetPage, "3 posts today") {
+		t.Errorf("Fleet strip lacks only active bots' post total '3 posts today':\n%s", fleetPage)
+	}
+	if row := rowOf(t, fleetPage, "Web clients, Austin</a>"); !strings.Contains(row, `<td class="num opt">3</td>`) {
+		t.Errorf("active bot row lacks 3 posts cell:\n%s", row)
+	}
+	if row := rowOf(t, fleetPage, "Accounting firm leads</a>"); !strings.Contains(row, `<td class="num opt"><span class="muted">0</span></td>`) {
+		t.Errorf("zero-post active bot row lacks muted 0 posts cell:\n%s", row)
+	}
+
+	for _, tc := range []struct {
+		slot int
+		name string
+	}{{3, "Stopped publisher"}, {4, "Silent publisher"}} {
+		assertStoppedPostsDashes(t, h, tc.slot, tc.name, fleetPage)
+	}
+
+	activeBotPage := h.get(t, "/bots/1")
+	if !strings.Contains(activeBotPage, `<div class="k">Posts today</div><div class="v">3</div>`) {
+		t.Errorf("active bot page lacks Posts today = 3:\n%s", activeBotPage)
+	}
+
+	needsPage := h.get(t, "/needs-you")
+	if strings.Count(needsPage, "posts to approve") != 1 {
+		t.Errorf("Needs you should list posts to approve only for the live bot:\n%s", needsPage)
+	}
+}
+
+func assertStoppedPostsDashes(t *testing.T, h harness, slot int, name, fleetPage string) {
+	t.Helper()
+	row := rowOf(t, fleetPage, name+"</a>")
+	if strings.Count(row, "–") < 9 {
+		t.Errorf("%s row does not show dashes across all 9 figure cells:\n%s", name, row)
+	}
+	for _, stale := range []string{">3<", ">0<", "posts"} {
+		if strings.Contains(row, stale) {
+			t.Errorf("%s row shows %q instead of dashes:\n%s", name, stale, row)
+		}
+	}
+
+	botPage := h.get(t, "/bots/"+string(rune('0'+slot)))
+	if !strings.Contains(botPage, `<div class="k">Posts today</div><div class="v">–</div>`) {
+		t.Errorf("%s bot page lacks dashed Posts today KPI:\n%s", name, botPage)
+	}
+	for _, stale := range []string{">3<", ">0<", "5 posts"} {
+		if strings.Contains(botPage, stale) {
+			t.Errorf("%s bot page shows %q instead of dashes:\n%s", name, stale, botPage)
+		}
+	}
+}
