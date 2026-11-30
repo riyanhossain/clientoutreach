@@ -795,6 +795,7 @@ type Publisher interface {
 type Account struct{ ID, Network, Name string; Disabled bool } // Postiz's public API has no "needs reconnecting" field (CO-092)
 func New(baseURL string, sec *secrets.Store, network string, hc *http.Client, c clock.Clock) *Channel // key: secrets "postiz_key"; c bounds Outcome's window
 func Accounts(ctx, baseURL, key string, hc *http.Client) ([]Account, error)          // the key's workspace only; for the Connections test
+func KeptAccounts(ctx, baseURL string, sec *secrets.Store, hc *http.Client) ([]Account, error) // the same with the kept postiz_key, read here so web never holds it (CO-098)
 func (c *Channel) Name() string; Health(ctx) channel.Health; Publish(ctx, p channel.Post) (string, error); Outcome(ctx, externalID string) (channel.PostOutcome, error)
 // channel/postiz/postiztest
 func New(t *testing.T) *Server // workspaces by key, accounts per network, recorded posts; never contacts a network
