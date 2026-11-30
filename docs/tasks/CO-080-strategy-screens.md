@@ -10,7 +10,7 @@ difficulty: D2
 profile: agy-carbon-high
 reviewers: []
 depends_on: [CO-072, CO-074]
-owns: [internal/web/brief*.go, internal/web/strategy*.go, internal/web/leads_detail*.go, internal/web/templates/brief/**, internal/web/templates/strategy/**, internal/web/templates/leads/detail.html]
+owns: [internal/web/brief*.go, internal/web/strategy*.go, internal/web/leads_detail*.go, internal/web/templates/brief/**, internal/web/templates/strategy/**, internal/web/templates/leads/detail.html, internal/web/campaigns*.go]
 ---
 
 ## Context
@@ -30,6 +30,7 @@ PRD-v2 §13.3 adds the Brief and Strategy screens to every bot, and §8 asks for
 4. **The owner's decisions:** `POST /strategy/propose`, `/strategy/dictate`, `/strategy/{id}/approve` and `/strategy/{id}/discard` call `Propose`, `Dictate`, `Approve` and `Discard`, then redirect (303) to `/strategy`.
 5. **Lead detail:** each quote from `evidence.ForLead`, with what it bears on and a link to its page. The site-check card stays for leads checked that way.
 6. **`Deps.Strategy`** in `routes.go`, and the routes there; set it on `wire.go`'s `web.New` line. All three files are shared registries.
+7. **Editing a campaign keeps what its form doesn't show** (found in CO-070, PR #305). Today `campaigns_form.go` rebuilds the campaign from the form alone, so saving one the strategist created would clear `StrategyID` and turn a `web` or quotes campaign into `osm` or `manual`. On edit, carry the stored campaign's `StrategyID`, and a `Source` the form doesn't offer with its `SourceConfig`, into the save.
 
 ## Interfaces
 - **Consumes:** `strategy.Service` (`Approved`, `Latest`, `Get`, `List`, `Propose`, `Dictate`, `Edit`, `Approve`, `Discard`), `settings.BotBrief`, `SetBotBrief`, `BotStartHint`, `evidence.ForLead`, `web.Gate`.
@@ -52,6 +53,7 @@ May edit the paths in `owns` and the shared registry files. Ask the coordinator 
 - [ ] `TestApproveNeedsOwnerPost`
 - [ ] `TestDictateQueuesFiling`
 - [ ] `TestLeadPageShowsQuotesWithLinks`
+- [ ] `TestCampaignEditKeepsStrategyAndSource`
 - [ ] Screenshots in light and dark, beside the design
 - [ ] `make verify` is green.
 
