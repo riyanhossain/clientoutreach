@@ -2,11 +2,12 @@
 # (architecture-fleet §3). install.sh creates .env and secrets/ and starts it.
 #
 # Every published port is on 127.0.0.1 only (invariant 13), and every one is
-# the fleet's: the main screen on 7878 and bot n's dashboard on 7800+n, which
-# the fleet passes to that bot. A browser sends its cookies to every port of a
-# host, so no bot publishes a port and no bot ever receives the owner's
-# browser (architecture-fleet §3). Each bot has its own network shared only
-# with the fleet, so bots never reach each other or the Docker proxy
+# the fleet's: the main screen on 7878, bot n's dashboard on 7800+n, and the
+# optional publisher (Postiz) on 7809, which the fleet passes on without the
+# owner cookie. A browser sends its cookies to every port of a host, so neither
+# bots nor publishing services publish a port (architecture-fleet §3, §15.1).
+# Each bot has its own network shared only with the fleet and Postiz, so bots
+# never reach each other, the Docker proxy, or Postiz's backing services
 # (invariants 11 and 12). Networks are not the boundary: on some runtimes a
 # container reaches the published ports through host.docker.internal.
 # Credentials are the boundary: bot-N holds only its own token, as
@@ -39,6 +40,13 @@ x-bot-env: &bot-env
   <<: *env
   OUTREACH_FLEET_URL: http://fleet:7870
   OUTREACH_SECRETS: /run/secrets/outreach.env
+  OUTREACH_POSTIZ_API: http://postiz:5000/api/public/v1
+
+x-publishing-store: &publishing-store
+  <<: *hardened
+  profiles: [publishing]
+  labels: {outreach.role: service, outreach.group: publishing}
+  networks: [postiz-net]
 
 services:
   fleet:
@@ -62,6 +70,8 @@ services:
       OUTREACH_BOT_3_OWNER_KEY: ${OUTREACH_BOT_3_OWNER_KEY:?run install.sh; .env has no OUTREACH_BOT_3_OWNER_KEY}
       OUTREACH_BOT_4_OWNER_KEY: ${OUTREACH_BOT_4_OWNER_KEY:?run install.sh; .env has no OUTREACH_BOT_4_OWNER_KEY}
       OUTREACH_BOT_5_OWNER_KEY: ${OUTREACH_BOT_5_OWNER_KEY:?run install.sh; .env has no OUTREACH_BOT_5_OWNER_KEY}
+      OUTREACH_POSTIZ_UI: http://postiz:5000
+      OUTREACH_PUBLISHING_DIR: /publishing
     # One listener for every screen: the fleet tells them apart by port.
     ports:
       - 127.0.0.1:7878:7878
@@ -70,11 +80,13 @@ services:
       - 127.0.0.1:7803:7878
       - 127.0.0.1:7804:7878
       - 127.0.0.1:7805:7878
-    volumes: ["fleet-data:/data"]
+      - 127.0.0.1:7809:7878
+    volumes: ["fleet-data:/data", "publishing-config:/publishing"]
     labels: {outreach.role: fleet}
-    networks: [control, bot-1-net, bot-2-net, bot-3-net, bot-4-net, bot-5-net]
+    networks: [control, publish-net, bot-1-net, bot-2-net, bot-3-net, bot-4-net, bot-5-net]
     # The fleet stops the containers of empty slots when it starts, so it
-    # starts after them.
+    # starts after them. Publishing services stay optional and are never
+    # included in depends_on (invariant R5-8).
     depends_on: [docker-proxy, bot-1, bot-2, bot-3, bot-4, bot-5]
 
   bot-1:
@@ -163,8 +175,163 @@ services:
     labels: {outreach.role: service}
     networks: [control]
 
+  # Optional social publishing stack (architecture-fleet §15.1, CO-094 facts).
+  # Created at install in profile "publishing" and never started by install.sh;
+  # the fleet starts and stops it on the owner's button. No publishing service
+  # publishes a port (invariant 13).
+
+  postiz-postgres:
+    <<: *publishing-store
+    container_name: outreach-postiz-postgres
+    image: postgres:17-alpine
+    user: "70:70"
+    mem_limit: 256m
+    tmpfs:
+      - /tmp
+      - /run/postgresql:uid=70,gid=70,mode=0775
+    environment:
+      <<: *env
+      POSTGRES_USER: postiz-user
+      POSTGRES_PASSWORD: ${POSTIZ_DB_PASSWORD:?}
+      POSTGRES_DB: postiz-db-local
+    volumes: ["postiz-postgres-data:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postiz-user -d postiz-db-local"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  postiz-redis:
+    <<: *publishing-store
+    container_name: outreach-postiz-redis
+    image: redis:7.2-alpine
+    user: "999:1000"
+    mem_limit: 128m
+    tmpfs: [/tmp]
+    environment:
+      <<: *env
+    volumes: ["postiz-redis-data:/data"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  temporal-postgresql:
+    <<: *publishing-store
+    container_name: outreach-temporal-postgresql
+    image: postgres:17-alpine
+    user: "70:70"
+    mem_limit: 256m
+    tmpfs:
+      - /tmp
+      - /run/postgresql:uid=70,gid=70,mode=0775
+    environment:
+      <<: *env
+      POSTGRES_USER: temporal
+      POSTGRES_PASSWORD: ${TEMPORAL_DB_PASSWORD:?}
+      POSTGRES_DB: temporal
+    volumes: ["temporal-postgres-data:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U temporal -d temporal"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  # temporalio/auto-setup runs as uid 1000 (temporal) with all capabilities
+  # dropped, but cannot run read-only: entrypoint.sh renders docker.yaml
+  # beside config_template.yaml inside /etc/temporal/config.
+  temporal:
+    profiles: [publishing]
+    container_name: outreach-temporal
+    image: temporalio/auto-setup:1.28.1
+    restart: unless-stopped
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 512m
+    environment:
+      <<: *env
+      DB: postgres12
+      DB_PORT: "5432"
+      POSTGRES_USER: temporal
+      POSTGRES_PWD: ${TEMPORAL_DB_PASSWORD:?}
+      POSTGRES_SEEDS: temporal-postgresql
+      ENABLE_ES: "false"
+      SKIP_ADD_CUSTOM_SEARCH_ATTRIBUTES: "true"
+      TEMPORAL_NAMESPACE: default
+    healthcheck:
+      test: ["CMD", "temporal", "operator", "namespace", "describe", "--namespace", "default", "--address", "temporal:7233"]
+      interval: 10s
+      timeout: 5s
+      retries: 15
+    labels: {outreach.role: service, outreach.group: publishing}
+    networks: [postiz-net]
+    depends_on:
+      temporal-postgresql:
+        condition: service_healthy
+
+  # gitroomhq/postiz-app runs as root: nginx drops workers to user www
+  # (SETUID, SETGID, CHOWN, FOWNER) and reads fleet-owned /config/postiz.env
+  # (DAC_OVERRIDE), while pm2, prisma and nginx write under /root, /var and
+  # /run. It therefore cannot run read-only or drop those five capabilities.
+  postiz:
+    profiles: [publishing]
+    container_name: outreach-postiz
+    image: ghcr.io/gitroomhq/postiz-app:v2.26.0
+    restart: unless-stopped
+    cap_drop:
+      - AUDIT_WRITE
+      - FSETID
+      - KILL
+      - MKNOD
+      - NET_BIND_SERVICE
+      - NET_RAW
+      - SETFCAP
+      - SETPCAP
+      - SYS_CHROOT
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 2048m
+    # Source optional network settings (MASTODON_*, LINKEDIN_*) written by the
+    # fleet before running the image's default command through its unchanged
+    # entrypoint.
+    command:
+      - sh
+      - -c
+      - 'set -a; if [ -f /config/postiz.env ]; then . /config/postiz.env; fi; set +a; exec sh -c "nginx && pnpm run pm2"'
+    environment:
+      <<: *env
+      MAIN_URL: http://127.0.0.1:7809
+      FRONTEND_URL: http://127.0.0.1:7809
+      NEXT_PUBLIC_BACKEND_URL: http://127.0.0.1:7809/api
+      BACKEND_INTERNAL_URL: http://localhost:3000
+      JWT_SECRET: ${POSTIZ_JWT_SECRET:?run install.sh; .env has no POSTIZ_JWT_SECRET}
+      DATABASE_URL: postgresql://postiz-user:${POSTIZ_DB_PASSWORD}@postiz-postgres:5432/postiz-db-local
+      REDIS_URL: redis://postiz-redis:6379
+      TEMPORAL_ADDRESS: temporal:7233
+      IS_GENERAL: "true"
+      DISABLE_REGISTRATION: "false"
+      NOT_SECURED: "true"
+      RUN_CRON: "true"
+      STORAGE_PROVIDER: local
+      UPLOAD_DIRECTORY: /uploads
+      NEXT_PUBLIC_UPLOAD_DIRECTORY: /uploads
+    volumes:
+      - postiz-uploads:/uploads
+      - publishing-config:/config:ro
+    labels: {outreach.role: service, outreach.group: publishing}
+    networks: [publish-net, postiz-net, bot-1-net, bot-2-net, bot-3-net, bot-4-net, bot-5-net]
+    depends_on:
+      postiz-postgres:
+        condition: service_healthy
+      postiz-redis:
+        condition: service_healthy
+      temporal:
+        condition: service_healthy
+
 networks:
   control:
+  publish-net:
+  postiz-net:
   bot-1-net:
   bot-2-net:
   bot-3-net:
@@ -173,6 +340,11 @@ networks:
 
 volumes:
   fleet-data:
+  publishing-config:
+  postiz-postgres-data:
+  postiz-redis-data:
+  temporal-postgres-data:
+  postiz-uploads:
   bot-1-data:
   bot-2-data:
   bot-3-data:

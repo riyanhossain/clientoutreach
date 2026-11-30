@@ -64,6 +64,10 @@ It also makes the owner keys: `OUTREACH_FLEET_OWNER_KEY`, which reaches your bro
 
 Running `sh install.sh` again keeps the tokens and keys already in `.env` and adds only missing ones. If you installed the fleet before it had owner keys, `docker compose up` stops with `.env has no OUTREACH_FLEET_OWNER_KEY` until you run `sh install.sh` once. If you installed the fleet before bots had tokens of their own, run `sh install.sh` once: it adds the five tokens and restarts every container with them. Until then, `docker compose up` stops with `.env has no OUTREACH_BOT_1_TOKEN`. The older `OUTREACH_FLEET_TOKEN` line in `.env` is no longer used; you can leave it or delete it.
 
+## Social publishing
+
+Social publishing is optional and starts turned off. `sh install.sh` downloads and creates the publishing containers (about 5.2 GB on disk) without starting them, so they use no memory until you turn publishing on from the fleet screen; re-running `sh install.sh` leaves their state and data untouched. To turn publishing on and connect social accounts, see [Publishing social posts](social-publishing.md).
+
 ## Reading logs
 
 Each container writes one JSON object per line, and Docker keeps them. Version 1's log file under `logs/` in the old data folder is no longer written.
