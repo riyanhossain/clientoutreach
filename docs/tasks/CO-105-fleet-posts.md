@@ -7,7 +7,7 @@ priority: P1
 size: S
 area: fleet
 difficulty: D2
-profile: claude-high
+profile: agy-carbon-high
 reviewers: []
 depends_on: [CO-091, CO-095]
 owns: [internal/summary/**, internal/fleet/web/needs*.go, internal/fleet/web/rows.go, internal/fleet/web/fleetrow_test.go, internal/fleet/web/templates/fleet.html, internal/fleet/web/templates/needs.html, internal/fleet/web/templates/bot.html]

@@ -7,7 +7,7 @@ priority: P0
 size: M
 area: deploy
 difficulty: D3
-profile: claude-high
+profile: agy-neon-high
 reviewers: []
 depends_on: [CO-094]
 owns: [docker-compose.yml, install.sh, .env.example, deploy/**, docs/runbooks/fleet-install.md]

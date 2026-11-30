@@ -7,7 +7,7 @@ priority: P0
 size: M
 area: fleet
 difficulty: D3
-profile: claude-high
+profile: agy-neon-high
 reviewers: []
 depends_on: [CO-094, CO-097]
 owns: [internal/fleet/publish/**, internal/fleet/app/publish*.go, cmd/outreach/fleet.go, cmd/outreach/fleet_test.go]

@@ -7,7 +7,7 @@ priority: P1
 size: M
 area: design
 difficulty: D2
-profile: claude-high
+profile: agy-carbon-high
 reviewers: []
 depends_on: [CO-089]
 owns: [design/build.mjs, design/out/posts.html, design/out/connections.html, design/out/channels.html, design/out/approvals.html, design/out/fleet-publishing.html, design/out/fleet.html, design/README.md, design/styles.css]

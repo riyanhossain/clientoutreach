@@ -7,7 +7,7 @@ priority: P0
 size: M
 area: posts
 difficulty: D3
-profile: claude-high
+profile: agy-neon-high
 reviewers: []
 depends_on: [CO-092, CO-095, CO-098]
 owns: [internal/posts/check*.go]

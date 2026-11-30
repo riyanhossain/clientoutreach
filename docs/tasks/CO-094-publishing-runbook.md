@@ -7,7 +7,7 @@ priority: P0
 size: M
 area: docs
 difficulty: D2
-profile: claude-high
+profile: agy-carbon-high
 reviewers: []
 depends_on: [CO-089]
 owns: [docs/runbooks/social-publishing.md]

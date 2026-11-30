@@ -7,7 +7,7 @@ priority: P0
 size: L
 area: posts
 difficulty: D3
-profile: claude-high
+profile: agy-neon-high
 reviewers: []
 depends_on: [CO-090, CO-091]
 owns: [internal/posts/posts*.go, internal/posts/validate*.go, internal/posts/decide*.go, internal/posts/targets*.go, internal/posts/fixture_test.go]
