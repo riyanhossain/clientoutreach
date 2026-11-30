@@ -205,6 +205,9 @@ func build(ctx context.Context, cfg config.Config, o Options) (a *App, err error
 		for _, n := range settings.SocialNetworks() {
 			publishers[n] = postiz.New(cfg.PostizAPI, sec, n, postizClient, c)
 		}
+		postRunner := posts.NewRunner(postStore, guard, publishers, a.settings, a.log, c)
+		a.jobs.Register("posts.tick", func(ctx context.Context, _ json.RawMessage) error { return postRunner.Tick(ctx) })
+		a.jobs.Schedule("posts.tick", "posts.tick", 5*time.Minute)
 	}
 	postPlanner := posts.NewPlanner(postStore, a.llm, a.settings, a.notify, a.log, c)
 	a.jobs.Register("posts.plan", func(ctx context.Context, _ json.RawMessage) error { return postPlanner.Plan(ctx) })
