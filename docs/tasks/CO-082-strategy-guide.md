@@ -7,7 +7,7 @@ priority: P1
 size: M
 area: docs
 difficulty: D2
-profile: claude-high
+profile: agy-carbon-high
 reviewers: []
 depends_on: [CO-078, CO-080]
 owns: [docs/guide/strategy.md, docs/runbooks/lead-sources.md, docs/runbooks/fleet-install.md]

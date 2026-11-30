@@ -4,6 +4,10 @@
     "claude": {
       "model": true,
       "effort": true
+    },
+    "antigravity": {
+      "model": true,
+      "effort": false
     }
   },
   "profiles": {
@@ -55,6 +59,30 @@
       "effort": "xhigh",
       "role": "reviewer",
       "use": "Reviews D4 PRs (and escalated work), at the D4 implementer level."
+    },
+    "agy-neon-xhigh": {
+      "agent": "antigravity",
+      "model": "gemini-4-neon-xhigh",
+      "role": "implementer",
+      "use": "D4 critical, from R4: Antigravity's Neon at its highest effort (the effort is part of the model id)."
+    },
+    "agy-neon-high": {
+      "agent": "antigravity",
+      "model": "gemini-4-neon-high",
+      "role": "implementer",
+      "use": "D3 complex, from R4: Antigravity's Neon at high effort."
+    },
+    "agy-carbon-high": {
+      "agent": "antigravity",
+      "model": "gemini-4-carbon-high",
+      "role": "implementer",
+      "use": "D2 standard, from R4: Antigravity's Carbon at high effort, UI included."
+    },
+    "agy-carbon-medium": {
+      "agent": "antigravity",
+      "model": "gemini-4-carbon-medium",
+      "role": "implementer",
+      "use": "D1 routine, from R4: Antigravity's Carbon at medium effort."
     }
   },
   "difficulty": {
@@ -87,9 +115,14 @@
     "claude-sonnet": "claude-high",
     "claude-high": "claude-xhigh",
     "claude-xhigh": "claude-max",
-    "claude-max": null
+    "claude-max": null,
+    "agy-carbon-medium": "agy-carbon-high",
+    "agy-carbon-high": "agy-neon-high",
+    "agy-neon-high": "agy-neon-xhigh",
+    "agy-neon-xhigh": null
   },
   "concurrency": {
-    "claude": 5
+    "claude": 5,
+    "antigravity": 5
   }
 }
