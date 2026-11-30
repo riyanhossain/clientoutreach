@@ -8,6 +8,7 @@ package app
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"os"
@@ -204,6 +205,9 @@ func build(ctx context.Context, cfg config.Config, o Options) (a *App, err error
 		for _, n := range settings.SocialNetworks() {
 			publishers[n] = postiz.New(cfg.PostizAPI, sec, n, postizClient, c)
 		}
+		postRunner := posts.NewRunner(postStore, guard, publishers, a.settings, a.log, c)
+		a.jobs.Register("posts.tick", func(ctx context.Context, _ json.RawMessage) error { return postRunner.Tick(ctx) })
+		a.jobs.Schedule("posts.tick", "posts.tick", 5*time.Minute)
 	}
 	a.web = web.New(web.Deps{DB: db, Settings: a.settings, Log: a.log, Jobs: a.jobs, Clock: c,
 		Leads: a.leads, Guard: guard, Approvals: approvals, Notifier: a.notify, Messages: messages,
