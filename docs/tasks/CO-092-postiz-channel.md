@@ -29,13 +29,13 @@ A bot publishes through Postiz's public API, one network at a time (PRD-v2 §11.
 
    If the API differs from architecture-fleet §15, ask before building around it.
 2. **`channel`:** add `Post`, `PostOutcome` and `Publisher` exactly as in architecture-fleet §15.3. Nothing existing changes.
-3. **`channel/postiz`:** `New(baseURL, sec, network, hc)`, a `Channel` per network, and `Accounts(ctx, baseURL, key, hc)`.
+3. **`channel/postiz`:** `New(baseURL, sec, network, hc, c)`, a `Channel` per network, and `Accounts(ctx, baseURL, key, hc)`.
    - **`Publish`** reads `postiz_key` from the secrets store. It finds the one connected account for its network in that key's workspace, and creates a post of type "now" with the body. It returns Postiz's id for the post.
      - No key, no account, or more than one account: wrap `channel.ErrNotSent`, with a plain reason.
      - A 4xx answer, the rate limit included: wrap `ErrNotSent`.
      - A timeout, a reset or a 5xx: a plain error, meaning "unknown".
-   - **`Outcome`** maps Postiz's state to `pending`, `published` (with the link) or `failed` (with Postiz's error text).
-   - **`Health`** is `disabled` without a key or without an account for the network, `stopped` when that account is disabled or needs reconnecting, and `ok` otherwise.
+   - **`Outcome`** lists posts from `c.Now()` minus 48 hours to plus 1 hour (Postiz has no read of one post), finds the id, and maps its state to `pending`, `published` (with the link) or `failed` (with Postiz's error text). A missing id is `pending`.
+   - **`Health`** is `disabled` without a key or without an account for the network, `stopped` when Postiz shows that account disabled, and `ok` otherwise. Postiz's public API has no "needs reconnecting" field; a needed sign-in shows up as a failed post (PM, 2026-12-01).
    - **Bounded:** a timeout per call, a size limit on every answer, no redirects. The key goes only to `baseURL`, in the header Postiz expects. No log line, error or action carries the key or a post's body.
 4. **`postiztest`:** an `httptest` server that behaves like Postiz's public API for the calls above.
    - It keeps workspaces by key, each with accounts per network, and records every create call.
@@ -59,7 +59,7 @@ May edit the paths in `owns` and the shared registry files. Ask the coordinator 
 - [ ] `TestPublishWithoutOneAccountIsNotSent` (none, or two)
 - [ ] `TestRefusalIsNotSentAndTimeoutIsUnknown`
 - [ ] `TestOutcomeReadsLinkAndFailure`
-- [ ] `TestHealthStoppedWhenAccountNeedsReconnecting`
+- [ ] `TestHealthStoppedWhenAccountIsDisabled`
 - [ ] `TestAccountsListsOnlyThatKeysWorkspace`
 - [ ] `TestKeyNeverInAnErrorOrLog`
 - [ ] Every Postiz fact used is cited in the PR with a source and a date.
