@@ -113,11 +113,12 @@ func (s *Service) fillToday(ctx context.Context, sum *fleetclient.Summary, now, 
 	err := s.db.QueryRowContext(ctx, `SELECT
 		(SELECT COUNT(*) FROM leads WHERE created_at >= ?),
 		(SELECT COUNT(*) FROM send_ledger WHERE channel = 'email' AND confirmed_at >= ?),
+		(SELECT COUNT(*) FROM send_ledger WHERE post_target_id IS NOT NULL AND confirmed_at >= ?),
 		(SELECT COUNT(*) FROM messages WHERE direction = 'in' AND created_at >= ?),
 		(SELECT COUNT(*) FROM messages WHERE direction = 'in' AND classification = 'interested' AND created_at >= ?),
 		(SELECT COUNT(*) FROM messages WHERE direction = 'in' AND classification = 'interested' AND created_at >= ?)`,
-		since, since, since, since, month).Scan(&sum.Today.LeadsFound, &sum.Today.EmailsSent, &sum.Today.Replies,
-		&sum.Today.Positive, &sum.Positive30d)
+		since, since, since, since, since, month).Scan(&sum.Today.LeadsFound, &sum.Today.EmailsSent, &sum.Today.Posts,
+		&sum.Today.Replies, &sum.Today.Positive, &sum.Positive30d)
 	if err != nil {
 		return fmt.Errorf("counting today's work: %w", err)
 	}
@@ -125,7 +126,7 @@ func (s *Service) fillToday(ctx context.Context, sum *fleetclient.Summary, now, 
 	return err
 }
 
-func (s *Service) fillNeedsYou(ctx context.Context, sum *fleetclient.Summary, now, _ time.Time) error {
+func (s *Service) fillNeedsYou(ctx context.Context, sum *fleetclient.Summary, now, dayStart time.Time) error {
 	var err error
 	if sum.NeedsYou.Approvals, sum.NeedsYou.Urgent, err = s.approvals.Counts(ctx); err != nil {
 		return err
@@ -137,6 +138,12 @@ func (s *Service) fillNeedsYou(ctx context.Context, sum *fleetclient.Summary, no
 		store.Ms(now)).Scan(&sum.NeedsYou.Replies, &sum.NeedsYou.SpotChecks)
 	if err != nil {
 		return fmt.Errorf("counting replies and spot checks to look at: %w", err)
+	}
+	offset := (int(dayStart.Weekday()) + 6) % 7
+	curWeek := dayStart.AddDate(0, 0, -offset).Format(time.DateOnly)
+	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM posts WHERE status = 'draft' AND week_of >= ?`, curWeek).
+		Scan(&sum.NeedsYou.Posts); err != nil {
+		return fmt.Errorf("counting post drafts: %w", err)
 	}
 	if sum.NeedsYou.Alerts, err = s.notify.UnreadCount(ctx); err != nil {
 		return err

@@ -66,3 +66,59 @@ func TestNeedsYouListsStrategyToApprove(t *testing.T) {
 		t.Errorf("row with 0 waiting proposals should count 0 in Needs you:\n%s", acctRow)
 	}
 }
+
+func TestNeedsYouListsPostsToApprove(t *testing.T) {
+	h := newHarness(t,
+		live(1, "Web clients, Austin", func(s *fleetclient.Summary) {
+			s.Strategy.Approved = true
+			s.NeedsYou.Replies = 2
+			s.NeedsYou.Posts = 5
+			s.NeedsYou.Alerts = 1
+		}),
+		live(2, "Invoicing app launch", func(s *fleetclient.Summary) {
+			s.Strategy.Approved = true
+			s.NeedsYou.Posts = 1
+		}),
+		live(3, "Accounting firm leads", func(s *fleetclient.Summary) {
+			s.Strategy.Approved = true
+		}),
+	)
+
+	fleetPage := h.get(t, "/")
+	needsPage := h.get(t, "/needs-you")
+
+	for name, page := range map[string]string{"Fleet": fleetPage, "Needs you": needsPage} {
+		for item, href := range map[string]string{
+			"5 posts to approve": "http://127.0.0.1:7801/posts",
+			"1 post to approve":  "http://127.0.0.1:7802/posts",
+		} {
+			i := strings.Index(page, item)
+			if i < 0 {
+				t.Fatalf("%s lacks %q:\n%s", name, item, page)
+			}
+			link := page[strings.LastIndex(page[:i], "<a "):i]
+			if !strings.Contains(link, `href="`+href+`"`) {
+				t.Errorf("%s %q links as %s, want %s", name, item, link, href)
+			}
+		}
+		if strings.Contains(page, "0 posts to approve") {
+			t.Errorf("%s lists 0 posts to approve:\n%s", name, page)
+		}
+	}
+
+	repliesIdx := strings.Index(needsPage, "2 replies to answer")
+	postsIdx := strings.Index(needsPage, "5 posts to approve")
+	alertsIdx := strings.Index(needsPage, "1 alert unread")
+	if !(repliesIdx >= 0 && repliesIdx < postsIdx && postsIdx < alertsIdx) {
+		t.Errorf("Needs you order wrong: replies=%d posts=%d alerts=%d\n%s", repliesIdx, postsIdx, alertsIdx, needsPage)
+	}
+
+	appRow := rowOf(t, fleetPage, "Invoicing app launch</a>")
+	if !strings.Contains(appRow, `<td class="num"><b style="font-weight:500">1</b></td>`) {
+		t.Errorf("row with 1 post to approve should show Needs you = 1:\n%s", appRow)
+	}
+	botPage := h.get(t, "/bots/2")
+	if !strings.Contains(botPage, "1 post to approve") {
+		t.Errorf("bot 2's page lacks '1 post to approve':\n%s", botPage)
+	}
+}

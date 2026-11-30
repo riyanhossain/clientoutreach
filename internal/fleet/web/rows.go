@@ -46,6 +46,7 @@ type botRow struct {
 // figures are a row's numbers, formatted as the screens show them.
 type figures struct {
 	Sent, Cap, SentPct          int
+	Posts                       int
 	Ready, CapTomorrow, Replies int
 	Cost, Budget                string
 	CostPct                     int
@@ -92,13 +93,14 @@ func rowOf(sl fleetapp.Slot, now time.Time) botRow {
 	if !s.StartedAt.IsZero() {
 		r.StartedAt = clockTime(s.StartedAt, now)
 	}
-	r.Needs = s.NeedsYou.Approvals + s.NeedsYou.Replies + s.NeedsYou.UnresolvedSends + s.NeedsYou.Alerts
+	r.Needs = s.NeedsYou.Approvals + s.NeedsYou.Replies + s.NeedsYou.UnresolvedSends + s.NeedsYou.Alerts + s.NeedsYou.Posts
 	if s.Strategy.Waiting > 0 {
 		r.Needs++
 	}
 	r.Short = s.LeadSupply.QualifiedWaiting < s.LeadSupply.CapacityTomorrow
 	r.F = figures{
 		Sent: s.Today.EmailsSent, Cap: s.Today.EmailCapacity, SentPct: percent(int64(s.Today.EmailsSent), int64(s.Today.EmailCapacity)),
+		Posts: s.Today.Posts,
 		Ready: s.LeadSupply.QualifiedWaiting, CapTomorrow: s.LeadSupply.CapacityTomorrow, Replies: s.Today.Replies,
 		Cost: money(s.CostTodayMicros), Budget: money(s.BudgetMicros), CostPct: percent(s.CostTodayMicros, s.BudgetMicros),
 		Tokens:   tokens(s.TokensToday.In + s.TokensToday.Out),

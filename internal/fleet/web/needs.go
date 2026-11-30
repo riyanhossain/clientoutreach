@@ -21,62 +21,71 @@ type needsView struct {
 
 // needsOf lists every bot's waiting items, most urgent first: a bot that
 // stopped, strategies and replies, sends to check, paused mailboxes,
-// sequences to approve, spot checks, then alerts.
+// sequences and posts to approve, spot checks, then alerts.
 func needsOf(rows []botRow) []needItem {
 	var items []needItem
 	for _, r := range rows {
-		if r.Problem != "" {
-			items = append(items, needItem{What: r.Name + " " + r.Problem, Note: "Open it to see why and start it again.",
-				Action: "Open", Href: r.Href, rank: 0})
-			continue
-		}
-		if !r.Figures {
-			continue
-		}
-		if w := r.Sum.Strategy.Waiting; w > 0 {
-			note := plural(w, "proposal is", "proposals are") + " waiting; nothing runs until you approve one"
-			if w == 1 {
-				note = "1 proposal is waiting; nothing runs until you approve it"
-			}
-			if r.Sum.Strategy.Approved {
-				note = plural(w, "proposal is", "proposals are") + " waiting for your decision"
-			}
-			items = append(items, needItem{What: "Strategy to approve", Bot: r.Name,
-				Note: note, Action: "Review", Href: r.Strategy, rank: 1})
-		}
-		n := r.Sum.NeedsYou
-		if n.Replies > 0 {
-			items = append(items, needItem{What: plural(n.Replies, "reply", "replies") + " to answer", Bot: r.Name,
-				Note: "Waiting in its inbox", Action: "Open", Href: r.Dashboard + "inbox", rank: 1})
-		}
-		if n.UnresolvedSends > 0 {
-			items = append(items, needItem{What: plural(n.UnresolvedSends, "send", "sends") + " to check", Bot: r.Name,
-				Note: "It may or may not have gone out", Action: "Check", Href: r.Dashboard + "channels", rank: 2})
-		}
-		if p := r.Sum.Senders.Paused; p > 0 {
-			items = append(items, needItem{What: plural(p, "mailbox", "mailboxes") + " paused", Bot: r.Name,
-				Note: "Each sends nothing until you resume it", Action: "Open", Href: r.Dashboard + "settings/connections",
-				rank: 2})
-		}
-		if n.Approvals > 0 {
-			note := "Waiting for your decision"
-			if n.Urgent > 0 {
-				note = fmt.Sprintf("%d of them urgent", n.Urgent)
-			}
-			items = append(items, needItem{What: plural(n.Approvals, "sequence", "sequences") + " to approve", Bot: r.Name,
-				Note: note, Action: "Review", Href: r.Dashboard + "approvals", rank: 3})
-		}
-		if n.SpotChecks > 0 {
-			items = append(items, needItem{What: plural(n.SpotChecks, "spot check", "spot checks"), Bot: r.Name,
-				Note: "Sent without waiting; 1 in 10 shown to you", Action: "Check", Href: r.Dashboard + "approvals",
-				rank: 3})
-		}
-		if n.Alerts > 0 {
-			items = append(items, needItem{What: plural(n.Alerts, "alert", "alerts") + " unread", Bot: r.Name,
-				Note: "On its dashboard", Action: "Open", Href: r.Dashboard, rank: 4})
-		}
+		items = append(items, botNeeds(r)...)
 	}
 	slices.SortStableFunc(items, func(a, b needItem) int { return cmp.Compare(a.rank, b.rank) })
+	return items
+}
+
+func botNeeds(r botRow) []needItem {
+	if r.Problem != "" {
+		return []needItem{{What: r.Name + " " + r.Problem, Note: "Open it to see why and start it again.",
+			Action: "Open", Href: r.Href, rank: 0}}
+	}
+	if !r.Figures {
+		return nil
+	}
+	var items []needItem
+	if w := r.Sum.Strategy.Waiting; w > 0 {
+		note := plural(w, "proposal is", "proposals are") + " waiting; nothing runs until you approve one"
+		if w == 1 {
+			note = "1 proposal is waiting; nothing runs until you approve it"
+		}
+		if r.Sum.Strategy.Approved {
+			note = plural(w, "proposal is", "proposals are") + " waiting for your decision"
+		}
+		items = append(items, needItem{What: "Strategy to approve", Bot: r.Name,
+			Note: note, Action: "Review", Href: r.Strategy, rank: 1})
+	}
+	n := r.Sum.NeedsYou
+	if n.Replies > 0 {
+		items = append(items, needItem{What: plural(n.Replies, "reply", "replies") + " to answer", Bot: r.Name,
+			Note: "Waiting in its inbox", Action: "Open", Href: r.Dashboard + "inbox", rank: 1})
+	}
+	if n.UnresolvedSends > 0 {
+		items = append(items, needItem{What: plural(n.UnresolvedSends, "send", "sends") + " to check", Bot: r.Name,
+			Note: "It may or may not have gone out", Action: "Check", Href: r.Dashboard + "channels", rank: 2})
+	}
+	if p := r.Sum.Senders.Paused; p > 0 {
+		items = append(items, needItem{What: plural(p, "mailbox", "mailboxes") + " paused", Bot: r.Name,
+			Note: "Each sends nothing until you resume it", Action: "Open", Href: r.Dashboard + "settings/connections",
+			rank: 2})
+	}
+	if n.Approvals > 0 {
+		note := "Waiting for your decision"
+		if n.Urgent > 0 {
+			note = fmt.Sprintf("%d of them urgent", n.Urgent)
+		}
+		items = append(items, needItem{What: plural(n.Approvals, "sequence", "sequences") + " to approve", Bot: r.Name,
+			Note: note, Action: "Review", Href: r.Dashboard + "approvals", rank: 3})
+	}
+	if n.Posts > 0 {
+		items = append(items, needItem{What: plural(n.Posts, "post", "posts") + " to approve", Bot: r.Name,
+			Note: "Posts always wait for you", Action: "Review", Href: r.Dashboard + "posts", rank: 3})
+	}
+	if n.SpotChecks > 0 {
+		items = append(items, needItem{What: plural(n.SpotChecks, "spot check", "spot checks"), Bot: r.Name,
+			Note: "Sent without waiting; 1 in 10 shown to you", Action: "Check", Href: r.Dashboard + "approvals",
+			rank: 3})
+	}
+	if n.Alerts > 0 {
+		items = append(items, needItem{What: plural(n.Alerts, "alert", "alerts") + " unread", Bot: r.Name,
+			Note: "On its dashboard", Action: "Open", Href: r.Dashboard, rank: 4})
+	}
 	return items
 }
 
