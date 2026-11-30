@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/riyanhossain/clientoutreach/internal/jobs"
@@ -19,39 +20,63 @@ import (
 // draft.sequence job is enqueued again.
 const stuckAfter = time.Hour
 
-// sourceConfig is an osm campaign's source_config_json.
-type sourceConfig struct {
-	Areas      []osm.Area `json:"areas"`
-	Categories []string   `json:"categories"`
-}
-
 // fetchPayload is the source.osm.fetch payload.
 type fetchPayload struct {
 	CampaignID int64    `json:"campaign_id"`
 	Country    string   `json:"country"`
 	Area       osm.Area `json:"area"`
 	Categories []string `json:"categories"`
+	Evidence   string   `json:"evidence"`
+	Fit        string   `json:"fit"`
 }
 
-// HandleSource is the campaign.source job handler. It enqueues one
-// source.osm.fetch per area of each active osm campaign; the dedupe key keeps
-// it to one per area while a fetch is unfinished.
+// readPayload is the source.web.read payload.
+type readPayload struct {
+	CampaignID int64  `json:"campaign_id"`
+	URL        string `json:"url"`
+	As         string `json:"as"`
+	Fit        string `json:"fit"`
+}
+
+// HandleSource is the campaign.source job handler. For each active osm or web
+// campaign it reads its SourceConfig and enqueues one source.osm.fetch per
+// area and one source.web.read (as listing) per page; each carries a dedupe
+// key per campaign and item. Phrases queue nothing (no web search in R4).
+// This handler is the only code that queues a listing read.
 func (s *Service) HandleSource(ctx context.Context, _ json.RawMessage) error {
 	campaigns, err := s.listCampaigns(ctx, "active", 0)
 	if err != nil {
 		return err
 	}
 	for _, c := range campaigns {
-		if c.Source != "osm" {
+		if c.Source != "osm" && c.Source != "web" {
 			continue
 		}
-		var cfg sourceConfig
+		var cfg SourceConfig
 		if err := json.Unmarshal(c.SourceConfig, &cfg); err != nil {
 			return fmt.Errorf("decoding source config of campaign %d: %w", c.ID, err)
 		}
 		for _, a := range cfg.Areas {
-			p := fetchPayload{CampaignID: c.ID, Country: a.Country, Area: a, Categories: cfg.Categories}
+			p := fetchPayload{
+				CampaignID: c.ID,
+				Country:    a.Country,
+				Area:       a,
+				Categories: cfg.Categories,
+				Evidence:   cfg.Evidence,
+				Fit:        cfg.Fit,
+			}
 			_, err := s.jobs.Enqueue(ctx, "source.osm.fetch", p, jobs.DedupeKey(fmt.Sprintf("osm:%d:%d", c.ID, a.OSMAreaID)))
+			if err != nil {
+				return err
+			}
+		}
+		for _, page := range cfg.Pages {
+			u := strings.TrimSpace(page)
+			if u == "" {
+				continue
+			}
+			p := readPayload{CampaignID: c.ID, URL: u, As: "listing", Fit: cfg.Fit}
+			_, err := s.jobs.Enqueue(ctx, "source.web.read", p, jobs.DedupeKey(fmt.Sprintf("web.read:%d:listing:%s", c.ID, u)))
 			if err != nil {
 				return err
 			}

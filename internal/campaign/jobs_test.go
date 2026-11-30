@@ -15,6 +15,16 @@ type fetchPayload struct {
 		OSMAreaID int64  `json:"osm_area_id"`
 	} `json:"area"`
 	Categories []string `json:"categories"`
+	Evidence   string   `json:"evidence"`
+	Fit        string   `json:"fit"`
+}
+
+// readPayload is the source.web.read payload the tests check.
+type readPayload struct {
+	CampaignID int64  `json:"campaign_id"`
+	URL        string `json:"url"`
+	As         string `json:"as"`
+	Fit        string `json:"fit"`
 }
 
 func TestSourceJobEnqueuesOneFetchPerArea(t *testing.T) {
@@ -90,5 +100,137 @@ func TestEnrollJobWithCampaignIDEnrolsOnlyForThatCampaign(t *testing.T) {
 	}
 	if got := e.enrolledNames(t, second.ID); !sameStrings(got, []string{"b"}) {
 		t.Fatalf("enrolled = %v, want [b]", got)
+	}
+}
+
+func TestSourceJobForwardsEvidenceAndFitToOSM(t *testing.T) {
+	e := newEnv(t)
+	config := json.RawMessage(`{"areas":[{"country":"US","name":"Austin, Texas","osm_area_id":3600113314}],
+		"categories":["craft=plumber"],"evidence":"quotes","fit":"small Texas plumbers"}`)
+	osm := validCampaign("Texas Plumbers")
+	osm.Source, osm.SourceConfig = "osm", config
+	c := e.campaign(t, osm)
+
+	if err := e.svc.HandleSource(t.Context(), json.RawMessage("null")); err != nil {
+		t.Fatalf("campaign.source: %v", err)
+	}
+
+	var body string
+	if err := e.db.QueryRowContext(t.Context(),
+		`SELECT payload_json FROM jobs WHERE kind = 'source.osm.fetch'`).Scan(&body); err != nil {
+		t.Fatalf("reading source.osm.fetch job: %v", err)
+	}
+	var p fetchPayload
+	if err := json.Unmarshal([]byte(body), &p); err != nil {
+		t.Fatalf("decoding payload %s: %v", body, err)
+	}
+	if p.CampaignID != c.ID || p.Evidence != "quotes" || p.Fit != "small Texas plumbers" {
+		t.Fatalf("payload = %+v, want campaign_id=%d evidence=quotes fit=%q", p, c.ID, "small Texas plumbers")
+	}
+}
+
+func TestListingReadOnlyFromApprovedPages(t *testing.T) {
+	e := newEnv(t)
+	activeCfg := json.RawMessage(`{"pages":["https://assoc.example/members","https://guild.example/list"],
+		"evidence":"quotes","fit":"independent design studios"}`)
+	active := validCampaign("Design Studios")
+	active.Source, active.SourceConfig = "web", activeCfg
+	c := e.campaign(t, active)
+
+	otherCfg := json.RawMessage(`{"pages":["https://other.example/members"],"evidence":"quotes","fit":"other"}`)
+	paused := validCampaign("Paused Web")
+	paused.Source, paused.SourceConfig, paused.Status = "web", otherCfg, "paused"
+	e.campaign(t, paused)
+	draft := validCampaign("Draft Web")
+	draft.Source, draft.SourceConfig, draft.Status = "web", otherCfg, "draft"
+	e.campaign(t, draft)
+	manual := validCampaign("Manual With Old Pages")
+	manual.SourceConfig = otherCfg
+	e.campaign(t, manual)
+
+	for range 2 {
+		if err := e.svc.HandleSource(t.Context(), json.RawMessage("null")); err != nil {
+			t.Fatalf("campaign.source: %v", err)
+		}
+	}
+
+	rows, err := e.db.QueryContext(t.Context(),
+		`SELECT dedupe_key, payload_json FROM jobs WHERE kind = 'source.web.read' ORDER BY id`)
+	if err != nil {
+		t.Fatalf("listing source.web.read jobs: %v", err)
+	}
+	defer rows.Close()
+	var urls, keys []string
+	for rows.Next() {
+		var key, body string
+		if err := rows.Scan(&key, &body); err != nil {
+			t.Fatalf("scanning job: %v", err)
+		}
+		var p readPayload
+		if err := json.Unmarshal([]byte(body), &p); err != nil {
+			t.Fatalf("decoding payload %s: %v", body, err)
+		}
+		if p.CampaignID != c.ID || p.As != "listing" || p.Fit != "independent design studios" {
+			t.Errorf("payload = %+v, want campaign_id=%d as=listing fit=%q", p, c.ID, "independent design studios")
+		}
+		if key == "" {
+			t.Errorf("empty dedupe key for %s", p.URL)
+		}
+		urls = append(urls, p.URL)
+		keys = append(keys, key)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatalf("listing jobs: %v", err)
+	}
+	wantURLs := []string{"https://assoc.example/members", "https://guild.example/list"}
+	if !sameStrings(urls, wantURLs) {
+		t.Fatalf("queued listing URLs = %v, want %v", urls, wantURLs)
+	}
+	if len(keys) != 2 || keys[0] == keys[1] {
+		t.Fatalf("dedupe keys = %v, want 2 distinct keys", keys)
+	}
+}
+
+func TestPhrasesQueueNoSearch(t *testing.T) {
+	e := newEnv(t)
+	phrasesOnly := validCampaign("Phrases Only")
+	phrasesOnly.Source = "web"
+	phrasesOnly.SourceConfig = json.RawMessage(`{"phrases":["design studio austin","branding agency texas"],
+		"evidence":"quotes","fit":"design studios"}`)
+	e.campaign(t, phrasesOnly)
+
+	mixed := validCampaign("Phrases And Pages")
+	mixed.Source = "web"
+	mixed.SourceConfig = json.RawMessage(`{"phrases":["electrical contractors"],"pages":["https://assoc.example/members"],
+		"evidence":"quotes","fit":"electrical contractors"}`)
+	e.campaign(t, mixed)
+
+	if err := e.svc.HandleSource(t.Context(), json.RawMessage("null")); err != nil {
+		t.Fatalf("campaign.source: %v", err)
+	}
+
+	if n := e.count(t, `SELECT COUNT(*) FROM jobs WHERE kind = 'source.web.search'`); n != 0 {
+		t.Fatalf("queued %d source.web.search jobs, want 0 (no web search in R4)", n)
+	}
+	if n := e.count(t, `SELECT COUNT(*) FROM jobs`); n != 1 {
+		t.Fatalf("queued %d total jobs, want only the 1 source.web.read for the page", n)
+	}
+	if n := e.count(t, `SELECT COUNT(*) FROM jobs WHERE kind = 'source.web.read'`); n != 1 {
+		t.Fatalf("queued %d source.web.read jobs, want 1", n)
+	}
+}
+
+func TestEnrollSkipsLeadWithoutCountry(t *testing.T) {
+	e := newEnv(t)
+	c := e.campaign(t, validCampaign("Web Agencies"))
+	// Insert a qualified web lead whose country is empty (no postal address on page).
+	id := e.lead(t, leadSpec{name: "nocountry", stage: "qualified", score: 95})
+	e.exec(t, `UPDATE leads SET country = '' WHERE id = ?`, id)
+	e.lead(t, leadSpec{name: "usagency", stage: "qualified", country: "US", score: 80})
+
+	e.runEnroll(t)
+
+	if got := e.enrolledNames(t, c.ID); !sameStrings(got, []string{"usagency"}) {
+		t.Fatalf("enrolled = %v, want only [usagency] (empty-country lead must never be enrolled)", got)
 	}
 }
