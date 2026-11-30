@@ -58,3 +58,27 @@ type Fetcher interface {
 	Channel
 	Fetch(ctx context.Context, since time.Time) ([]Inbound, error)
 }
+
+// Post is one post to publish on a network.
+type Post struct {
+	PostTargetID int64
+	Body         string
+}
+
+// PostOutcome is what a publisher reports about a post it was handed: Status
+// is "pending", "published" (URL is the post on the network) or "failed"
+// (Error is the publisher's reason).
+type PostOutcome struct {
+	Status, URL, Error string
+	At                 time.Time
+}
+
+// Publisher is a channel that publishes posts to one network. Name is the
+// network: "bluesky", "mastodon" or "linkedin".
+type Publisher interface {
+	Channel
+	// Publish wraps ErrNotSent when the publisher definitely refused the
+	// post; any other error means the outcome is unknown.
+	Publish(ctx context.Context, p Post) (externalID string, err error)
+	Outcome(ctx context.Context, externalID string) (PostOutcome, error)
+}
