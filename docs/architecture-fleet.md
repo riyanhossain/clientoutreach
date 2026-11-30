@@ -495,7 +495,7 @@ New packages, in architecture §3's order:
 - **`evidence`** (after `sitecheck`, before `scoring`): quotes from a lead's own site, their store, and the job that gathers them.
 - **`sources/web`** (after `evidence`): leads from web search and from pages the approved strategy names.
 - **`strategy`** (after `campaign`): the bot's strategy, its versions, and applying the approved one to campaigns.
-- **fleet `fleet/search`**: the SearXNG client, with one pace for the whole fleet.
+- **fleet `fleet/search`**: not built in R4 (see §14.5).
 
 Instance migration `0003_strategy_evidence.sql`, the only R4 migration. R4 needs no fleet migration.
 
@@ -515,7 +515,7 @@ Instance migration `0003_strategy_evidence.sql`, the only R4 migration. R4 needs
 | `bot_start_hint` | string: the starting point's one line for the strategist. Set only by the fleet's configure call. | empty |
 
 - The fleet's `bots.brief` is the brief as written when the bot was created. From then on the bot's `bot_brief` is the one in use, and only the bot's Brief screen changes it.
-- **No `crawl4ai` container.** Pages are read in Go through sitecheck's safe client (`sitecheck.Read`). This reverses PRD-v2 §8, §12 and §15 and waits on the owner's decision, revisited after CO-069.
+- **No `crawl4ai` container.** Pages are read in Go through sitecheck's safe client (`sitecheck.Read`). The owner confirmed this on 2026-12-01 after CO-069, and PRD-v2 §8, §12 and §15 now say so.
 
 ### 14.2 Exported names
 
@@ -564,12 +564,8 @@ func ForLead(ctx, db *sql.DB, leadID int64) ([]Quote, error) // oldest first
 func NewGatherer(db *sql.DB, ck *sitecheck.Checker, model llm.Client, ld *leads.Service, q *jobs.Queue, l *actionlog.Log, c clock.Clock) *Gatherer
 func (g *Gatherer) HandleGather(ctx, payload json.RawMessage) error // lead.evidence
 
-// sources/web (CO-079)
-type Searcher interface {
-	Search(ctx, r fleetclient.SearchRequest) (fleetclient.SearchResult, error)
-} // *fleetclient.Client satisfies it
-func New(ld *leads.Service, ck *sitecheck.Checker, model llm.Client, s Searcher, q *jobs.Queue, l *actionlog.Log, c clock.Clock) *Source // nil s: standalone, no web search
-func (s *Source) HandleSearch(ctx, payload json.RawMessage) error // source.web.search
+// sources/web (CO-079). No web search in R4 (CO-069): no Searcher, no HandleSearch, no source.web.search.
+func New(ld *leads.Service, ck *sitecheck.Checker, model llm.Client, q *jobs.Queue, l *actionlog.Log, c clock.Clock) *Source
 func (s *Source) HandleRead(ctx, payload json.RawMessage) error   // source.web.read
 
 // strategy (CO-074)
@@ -603,7 +599,7 @@ type Version struct {
 type AreaResolver interface {
 	ResolveArea(ctx, name, country string) (osm.Area, error)
 } // *osm.Source satisfies it; its one-a-second refusal wraps osm.ErrRateLimited (internal/sources/osm/area.go)
-func WithWebSearch() Option // the bot can search the web: proposals may use search phrases
+func WithWebSearch() Option // the bot can search the web: proposals may use search phrases. Never set in R4 (no web search, CO-069).
 func New(db *sql.DB, st *settings.Store, model llm.Client, cs *campaign.Service, areas AreaResolver, q *jobs.Queue, l *actionlog.Log, c clock.Clock, opts ...Option) *Service
 // Reading
 func (s *Service) Approved(ctx) (Version, bool, error)
@@ -638,7 +634,7 @@ func (c *Client) Search(ctx, r fleetclient.SearchRequest) (fleetclient.SearchRes
 - `strategy.write {strategy_id}`: proposes (origin `bot`) or files dictated text into sections (origin `dictated`).
 - `strategy.apply {strategy_id, next_place}`: resolves places, then calls `campaign.Save`. On `errors.Is(err, osm.ErrRateLimited)` it requeues itself a second later with `next_place`, the index of the place to resume from (omitted, so 0, when Approve queues it), so a place Nominatim doesn't find is never looked up twice. Any other error is returned and the queue backs off.
 - `lead.evidence {lead_id, fit}`
-- `source.web.search {campaign_id, phrase, countries, fit}`
+- `source.web.search`: not built in R4 (no web search, CO-069).
 - `source.web.read {campaign_id, url, as: site|listing, fit}`
 - `source.osm.fetch` gains `evidence` and `fit`, so a map-data campaign that gathers quotes sends its leads to `lead.evidence` instead of `sitecheck.run`.
 
@@ -672,6 +668,8 @@ func (c *Client) Search(ctx, r fleetclient.SearchRequest) (fleetclient.SearchRes
 - **The fleet screen** shows "Planning" for a bot without an approved strategy and "Strategy to approve" in Needs you (`fleet.html`). The first run ends on the bot's Strategy screen (`fleet-welcome.html`).
 
 ### 14.5 The search service (fleet)
+
+**Not built in R4** (owner's default, 2026-12-01). CO-069 found no free search engine that allows automated use and yields leads, so CO-078 was dropped. This section stays as the design if the owner later accepts a keyed search API; the names CO-071 added (`fleetclient.Search`, `SearchRequest`, `SearchResult`) stay unused until then.
 
 | Service | Image | Volume | Label `outreach.role` |
 |---|---|---|---|
@@ -714,7 +712,7 @@ func (c *Client) Search(ctx, r fleetclient.SearchRequest) (fleetclient.SearchRes
 
 19. **Only the owner approves a strategy.** Nothing a strategy describes runs until the owner approves that version, and the bot never changes its own strategy.
 20. **Evidence is quoted from the page, never written by the model.** A quote is stored only when it appears word for word on the lead's own page it names.
-21. **Only the fleet calls the search service.** Bots ask the fleet with their own token; the fleet keeps one pace for all bots and asks only allowlisted engines.
+21. **Only the fleet calls the search service** (no search service in R4). Bots ask the fleet with their own token; the fleet keeps one pace for all bots and asks only allowlisted engines.
 
 **Version 1 rule widened.** Invariant 5 (only stated facts) also covers the brief's "proof" (PRD-v2 §6.1): drafts may state facts only from the identity, the brief, and stored observations about the lead (site-check findings and evidence quotes).
 
