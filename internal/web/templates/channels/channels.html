@@ -2,7 +2,7 @@
 
 {{define "content"}}
 <div class="title-row"><div><h1>Channels</h1>
-  <p class="sub">{{if eq .Status "ok"}}<b>Email is working.</b> {{.FirstSent}} of {{.FirstCap}} first contacts sent today.
+  <p class="sub">{{if eq .Status "ok"}}<b>Email is working.</b> {{.FirstSent}} of {{.FirstCap}} first contacts sent today{{if .Networks}} and {{.PostsToday}} social {{if eq .PostsToday 1}}post{{else}}posts{{end}} handed over{{end}}.
   {{- else if eq .Status "stopped"}}<b>Email is stopped.</b> {{.Reason}}
   {{- else if .TurnOn}}<b>Email is off.</b> The connection works. Turn email on when you are ready to send.
   {{- else}}<b>Email is not set up.</b> Add a mailbox on the <a href="/settings/connections">Connections</a> screen, then use Test connection.{{end}}</p></div>
@@ -14,18 +14,57 @@
 <p class="small" role="status" style="margin-top:12px;color:var({{if .OK}}--positive{{else}}--negative{{end}})">{{.Message}}</p>
 {{- end}}
 {{- with .Unresolved}}
-<div class="notice" style="margin:20px 0 12px;align-items:flex-start"><div><b style="font-weight:500">{{len .}} {{if eq (len .) 1}}send{{else}}sends{{end}} may or may not have gone out.</b> Check your Sent folder first, then say which. The bot never retries these by itself.
-  <div class="rows" style="margin-top:8px">
-  {{- range .}}
-    <div style="padding:8px 0"><span>Step {{.StepNo}} to {{.Lead}}, “{{.Subject}}”, attempted {{.At}}</span>
+<div class="notice" style="margin:20px 0 12px;align-items:flex-start;flex-direction:column;gap:8px">
+  <div><b style="font-weight:500">{{len .}} {{if eq (len .) 1}}send{{else}}sends{{end}} may or may not have gone out.</b> Check your Sent folder or the social network first, then say which. The bot never retries these on its own.</div>
+  <div class="rows" style="width:100%;margin:0;border-top:1px solid var(--pill-warning-line)">
+  {{- range $i, $u := .}}
+    {{- if $u.IsPost}}
+    <div style="padding:10px 0 6px;{{if eq $i 0}}border-top:0{{else}}border-top:1px solid var(--pill-warning-line){{end}};flex-wrap:wrap">
+      <span><b style="font-weight:500">{{$u.Network}} post</b> · “{{$u.Excerpt}}”, attempted {{$u.At}}<span class="small" style="display:block;opacity:0.85">"It went out" marks the post handed over so the bot checks for its link; "It did not" puts it back in line to publish.</span></span>
       <span class="end" style="display:flex;gap:8px;flex:none">
-        <form method="post" action="/channels/unresolved/{{.ID}}/sent"><button class="btn outline sm">It was sent</button></form>
-        <form method="post" action="/channels/unresolved/{{.ID}}/not-sent"><button class="btn outline sm">It was not sent</button></form></span></div>
+        <form method="post" action="/channels/unresolved/{{$u.ID}}/sent"><button class="btn outline sm">It went out</button></form>
+        <form method="post" action="/channels/unresolved/{{$u.ID}}/not-sent"><button class="btn outline sm">It did not</button></form></span></div>
+    {{- else}}
+    <div style="padding:10px 0 6px;{{if eq $i 0}}border-top:0{{else}}border-top:1px solid var(--pill-warning-line){{end}};flex-wrap:wrap">
+      <span><b style="font-weight:500">Email</b> · Step {{$u.StepNo}} to {{$u.Lead}}, “{{$u.Subject}}”, attempted {{$u.At}}</span>
+      <span class="end" style="display:flex;gap:8px;flex:none">
+        <form method="post" action="/channels/unresolved/{{$u.ID}}/sent"><button class="btn outline sm">It was sent</button></form>
+        <form method="post" action="/channels/unresolved/{{$u.ID}}/not-sent"><button class="btn outline sm">It was not sent</button></form></span></div>
+    {{- end}}
   {{- end}}
-  </div></div></div>
+  </div></div>
 {{- end}}
 <div class="cols" style="grid-template-columns:minmax(0,1fr) 384px;margin-top:16px">
   <div class="stack">
+    {{- if .ShowSocial}}
+    <section class="card">
+      <div class="card-h"><h2>Social publishing</h2><a class="btn text sm" href="/settings/connections">Choose networks</a></div>
+      {{- if .Networks}}
+      <div class="card-b flush">
+        <table>
+          <thead><tr><th>Network</th><th>State and stop reason</th><th class="num opt">Today's posts</th><th class="num"></th></tr></thead>
+          <tbody>
+            {{- range .Networks}}
+            <tr>
+              <td class="id" style="padding-top:10px;padding-bottom:10px">{{.Label}}<span class="m-sub">{{.Sent}} of {{.Cap}} today · {{.Note}}</span></td>
+              <td style="padding-top:10px;padding-bottom:10px"><span class="pill {{.PillClass}}">{{.Pill}}</span><span class="two" style="white-space:normal;margin-top:4px">{{.Note}}</span></td>
+              <td class="num opt" style="padding-top:10px;padding-bottom:10px">{{.Sent}} <span class="muted">of {{.Cap}}</span><span class="two">daily cap {{.Cap}}</span></td>
+              <td class="num" style="padding-top:10px;padding-bottom:10px">{{if .CanResume}}<form method="post" action="/channels/{{.Network}}/resume"><button class="btn outline sm">{{.ActionLbl}}</button></form>{{else}}<span class="muted">–</span>{{end}}</td>
+            </tr>
+            {{- end}}
+          </tbody>
+        </table>
+        <div class="rows" style="border-top:1px solid var(--rule);background:var(--raised)">
+          <div style="padding-block:8px"><span><span class="small" style="font-weight:500">Account needs signing in again:</span> <span class="small muted">Sign in to the network again in the publisher, then press Resume.</span></span></div>
+          <div style="padding-block:8px"><span><span class="small" style="font-weight:500">The publisher refused a post:</span> <span class="small muted">The publisher rejected the hand-off before sending it. Check the account in the publisher, then press Resume.</span></span></div>
+          <div style="padding-block:8px"><span><span class="small" style="font-weight:500">A post failed on the network:</span> <span class="small muted">The network rejected a post or left it pending for more than 24 hours. Check the reason on Posts, then press Resume.</span></span></div>
+        </div>
+      </div>
+      {{- else}}
+      <div class="card-b"><p class="empty">No social networks chosen yet. <a href="/settings/connections" style="text-decoration:underline">Choose networks</a> to publish weekly posts.</p></div>
+      {{- end}}
+    </section>
+    {{- end}}
     <section class="card"><div class="card-h"><h2>Bounces and stop requests, last 14 days</h2><span class="small muted">These are the only early warnings the mailbox gives</span></div>
       <div class="card-b flush"><table>
         <thead><tr><th></th>{{range .Days}}<th class="num" style="padding:0 6px">{{.}}</th>{{end}}<th class="num">Total</th></tr></thead>
@@ -45,11 +84,8 @@
       </dl>
       <p class="small muted" style="margin-top:14px">Passwords are kept in the bot's own store and are never shown.</p></div></section>
     <section class="card"><div class="card-h"><h2>Coming later</h2></div><div class="card-b flush"><div class="rows">
-      <div><span class="muted">LinkedIn</span><span class="end small muted">Release 2</span></div>
-      <div><span class="muted">X</span><span class="end small muted">Release 2</span></div>
-      <div><span class="muted">Reddit</span><span class="end small muted">Release 3</span></div>
-      <div><span class="muted">Facebook</span><span class="end small muted">Release 3</span></div>
-      <div><span class="muted">Instagram</span><span class="end small muted">Release 3</span></div></div></div></section>
+      <div><span class="muted">LinkedIn comments and messages</span><span class="end small muted">Release 6</span></div>
+      <div><span class="muted">Shared browser sign-in</span><span class="end small muted">Release 6</span></div></div></div></section>
   </div>
 </div>
 {{end}}
