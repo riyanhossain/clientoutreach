@@ -30,7 +30,7 @@ var templateFS embed.FS
 type App interface {
 	Snapshot(ctx context.Context) ([]fleetapp.Slot, error)
 	Samples(ctx context.Context, container string, since time.Time) ([]fleet.Sample, error)
-	CreateBot(ctx context.Context, name string, goal fleetclient.Goal, brief string,
+	CreateBot(ctx context.Context, name string, goal fleetclient.Goal, brief, hint string,
 		identity settings.OwnerProfile, budgetMicros int64, countries []string) (fleet.Bot, error)
 	StartBot(ctx context.Context, slot int) error
 	StopBot(ctx context.Context, slot int) error

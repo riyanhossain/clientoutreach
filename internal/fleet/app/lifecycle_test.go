@@ -18,7 +18,7 @@ import (
 var identity = settings.OwnerProfile{Name: "Sam Example", BusinessName: "Example Studio", Services: []string{"Websites"}}
 
 func create(ctx context.Context, a *app.App, name string) (fleet.Bot, error) {
-	return a.CreateBot(ctx, name, "book_calls", "Dentists in Austin", identity, 2_000_000, []string{"US", "GB"})
+	return a.CreateBot(ctx, name, "book_calls", "Dentists in Austin", "Typical first channel: email.", identity, 2_000_000, []string{"US", "GB"})
 }
 
 func TestCreateBotStartsContainerWaitsHealthyAndConfigures(t *testing.T) {
@@ -27,7 +27,8 @@ func TestCreateBotStartsContainerWaitsHealthyAndConfigures(t *testing.T) {
 	bot := w.bot(1)
 	a := w.started()
 
-	b, err := a.CreateBot(ctx, "Dentist leads", "get_signups", "Dentists in Austin", identity, 2_000_000, []string{"US", "GB"})
+	b, err := a.CreateBot(ctx, "Dentist leads", "get_signups", "Dentists in Austin", "Typical first channel: email.",
+		identity, 2_000_000, []string{"US", "GB"})
 	if err != nil {
 		t.Fatalf("CreateBot: %v", err)
 	}
@@ -43,8 +44,9 @@ func TestCreateBotStartsContainerWaitsHealthyAndConfigures(t *testing.T) {
 	}
 	got := bot.configured[0]
 	if got.Name != "Dentist leads" || got.Goal != "get_signups" || !reflect.DeepEqual(got.Identity, identity) ||
-		got.BudgetMicros != 2_000_000 || !slices.Equal(got.Countries, []string{"US", "GB"}) {
-		t.Errorf("configure = %+v, want the name, goal, identity, budget and countries given", got)
+		got.BudgetMicros != 2_000_000 || !slices.Equal(got.Countries, []string{"US", "GB"}) ||
+		got.Brief != "Dentists in Austin" || got.StartHint != "Typical first channel: email." {
+		t.Errorf("configure = %+v, want the name, goal, brief, hint, identity, budget and countries given", got)
 	}
 	events := w.events()
 	if !slices.Equal(events, []string{"bot.created 1", "bot.started 1"}) {

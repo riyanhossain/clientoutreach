@@ -22,6 +22,9 @@ var ErrUnreachable = errors.New("the fleet cannot be reached")
 // ErrUnauthorized is a 401: the fleet refused this instance's token.
 var ErrUnauthorized = errors.New("the fleet refused the token")
 
+// ErrRateLimited is a 429: the fleet's one search pace is not due yet.
+var ErrRateLimited = errors.New("the fleet's search pace is not due yet")
+
 // Client calls the fleet's internal API for one bot. It never retries; its
 // callers decide when to try again.
 type Client struct {
@@ -72,6 +75,14 @@ func (c *Client) ResumeServer(ctx context.Context, p ServerPause) error {
 	return c.post(ctx, "/api/v1/server-resumes", p, nil)
 }
 
+// Search asks the fleet to search the web for r.Query.
+func (c *Client) Search(ctx context.Context, r SearchRequest) (SearchResult, error) {
+	r.Slot = c.slot
+	var res SearchResult
+	err := c.post(ctx, "/api/v1/search", r, &res)
+	return res, err
+}
+
 // post sends body as JSON to path and decodes the answer into answer, unless
 // answer is nil.
 func (c *Client) post(ctx context.Context, path string, body, answer any) error {
@@ -98,6 +109,8 @@ func (c *Client) post(ctx context.Context, path string, body, answer any) error 
 	switch {
 	case resp.StatusCode == http.StatusUnauthorized:
 		return fmt.Errorf("fleet %s: %w", path, ErrUnauthorized)
+	case resp.StatusCode == http.StatusTooManyRequests:
+		return fmt.Errorf("fleet %s: %w", path, ErrRateLimited)
 	case resp.StatusCode >= 500:
 		return fmt.Errorf("fleet %s: %w: %s", path, ErrUnreachable, resp.Status)
 	case resp.StatusCode/100 != 2:

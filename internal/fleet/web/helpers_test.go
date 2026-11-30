@@ -58,7 +58,7 @@ func (f *fakeApp) ConnectMailbox(_ context.Context, _ int, c fleetapp.MailboxCon
 type createCall struct {
 	Name         string
 	Goal         fleetclient.Goal
-	Brief        string
+	Brief, Hint  string
 	Identity     settings.OwnerProfile
 	BudgetMicros int64
 	Countries    []string
@@ -82,11 +82,11 @@ func (f *fakeApp) Samples(_ context.Context, container string, since time.Time) 
 	return out, nil
 }
 
-func (f *fakeApp) CreateBot(_ context.Context, name string, goal fleetclient.Goal, brief string,
+func (f *fakeApp) CreateBot(_ context.Context, name string, goal fleetclient.Goal, brief, hint string,
 	identity settings.OwnerProfile, budgetMicros int64, countries []string) (fleet.Bot, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.created = append(f.created, createCall{name, goal, brief, identity, budgetMicros, countries})
+	f.created = append(f.created, createCall{name, goal, brief, hint, identity, budgetMicros, countries})
 	if f.fail != nil {
 		return fleet.Bot{}, f.fail
 	}

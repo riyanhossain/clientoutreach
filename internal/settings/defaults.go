@@ -51,6 +51,8 @@ func lookupKey(key string) (keySpec, bool) {
 		return keySpec{func() any { return new(Mailbox) }, `{}`}, true
 	case "mail_server":
 		return keySpec{func() any { return new(MailServer) }, `{}`}, true
+	case "bot_brief", "bot_start_hint":
+		return keySpec{func() any { return new(string) }, `""`}, true
 	}
 	return keySpec{}, false
 }

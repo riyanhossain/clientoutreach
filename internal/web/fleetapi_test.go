@@ -212,6 +212,50 @@ func TestConfigureSetsNameGoalIdentityBudget(t *testing.T) {
 	}
 }
 
+func TestConfigureStoresBriefAndHint(t *testing.T) {
+	f := newFleetFixture(t)
+	brief := "What you do: Websites for dental clinics.\n\nNever say: Guaranteed rankings."
+	hint := "Typical first channel: email to businesses with a visible need."
+
+	resp := f.configure(t, fleetclient.Configure{Name: "Example bot", Goal: "book_calls", Countries: []string{"US"},
+		Brief: brief, StartHint: hint})
+
+	if resp.StatusCode != http.StatusNoContent {
+		t.Fatalf("status = %d, want 204; body %s", resp.StatusCode, readAll(t, resp))
+	}
+	gotBrief, err := f.settings.BotBrief(t.Context())
+	if err != nil || gotBrief != brief {
+		t.Errorf("BotBrief = %q, %v; want %q", gotBrief, err, brief)
+	}
+	gotHint, err := f.settings.BotStartHint(t.Context())
+	if err != nil || gotHint != hint {
+		t.Errorf("BotStartHint = %q, %v; want %q", gotHint, err, hint)
+	}
+	rows, err := f.db.Query(`SELECT detail_json FROM actions WHERE type = ?`, actionlog.SettingsChanged)
+	if err != nil {
+		t.Fatalf("reading actions: %v", err)
+	}
+	defer rows.Close()
+	keys := map[string]bool{}
+	for rows.Next() {
+		var detail string
+		if err := rows.Scan(&detail); err != nil {
+			t.Fatalf("scanning an action: %v", err)
+		}
+		if strings.Contains(detail, "dental") || strings.Contains(detail, "visible need") {
+			t.Errorf("an action carries the owner's words: %s", detail)
+		}
+		var d struct{ Key, By string }
+		if err := json.Unmarshal([]byte(detail), &d); err != nil {
+			t.Fatalf("decoding %s: %v", detail, err)
+		}
+		keys[d.Key+" by "+d.By] = true
+	}
+	if !keys["bot_brief by fleet"] || !keys["bot_start_hint by fleet"] {
+		t.Errorf("settings.changed keys = %v, want bot_brief and bot_start_hint by fleet", keys)
+	}
+}
+
 func TestConfigureNarrowsCountriesOnly(t *testing.T) {
 	f := newFleetFixture(t)
 
@@ -239,7 +283,7 @@ func TestConfigureRejectsUnknownGoal(t *testing.T) {
 	f := newFleetFixture(t)
 
 	resp := f.configure(t, fleetclient.Configure{Name: "Example bot", Goal: "sell_everything", BudgetMicros: 5,
-		Countries: []string{"US"}})
+		Countries: []string{"US"}, Brief: "What you do: Websites.", StartHint: "Typical first channel: email."})
 
 	if resp.StatusCode != http.StatusBadRequest {
 		t.Errorf("status = %d, want 400", resp.StatusCode)
@@ -253,7 +297,7 @@ func TestConfigureRejectsUnknownOrNoCountries(t *testing.T) {
 			f := newFleetFixture(t)
 
 			resp := f.configure(t, fleetclient.Configure{Name: "Example bot", Goal: "book_calls", BudgetMicros: 5,
-				Countries: countries})
+				Countries: countries, Brief: "What you do: Websites.", StartHint: "Typical first channel: email."})
 
 			if resp.StatusCode != http.StatusBadRequest {
 				t.Errorf("status = %d, want 400", resp.StatusCode)
@@ -271,8 +315,10 @@ func (f fixture) checkUnconfigured(t *testing.T) {
 	t.Helper()
 	name, _ := f.settings.BotName(t.Context())
 	budget, _ := f.settings.DailyBudgetMicros(t.Context())
-	if name != "" || budget != 1_000_000 {
-		t.Errorf("after a refused configure: name %q, budget %d; want nothing saved", name, budget)
+	brief, _ := f.settings.BotBrief(t.Context())
+	hint, _ := f.settings.BotStartHint(t.Context())
+	if name != "" || budget != 1_000_000 || brief != "" || hint != "" {
+		t.Errorf("after a refused configure: name %q, budget %d, brief %q, hint %q; want nothing saved", name, budget, brief, hint)
 	}
 }
 

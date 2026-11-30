@@ -2,6 +2,7 @@ package start_test
 
 import (
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/riyanhossain/clientoutreach/internal/fleet/start"
@@ -64,5 +65,22 @@ func TestAllReturnsACopy(t *testing.T) {
 	start.All()[0].Questions[0] = "changed"
 	if p, _ := start.Get("freelancer"); p.Questions[0] != "What you do" {
 		t.Error("changing what All returned changed the starting points")
+	}
+}
+
+func TestEveryStartingPointHasAHint(t *testing.T) {
+	// From PRD-v2 §6.4's "Typical first channel".
+	want := map[string]string{
+		"freelancer": "Typical first channel: email to businesses with a visible need.",
+		"agency":     "Typical first channel: email, then LinkedIn.",
+		"local":      "Typical first channel: email to nearby businesses.",
+		"product":    "Typical first channel: social posts and replies, some email.",
+		"audience":   "Typical first channel: social posts and replies.",
+		"nothing":    "Typical first channel: the owner chooses.",
+	}
+	for _, p := range start.All() {
+		if p.Hint != want[p.ID] || strings.Contains(p.Hint, "\n") {
+			t.Errorf("%s: hint = %q, want %q on one line", p.ID, p.Hint, want[p.ID])
+		}
 	}
 }

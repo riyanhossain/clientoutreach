@@ -136,3 +136,13 @@ func TestFleetNeedsASlotAndAToken(t *testing.T) {
 		})
 	}
 }
+
+func TestFleetClientNilWhenStandalone(t *testing.T) {
+	setFleetEnv(t, "", "", "")
+
+	c, err := fleetClient()
+
+	if c != nil || err != nil {
+		t.Errorf("fleetClient() = %v, %v; want nil, nil for a bot outside a fleet", c, err)
+	}
+}

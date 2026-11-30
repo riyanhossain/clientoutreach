@@ -99,7 +99,14 @@ func (s *Server) fleetConfigure(w http.ResponseWriter, r *http.Request) {
 		if err := narrowCountries(ctx, st, countries, c.Countries); err != nil {
 			return err
 		}
-		for _, key := range []string{"bot_name", "bot_goal", "owner_profile", "llm_daily_budget_micros", "countries"} {
+		if err := st.SetBotBrief(ctx, c.Brief); err != nil {
+			return err
+		}
+		if err := st.Set(ctx, "bot_start_hint", c.StartHint); err != nil {
+			return err
+		}
+		for _, key := range []string{"bot_name", "bot_goal", "owner_profile", "llm_daily_budget_micros", "countries",
+			"bot_brief", "bot_start_hint"} {
 			entry := actionlog.Entry{Type: actionlog.SettingsChanged, Detail: map[string]any{"key": key, "by": "fleet"}}
 			if _, err := s.d.Log.RecordTx(ctx, tx, entry); err != nil {
 				return err
