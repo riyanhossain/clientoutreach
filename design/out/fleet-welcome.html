@@ -300,18 +300,31 @@ tr.sel td { background: var(--raised); }
     <nav class="card queue" style="position:static" aria-label="Steps"><a href="#" ><span class="l1"><b>1. The rules every bot follows</b><span class="when"><span class="pill pos">Done</span></span></span></a><a href="#" ><span class="l1"><b>2. Describe the job</b><span class="when"><span class="pill pos">Done</span></span></span></a><a href="#" aria-current="true"><span class="l1"><b>3. Connect a model</b><span class="when"></span></span></a><a href="#" ><span class="l1"><b>4. Connect a way to send</b><span class="when"></span></span></a><a href="#" ><span class="l1"><b>5. Read the proposed strategy</b><span class="when"></span></span></a></nav>
     <section class="card"><div class="card-h"><h2>Always on, in every bot</h2></div><div class="card-b "><ul style="list-style:none;display:flex;flex-direction:column;gap:10px"><li class="muted">Every email says who it is from and how to stop it.</li><li class="muted">Anyone who says stop is never contacted again, by any bot.</li><li class="muted">Daily caps and each country's rule are built in.</li><li class="muted">Nothing is sent until you approve it.</li></ul><p class="small muted" style="margin-top:12px">You answer for what your bots send. These rules cannot be switched off.</p></div></section>
   </div>
-  <section class="card">
-    <div class="card-h"><div><h2>Connect a model</h2><p class="muted">The model reads, sorts and writes for this bot. You pay the provider directly, and each bot stops for the day when its budget is spent.</p></div></div>
-    <div class="card-b"><div class="stack" style="gap:16px;max-width:620px">
-      <div class="field"><label>Provider</label><span class="select">OpenRouter<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 6.5L8 10l3.5-3.5"/></svg></span><span class="small muted">Any provider that speaks the same interface works, including a model running on this machine, which costs nothing.</span></div>
-      <div class="field"><label>Key</label><span class="input ">Paste your key</span></div>
-      <div class="grid2"><div class="field"><label>For sorting and scoring</label><span class="input mono">deepseek/deepseek-chat</span></div><div class="field"><label>For writing</label><span class="input mono">anthropic/claude-haiku-5.5</span></div></div>
-      <div class="field"><label>Daily budget for this bot</label><span class="input ">$1.00</span></div>
-      <div class="notice" style="background:var(--pill-positive-bg);color:var(--pill-positive-ink);border-color:transparent"><span><b style="font-weight:500">Connected.</b> Both models answered, in 1.2 s and 2.1 s. This test cost less than a cent.</span><button class="btn outline sm">Test again</button></div>
-      <p class="small muted">The key is stored on this machine, inside this bot only, and is never shown again.</p>
-    </div></div>
-    <div class="bar-actions"><button class="btn text">Back</button><span class="spacer"></span><button class="btn outline">Skip for now</button><button class="btn primary">Continue</button></div>
-  </section>
+  <div class="stack">
+    <section class="card">
+      <div class="card-h"><div><h2>Connect a model</h2><p class="muted">The model plans the strategy, scores leads and writes drafts for this bot. You pay the provider directly, and each bot stops for the day when its budget is spent.</p></div></div>
+      <div class="card-b"><div class="stack" style="gap:16px;max-width:620px">
+        <div class="field"><label>Provider</label><span class="select">OpenRouter<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 6.5L8 10l3.5-3.5"/></svg></span><span class="small muted">Any provider that speaks the same interface works, including a model running on this machine, which costs nothing.</span></div>
+        <div class="field"><label>Key</label><span class="input ">Paste your key</span></div>
+        <div class="grid2"><div class="field"><label>For sorting and scoring</label><span class="input mono">deepseek/deepseek-chat</span></div><div class="field"><label>For planning and writing</label><span class="input mono">anthropic/claude-haiku-5.5</span></div></div>
+        <p class="small muted" style="margin-top:-8px">The first model sorts leads, classifies replies and picks quotes from a lead's site. The second proposes strategies, writes emails and checks facts.</p>
+        <div class="field"><label>Daily budget for this bot</label><span class="input ">$1.00</span></div>
+        <div class="notice" style="background:var(--pill-positive-bg);color:var(--pill-positive-ink);border-color:transparent"><span><b style="font-weight:500">Connected.</b> Both models answered, in 1.2 s and 2.1 s. This test cost less than a cent.</span><button class="btn outline sm">Test again</button></div>
+        <p class="small muted">The key is stored on this machine, inside this bot only, and is never shown again.</p>
+      </div></div>
+      <div class="bar-actions"><button class="btn text">Back</button><span class="spacer"></span><button class="btn outline">Skip for now</button><button class="btn primary">Continue</button></div>
+    </section>
+    <p class="rail-h small muted">Step 5 of 5, after connecting a way to send</p>
+    <section class="card">
+      <div class="card-h"><div><h2>Read the proposed strategy</h2><p class="muted">Web clients, Austin is set up and proposing its first strategy from your brief.</p></div></div>
+      <div class="card-b"><div class="stack" style="gap:12px;max-width:620px">
+        <p>The planning model reads your brief and profile and proposes who to reach, where to find them, which evidence to look for, and the sequence to send. Nothing hunts, drafts or sends until you approve that strategy.</p>
+        <p>On the Strategy screen you can approve the proposal as it stands, edit any field, or write the strategy yourself in plain words.</p>
+        <p class="small muted">Skipped a connection? Without a model yet, the Strategy screen asks you to connect one first so it can write a proposal. Without a mailbox yet, you can still review and approve the strategy before connecting a way to send.</p>
+      </div></div>
+      <div class="bar-actions"><a class="btn text" href="fleet.html">Go to the Fleet</a><span class="spacer"></span><a class="btn secondary" href="strategy.html">Open its strategy</a></div>
+    </section>
+  </div>
 </div></main>
   </div>
 </div>
