@@ -62,6 +62,81 @@ func hasSiteCheck(t *testing.T, db *sql.DB, leadID int64) bool {
 	return false
 }
 
+func evidenceJobs(t *testing.T, db *sql.DB) []siteCheckJob {
+	t.Helper()
+	rows, err := db.QueryContext(t.Context(),
+		`SELECT payload_json, dedupe_key FROM jobs WHERE kind = 'lead.evidence' ORDER BY id`)
+	if err != nil {
+		t.Fatalf("listing evidence jobs: %v", err)
+	}
+	defer rows.Close()
+	var jobs []siteCheckJob
+	for rows.Next() {
+		var j siteCheckJob
+		if err := rows.Scan(&j.payload, &j.dedupeKey); err != nil {
+			t.Fatalf("scanning evidence job: %v", err)
+		}
+		jobs = append(jobs, j)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatalf("listing evidence jobs: %v", err)
+	}
+	return jobs
+}
+
+func TestQuotesCampaignRoutesToEvidence(t *testing.T) {
+	f := newFixture(t, respond(readFixture(t, "overpass.json")))
+	// Existing lead already qualified: must be skipped even for quotes campaigns.
+	qualified, _, err := f.leads.Upsert(t.Context(), dentist)
+	if err != nil {
+		t.Fatalf("Upsert: %v", err)
+	}
+	if err := f.leads.SetStage(t.Context(), qualified.ID, leads.StageQualified, "scored"); err != nil {
+		t.Fatalf("SetStage: %v", err)
+	}
+
+	quotesPayload := json.RawMessage(`{"campaign_id":9,"country":"US",
+		"area":{"country":"US","name":"Austin, Texas","osm_area_id":3600113314},
+		"categories":["amenity=dentist","shop=bakery"],
+		"evidence":"quotes","fit":"independent bakeries"}`)
+
+	for range 2 {
+		if err := f.src.HandleFetch(t.Context(), quotesPayload); err != nil {
+			t.Fatalf("HandleFetch(quotes): %v", err)
+		}
+	}
+
+	if got := siteCheckJobs(t, f.db); len(got) != 0 {
+		t.Fatalf("enqueued %d sitecheck.run jobs for quotes campaign, want 0", len(got))
+	}
+	stored, err := f.leads.List(t.Context(), leads.Filter{Stages: []leads.Stage{leads.StageFound}})
+	if err != nil {
+		t.Fatalf("List: %v", err)
+	}
+	if len(stored) != 1 {
+		t.Fatalf("found leads = %d, want 1 (bakery)", len(stored))
+	}
+	bakery := stored[0]
+	got := evidenceJobs(t, f.db)
+	if len(got) != 1 {
+		t.Fatalf("enqueued %d lead.evidence jobs, want 1", len(got))
+	}
+	wantKey := "evidence:" + strconv.FormatInt(bakery.ID, 10)
+	if got[0].dedupeKey.String != wantKey {
+		t.Errorf("dedupe key = %q, want %q", got[0].dedupeKey.String, wantKey)
+	}
+	var p struct {
+		LeadID int64  `json:"lead_id"`
+		Fit    string `json:"fit"`
+	}
+	if err := json.Unmarshal([]byte(got[0].payload), &p); err != nil {
+		t.Fatalf("decoding evidence payload %s: %v", got[0].payload, err)
+	}
+	if p.LeadID != bakery.ID || p.Fit != "independent bakeries" {
+		t.Errorf("evidence payload = %+v, want lead_id=%d fit=%q", p, bakery.ID, "independent bakeries")
+	}
+}
+
 func TestJobUpsertsAndEnqueuesSiteCheckForNewLeadsOnly(t *testing.T) {
 	f := newFixture(t, respond(readFixture(t, "overpass.json")))
 

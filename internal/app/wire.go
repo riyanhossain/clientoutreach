@@ -36,6 +36,7 @@ import (
 	"github.com/riyanhossain/clientoutreach/internal/settings"
 	"github.com/riyanhossain/clientoutreach/internal/sitecheck"
 	"github.com/riyanhossain/clientoutreach/internal/sources/osm"
+	websource "github.com/riyanhossain/clientoutreach/internal/sources/web"
 	"github.com/riyanhossain/clientoutreach/internal/store"
 	"github.com/riyanhossain/clientoutreach/internal/strategy"
 	"github.com/riyanhossain/clientoutreach/internal/summary"
@@ -181,18 +182,12 @@ func build(ctx context.Context, cfg config.Config, o Options) (a *App, err error
 	a.jobs.Schedule("mailserver.check", "mailserver.check", 24*time.Hour)
 	gatherer := evidence.NewGatherer(db, sitecheck.New(o.siteClient()), a.llm, a.leads, a.jobs, a.log, c)
 	a.jobs.Register("lead.evidence", gatherer.HandleGather)
-	// A bot in a fleet can search the web through it, so its strategy may use search phrases.
-	fleet, err := fleetClient()
-	if err != nil {
-		return nil, err
-	}
-	var strategyOpts []strategy.Option
-	if fleet != nil {
-		strategyOpts = append(strategyOpts, strategy.WithWebSearch())
-	}
-	strategies := strategy.New(db, a.settings, a.llm, campaigns, osmSource, a.jobs, a.log, c, strategyOpts...)
+	// No web search in R4 (CO-069): strategy stays without WithWebSearch.
+	strategies := strategy.New(db, a.settings, a.llm, campaigns, osmSource, a.jobs, a.log, c)
 	a.jobs.Register("strategy.write", strategies.HandleWrite)
 	a.jobs.Register("strategy.apply", strategies.HandleApply)
+	webSource := websource.New(a.leads, sitecheck.New(o.siteClient()), a.llm, a.jobs, a.log, c)
+	a.jobs.Register("source.web.read", webSource.HandleRead)
 	a.web = web.New(web.Deps{DB: db, Settings: a.settings, Log: a.log, Jobs: a.jobs, Clock: c,
 		Leads: a.leads, Guard: guard, Approvals: approvals, Notifier: a.notify, Messages: messages,
 		Campaigns: campaigns, OSM: osmSource, Email: emailChannel,
