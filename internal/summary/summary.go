@@ -58,7 +58,7 @@ func (s *Service) Now(ctx context.Context) (fleetclient.Summary, error) {
 	}
 	for _, fill := range []func(context.Context, *fleetclient.Summary, time.Time, time.Time) error{
 		s.fillBot, s.fillToday, s.fillNeedsYou, s.fillSpend, s.fillLeadSupply, s.fillSenders, s.fillSetup,
-		s.fillLastError,
+		s.fillStrategy, s.fillLastError,
 	} {
 		if err := fill(ctx, &sum, now, dayStart); err != nil {
 			return fleetclient.Summary{}, fmt.Errorf("building the fleet summary: %w", err)
@@ -241,5 +241,16 @@ func (s *Service) fillSetup(ctx context.Context, sum *fleetclient.Summary, _, _ 
 		}
 	}
 	sum.Setup.Model = true
+	return nil
+}
+
+func (s *Service) fillStrategy(ctx context.Context, sum *fleetclient.Summary, _, _ time.Time) error {
+	var approved int
+	err := s.db.QueryRowContext(ctx, `SELECT COALESCE(SUM(status = 'approved'), 0), COALESCE(SUM(status = 'proposed'), 0)
+		FROM strategies`).Scan(&approved, &sum.Strategy.Waiting)
+	if err != nil {
+		return fmt.Errorf("counting strategies: %w", err)
+	}
+	sum.Strategy.Approved = approved > 0
 	return nil
 }

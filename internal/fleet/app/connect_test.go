@@ -293,8 +293,8 @@ func TestWelcomeCreatesBotThenConnectsModelAndMailbox(t *testing.T) {
 		t.Errorf("the bot was configured %+v, want once with its name", w.bots[1].configured)
 	}
 	done := s.get("/welcome?slot=1&step=5")
-	if !strings.Contains(done, `href="http://127.0.0.1:7801/"`) {
-		t.Error("the last step does not link to the bot's own dashboard")
+	if !strings.Contains(done, `href="http://127.0.0.1:7801/strategy"`) {
+		t.Error("the last step does not link to the bot's Strategy screen")
 	}
 }
 

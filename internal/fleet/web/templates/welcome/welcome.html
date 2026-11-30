@@ -53,7 +53,7 @@
 
 {{define "model-step"}}
 <section class="card">
-  <div class="card-h"><div><h2>Connect a model</h2><p class="muted">The model reads, sorts and writes for this bot. You pay the provider directly, and each bot stops for the day when its budget is spent.</p></div></div>
+  <div class="card-h"><div><h2>Connect a model</h2><p class="muted">The model plans the strategy, scores leads and writes drafts for this bot. You pay the provider directly, and each bot stops for the day when its budget is spent.</p></div></div>
   <form method="post" action="/welcome/3">
     <input type="hidden" name="slot" value="{{.Slot}}">
     <div class="card-b"><div class="stack" style="gap:16px;max-width:620px">
@@ -65,8 +65,9 @@
       <div class="field"><label for="key">Key</label><input class="input" type="password" id="key" name="key" autocomplete="off" placeholder="Paste your key"></div>
       <div class="grid2">
         <div class="field"><label for="model_sort">For sorting and scoring</label><input class="input mono" id="model_sort" name="model_sort" value="{{.Model.Sort}}" placeholder="provider/model-name" spellcheck="false"></div>
-        <div class="field"><label for="model_write">For writing</label><input class="input mono" id="model_write" name="model_write" value="{{.Model.Write}}" placeholder="provider/model-name" spellcheck="false"></div>
+        <div class="field"><label for="model_write">For planning and writing</label><input class="input mono" id="model_write" name="model_write" value="{{.Model.Write}}" placeholder="provider/model-name" spellcheck="false"></div>
       </div>
+      <p class="small muted" style="margin-top:-8px">The first model sorts leads, classifies replies and picks quotes from a lead's site. The second proposes strategies, writes emails and checks facts.</p>
       <div class="field"><span class="lbl">Daily budget for this bot</span><span class="input">{{.Budget}}</span><span class="small muted">Set when you described the job.</span></div>
       {{template "result" .}}
       <div style="display:flex;justify-content:space-between;align-items:center;gap:12px"><span class="small muted">The key is passed to this bot and kept inside it only. It is never shown again.</span><button class="btn outline" name="test" value="1">Test</button></div>
@@ -118,13 +119,14 @@
 
 {{define "done-step"}}
 <section class="card">
-  <div class="card-h"><div><h2>What happens next</h2><p class="muted">{{if and .Bot.HasModel .Bot.HasSender}}{{.Bot.Name}} is set up.{{else}}{{.Bot.Name}} is created. It still needs what is listed below before it can work.{{end}}</p></div></div>
+  <div class="card-h"><div><h2>Read the proposed strategy</h2><p class="muted">{{if and .Bot.HasModel .Bot.HasSender}}{{.Bot.Name}} is set up and proposing its first strategy from your brief.{{else}}{{.Bot.Name}} is created. It still needs what is listed below before it can work.{{end}}</p></div></div>
   <div class="card-b"><div class="stack" style="gap:12px;max-width:620px">
     {{- if not .Bot.HasModel}}<div class="notice"><span>No model is connected yet, so it cannot read or write anything.</span><a class="btn outline sm" href="{{.Model3}}">Connect a model</a></div>{{end}}
     {{- if not .Bot.HasSender}}<div class="notice"><span>No way to send is connected yet, so nothing can go out.</span><a class="btn outline sm" href="{{.Mailbox4}}">Connect a way to send</a></div>{{end}}
-    <p>It looks for people who fit the brief and writes a first email to each. Nothing is sent until you approve it.</p>
-    <p>Its drafts wait for you under Approvals on its own dashboard. The Fleet screen counts them under Needs you, for every bot together.</p>
+    <p>The planning model reads your brief and profile and proposes who to reach, where to find them, which evidence to look for, and the sequence to send. Nothing hunts, drafts or sends until you approve that strategy.</p>
+    <p>On the Strategy screen you can approve the proposal as it stands, edit any field, or write the strategy yourself in plain words.</p>
+    <p class="small muted">Skipped a connection? Without a model yet, the Strategy screen asks you to connect one first so it can write a proposal. Without a mailbox yet, you can still review and approve the strategy before connecting a way to send.</p>
   </div></div>
-  <div class="bar-actions"><a class="btn text" href="/">Go to the Fleet</a><span class="spacer"></span><a class="btn primary" href="{{.Bot.Dashboard}}">Open its dashboard</a></div>
+  <div class="bar-actions"><a class="btn text" href="/">Go to the Fleet</a><span class="spacer"></span><a class="btn primary" href="{{.Bot.Strategy}}">Open its strategy</a></div>
 </section>
 {{end}}

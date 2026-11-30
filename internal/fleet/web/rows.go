@@ -19,23 +19,23 @@ const (
 
 // botRow is one bot as every fleet screen shows it.
 type botRow struct {
-	Slot                 int
-	Name, Goal, Brief    string
-	Href, Dashboard      string
-	Container            string
-	State, StateClass    string // "Running", "Paused", "Stopped", "Not answering", "Starting"
-	Problem              string // "is stopped" or "is not answering"; empty when it answers
-	Up, Paused           bool   // the container runs; the bot's sending is paused
-	Figures              bool   // there are figures to show: it is up and was heard
-	Stale                bool
-	LastHeard, StartedAt string
-	Needs                int
-	Short                bool
-	Sum                  fleetclient.Summary
-	F                    figures
-	Res                  *fleet.Sample // nil unless up and measured
-	CPU, Mem             string        // from Res, or a dash
-	BudgetMicros         int64
+	Slot                      int
+	Name, Goal, Brief         string
+	Href, Dashboard, Strategy string
+	Container                 string
+	State, StateClass         string // "Running", "Planning", "Paused", "Stopped", "Not answering", "Starting"
+	Problem                   string // "is stopped" or "is not answering"; empty when it answers
+	Up, Paused                bool   // the container runs; the bot's sending is paused
+	Figures                   bool   // there are figures to show: it is up and was heard
+	Stale                     bool
+	LastHeard, StartedAt      string
+	Needs                     int
+	Short                     bool
+	Sum                       fleetclient.Summary
+	F                         figures
+	Res                       *fleet.Sample // nil unless up and measured
+	CPU, Mem                  string        // from Res, or a dash
+	BudgetMicros              int64
 	// HasModel and HasSender are the connections its last summary named.
 	HasModel, HasSender bool
 	// Finish is where "Finish setting up" leads: the first run's step for the
@@ -57,6 +57,7 @@ func rowOf(sl fleetapp.Slot, now time.Time) botRow {
 	r := botRow{
 		Slot: b.Slot, Name: b.Name, Goal: goalLabel(b.Goal), Brief: b.Brief,
 		Href: fmt.Sprintf("/bots/%d", b.Slot), Dashboard: fmt.Sprintf("http://127.0.0.1:%d/", b.Port),
+		Strategy:  fmt.Sprintf("http://127.0.0.1:%d/strategy", b.Port),
 		Container: b.Container, Up: sl.ContainerState == "running", BudgetMicros: b.BudgetMicros, StartedAt: "—",
 		CPU: dash, Mem: dash,
 	}
@@ -69,6 +70,8 @@ func rowOf(sl fleetapp.Slot, now time.Time) botRow {
 		r.State = "Starting"
 	case sl.Summary.State == "paused":
 		r.State, r.Paused = "Paused", true
+	case !sl.Summary.Strategy.Approved:
+		r.State, r.StateClass = "Planning", "data"
 	default:
 		r.State, r.StateClass = "Running", "pos"
 	}
@@ -90,6 +93,9 @@ func rowOf(sl fleetapp.Slot, now time.Time) botRow {
 		r.StartedAt = clockTime(s.StartedAt, now)
 	}
 	r.Needs = s.NeedsYou.Approvals + s.NeedsYou.Replies + s.NeedsYou.UnresolvedSends + s.NeedsYou.Alerts
+	if s.Strategy.Waiting > 0 {
+		r.Needs++
+	}
 	r.Short = s.LeadSupply.QualifiedWaiting < s.LeadSupply.CapacityTomorrow
 	r.F = figures{
 		Sent: s.Today.EmailsSent, Cap: s.Today.EmailCapacity, SentPct: percent(int64(s.Today.EmailsSent), int64(s.Today.EmailCapacity)),
