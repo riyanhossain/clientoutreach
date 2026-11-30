@@ -9,6 +9,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"net/http"
 	"os"
 	"strconv"
 	"time"
@@ -36,6 +37,7 @@ import (
 	"github.com/riyanhossain/clientoutreach/internal/settings"
 	"github.com/riyanhossain/clientoutreach/internal/sitecheck"
 	"github.com/riyanhossain/clientoutreach/internal/sources/osm"
+	"github.com/riyanhossain/clientoutreach/internal/sources/overture"
 	websource "github.com/riyanhossain/clientoutreach/internal/sources/web"
 	"github.com/riyanhossain/clientoutreach/internal/store"
 	"github.com/riyanhossain/clientoutreach/internal/strategy"
@@ -188,6 +190,8 @@ func build(ctx context.Context, cfg config.Config, o Options) (a *App, err error
 	a.jobs.Register("strategy.apply", strategies.HandleApply)
 	webSource := websource.New(a.leads, sitecheck.New(o.siteClient()), a.llm, a.jobs, a.log, c)
 	a.jobs.Register("source.web.read", webSource.HandleRead)
+	overtureReader := overture.NewReader(&http.Client{Timeout: 2 * time.Minute}, o.OvertureCatalogURL)
+	a.jobs.Register("source.overture.fetch", overture.New(overtureReader, a.leads, a.jobs, c).HandleFetch)
 	a.web = web.New(web.Deps{DB: db, Settings: a.settings, Log: a.log, Jobs: a.jobs, Clock: c,
 		Leads: a.leads, Guard: guard, Approvals: approvals, Notifier: a.notify, Messages: messages,
 		Campaigns: campaigns, OSM: osmSource, Email: emailChannel,

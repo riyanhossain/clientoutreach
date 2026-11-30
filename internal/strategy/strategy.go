@@ -35,10 +35,11 @@ type Section struct {
 
 // Where is where a section's leads come from.
 type Where struct {
-	Places     []osm.Area `json:"places"` // OSMAreaID is 0 until strategy.apply resolves it
-	Categories []string   `json:"categories"`
-	Phrases    []string   `json:"phrases"`
-	Pages      []string   `json:"pages"`
+	Places             []osm.Area `json:"places"` // OSMAreaID is 0 until strategy.apply resolves it
+	Categories         []string   `json:"categories"`
+	OvertureCategories []string   `json:"overture_categories"` // Overture basic_category labels
+	Phrases            []string   `json:"phrases"`
+	Pages              []string   `json:"pages"`
 }
 
 // Version is one row of strategies.

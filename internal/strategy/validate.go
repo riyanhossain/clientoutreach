@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/riyanhossain/clientoutreach/internal/campaign"
+	"github.com/riyanhossain/clientoutreach/internal/sources/overture"
 )
 
 // Limits on a section (architecture-fleet §14.6).
@@ -65,9 +66,19 @@ func (s *Service) whereProblems(ctx context.Context, sec Section) ([]string, err
 				"for example amenity=dentist.", c))
 		}
 	}
-	if (len(w.Places) == 0 || len(w.Categories) == 0) && len(w.Phrases) == 0 && len(w.Pages) == 0 {
-		problems = append(problems, "The section needs somewhere to find leads: places with map categories, "+
-			"search phrases, or pages to read.")
+	for _, c := range w.OvertureCategories {
+		if !overture.IsCategory(c) {
+			problems = append(problems, fmt.Sprintf("The Overture category %q is not one of Overture's categories, "+
+				"such as dental_clinic.", c))
+		}
+	}
+	if len(w.OvertureCategories) > 0 && len(w.Places) == 0 {
+		problems = append(problems, "Overture categories need places to look in.")
+	}
+	hasCategories := len(w.Categories) > 0 || len(w.OvertureCategories) > 0
+	if (len(w.Places) == 0 || !hasCategories) && len(w.Phrases) == 0 && len(w.Pages) == 0 {
+		problems = append(problems, "The section needs somewhere to find leads: places with map or Overture "+
+			"categories, search phrases, or pages to read.")
 	}
 	switch sec.Evidence {
 	case campaign.EvidenceQuotes:

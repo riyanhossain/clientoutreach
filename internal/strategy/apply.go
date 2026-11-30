@@ -57,14 +57,15 @@ func (s *Service) HandleApply(ctx context.Context, payload json.RawMessage) erro
 	})
 }
 
-// resolvePlaces looks up v's places from next on, one at a time, and writes
-// each area id found back into v and its row. It returns false when the
-// place search refused for its pace, having queued strategy.apply to go on
-// from that place a second later. A place not found keeps area id 0.
+// resolvePlaces looks up v's places from next on that lack an area id or a
+// box, one at a time, and writes each area found back into v and its row. It
+// returns false when the place search refused for its pace, having queued
+// strategy.apply to go on from that place a second later. A place not found
+// keeps what it had.
 func (s *Service) resolvePlaces(ctx context.Context, v *Version, next int) (bool, error) {
 	places := v.Sections[0].Where.Places
 	for i := next; i < len(places); i++ {
-		if places[i].OSMAreaID != 0 {
+		if places[i].OSMAreaID != 0 && places[i].BBox != ([4]float64{}) {
 			continue
 		}
 		area, err := s.areas.ResolveArea(ctx, places[i].Name, places[i].Country)
@@ -78,8 +79,8 @@ func (s *Service) resolvePlaces(ctx context.Context, v *Version, next int) (bool
 		case err != nil:
 			return false, fmt.Errorf("looking up a place of strategy %d: %w", v.ID, err)
 		}
-		places[i].OSMAreaID = area.OSMAreaID
-		// The area id is the only change ever made to an approved version.
+		places[i].OSMAreaID, places[i].BBox = area.OSMAreaID, area.BBox
+		// The area id and box are the only change ever made to an approved version.
 		sections, err := json.Marshal(v.Sections)
 		if err != nil {
 			return false, fmt.Errorf("encoding sections: %w", err)
@@ -97,8 +98,8 @@ func (s *Service) resolvePlaces(ctx context.Context, v *Version, next int) (bool
 // one. It also returns how many places were not found and left out.
 func (s *Service) saveCampaign(ctx context.Context, v Version) (campaign.Campaign, int, error) {
 	sec := v.Sections[0]
-	cfg := campaign.SourceConfig{Categories: sec.Where.Categories, Phrases: sec.Where.Phrases, Pages: sec.Where.Pages,
-		Evidence: sec.Evidence, Fit: sec.Fit}
+	cfg := campaign.SourceConfig{Categories: sec.Where.Categories, OvertureCategories: sec.Where.OvertureCategories,
+		Phrases: sec.Where.Phrases, Pages: sec.Where.Pages, Evidence: sec.Evidence, Fit: sec.Fit}
 	var countries []string
 	notFound := 0
 	for _, p := range sec.Where.Places {

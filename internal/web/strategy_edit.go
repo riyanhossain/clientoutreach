@@ -28,6 +28,7 @@ type strategyEditView struct {
 	WebSearch       bool
 
 	Who, Places, Categories, Phrases, Pages string
+	OvertureCategories                      string
 	PhraseCount                             int
 	Evidence, Fit                           string
 	Angle1, Angle2                          string
@@ -161,6 +162,7 @@ func fillEditView(v *strategyEditView, sec strategy.Section) {
 	}
 	v.Places = strings.Join(places, "\n")
 	v.Categories = strings.Join(sec.Where.Categories, "\n")
+	v.OvertureCategories = strings.Join(sec.Where.OvertureCategories, "\n")
 	v.Phrases = strings.Join(sec.Where.Phrases, "\n")
 	v.PhraseCount = len(sec.Where.Phrases)
 	v.Pages = strings.Join(sec.Where.Pages, "\n")
@@ -187,6 +189,7 @@ func parseEditForm(f url.Values, base strategy.Version, countries []settings.Cou
 	v.Who = strings.TrimSpace(f.Get("who"))
 	v.Places = strings.TrimSpace(f.Get("places"))
 	v.Categories = strings.TrimSpace(f.Get("categories"))
+	v.OvertureCategories = strings.TrimSpace(f.Get("overture_categories"))
 	v.Phrases = strings.TrimSpace(f.Get("phrases"))
 	v.Pages = strings.TrimSpace(f.Get("pages"))
 	v.Evidence = strings.TrimSpace(f.Get("evidence"))
@@ -230,9 +233,10 @@ func parseEditForm(f url.Values, base strategy.Version, countries []settings.Cou
 		v.Errors["daily_volume"] = "Enter a daily volume from 1 to 50."
 	}
 	return strategy.Section{
-		Channel:     "email",
-		Who:         v.Who,
-		Where:       strategy.Where{Places: places, Categories: splitLines(v.Categories), Phrases: phrases, Pages: splitLines(v.Pages)},
+		Channel: "email",
+		Who:     v.Who,
+		Where: strategy.Where{Places: places, Categories: splitLines(v.Categories),
+			OvertureCategories: splitLines(v.OvertureCategories), Phrases: phrases, Pages: splitLines(v.Pages)},
 		Evidence:    v.Evidence,
 		Fit:         v.Fit,
 		Angles:      angles,
@@ -267,7 +271,7 @@ func parsePlaces(lines []string, base strategy.Version, countries []settings.Cou
 		if len(base.Sections) > 0 {
 			for _, prev := range base.Sections[0].Where.Places {
 				if prev.Name == area.Name && prev.Country == area.Country {
-					area.OSMAreaID = prev.OSMAreaID
+					area.OSMAreaID, area.BBox = prev.OSMAreaID, prev.BBox
 				}
 			}
 		}
@@ -287,6 +291,8 @@ func editProblemField(p string, webSearch bool) string {
 		return "pages"
 	case strings.Contains(p, "map category"):
 		return "categories"
+	case strings.Contains(p, "Overture categor"):
+		return "overture_categories"
 	case strings.Contains(p, "somewhere to find leads"):
 		return "where"
 	case strings.Contains(p, "Checking sites needs places"), strings.HasPrefix(p, "The evidence "):

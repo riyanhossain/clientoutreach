@@ -74,10 +74,12 @@ func newEnv(t *testing.T, replies []string, opts ...strategy.Option) env {
 	return e
 }
 
-// fakeAreas is the place search: it knows the places in ids, and answers
-// with the errors in errs first, one per call, where nil means answer.
+// fakeAreas is the place search: it knows the places in ids, each with the
+// bounding box box, and answers with the errors in errs first, one per call,
+// where nil means answer.
 type fakeAreas struct {
 	ids   map[string]int64
+	box   [4]float64
 	errs  []error
 	asked []string
 }
@@ -95,7 +97,7 @@ func (f *fakeAreas) ResolveArea(_ context.Context, name, country string) (osm.Ar
 	if !ok {
 		return osm.Area{}, osm.ErrAreaNotFound
 	}
-	return osm.Area{Country: country, Name: name, OSMAreaID: id}, nil
+	return osm.Area{Country: country, Name: name, OSMAreaID: id, BBox: f.box}, nil
 }
 
 // emailSection is a section Validate accepts: dental clinics in Austin, found

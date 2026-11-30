@@ -111,10 +111,10 @@ func (s *Service) request(ctx context.Context, v Version, problems []string) (ll
 		}
 		in.Countries, in.WebSearch, in.Problems = countries, s.webSearch, problems
 		input = in
-		r.PromptID, r.PromptVersion, r.System = proposePromptID, proposePromptVersion, proposeSystem
+		r.PromptID, r.PromptVersion, r.System = proposePromptID, proposePromptVersion, withOverture(proposeSystem)
 	} else {
 		input = fileInput{DictatedText: v.DictatedText, Countries: countries, WebSearch: s.webSearch, Problems: problems}
-		r.PromptID, r.PromptVersion, r.System = filePromptID, filePromptVersion, fileSystem
+		r.PromptID, r.PromptVersion, r.System = filePromptID, filePromptVersion, withOverture(fileSystem)
 	}
 	b, err := json.Marshal(input)
 	if err != nil {

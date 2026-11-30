@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -25,17 +26,21 @@ var ErrAreaNotFound = errors.New("area not found")
 var ErrRateLimited = errors.New("the place search allows one request a second")
 
 // Area is a place leads are fetched from, as stored in a campaign's source
-// config. OSMAreaID is the Overpass area id of the place's boundary.
+// config. OSMAreaID is the Overpass area id of the place's boundary, and
+// BBox its bounding box: west, south, east, north.
 type Area struct {
-	Country   string `json:"country"`
-	Name      string `json:"name"`
-	OSMAreaID int64  `json:"osm_area_id"`
+	Country   string     `json:"country"`
+	Name      string     `json:"name"`
+	OSMAreaID int64      `json:"osm_area_id"`
+	BBox      [4]float64 `json:"bbox,omitempty"`
 }
 
 // nominatimPlace is the part of a Nominatim jsonv2 search result we use.
+// BoundingBox is south, north, west, east, as decimal strings.
 type nominatimPlace struct {
-	OSMType string `json:"osm_type"`
-	OSMID   int64  `json:"osm_id"`
+	OSMType     string    `json:"osm_type"`
+	OSMID       int64     `json:"osm_id"`
+	BoundingBox [4]string `json:"boundingbox"`
 }
 
 // ResolveArea looks name up through Nominatim, restricted to the ISO
@@ -71,8 +76,23 @@ func (s *Source) ResolveArea(ctx context.Context, name, country string) (Area, e
 
 	for _, p := range places {
 		if p.OSMType == "relation" {
-			return Area{Country: country, Name: name, OSMAreaID: relationAreaOffset + p.OSMID}, nil
+			return Area{Country: country, Name: name, OSMAreaID: relationAreaOffset + p.OSMID, BBox: bbox(p.BoundingBox)}, nil
 		}
 	}
 	return Area{}, fmt.Errorf("resolving area %q in %s: %w", name, country, ErrAreaNotFound)
+}
+
+// bbox turns Nominatim's south, north, west, east strings into west, south,
+// east, north. A box that doesn't read is zero, which means none: the area
+// still serves map data, and Overture skips it.
+func bbox(b [4]string) [4]float64 {
+	var v [4]float64
+	for i, s := range b {
+		f, err := strconv.ParseFloat(s, 64)
+		if err != nil {
+			return [4]float64{}
+		}
+		v[i] = f
+	}
+	return [4]float64{v[2], v[0], v[3], v[1]}
 }
