@@ -10,7 +10,7 @@ difficulty: D2
 profile: agy-carbon-high
 reviewers: []
 depends_on: [CO-070, CO-071, CO-072]
-owns: [internal/summary/**, internal/fleet/web/rows*.go, internal/fleet/web/fleetrow_test.go, internal/fleet/web/needs*.go, internal/fleet/web/welcome*.go, internal/fleet/web/bot*.go, internal/fleet/web/templates/**]
+owns: [internal/summary/**, internal/fleet/web/rows*.go, internal/fleet/web/fleetrow_test.go, internal/fleet/web/needs*.go, internal/fleet/web/welcome*.go, internal/fleet/web/bot*.go, internal/fleet/web/templates/**, internal/fleet/app/connect_test.go]
 ---
 
 ## Context
@@ -22,7 +22,7 @@ A bot without an approved strategy is planning (PRD-v2 §6.1 and §6.2), and a p
 ## Change
 1. **`summary`** fills `Summary.Strategy`: `Approved` when an approved version exists, `Waiting` as the number of proposed versions. These are read-only counts from `strategies`.
 2. **The fleet row and the bot page** show "Planning" for a bot heard from without an approved strategy, as `fleet.html` does.
-3. **Needs you:** one "Strategy to approve" item per bot with `Waiting` above zero, linking to that bot's Strategy screen (`http://127.0.0.1:780N/strategy`). It counts in the row's Needs figure.
+3. **Needs you:** one "Strategy to approve" item per bot with `Waiting` above zero, linking to that bot's Strategy screen (`http://127.0.0.1:780N/strategy`). It counts as 1 in the row's Needs figure, however many versions are waiting.
 4. **The first run:**
    - The model step sets `plan` to the writing model, beside `draft`, `reply` and `review`.
    - The last step leads to the bot's Strategy screen.
