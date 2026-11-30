@@ -150,12 +150,14 @@ Five failure modes the PRD implies but does not spell out. Each is pinned by a t
 | CO-075 | Evidence from the lead's own site | R4 | 25 | D3 | 070, 073 |
 | CO-076 | Scoring against the brief, with evidence | R4 | 25 | D3 | 070, 071 |
 | CO-077 | Drafting and the fact check use the evidence | R4 | 25 | D4 | 070, 071 |
-| CO-078 | The search container and the fleet's search API | R4 | 25 | D3 | 069, 071 |
-| CO-079 | Web search and page reading as lead sources | R4 | 26 | D3 | 069, 070, 071, 073, 075 |
+| CO-078 | ~~The search container and the fleet's search API~~ (dropped after CO-069: no web search in R4) | R4 | 25 | D3 | 069, 071 |
+| CO-079 | Page reading as a lead source | R4 | 26 | D3 | 069, 070, 071, 073, 075 |
 | CO-080 | Brief, Strategy and evidence on screen | R4 | 26 | D2 | 072, 074 |
+| CO-083 | Overture Maps places as a lead source | R4 | 26 | D3 | 069, 070 |
 | CO-081 | The fleet shows each bot's strategy | R4 | 26 | D2 | 070, 071, 072 |
-| CO-082 | Owner guide and lead-sources runbook | R4 | 27 | D2 | 078, 080 |
-| CO-089 | R4 end to end | R4 | 28 | D3 | 074, 075, 076, 077, 078, 079, 080, 081, 082 |
+| CO-084 | The strategist, campaigns and screens use Overture places | R4 | 27 | D3 | 074, 079, 080, 083 |
+| CO-082 | Owner guide and lead-sources runbook | R4 | 28 | D2 | 080, 084 |
+| CO-089 | R4 end to end | R4 | 29 | D3 | 074, 075, 076, 077, 079, 080, 081, 082, 083, 084 |
 | CO-090 | Social publishing schema | R5 | 30 | D4 | 089 |
 | CO-091 | Publishing names: settings, config, action types and summary fields | R5 | 30 | D4 | 089 |
 | CO-092 | The Publisher interface, the Postiz channel and a fake Postiz | R5 | 30 | D3 | 089 |
