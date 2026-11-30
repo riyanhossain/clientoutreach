@@ -7,7 +7,7 @@ priority: P0
 size: M
 area: fleet
 difficulty: D3
-profile: agy-neon-high
+profile: claude-high
 reviewers: []
 depends_on: [CO-064]
 owns: [internal/fleetclient/**, internal/settings/brief*.go, internal/web/fleetapi*.go, internal/fleet/start/**, internal/fleet/app/lifecycle*.go, internal/fleet/web/server.go, internal/fleet/web/helpers_test.go, internal/fleet/web/newbot*.go, internal/app/fleet.go, internal/app/fleet_test.go]

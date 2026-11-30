@@ -60,7 +60,7 @@ Write code a senior Go engineer would be happy to inherit, as if one careful per
 
 There are no review agents. Check each line yourself and say so in the PR.
 
-- [ ] `make verify` is green.
+- [ ] CI's `verify` check is green on the PR (it runs `make verify` on Linux). Locally, run only the tests for the packages you changed.
 - [ ] Every Acceptance item has a named test or pasted evidence.
 - [ ] Only owned paths and shared registry files changed.
 - [ ] Names match architecture.md exactly.
