@@ -1,8 +1,9 @@
 // Package drafting writes an enrolled lead's whole email sequence with one
 // model call and queues it for the owner's approval as one item. Drafts may
-// state facts only from the owner profile and the lead's site check
-// (architecture §9, invariant 5), so code checks every reply before anything
-// is stored, and appends the footer itself.
+// state facts only from the owner profile, the bot's brief and stored
+// observations about the lead: its site check and evidence quotes
+// (architecture §9, invariant 5, widened by architecture-fleet §14.7), so code
+// checks every reply before anything is stored, and appends the footer itself.
 package drafting
 
 import (
@@ -18,6 +19,7 @@ import (
 	"github.com/riyanhossain/clientoutreach/internal/approval"
 	"github.com/riyanhossain/clientoutreach/internal/campaign"
 	"github.com/riyanhossain/clientoutreach/internal/clock"
+	"github.com/riyanhossain/clientoutreach/internal/evidence"
 	"github.com/riyanhossain/clientoutreach/internal/leads"
 	"github.com/riyanhossain/clientoutreach/internal/llm"
 	"github.com/riyanhossain/clientoutreach/internal/message"
@@ -53,12 +55,15 @@ func New(db *sql.DB, lc llm.Client, st *settings.Store, cs *campaign.Service, ld
 		notify: n, log: l, clock: c}
 }
 
-// sequence is what one enrolment's drafts are written from.
+// sequence is what one enrolment's drafts are written from. A non-empty
+// brief selects version 2 of both prompts.
 type sequence struct {
 	en       campaign.Enrollment
 	lead     leads.Lead
 	to       string
 	steps    []campaign.Step
+	brief    string
+	quotes   []evidence.Quote
 	findings []sitecheck.Finding
 	profile  settings.OwnerProfile
 	user     string
@@ -79,15 +84,20 @@ func (s *Service) draft(ctx context.Context, id int64) error {
 	if err != nil {
 		return fmt.Errorf("reading the owner profile: %w", err)
 	}
+	brief, err := s.settings.BotBrief(ctx)
+	if err != nil {
+		return fmt.Errorf("reading the brief: %w", err)
+	}
 	if missing := p.Missing(); len(missing) > 0 {
 		// The enrolment stays in drafting; campaign.enroll re-enqueues it.
-		if err := s.escalate(ctx, en, "profile_incomplete", map[string]any{"missing": missing}); err != nil {
+		_, version := draftPrompt(brief)
+		if err := s.escalate(ctx, en, version, "profile_incomplete", map[string]any{"missing": missing}); err != nil {
 			return err
 		}
 		return s.notify.Alert(ctx, notify.KindNeedsReview, "Complete your profile before drafts can be written",
 			"Missing: "+strings.Join(missing, ", "), en.LeadID)
 	}
-	seq, ok, err := s.load(ctx, en, p)
+	seq, ok, err := s.load(ctx, en, p, brief)
 	if err != nil {
 		return err
 	}
@@ -97,9 +107,11 @@ func (s *Service) draft(ctx context.Context, id int64) error {
 	return s.write(ctx, seq)
 }
 
-// load gathers the lead, its recipient address, the campaign steps and the
-// prompt. It reports false when the lead has no email address to write to.
-func (s *Service) load(ctx context.Context, en campaign.Enrollment, p settings.OwnerProfile) (sequence, bool, error) {
+// load gathers the lead, its recipient address, the campaign steps, its
+// evidence and the prompt. It reports false when the lead has no email
+// address to write to.
+func (s *Service) load(ctx context.Context, en campaign.Enrollment, p settings.OwnerProfile,
+	brief string) (sequence, bool, error) {
 	lead, err := s.leads.Get(ctx, en.LeadID)
 	if err != nil {
 		return sequence{}, false, err
@@ -124,11 +136,18 @@ func (s *Service) load(ctx context.Context, en campaign.Enrollment, p settings.O
 	if err != nil {
 		return sequence{}, false, err
 	}
-	user, err := userMessage(lead, check.Findings, steps, variantBrief, p)
+	var quotes []evidence.Quote
+	if brief != "" {
+		if quotes, err = evidence.ForLead(ctx, s.db, lead.ID); err != nil {
+			return sequence{}, false, err
+		}
+	}
+	user, err := userMessage(lead, brief, quotes, check.Findings, steps, variantBrief, p)
 	if err != nil {
 		return sequence{}, false, err
 	}
-	return sequence{en: en, lead: lead, to: to, steps: steps, findings: check.Findings, profile: p, user: user}, true, nil
+	return sequence{en: en, lead: lead, to: to, steps: steps, brief: brief, quotes: quotes, findings: check.Findings,
+		profile: p, user: user}, true, nil
 }
 
 // recipient picks the lead's email address to write to: a published one
@@ -171,7 +190,8 @@ func (s *Service) write(ctx context.Context, seq sequence) error {
 	case len(reply.MissingFacts) > 0:
 		return s.escalateMissingFacts(ctx, seq, reply.MissingFacts)
 	case len(probs) > 0:
-		if err := s.escalate(ctx, seq.en, "invalid_draft", map[string]any{"problems": probs}); err != nil {
+		_, version := draftPrompt(seq.brief)
+		if err := s.escalate(ctx, seq.en, version, "invalid_draft", map[string]any{"problems": probs}); err != nil {
 			return err
 		}
 		return s.campaigns.Stop(ctx, seq.en.ID, reasonInvalid)
@@ -184,17 +204,19 @@ func (s *Service) write(ctx context.Context, seq sequence) error {
 }
 
 func (s *Service) complete(ctx context.Context, seq sequence, user string) (draftReply, string, []string, error) {
-	resp, err := s.llm.Complete(ctx, llm.Request{Task: "draft", PromptID: promptID, PromptVersion: PromptVersion,
-		System: systemPrompt, User: user, JSON: true, LeadID: seq.lead.ID})
+	system, version := draftPrompt(seq.brief)
+	resp, err := s.llm.Complete(ctx, llm.Request{Task: "draft", PromptID: promptID, PromptVersion: version,
+		System: system, User: user, JSON: true, LeadID: seq.lead.ID})
 	if err != nil {
 		return draftReply{}, "", nil, fmt.Errorf("drafting enrolment %d: %w", seq.en.ID, err)
 	}
-	reply, probs := parseReply(resp.Text, seq.steps, seq.profile, seq.lead.Website)
+	reply, probs := parseReply(resp.Text, seq)
 	return reply, resp.Model, probs, nil
 }
 
 func (s *Service) escalateMissingFacts(ctx context.Context, seq sequence, facts []string) error {
-	if err := s.escalate(ctx, seq.en, "missing_facts", map[string]any{"missing_facts": facts}); err != nil {
+	_, version := draftPrompt(seq.brief)
+	if err := s.escalate(ctx, seq.en, version, "missing_facts", map[string]any{"missing_facts": facts}); err != nil {
 		return err
 	}
 	err := s.notify.Alert(ctx, notify.KindNeedsReview, "Drafts for "+seq.lead.Name+" need facts you have not given",
@@ -205,10 +227,11 @@ func (s *Service) escalateMissingFacts(ctx context.Context, seq sequence, facts 
 	return s.campaigns.Stop(ctx, seq.en.ID, reasonInvalid)
 }
 
-func (s *Service) escalate(ctx context.Context, en campaign.Enrollment, reason string, detail map[string]any) error {
+func (s *Service) escalate(ctx context.Context, en campaign.Enrollment, version int, reason string,
+	detail map[string]any) error {
 	_, err := s.log.Record(ctx, actionlog.Entry{Type: actionlog.DraftEscalated, Channel: channel,
 		CampaignID: en.CampaignID, LeadID: en.LeadID, VariantID: en.VariantID, PromptID: promptID,
-		PromptVersion: PromptVersion, Result: actionlog.ResultFailed, Reason: reason, Detail: detail})
+		PromptVersion: version, Result: actionlog.ResultFailed, Reason: reason, Detail: detail})
 	return err
 }
 
@@ -219,19 +242,20 @@ func (s *Service) escalate(ctx context.Context, en campaign.Enrollment, reason s
 func (s *Service) save(ctx context.Context, seq sequence, reply draftReply, model string, factsMatched bool) error {
 	slices.SortFunc(reply.Steps, func(a, b draftStep) int { return cmp.Compare(a.StepNo, b.StepNo) })
 	footer := message.Footer(seq.profile)
+	_, version := draftPrompt(seq.brief)
 	err := store.InTx(ctx, s.db, func(tx *sql.Tx) error {
 		ids := make([]int64, 0, len(reply.Steps))
 		for _, st := range reply.Steps {
 			id, err := s.messages.InsertTx(ctx, tx, message.Message{LeadID: seq.lead.ID, EnrollmentID: seq.en.ID,
 				Channel: channel, Direction: message.DirectionOut, StepNo: st.StepNo, To: seq.to,
 				Subject: strings.TrimSpace(st.Subject), Body: strings.TrimSpace(st.Body) + footer,
-				Status: message.StatusDraft, PromptID: promptID, PromptVersion: PromptVersion, Model: model})
+				Status: message.StatusDraft, PromptID: promptID, PromptVersion: version, Model: model})
 			if err != nil {
 				return err
 			}
 			if _, err := s.log.RecordTx(ctx, tx, actionlog.Entry{Type: actionlog.DraftCreated, Channel: channel,
 				CampaignID: seq.en.CampaignID, LeadID: seq.lead.ID, VariantID: seq.en.VariantID,
-				PromptID: promptID, PromptVersion: PromptVersion, Model: model, Result: actionlog.ResultSuccess,
+				PromptID: promptID, PromptVersion: version, Model: model, Result: actionlog.ResultSuccess,
 				Detail: map[string]any{"message_id": id, "step_no": st.StepNo}}); err != nil {
 				return err
 			}
