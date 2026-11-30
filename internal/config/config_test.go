@@ -54,6 +54,22 @@ func TestLoadDerivesPathsAndAddrDefaults(t *testing.T) {
 	}
 }
 
+func TestConfigReadsPostizAPI(t *testing.T) {
+	for _, want := range []string{"http://postiz:5000/api/public/v1", ""} {
+		t.Setenv("OUTREACH_DATA_DIR", t.TempDir())
+		t.Setenv("OUTREACH_ADDR", "")
+		t.Setenv("OUTREACH_POSTIZ_API", want)
+
+		cfg, err := config.Load()
+		if err != nil {
+			t.Fatalf("Load: %v", err)
+		}
+		if cfg.PostizAPI != want {
+			t.Errorf("PostizAPI = %q, want %q", cfg.PostizAPI, want)
+		}
+	}
+}
+
 func TestLoadRejectsNonLoopbackAddr(t *testing.T) {
 	tests := []struct {
 		addr    string

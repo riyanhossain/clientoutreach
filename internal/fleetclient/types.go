@@ -98,7 +98,9 @@ type SearchHit struct{ URL, Title, Snippet string }
 type SearchResult struct{ Hits []SearchHit }
 
 // Summary is an instance's counts and money for the fleet's screens. It never
-// carries a lead's name, an address or message text.
+// carries a lead's name, an address or message text. Today.Posts counts the
+// post targets handed over today and NeedsYou.Posts the post drafts waiting
+// for the owner.
 type Summary struct {
 	Slot            int
 	Name, Goal      string
@@ -106,8 +108,8 @@ type Summary struct {
 	Version         string
 	StartedAt       time.Time
 	LastError       *SummaryError // nil when none in 24 hours
-	Today           struct{ LeadsFound, EmailsSent, EmailCapacity, Replies, Positive int }
-	NeedsYou        struct{ Approvals, Urgent, Replies, Alerts, UnresolvedSends, SpotChecks int }
+	Today           struct{ LeadsFound, EmailsSent, EmailCapacity, Replies, Positive, Posts int }
+	NeedsYou        struct{ Approvals, Urgent, Replies, Alerts, UnresolvedSends, SpotChecks, Posts int }
 	TokensToday     struct{ In, Out int64 }
 	CostTodayMicros int64
 	BudgetMicros    int64

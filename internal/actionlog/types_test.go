@@ -68,3 +68,22 @@ func TestEveryR4TypeHasAConstant(t *testing.T) {
 		t.Errorf("actions has %d rows, want %d", n, len(names))
 	}
 }
+
+// The R5 names, copied from architecture-fleet §15.4 as literals for the same
+// reason.
+func TestEveryR5TypeHasAConstant(t *testing.T) {
+	l, db, _ := newLog(t)
+	names := []string{
+		"post.drafted", "post.approved", "post.edited", "post.rejected",
+		"post.cancelled", "post.published", "post.failed",
+	}
+
+	for _, name := range names {
+		if _, err := l.Record(t.Context(), actionlog.Entry{Type: name}); err != nil {
+			t.Errorf("Record(Type %q): %v", name, err)
+		}
+	}
+	if n := countRows(t, db); n != len(names) {
+		t.Errorf("actions has %d rows, want %d", n, len(names))
+	}
+}
