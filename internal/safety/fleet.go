@@ -76,9 +76,9 @@ func (g *Guard) fleetReason(ctx context.Context, l leadInfo, s Send) (string, ti
 // recheckFleet asks the fleet again as Begin starts, so a stop that reached
 // the fleet after Authorize still blocks the send. It runs before Begin's
 // transaction because the database has one connection, which a call over
-// the network must not hold.
+// the network must not hold. A post reaches no person, so it never asks.
 func (g *Guard) recheckFleet(ctx context.Context, s Send) error {
-	if g.fleet == nil {
+	if g.fleet == nil || s.Action == actionPost {
 		return nil
 	}
 	l, err := g.lead(ctx, s.LeadID)

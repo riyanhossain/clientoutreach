@@ -130,6 +130,7 @@ func usage(ctx context.Context, q querier, st *settings.Store, sd sender, action
 // show the cap that applies rather than the configured one. ramping is true
 // only for email first contacts while a ramp is still in progress. With a
 // pool, email's cap is the sum over the sendable mailboxes (EffectiveCapAt).
+// For a post, channel is the network and the cap is its post cap.
 func (g *Guard) EffectiveCap(ctx context.Context, channel, action string) (limit int, ramping bool, err error) {
 	return g.EffectiveCapAt(ctx, channel, action, g.clock.Now())
 }
