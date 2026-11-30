@@ -6,8 +6,10 @@ package scoring
 import (
 	"database/sql"
 
+	"github.com/riyanhossain/clientoutreach/internal/evidence"
 	"github.com/riyanhossain/clientoutreach/internal/leads"
 	"github.com/riyanhossain/clientoutreach/internal/llm"
+	"github.com/riyanhossain/clientoutreach/internal/settings"
 	"github.com/riyanhossain/clientoutreach/internal/sitecheck"
 )
 
@@ -16,18 +18,20 @@ const QualifiedThreshold = 50
 
 // Scorer runs the lead.score job.
 type Scorer struct {
-	db    *sql.DB
-	model llm.Client
-	leads *leads.Service
+	db       *sql.DB
+	model    llm.Client
+	leads    *leads.Service
+	settings *settings.Store
 }
 
-// New returns a Scorer that reads site checks from db and asks model.
-func New(db *sql.DB, model llm.Client, ld *leads.Service) *Scorer {
-	return &Scorer{db: db, model: model, leads: ld}
+// New returns a Scorer that reads site checks and evidence from db, checks
+// the bot's brief in st, and asks model.
+func New(db *sql.DB, model llm.Client, ld *leads.Service, st *settings.Store) *Scorer {
+	return &Scorer{db: db, model: model, leads: ld, settings: st}
 }
 
-// ruleCause returns why a lead fails the rules before the model, or "" when
-// it passes them. The first matching rule wins.
+// ruleCause returns why a lead fails version 1's rules before the model, or ""
+// when it passes them. The first matching rule wins.
 func ruleCause(ids []leads.Identity, check sitecheck.Result, checked bool) string {
 	switch {
 	case !hasEmail(ids):
@@ -38,6 +42,32 @@ func ruleCause(ids []leads.Identity, check sitecheck.Result, checked bool) strin
 		return "no_findings"
 	}
 	return ""
+}
+
+// briefRuleCause returns why a lead fails the rules when a brief is set, or ""
+// when it passes them. The first matching rule wins.
+func briefRuleCause(ids []leads.Identity, quotes []evidence.Quote, findings []sitecheck.Finding) string {
+	switch {
+	case !hasEmail(ids):
+		return "no_contact"
+	case len(quotes) == 0 && len(findings) == 0:
+		return "no_evidence"
+	}
+	return ""
+}
+
+// siteFindings returns findings from a site check other than unreachable.
+func siteFindings(check sitecheck.Result, checked bool) []sitecheck.Finding {
+	if !checked {
+		return nil
+	}
+	var out []sitecheck.Finding
+	for _, f := range check.Findings {
+		if f.Code != sitecheck.Unreachable {
+			out = append(out, f)
+		}
+	}
+	return out
 }
 
 func hasEmail(ids []leads.Identity) bool {
