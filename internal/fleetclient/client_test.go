@@ -141,3 +141,77 @@ func TestClientSendsTheTokenAndItsOwnSlot(t *testing.T) {
 		t.Errorf("sent %+v, want %+v: the client's slot, not the caller's", got, want)
 	}
 }
+
+func TestClientSearchMapsStatuses(t *testing.T) {
+	closed := httptest.NewServer(http.NotFoundHandler())
+	refusedURL := closed.URL
+	closed.Close()
+
+	cases := []struct {
+		name   string
+		status int // 0: the fleet cannot be reached at all
+		want   error
+	}{
+		{"401", http.StatusUnauthorized, fleetclient.ErrUnauthorized},
+		{"429", http.StatusTooManyRequests, fleetclient.ErrRateLimited},
+		{"500", http.StatusInternalServerError, fleetclient.ErrUnreachable},
+		{"503", http.StatusServiceUnavailable, fleetclient.ErrUnreachable},
+		{"refused connection", 0, fleetclient.ErrUnreachable},
+		{"403", http.StatusForbidden, nil},
+		{"400", http.StatusBadRequest, nil},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			var calls int
+			url := refusedURL
+			if c.status != 0 {
+				srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+					calls++
+					w.WriteHeader(c.status)
+				}))
+				t.Cleanup(srv.Close)
+				url = srv.URL
+			}
+
+			_, err := fleetclient.New(url, "token", 1, &http.Client{}).
+				Search(t.Context(), fleetclient.SearchRequest{Query: "dental clinic austin", Country: "US"})
+
+			switch {
+			case c.want != nil && !errors.Is(err, c.want):
+				t.Errorf("err = %v, want %v", err, c.want)
+			case c.want == nil && (err == nil || errors.Is(err, fleetclient.ErrUnreachable) ||
+				errors.Is(err, fleetclient.ErrUnauthorized) || errors.Is(err, fleetclient.ErrRateLimited) ||
+				!strings.Contains(err.Error(), http.StatusText(c.status))):
+				t.Errorf("err = %v, want a plain error naming %q", err, http.StatusText(c.status))
+			}
+			if c.status != 0 && calls != 1 {
+				t.Errorf("the fleet was asked %d times, want once: Search never retries", calls)
+			}
+		})
+	}
+}
+
+func TestClientSearchSendsItsOwnSlotAndReadsTheHits(t *testing.T) {
+	var gotPath string
+	var got fleetclient.SearchRequest
+	hits := []fleetclient.SearchHit{{URL: "https://clinic.example.com/", Title: "Example Clinic", Snippet: "Family dentistry"}}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotPath = r.URL.Path
+		if err := json.NewDecoder(r.Body).Decode(&got); err != nil {
+			t.Errorf("decoding the search: %v", err)
+		}
+		_ = json.NewEncoder(w).Encode(fleetclient.SearchResult{Hits: hits})
+	}))
+	t.Cleanup(srv.Close)
+
+	res, err := fleetclient.New(srv.URL, "s3cret", 3, srv.Client()).
+		Search(t.Context(), fleetclient.SearchRequest{Slot: 5, Query: "dental clinic austin", Country: "US"})
+
+	if err != nil || !slices.Equal(res.Hits, hits) {
+		t.Fatalf("Search = %+v, %v, want %+v", res, err, hits)
+	}
+	want := fleetclient.SearchRequest{Slot: 3, Query: "dental clinic austin", Country: "US"}
+	if gotPath != "/api/v1/search" || got != want {
+		t.Errorf("sent %+v to %s, want %+v to /api/v1/search: the client's slot, not the caller's", got, gotPath, want)
+	}
+}

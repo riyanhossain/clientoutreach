@@ -114,7 +114,8 @@ func (s *server) create(w http.ResponseWriter, r *http.Request,
 	}
 	identity := settings.OwnerProfile{Name: f.IdentityName, BusinessName: f.BusinessName,
 		BusinessAddress: f.BusinessAddress, BookingURL: f.BookingURL}
-	b, err := s.app.CreateBot(r.Context(), f.Name, fleetclient.Goal(f.Goal), briefOf(f), identity, budget, f.Countries)
+	b, err := s.app.CreateBot(r.Context(), f.Name, fleetclient.Goal(f.Goal), briefOf(f), pointOf(f.Start).Hint,
+		identity, budget, f.Countries)
 	switch {
 	case err == nil:
 		http.Redirect(w, r, next(b.Slot), http.StatusSeeOther)

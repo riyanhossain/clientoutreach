@@ -15,11 +15,21 @@ import (
 )
 
 // fleetOptions returns the guard's options for the fleet this bot belongs
-// to, named by OUTREACH_FLEET_URL, OUTREACH_FLEET_TOKEN and
-// OUTREACH_BOT_SLOT. Without OUTREACH_FLEET_URL the bot runs alone and there
-// are none. With it, a missing token or slot is an error rather than a bot
-// that sends without the fleet's answer.
+// to. A bot that runs alone has none.
 func fleetOptions() ([]safety.Option, error) {
+	c, err := fleetClient()
+	if c == nil || err != nil {
+		return nil, err
+	}
+	return []safety.Option{safety.WithFleet(c)}, nil
+}
+
+// fleetClient returns the client for the fleet this bot belongs to, named by
+// OUTREACH_FLEET_URL, OUTREACH_FLEET_TOKEN and OUTREACH_BOT_SLOT. Without
+// OUTREACH_FLEET_URL the bot runs alone and it is nil. With it, a missing
+// token or slot is an error rather than a bot that sends without the fleet's
+// answer.
+func fleetClient() (*fleetclient.Client, error) {
 	url := os.Getenv("OUTREACH_FLEET_URL")
 	if url == "" {
 		return nil, nil
@@ -32,7 +42,7 @@ func fleetOptions() ([]safety.Option, error) {
 	if token == "" {
 		return nil, errors.New("OUTREACH_FLEET_URL is set, so OUTREACH_FLEET_TOKEN must be set too")
 	}
-	return []safety.Option{safety.WithFleet(fleetclient.New(url, token, slot, &http.Client{}))}, nil
+	return fleetclient.New(url, token, slot, &http.Client{}), nil
 }
 
 // scheduleFleetSync registers fleet.sync and runs it at start and every five

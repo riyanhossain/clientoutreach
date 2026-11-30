@@ -16,8 +16,10 @@ import (
 // CreateBot takes the lowest free slot, saves the bot there, starts its
 // container, waits for the instance's /healthz and configures it. Once the
 // bot is saved it stays in the register whatever fails next, and the error
-// says how far it got, so the owner can start it again or archive it.
-func (a *App) CreateBot(ctx context.Context, name string, goal fleetclient.Goal, brief string,
+// says how far it got, so the owner can start it again or archive it. hint is
+// the starting point's line for the strategist; the instance keeps it with
+// the brief.
+func (a *App) CreateBot(ctx context.Context, name string, goal fleetclient.Goal, brief, hint string,
 	identity settings.OwnerProfile, budgetMicros int64, countries []string) (fleet.Bot, error) {
 	a.lifecycle.Lock()
 	defer a.lifecycle.Unlock()
@@ -45,7 +47,8 @@ func (a *App) CreateBot(ctx context.Context, name string, goal fleetclient.Goal,
 		return b, fmt.Errorf("bot %d is saved and its container started, but it did not become healthy within %v: %w",
 			slot, a.healthWait, err)
 	}
-	c := fleetclient.Configure{Name: name, Goal: goal, Identity: identity, BudgetMicros: budgetMicros, Countries: countries}
+	c := fleetclient.Configure{Name: name, Goal: goal, Identity: identity, BudgetMicros: budgetMicros, Countries: countries,
+		Brief: brief, StartHint: hint}
 	if err := a.call(ctx, http.MethodPost, slot, "/fleet/v1/configure", c, nil); err != nil {
 		return b, fmt.Errorf("bot %d is saved and running, but configuring it failed: %w", slot, err)
 	}

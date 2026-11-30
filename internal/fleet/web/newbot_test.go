@@ -69,6 +69,29 @@ func TestNewBotRefusesAnUnknownCountry(t *testing.T) {
 	}
 }
 
+func TestNewBotSendsBriefAndHint(t *testing.T) {
+	for _, path := range []string{"/bots", "/welcome/2"} {
+		t.Run(path, func(t *testing.T) {
+			h := newHarness(t)
+			form := newBotForm()
+			form.Set("start", "local")
+
+			h.post(t, path, form, h.srv.URL)
+
+			if len(h.app.created) != 1 {
+				t.Fatalf("CreateBot calls = %d, want 1", len(h.app.created))
+			}
+			got := h.app.created[0]
+			if !strings.Contains(got.Brief, "What you offer, and from what price: A mobile vet visit") {
+				t.Errorf("brief = %q, want the local starting point's questions and answers", got.Brief)
+			}
+			if got.Hint != "Typical first channel: email to nearby businesses." {
+				t.Errorf("hint = %q, want the local starting point's", got.Hint)
+			}
+		})
+	}
+}
+
 func TestCreateBotRedirectsToItsPage(t *testing.T) {
 	h := newHarness(t, live(1, "Accounting firm leads", nil))
 

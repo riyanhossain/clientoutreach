@@ -72,14 +72,30 @@ type ServerPause struct {
 }
 
 // Configure is what the fleet sets on an instance when a bot is created or
-// edited.
+// edited. Brief is the owner's brief and StartHint the starting point's one
+// line for the strategist; both are the owner's words, never logged.
 type Configure struct {
 	Name         string
 	Goal         Goal
 	Identity     settings.OwnerProfile
 	BudgetMicros int64
 	Countries    []string
+	Brief        string
+	StartHint    string
 }
+
+// SearchRequest asks the fleet to search the web for Query on behalf of the
+// bot in Slot, for leads in Country.
+type SearchRequest struct {
+	Slot           int
+	Query, Country string
+}
+
+// SearchHit is one result of a web search.
+type SearchHit struct{ URL, Title, Snippet string }
+
+// SearchResult is the fleet's answer to a search.
+type SearchResult struct{ Hits []SearchHit }
 
 // Summary is an instance's counts and money for the fleet's screens. It never
 // carries a lead's name, an address or message text.
@@ -100,6 +116,10 @@ type Summary struct {
 	LeadSupply      struct{ QualifiedWaiting, CapacityTomorrow int }
 	Senders         struct{ Healthy, Ramping, Paused int } // mailboxes; one not yet Ready is none of these
 	Setup           struct{ Model, Sender bool }           // which connections this bot has
+	Strategy        struct {
+		Approved bool
+		Waiting  int // proposed versions the owner hasn't decided
+	}
 }
 
 // SummaryError is the latest error an instance hit.
