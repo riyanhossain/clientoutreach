@@ -76,6 +76,11 @@ type Deps struct {
 	Sequences *sequence.Runner
 	Strategy  *strategy.Service
 	Posts     *posts.Service
+	// PostizAPI is OUTREACH_POSTIZ_API, the only address this bot's Postiz key
+	// goes to; without it the bot does not publish. Publishers are the bot's
+	// networks, one postiz channel each, built only when PostizAPI is set.
+	PostizAPI  string
+	Publishers map[string]channel.Publisher
 }
 
 func (s *Server) routes(mux *http.ServeMux) {
@@ -136,4 +141,8 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /strategy/{id}/edit", s.editStrategy)
 	mux.HandleFunc("POST /strategy/{id}/approve", s.approveStrategy)
 	mux.HandleFunc("POST /strategy/{id}/discard", s.discardStrategy)
+	if s.d.PostizAPI != "" {
+		mux.HandleFunc("POST /settings/connections/publishing", s.savePublishing)
+		mux.HandleFunc("POST /settings/connections/publishing/test", s.testPublishing)
+	}
 }

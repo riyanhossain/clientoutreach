@@ -18,6 +18,12 @@
 .panel:has(option[value="other"]:checked) .other-address { display: flex; }
 .row-actions { display: flex; gap: 4px; justify-content: flex-end; white-space: nowrap; }
 .row-actions form { display: inline; }
+.switch { position: relative; display: flex; align-items: center; gap: 8px; flex: none; cursor: pointer; }
+.switch input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.switch:has(input:checked) .toggle { background: var(--primary); }
+.switch:has(input:checked) .toggle::after { left: 14px; }
+.switch:has(input:focus-visible) .toggle { outline: 2px solid var(--text); outline-offset: 2px; }
+.switch:has(input:disabled) { opacity: 0.45; cursor: not-allowed; }
 </style>
 <div class="title-row"><div><h1>Connections</h1><p class="sub"><b>{{.Summary}}</b>{{with .CapNote}} {{.}}{{end}}</p></div></div>
 <nav class="tabs" aria-label="Settings areas"><a href="/settings">Sending</a><a href="/settings/connections" aria-current="page">Connections</a><a href="/settings/profile">Your profile</a><a href="/settings/countries">Countries</a></nav>
@@ -93,4 +99,35 @@
     {{template "result" .Result}}
   </section>{{end}}</div></section>
 {{- end}}
+
+<section class="set"><div><h2>Publishing</h2><p class="desc">Short social posts go out through the publisher (Postiz), from a workspace dedicated to this bot. Create a workspace for this bot in the publisher, connect its social accounts there, and paste that workspace's key here.</p>
+  <p class="desc">A network can be chosen only when the test finds one connected account for it in this workspace. Every post goes to all chosen networks, fits the shortest character limit among them, and waits for your approval on Posts.</p></div>
+{{- with .Publishing}}
+  {{- if .On}}
+  <form class="panel" method="post" action="/settings/connections/publishing">
+    <div class="grid2">
+      <div class="field"><label for="postiz_key">Publisher key <span class="small muted" style="font-weight:400">{{.KeyState}}</span></label><input class="input" type="password" id="postiz_key" name="key" autocomplete="off" spellcheck="false" placeholder="{{if eq .KeyState "Not set"}}Paste this bot's workspace key{{else}}Paste a new key to replace it{{end}}"></div>
+      <div class="field"><label for="posts_per_week">Posts per week</label><input class="input num" id="posts_per_week" name="posts_per_week" inputmode="numeric" value="{{.PostsPerWeek}}" autocomplete="off"><span class="small muted">0 to 14 posts a week, spread across working days (0 turns weekly drafting off)</span></div>
+    </div>
+    {{template "result" .Result}}
+    {{- if .TestedAt}}
+    <div class="notice" style="background:var(--pill-positive-bg);color:var(--pill-positive-ink);border-color:transparent"><span><b style="font-weight:500">Workspace tested today at {{.TestedAt}}.</b> {{.Found}}</span><button class="btn outline sm" formaction="/settings/connections/publishing/test">Test</button></div>
+    {{- else}}
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><span class="small muted">Press Test to see the accounts in this bot's workspace.</span><button class="btn outline sm" formaction="/settings/connections/publishing/test">Test</button></div>
+    {{- end}}
+    <p class="small muted" style="margin-top:-6px">The key is stored inside this bot only and is never shown again. Testing with an empty key box reuses the saved key for this bot's publisher.</p>
+    <div>
+      <p class="lbl" style="margin-bottom:4px">Accounts found, and which networks this bot posts to</p>
+      <p class="small muted" style="margin-bottom:8px">A network with no account connected, or with more than one account in the same workspace, cannot be chosen until this workspace has one active account for it.</p>
+      <div class="rows" style="margin:0 calc(-1 * var(--card-pad));border-top:1px solid var(--rule)">
+      {{- range .Networks}}<div style="align-items:flex-start;padding-block:12px"><div style="min-width:0"><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><b style="font-weight:500">{{.Name}}</b>{{if .Pill}}<span class="pill {{.PillClass}}">{{.Pill}}</span>{{end}}</div><p class="small muted" style="margin-top:4px">{{.Note}}</p></div><label class="end switch"><span class="small muted">{{if .Unavailable}}Unavailable{{else}}Posting{{end}}</span><input type="checkbox" name="network" value="{{.Network}}"{{if .Unavailable}} disabled{{else if .Chosen}} checked{{end}} aria-label="Post to {{.Name}}"><span class="toggle"></span></label></div>{{end}}
+      </div>
+    </div>
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;padding-top:8px;border-top:1px solid var(--rule);flex-wrap:wrap"><span class="small muted">Need to connect or remove an account? {{if .FleetURL}}<a href="{{.FleetURL}}" style="text-decoration:underline">Open Publishing on the fleet screen</a>.{{else}}Open Publishing on the fleet screen.{{end}}</span><button class="btn secondary">Save</button></div>
+  </form>
+  {{- else}}
+  <div class="panel"><p class="empty">Social publishing is not set up on this machine yet. Turn it on and connect your networks from {{if .FleetURL}}<a href="{{.FleetURL}}" style="text-decoration:underline;color:var(--text)">Publishing on the fleet screen</a>{{else}}Publishing on the fleet screen{{end}}, then paste this bot's workspace key here.</p></div>
+  {{- end}}
+{{- end}}
+</section>
 {{end}}

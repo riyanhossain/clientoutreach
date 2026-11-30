@@ -11,6 +11,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/riyanhossain/clientoutreach/internal/secrets"
 )
 
 const (
@@ -55,6 +57,16 @@ func Accounts(ctx context.Context, baseURL, key string, hc *http.Client) ([]Acco
 		out = append(out, Account{ID: r.ID, Network: r.Identifier, Name: clip(r.Name, maxNameBytes), Disabled: r.Disabled})
 	}
 	return out, nil
+}
+
+// KeptAccounts is Accounts with the key kept in sec, so the Connections test
+// with an empty key field never holds the key. It fails when none is kept.
+func KeptAccounts(ctx context.Context, baseURL string, sec *secrets.Store, hc *http.Client) ([]Account, error) {
+	key, ok := sec.Get(keyName)
+	if !ok {
+		return nil, errors.New("listing postiz accounts: no key is kept")
+	}
+	return Accounts(ctx, baseURL, key, hc)
 }
 
 // call sends one request to Postiz with key in the Authorization header,
