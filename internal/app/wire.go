@@ -20,6 +20,7 @@ import (
 	"github.com/riyanhossain/clientoutreach/internal/clock"
 	"github.com/riyanhossain/clientoutreach/internal/config"
 	"github.com/riyanhossain/clientoutreach/internal/drafting"
+	"github.com/riyanhossain/clientoutreach/internal/evidence"
 	"github.com/riyanhossain/clientoutreach/internal/inbox"
 	"github.com/riyanhossain/clientoutreach/internal/jobs"
 	"github.com/riyanhossain/clientoutreach/internal/leads"
@@ -177,6 +178,8 @@ func build(ctx context.Context, cfg config.Config, o Options) (a *App, err error
 	a.jobs.Register("mailbox.preflight", mailboxes.HandlePreflight(mailChecker))
 	a.jobs.Register("mailserver.check", mailboxes.HandleServerCheck(mailChecker))
 	a.jobs.Schedule("mailserver.check", "mailserver.check", 24*time.Hour)
+	gatherer := evidence.NewGatherer(db, sitecheck.New(o.siteClient()), a.llm, a.leads, a.jobs, a.log, c)
+	a.jobs.Register("lead.evidence", gatherer.HandleGather)
 	a.web = web.New(web.Deps{DB: db, Settings: a.settings, Log: a.log, Jobs: a.jobs, Clock: c,
 		Leads: a.leads, Guard: guard, Approvals: approvals, Notifier: a.notify, Messages: messages,
 		Campaigns: campaigns, OSM: osmSource, Email: emailChannel,
