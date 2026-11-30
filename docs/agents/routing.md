@@ -95,7 +95,7 @@ CO-070 is D4 because it is R4's only migration, and every other R4 task builds o
 
 ### Release R5: social publishing
 
-**Workers for R5 are Antigravity agents, as in R4** (owner, 2026-11-30), with the same profiles and escalation. As in R4, the foundational and most complex tasks stay on Claude Opus: every D4 (the schema, the shared names, the guard, a key, the send path and the owner-key screen) on `claude-xhigh`, and CO-092 (the Publisher interface every later R5 task builds on) on `claude-high`.
+**Workers for R5 are Antigravity agents, as in R4** (owner, 2026-11-30), with the same profiles and escalation. As in R4, the foundational and most complex tasks stay on Claude Opus: every D4 (the schema, the shared names, the guard, a key, the send path and the owner-key screen) on `claude-xhigh`, and CO-092 (the Publisher interface every later R5 task builds on) on `claude-high`. Micro-task CO-106 (the unresolved-send alert handles posts, found by CO-096) is on `claude-high` too, because it changes `sequence`, which is safety code.
 
 | Difficulty → profile | Tasks |
 |---|---|
