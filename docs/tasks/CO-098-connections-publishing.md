@@ -10,7 +10,7 @@ difficulty: D4
 profile: claude-xhigh
 reviewers: []
 depends_on: [CO-091, CO-092, CO-093]
-owns: [internal/web/connections_publishing*.go, internal/web/templates/settings/connections.html]
+owns: [internal/web/connections_publishing*.go, internal/web/templates/settings/connections.html, internal/web/connections.go]
 ---
 
 ## Context
