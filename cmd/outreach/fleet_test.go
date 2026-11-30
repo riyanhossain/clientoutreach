@@ -45,7 +45,7 @@ func TestFleetRequiresEveryBotToken(t *testing.T) {
 
 func TestFleetConfigAppliesDefaults(t *testing.T) {
 	for _, key := range []string{"OUTREACH_FLEET_ADDR", "OUTREACH_FLEET_API_ADDR", "OUTREACH_FLEET_DATA_DIR",
-		"DOCKER_HOST", "OUTREACH_CONTAINER"} {
+		"DOCKER_HOST", "OUTREACH_CONTAINER", "OUTREACH_POSTIZ_UI", "OUTREACH_PUBLISHING_DIR"} {
 		t.Setenv(key, "")
 	}
 	want := fleetapp.Config{Addr: "127.0.0.1:7878", APIAddr: "0.0.0.0:7870", DataDir: "/data",
@@ -57,6 +57,16 @@ func TestFleetConfigAppliesDefaults(t *testing.T) {
 
 	if cfg := fleetConfig(); cfg != want {
 		t.Errorf("fleetConfig = %+v, want %+v", cfg, want)
+	}
+}
+
+func TestFleetConfigReadsPublishingEnv(t *testing.T) {
+	t.Setenv("OUTREACH_POSTIZ_UI", "http://postiz:5000")
+	t.Setenv("OUTREACH_PUBLISHING_DIR", "/publishing")
+
+	cfg := fleetConfig()
+	if cfg.PostizUI != "http://postiz:5000" || cfg.PublishingDir != "/publishing" {
+		t.Errorf("publishing config = (%q, %q), want (http://postiz:5000, /publishing)", cfg.PostizUI, cfg.PublishingDir)
 	}
 }
 

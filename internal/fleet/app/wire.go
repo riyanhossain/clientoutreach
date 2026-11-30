@@ -17,6 +17,7 @@ import (
 	"github.com/riyanhossain/clientoutreach/internal/clock"
 	"github.com/riyanhossain/clientoutreach/internal/fleet"
 	"github.com/riyanhossain/clientoutreach/internal/fleet/docker"
+	"github.com/riyanhossain/clientoutreach/internal/fleet/publish"
 	"github.com/riyanhossain/clientoutreach/internal/fleet/sampler"
 )
 
@@ -25,22 +26,25 @@ const healthWait = 60 * time.Second
 
 // Config is what the fleet service runs with (architecture-fleet §2).
 type Config struct {
-	Addr       string    // OUTREACH_FLEET_ADDR: the main screen
-	APIAddr    string    // OUTREACH_FLEET_API_ADDR: the internal API
-	DataDir    string    // OUTREACH_FLEET_DATA_DIR: where fleet.db lives
-	Tokens     [5]string // OUTREACH_BOT_1_TOKEN … OUTREACH_BOT_5_TOKEN: Tokens[n-1] is bot n's own
-	DockerHost string    // DOCKER_HOST: the Docker Engine API, through docker-proxy
-	Container  bool      // OUTREACH_CONTAINER=1: the main screen may listen beyond loopback
+	Addr          string    // OUTREACH_FLEET_ADDR: the main screen
+	APIAddr       string    // OUTREACH_FLEET_API_ADDR: the internal API
+	DataDir       string    // OUTREACH_FLEET_DATA_DIR: where fleet.db lives
+	Tokens        [5]string // OUTREACH_BOT_1_TOKEN … OUTREACH_BOT_5_TOKEN: Tokens[n-1] is bot n's own
+	DockerHost    string    // DOCKER_HOST: the Docker Engine API, through docker-proxy
+	Container     bool      // OUTREACH_CONTAINER=1: the main screen may listen beyond loopback
+	PostizUI      string    // OUTREACH_POSTIZ_UI: Postiz's interface as the fleet reaches it
+	PublishingDir string    // OUTREACH_PUBLISHING_DIR: where the fleet writes postiz.env
 }
 
 // App is the fleet service.
 type App struct {
-	cfg     Config
-	clock   clock.Clock
-	hc      *http.Client
-	store   *fleet.Store
-	docker  *docker.Client
-	sampler *sampler.Sampler
+	cfg       Config
+	clock     clock.Clock
+	hc        *http.Client
+	store     *fleet.Store
+	docker    *docker.Client
+	sampler   *sampler.Sampler
+	publisher *publish.Service
 
 	healthWait, healthEvery time.Duration
 	// instanceTimeout bounds a call to an instance; connectTimeout bounds a
@@ -80,6 +84,7 @@ func New(ctx context.Context, cfg Config, c clock.Clock, hc *http.Client) (*App,
 	return &App{
 		cfg: cfg, clock: c, hc: hc, store: st, docker: dc,
 		sampler:    sampler.New(st, dc, c),
+		publisher:  publish.New(dc, cfg.PublishingDir, cfg.PostizUI, hc, st, c),
 		healthWait: healthWait, healthEvery: time.Second,
 		instanceTimeout: instanceTimeout, connectTimeout: connectTimeout,
 		containers: map[string]string{},
