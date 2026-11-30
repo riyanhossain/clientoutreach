@@ -10,7 +10,7 @@ difficulty: D4
 profile: claude-xhigh
 reviewers: []
 depends_on: [CO-089]
-owns: [internal/settings/publish.go, internal/settings/publish_test.go, internal/settings/settings.go, internal/config/**, internal/actionlog/types.go, internal/actionlog/types_test.go, internal/fleetclient/types.go]
+owns: [internal/settings/publish.go, internal/settings/publish_test.go, internal/settings/settings.go, internal/config/**, internal/actionlog/types.go, internal/actionlog/types_test.go, internal/fleetclient/types.go, internal/fleetclient/types_test.go]
 ---
 
 ## Context
