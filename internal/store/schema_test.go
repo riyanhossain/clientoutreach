@@ -13,8 +13,8 @@ import (
 	"github.com/riyanhossain/clientoutreach/internal/store/storetest"
 )
 
-// architectureColumns is architecture §4 and architecture-fleet §13.1 and
-// §14.1, column for column and in order. A " NULL" suffix marks a nullable column, as §4
+// architectureColumns is architecture §4 and architecture-fleet §13.1,
+// §14.1 and §15.2, column for column and in order. A " NULL" suffix marks a nullable column, as §4
 // does; every other column is NOT NULL.
 var architectureColumns = map[string][]string{
 	"settings":          {"key", "value_json", "updated_at"},
@@ -36,7 +36,7 @@ var architectureColumns = map[string][]string{
 	"approval_items":    {"id", "kind", "enrollment_id NULL", "lead_id", "urgent", "status", "reject_reason", "snoozed_until NULL", "created_at", "decided_at NULL"},
 	"approval_messages": {"item_id", "message_id"},
 	"suppressions":      {"id", "kind", "value", "reason", "lead_id NULL", "source_message_id NULL", "created_at"},
-	"send_ledger":       {"id", "message_id", "channel", "action", "to_addr", "intent_at", "confirmed_at NULL", "failed_at NULL", "external_id", "fail_reason", "mailbox_id NULL"},
+	"send_ledger":       {"id", "message_id NULL", "channel", "action", "to_addr", "intent_at", "confirmed_at NULL", "failed_at NULL", "external_id", "fail_reason", "mailbox_id NULL", "post_target_id NULL"},
 	"channel_state":     {"channel", "status", "reason", "last_success_at NULL", "last_error", "updated_at"},
 
 	// architecture-fleet §13.1, migration 0002. Columns it adds to the tables
@@ -48,6 +48,10 @@ var architectureColumns = map[string][]string{
 	// architecture-fleet §14.1, migration 0003.
 	"strategies": {"id", "version", "status", "origin", "based_on NULL", "dictated_text", "sections_json", "missing_json", "fail_reason", "created_at", "decided_at NULL"},
 	"evidence":   {"id", "lead_id", "quote", "page_url", "bears_on", "found_at"},
+
+	// architecture-fleet §15.2, migration 0004, which also rebuilds send_ledger.
+	"posts":        {"id", "week_of", "body", "original_body NULL", "status", "scheduled_at", "missing_json", "prompt_id", "prompt_version", "model", "created_at", "decided_at NULL"},
+	"post_targets": {"id", "post_id", "network", "status", "external_id", "url", "error", "published_at NULL", "updated_at"},
 
 	// Not in §4: the migration runner's own table, from the CO-002 task spec.
 	"schema_migrations": {"version", "applied_at"},
@@ -154,11 +158,12 @@ func TestForeignKeysMatchArchitecture(t *testing.T) {
 		"messages":          {"lead_id -> leads.id", "mailbox_id -> mailboxes.id"},
 		"approval_items":    {"lead_id -> leads.id"},
 		"approval_messages": {"item_id -> approval_items.id", "message_id -> messages.id"},
-		"send_ledger":       {"mailbox_id -> mailboxes.id", "message_id -> messages.id"},
+		"send_ledger":       {"mailbox_id -> mailboxes.id", "message_id -> messages.id", "post_target_id -> post_targets.id"},
 		"mailbox_events":    {"mailbox_id -> mailboxes.id", "message_id -> messages.id"},
 		"campaigns":         {"strategy_id -> strategies.id"},
 		"strategies":        {"based_on -> strategies.id"},
 		"evidence":          {"lead_id -> leads.id"},
+		"post_targets":      {"post_id -> posts.id"},
 	}
 	got := schemaList(t, storetest.New(t), `
 		SELECT m.name, f."from" || ' -> ' || f."table" || '.' || f."to"
@@ -184,11 +189,13 @@ func TestIndexesMatchArchitecture(t *testing.T) {
 		"enrollments":     {"UNIQUE lead_id,campaign_id"},
 		"messages":        {"external_id", "status,scheduled_at"},
 		"suppressions":    {"UNIQUE kind,value"},
-		"send_ledger":     {"UNIQUE message_id", "mailbox_id,intent_at"},
+		"send_ledger":     {"UNIQUE message_id", "UNIQUE post_target_id", "mailbox_id,intent_at"},
 		"mailboxes":       {"UNIQUE address"},
 		"mailbox_events":  {"UNIQUE kind,message_id"},
 		"strategies":      {"UNIQUE status", "UNIQUE version"}, // status: partial, approved rows only
 		"evidence":        {"UNIQUE lead_id,page_url,quote"},
+		"posts":           {"status,scheduled_at", "week_of"},
+		"post_targets":    {"UNIQUE post_id,network"},
 	}
 	// Primary keys are left out: their indexes come with the PRIMARY KEY.
 	got := schemaList(t, storetest.New(t), `
