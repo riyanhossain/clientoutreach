@@ -80,7 +80,7 @@ The D4s decide who is contacted, from which address and how often, whether a dra
 
 ### Release R4: any niche, with a strategy
 
-**Workers for R4 are Antigravity agents** (owner, 2026-11-30); the PM stays Claude. Profiles by difficulty: D4 `agy-neon-xhigh` (`gemini-4-neon-xhigh`), D3 `agy-neon-high` (`gemini-4-neon-high`), D2 `agy-carbon-high` (`gemini-4-carbon-high`), D1 `agy-carbon-medium` (`gemini-4-carbon-medium`). The effort is part of each model id, so no separate `--effort` is passed. Escalation: Carbon medium → Carbon high → Neon high → Neon xhigh, then the PM asks the owner. R5 to R7 stay on Claude profiles until the owner says otherwise.
+**Workers for R4 are Antigravity agents** (owner, 2026-11-30); the PM stays Claude. Profiles by difficulty: D4 `agy-neon-xhigh` (`gemini-4-neon-xhigh`), D3 `agy-neon-high` (`gemini-4-neon-high`), D2 `agy-carbon-high` (`gemini-4-carbon-high`), D1 `agy-carbon-medium` (`gemini-4-carbon-medium`). The effort is part of each model id, so no separate `--effort` is passed. Escalation: Carbon medium → Carbon high → Neon high → Neon xhigh, then the PM asks the owner. R5 follows the same routing (owner, 2026-11-30); R6 and R7 stay on Claude profiles until the owner says otherwise.
 
 **Foundational and most complex R4 tasks stay on Claude Opus** (owner, 2026-11-30): CO-070 (schema and the shared names every R4 task builds on) and CO-074 (the strategist) and CO-077 (drafting and the fact check) on `claude-xhigh`; CO-071 (the brief reaching the bot, and the shared fleet names) on `claude-high`.
 
@@ -95,11 +95,14 @@ CO-070 is D4 because it is R4's only migration, and every other R4 task builds o
 
 ### Release R5: social publishing
 
+**Workers for R5 are Antigravity agents, as in R4** (owner, 2026-11-30), with the same profiles and escalation. As in R4, the foundational and most complex tasks stay on Claude Opus: every D4 (the schema, the shared names, the guard, a key, the send path and the owner-key screen) on `claude-xhigh`, and CO-092 (the Publisher interface every later R5 task builds on) on `claude-high`.
+
 | Difficulty → profile | Tasks |
 |---|---|
 | **D4 → `claude-xhigh`** (6) | CO-090 Social publishing schema · CO-091 Publishing names · CO-096 The guard publishes posts · CO-098 Postiz key and networks on Connections · CO-100 Posts go out through the guard · CO-104 Fleet Publishing screen and the publisher's port |
-| **D3 → `claude-high`** (8) | CO-092 Publisher interface, Postiz channel and fake · CO-095 Posts store, rules and decisions · CO-097 Postiz in the Compose stack · CO-099 The weekly batch · CO-101 Outcomes and stopped networks · CO-102 Fleet turns publishing on and sets up networks · CO-103 Posts on screen · CO-109 R5 end to end |
-| **D2 → `claude-high`** (3) | CO-093 Designs · CO-094 Social publishing runbook · CO-105 Posts on the fleet screen |
+| **D3 → `claude-high`** (1) | CO-092 Publisher interface, Postiz channel and fake |
+| **D3 → `agy-neon-high`** (7) | CO-095 Posts store, rules and decisions · CO-097 Postiz in the Compose stack · CO-099 The weekly batch · CO-101 Outcomes and stopped networks · CO-102 Fleet turns publishing on and sets up networks · CO-103 Posts on screen · CO-109 R5 end to end |
+| **D2 → `agy-carbon-high`** (3) | CO-093 Designs · CO-094 Social publishing runbook · CO-105 Posts on the fleet screen |
 
 - **CO-090 is D4** because it rebuilds `send_ledger`, the table that "never twice" (invariant 2) rests on, and a lost or mangled row would let a message go out again.
 - **CO-091 is D4** because its post-cap default decides how many posts reach a public network each day, and its shared names (settings, config, action types, summary fields) are frozen once every later task builds on them.

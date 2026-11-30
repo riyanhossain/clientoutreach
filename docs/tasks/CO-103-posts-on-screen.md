@@ -7,7 +7,7 @@ priority: P0
 size: L
 area: web
 difficulty: D3
-profile: claude-high
+profile: agy-neon-high
 reviewers: []
 depends_on: [CO-093, CO-095, CO-096, CO-098]
 owns: [internal/web/posts*.go, internal/web/templates/posts/**, internal/web/channels.go, internal/web/channels_test.go, internal/web/templates/channels/**, internal/web/approvals.go, internal/web/templates/approvals/**]
