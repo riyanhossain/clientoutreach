@@ -6,7 +6,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 
+	"github.com/riyanhossain/clientoutreach/internal/evidence"
 	"github.com/riyanhossain/clientoutreach/internal/jobs"
 	"github.com/riyanhossain/clientoutreach/internal/leads"
 	"github.com/riyanhossain/clientoutreach/internal/llm"
@@ -46,11 +48,32 @@ func (s *Scorer) HandleScore(ctx context.Context, payload json.RawMessage) error
 	if err != nil {
 		return err
 	}
-	if cause := ruleCause(ids, check, checked); cause != "" {
-		return s.leads.SetStage(ctx, lead.ID, leads.StageDisqualified, cause)
+	brief, err := s.settings.BotBrief(ctx)
+	if err != nil {
+		return err
+	}
+	brief = strings.TrimSpace(brief)
+
+	if brief == "" {
+		if cause := ruleCause(ids, check, checked); cause != "" {
+			return s.leads.SetStage(ctx, lead.ID, leads.StageDisqualified, cause)
+		}
+		return s.scoreLead(ctx, lead, "", nil, check.Findings)
 	}
 
-	score, reason, err := s.ask(ctx, lead, check.Findings)
+	quotes, err := evidence.ForLead(ctx, s.db, lead.ID)
+	if err != nil {
+		return err
+	}
+	findings := siteFindings(check, checked)
+	if cause := briefRuleCause(ids, quotes, findings); cause != "" {
+		return s.leads.SetStage(ctx, lead.ID, leads.StageDisqualified, cause)
+	}
+	return s.scoreLead(ctx, lead, brief, quotes, findings)
+}
+
+func (s *Scorer) scoreLead(ctx context.Context, lead leads.Lead, brief string, quotes []evidence.Quote, findings []sitecheck.Finding) error {
+	score, reason, err := s.ask(ctx, lead, brief, quotes, findings)
 	if err != nil {
 		return err
 	}
@@ -65,14 +88,22 @@ func (s *Scorer) HandleScore(ctx context.Context, payload json.RawMessage) error
 
 // ask makes the one model call for lead and returns its validated score and
 // reason.
-func (s *Scorer) ask(ctx context.Context, lead leads.Lead, findings []sitecheck.Finding) (int, string, error) {
-	user, err := userMessage(lead, findings)
+func (s *Scorer) ask(ctx context.Context, lead leads.Lead, brief string, quotes []evidence.Quote, findings []sitecheck.Finding) (int, string, error) {
+	version, system := PromptVersion, systemPrompt
+	var user string
+	var err error
+	if brief == "" {
+		user, err = userMessage(lead, findings)
+	} else {
+		version, system = briefPromptVersion, briefSystemPrompt
+		user, err = briefUserMessage(brief, lead, quotes, findings)
+	}
 	if err != nil {
 		return 0, "", err
 	}
 	resp, err := s.model.Complete(ctx, llm.Request{
-		Task: "score", PromptID: promptID, PromptVersion: PromptVersion,
-		System: systemPrompt, User: user, JSON: true, MaxTokens: maxReplyTokens, LeadID: lead.ID,
+		Task: "score", PromptID: promptID, PromptVersion: version,
+		System: system, User: user, JSON: true, MaxTokens: maxReplyTokens, LeadID: lead.ID,
 	})
 	if err != nil {
 		return 0, "", fmt.Errorf("scoring lead %d: %w", lead.ID, err)

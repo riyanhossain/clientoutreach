@@ -41,7 +41,7 @@ func newEnv(t *testing.T, replies ...string) env {
 	l := actionlog.New(db, c)
 	ld := leads.New(db, l, c)
 	model := llmtest.NewFake(replies...)
-	h := scoring.New(db, model, ld).HandleScore
+	h := scoring.New(db, model, ld, settings.New(db)).HandleScore
 	q := jobs.New(db, c, l)
 	q.Register("lead.score", h)
 	return env{
