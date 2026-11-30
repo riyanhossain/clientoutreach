@@ -44,6 +44,7 @@ type versionCard struct {
 type sectionView struct {
 	Who                         string
 	Places, Categories          []string
+	OvertureCategories          []string
 	Phrases, Pages              []string
 	WebSearch                   bool
 	EvidenceLabel, EvidencePill string
@@ -306,18 +307,19 @@ func cardOfVersion(v strategy.Version, now time.Time, webSearch bool, numbers ma
 
 func sectionViewOf(sec strategy.Section, webSearch bool) sectionView {
 	out := sectionView{
-		Who:         sec.Who,
-		Categories:  sec.Where.Categories,
-		Phrases:     sec.Where.Phrases,
-		Pages:       sec.Where.Pages,
-		WebSearch:   webSearch,
-		Fit:         sec.Fit,
-		Angles:      sec.Angles,
-		Steps:       sec.Steps,
-		Strip:       stepsStrip(sec.Steps),
-		DailyVolume: sec.DailyVolume,
-		StopWhen:    sec.StopWhen,
-		Success:     sec.Success,
+		Who:                sec.Who,
+		Categories:         sec.Where.Categories,
+		OvertureCategories: sec.Where.OvertureCategories,
+		Phrases:            sec.Where.Phrases,
+		Pages:              sec.Where.Pages,
+		WebSearch:          webSearch,
+		Fit:                sec.Fit,
+		Angles:             sec.Angles,
+		Steps:              sec.Steps,
+		Strip:              stepsStrip(sec.Steps),
+		DailyVolume:        sec.DailyVolume,
+		StopWhen:           sec.StopWhen,
+		Success:            sec.Success,
 	}
 	for _, p := range sec.Where.Places {
 		out.Places = append(out.Places, p.Name+", "+p.Country)

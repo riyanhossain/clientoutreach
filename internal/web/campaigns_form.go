@@ -163,7 +163,8 @@ func parseCampaignForm(f url.Values) campaignForm {
 
 // campaign is the form as campaign.Save takes it. Call it only when the form
 // has no Errors. On edit, stored's StrategyID, any Source the form doesn't
-// offer with its SourceConfig, and an osm campaign's Evidence and Fit are kept.
+// offer with its SourceConfig, and an osm campaign's Evidence, Fit, Overture
+// categories and area boxes are kept.
 func (f campaignForm) campaign(stored campaign.Campaign) (campaign.Campaign, []campaign.Step, []campaign.Variant, error) {
 	dailyCap, _ := strconv.Atoi(f.DailyCap)
 	minScore, _ := strconv.Atoi(f.MinScore)
@@ -184,7 +185,7 @@ func (f campaignForm) campaign(stored campaign.Campaign) (campaign.Campaign, []c
 		} else {
 			cfg.Evidence = campaign.EvidenceSiteCheck
 		}
-		cfg.Areas = append([]osm.Area{}, f.Areas...)
+		cfg.Areas = keepBoxes(f.Areas, cfg.Areas)
 		cfg.Categories = append([]string{}, f.Categories...)
 		raw, err := json.Marshal(cfg)
 		if err != nil {
@@ -202,6 +203,20 @@ func (f campaignForm) campaign(stored campaign.Campaign) (campaign.Campaign, []c
 		variants = append(variants, campaign.Variant{Name: row.Name, Brief: row.Brief, Active: row.Active})
 	}
 	return c, steps, variants, nil
+}
+
+// keepBoxes returns areas, each with the box of the stored area of the same
+// id, since the form carries no boxes and Overture reads only areas with one.
+func keepBoxes(areas, stored []osm.Area) []osm.Area {
+	out := append([]osm.Area{}, areas...)
+	for i := range out {
+		for _, s := range stored {
+			if s.OSMAreaID == out[i].OSMAreaID {
+				out[i].BBox = s.BBox
+			}
+		}
+	}
+	return out
 }
 
 // campaignErrorFields maps the start of each campaign.Save validation

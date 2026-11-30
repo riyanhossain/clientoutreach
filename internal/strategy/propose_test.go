@@ -48,8 +48,8 @@ func TestProposeUsesOnlyBriefAndIdentity(t *testing.T) {
 		t.Fatalf("%d model calls, want 1", len(reqs))
 	}
 	r := reqs[0]
-	if r.Task != "plan" || r.PromptID != "strategy.propose" || r.PromptVersion != 1 || !r.JSON {
-		t.Errorf("request = task %q, prompt %s v%d, JSON %v; want plan, strategy.propose v1, JSON",
+	if r.Task != "plan" || r.PromptID != "strategy.propose" || r.PromptVersion != 2 || !r.JSON {
+		t.Errorf("request = task %q, prompt %s v%d, JSON %v; want plan, strategy.propose v2, JSON",
 			r.Task, r.PromptID, r.PromptVersion, r.JSON)
 	}
 	var got struct {
@@ -151,8 +151,8 @@ func TestDictatedTextIsFiledIntoSections(t *testing.T) {
 	e.run(t)
 
 	r := e.model.Requests()[0]
-	if r.Task != "plan" || r.PromptID != "strategy.file" || r.PromptVersion != 1 || !r.JSON {
-		t.Errorf("request = task %q, prompt %s v%d, JSON %v; want plan, strategy.file v1, JSON",
+	if r.Task != "plan" || r.PromptID != "strategy.file" || r.PromptVersion != 2 || !r.JSON {
+		t.Errorf("request = task %q, prompt %s v%d, JSON %v; want plan, strategy.file v2, JSON",
 			r.Task, r.PromptID, r.PromptVersion, r.JSON)
 	}
 	if keys := jsonKeys(t, r.User); !slices.Equal(keys, []string{"countries", "dictated_text", "web_search"}) {

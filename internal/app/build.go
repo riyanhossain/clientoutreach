@@ -23,14 +23,15 @@ import (
 // so tests run the real application against in-process fakes. Run sets only
 // Clock; every other field left empty keeps the real service.
 type Options struct {
-	Clock        clock.Clock
-	Model        llm.Client         // nil: OpenRouter with the key in secrets.env
-	Email        *email.Config      // nil: the alias in secrets.env
-	OverpassURL  string             // "": the public Overpass instance
-	NominatimURL string             // "": the public Nominatim instance
-	SiteClient   *http.Client       // nil: sitecheck.NewSafeClient
-	Resolver     mailcheck.Resolver // nil: net.DefaultResolver
-	Notify       []notify.Option
+	Clock              clock.Clock
+	Model              llm.Client         // nil: OpenRouter with the key in secrets.env
+	Email              *email.Config      // nil: the alias in secrets.env
+	OverpassURL        string             // "": the public Overpass instance
+	NominatimURL       string             // "": the public Nominatim instance
+	OvertureCatalogURL string             // "": overture.CatalogURL
+	SiteClient         *http.Client       // nil: sitecheck.NewSafeClient
+	Resolver           mailcheck.Resolver // nil: net.DefaultResolver
+	Notify             []notify.Option
 }
 
 func (o Options) osmOptions() []osm.Option {

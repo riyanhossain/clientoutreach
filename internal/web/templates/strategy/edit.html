@@ -27,11 +27,12 @@
       <div class="field" style="min-width:0"><label for="who">Who to reach</label><textarea class="area" id="who" name="who" rows="3">{{.Who}}</textarea>{{template "err" index .Errors "who"}}</div>
     </div></section>
 
-  <section class="set"><div><h2>Where to find them</h2><p class="desc">Give at least one source: open map places with categories, web search phrases, or specific listing pages to read. Places must be in countries where cold email is switched on.</p></div>
+  <section class="set"><div><h2>Where to find them</h2><p class="desc">Give at least one source: open map places with map or Overture categories, web search phrases, or specific listing pages to read. Places must be in countries where cold email is switched on.</p></div>
     <div class="panel">
       {{template "err" index .Errors "where"}}
       <div class="field" style="min-width:0"><label for="places">Places (one town or city per line, with country)</label><textarea class="area" id="places" name="places" rows="3"{{if index .Errors "places"}} style="border-color:var(--negative)"{{end}}>{{.Places}}</textarea>{{template "err" index .Errors "places"}}</div>
       <div class="field" style="min-width:0"><label for="categories">Map categories (one per line, such as healthcare=dentist)</label><textarea class="area mono" id="categories" name="categories" rows="3" spellcheck="false"{{if index .Errors "categories"}} style="border-color:var(--negative)"{{end}}>{{.Categories}}</textarea>{{template "err" index .Errors "categories"}}</div>
+      <div class="field" style="min-width:0"><label for="overture_categories">Overture categories (one per line, such as dental_clinic)</label><textarea class="area mono" id="overture_categories" name="overture_categories" rows="3" spellcheck="false"{{if index .Errors "overture_categories"}} style="border-color:var(--negative)"{{end}}>{{.OvertureCategories}}</textarea>{{template "err" index .Errors "overture_categories"}}</div>
       {{- if .WebSearch}}
       <div class="field" style="min-width:0"><label for="phrases">Search phrases (up to 10, one per line)</label><textarea class="area" id="phrases" name="phrases" rows="3"{{if index .Errors "phrases"}} style="border-color:var(--negative)"{{end}}>{{.Phrases}}</textarea>
         {{- with index .Errors "phrases"}}{{template "err" .}}{{else}}<p class="small muted">{{.PhraseCount}} of 10 phrases used. Only offered when web search is set up.</p>{{end}}</div>

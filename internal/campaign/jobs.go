@@ -30,6 +30,15 @@ type fetchPayload struct {
 	Fit        string   `json:"fit"`
 }
 
+// overturePayload is the source.overture.fetch payload.
+type overturePayload struct {
+	CampaignID int64      `json:"campaign_id"`
+	BBox       [4]float64 `json:"bbox"`
+	Categories []string   `json:"categories"`
+	Evidence   string     `json:"evidence"`
+	Fit        string     `json:"fit"`
+}
+
 // readPayload is the source.web.read payload.
 type readPayload struct {
 	CampaignID int64  `json:"campaign_id"`
@@ -40,9 +49,11 @@ type readPayload struct {
 
 // HandleSource is the campaign.source job handler. For each active osm or web
 // campaign it reads its SourceConfig and enqueues one source.osm.fetch per
-// area and one source.web.read (as listing) per page; each carries a dedupe
-// key per campaign and item. Phrases queue nothing (no web search in R4).
-// This handler is the only code that queues a listing read.
+// area when it has map categories, one source.overture.fetch per area with a
+// box when it has Overture categories, and one source.web.read (as listing)
+// per page; each carries a dedupe key per campaign and item. Phrases queue
+// nothing (no web search in R4). This handler is the only code that queues a
+// listing read.
 func (s *Service) HandleSource(ctx context.Context, _ json.RawMessage) error {
 	campaigns, err := s.listCampaigns(ctx, "active", 0)
 	if err != nil {
@@ -56,7 +67,14 @@ func (s *Service) HandleSource(ctx context.Context, _ json.RawMessage) error {
 		if err := json.Unmarshal(c.SourceConfig, &cfg); err != nil {
 			return fmt.Errorf("decoding source config of campaign %d: %w", c.ID, err)
 		}
-		for _, a := range cfg.Areas {
+		if err := s.queueOverture(ctx, c.ID, cfg); err != nil {
+			return err
+		}
+		osmAreas := cfg.Areas
+		if len(cfg.Categories) == 0 {
+			osmAreas = nil // an Overture-only campaign has nothing to ask Overpass for
+		}
+		for _, a := range osmAreas {
 			p := fetchPayload{
 				CampaignID: c.ID,
 				Country:    a.Country,
@@ -80,6 +98,26 @@ func (s *Service) HandleSource(ctx context.Context, _ json.RawMessage) error {
 			if err != nil {
 				return err
 			}
+		}
+	}
+	return nil
+}
+
+// queueOverture enqueues one source.overture.fetch per area of cfg with a
+// box, when cfg has Overture categories.
+func (s *Service) queueOverture(ctx context.Context, campaignID int64, cfg SourceConfig) error {
+	if len(cfg.OvertureCategories) == 0 {
+		return nil
+	}
+	for i, a := range cfg.Areas {
+		if a.BBox == ([4]float64{}) {
+			continue
+		}
+		p := overturePayload{CampaignID: campaignID, BBox: a.BBox, Categories: cfg.OvertureCategories,
+			Evidence: cfg.Evidence, Fit: cfg.Fit}
+		_, err := s.jobs.Enqueue(ctx, "source.overture.fetch", p, jobs.DedupeKey(fmt.Sprintf("overture:%d:%d", campaignID, i)))
+		if err != nil {
+			return err
 		}
 	}
 	return nil

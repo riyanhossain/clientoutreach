@@ -30,7 +30,9 @@ func TestResolveAreaReturnsIDAndNotFound(t *testing.T) {
 	}
 	// The first result is the city's node, which is not an area; the
 	// boundary relation 113314 is.
-	if want := austin; got != want {
+	want := austin
+	want.BBox = [4]float64{-98.0372399, 30.0985133, -97.5605288, 30.5166255}
+	if got != want {
 		t.Errorf("ResolveArea = %+v, want %+v", got, want)
 	}
 
@@ -55,5 +57,18 @@ func TestResolveAreaRefusesASecondRequestWithinOneSecond(t *testing.T) {
 	}
 	if calls != 1 {
 		t.Errorf("Nominatim received %d requests, want 1", calls)
+	}
+}
+
+func TestResolveAreaKeepsBoundingBox(t *testing.T) {
+	f := newFixture(t, respond(readFixture(t, "nominatim.json")))
+
+	got, err := f.src.ResolveArea(t.Context(), "Austin, Texas", "US")
+	if err != nil {
+		t.Fatalf("ResolveArea: %v", err)
+	}
+	// Nominatim gives the boundary's box as [south, north, west, east] strings.
+	if want := [4]float64{-98.0372399, 30.0985133, -97.5605288, 30.5166255}; got.BBox != want {
+		t.Errorf("BBox = %v, want west, south, east, north %v", got.BBox, want)
 	}
 }

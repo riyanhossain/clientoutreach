@@ -110,3 +110,37 @@ func TestValidateWantsOneSection(t *testing.T) {
 		}
 	}
 }
+
+func TestUnknownOvertureCategoryIsAProblem(t *testing.T) {
+	e := newEnv(t, nil)
+	s := emailSection()
+	s.Where.Categories = nil
+	s.Where.OvertureCategories = []string{"dental_clinic", "space_dentist"}
+
+	problems, err := e.svc.Validate(t.Context(), []strategy.Section{s})
+
+	if err != nil || len(problems) != 1 || !strings.Contains(problems[0], `"space_dentist"`) ||
+		!strings.Contains(problems[0], "Overture") {
+		t.Errorf("Validate = %q, %v; want one problem naming the unknown Overture category", problems, err)
+	}
+}
+
+func TestOvertureCategoriesNeedPlaces(t *testing.T) {
+	e := newEnv(t, nil)
+	valid := emailSection()
+	valid.Where.Categories = nil
+	valid.Where.OvertureCategories = []string{"dental_clinic"}
+	noPlaces := valid
+	noPlaces.Where = strategy.Where{OvertureCategories: []string{"dental_clinic"},
+		Pages: []string{"https://directory.example.com/dentists"}}
+
+	problems, err := e.svc.Validate(t.Context(), []strategy.Section{valid})
+	if err != nil || len(problems) != 0 {
+		t.Errorf("Validate(places with Overture categories) = %q, %v; want no problems", problems, err)
+	}
+	problems, err = e.svc.Validate(t.Context(), []strategy.Section{noPlaces})
+	if err != nil || len(problems) != 1 || !strings.Contains(problems[0], "Overture categories need places") {
+		t.Errorf("Validate(Overture categories without places) = %q, %v; want one problem saying they need places",
+			problems, err)
+	}
+}

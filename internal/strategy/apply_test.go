@@ -103,3 +103,55 @@ func TestApplyReturnsOtherPlaceSearchErrors(t *testing.T) {
 		t.Errorf("%d campaigns, want none", n)
 	}
 }
+
+func TestApplyCopiesOvertureCategories(t *testing.T) {
+	e := newEnv(t, nil)
+	e.areas.box = [4]float64{-98.04, 30.10, -97.56, 30.52}
+	section := emailSection()
+	section.Where.Categories = nil
+	section.Where.OvertureCategories = []string{"dental_clinic"}
+	v := e.edit(t, 0, section)
+
+	e.approve(t, v.ID)
+
+	c, _, _ := e.onlyCampaign(t)
+	var cfg campaign.SourceConfig
+	if err := json.Unmarshal(c.SourceConfig, &cfg); err != nil {
+		t.Fatalf("decoding source config: %v", err)
+	}
+	if c.Source != "osm" || !slices.Equal(cfg.OvertureCategories, []string{"dental_clinic"}) || len(cfg.Categories) != 0 {
+		t.Errorf("campaign source %s, config %+v; want osm with the Overture categories and no map categories", c.Source, cfg)
+	}
+	if len(cfg.Areas) != 1 || cfg.Areas[0].BBox != e.areas.box {
+		t.Errorf("areas = %+v, want Austin with its box", cfg.Areas)
+	}
+}
+
+func TestApplyResolvesPlacesWithoutABox(t *testing.T) {
+	e := newEnv(t, nil)
+	e.areas.box = [4]float64{-98.04, 30.10, -97.56, 30.52}
+	dallasBox := [4]float64{-97.0, 32.6, -96.5, 33.0}
+	section := emailSection()
+	// Austin was resolved before places had boxes; Dallas already has one.
+	section.Where.Places = []osm.Area{{Country: "US", Name: "Austin", OSMAreaID: austinAreaID},
+		{Country: "US", Name: "Dallas", OSMAreaID: dallasAreaID, BBox: dallasBox}}
+	v := e.edit(t, 0, section)
+
+	e.approve(t, v.ID)
+
+	if !slices.Equal(e.areas.asked, []string{"Austin"}) {
+		t.Errorf("place search asked for %v, want only Austin, which has no box", e.areas.asked)
+	}
+	places := e.get(t, v.ID).Sections[0].Where.Places
+	if places[0].BBox != e.areas.box || places[1].BBox != dallasBox {
+		t.Errorf("places = %+v, want Austin's new box written back and Dallas's kept", places)
+	}
+	c, _, _ := e.onlyCampaign(t)
+	var cfg campaign.SourceConfig
+	if err := json.Unmarshal(c.SourceConfig, &cfg); err != nil {
+		t.Fatalf("decoding source config: %v", err)
+	}
+	if len(cfg.Areas) != 2 || cfg.Areas[0].BBox != e.areas.box || cfg.Areas[1].BBox != dallasBox {
+		t.Errorf("areas = %+v, want both places with their boxes", cfg.Areas)
+	}
+}

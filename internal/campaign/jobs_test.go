@@ -234,3 +234,80 @@ func TestEnrollSkipsLeadWithoutCountry(t *testing.T) {
 		t.Fatalf("enrolled = %v, want only [usagency] (empty-country lead must never be enrolled)", got)
 	}
 }
+
+// overtureFetch is the source.overture.fetch payload the tests check.
+type overtureFetch struct {
+	CampaignID int64      `json:"campaign_id"`
+	BBox       [4]float64 `json:"bbox"`
+	Categories []string   `json:"categories"`
+	Evidence   string     `json:"evidence"`
+	Fit        string     `json:"fit"`
+}
+
+func TestSourceQueuesOneOvertureFetchPerArea(t *testing.T) {
+	e := newEnv(t)
+	// Halifax has no box, so it can't be read from Overture.
+	config := json.RawMessage(`{"areas":[
+		{"country":"US","name":"Austin, Texas","osm_area_id":3600113314,"bbox":[-98.04,30.1,-97.56,30.52]},
+		{"country":"CA","name":"Halifax","osm_area_id":3600000001},
+		{"country":"US","name":"Dallas","osm_area_id":3600000002,"bbox":[-97,32.6,-96.5,33]}],
+		"overture_categories":["dental_clinic"],"evidence":"quotes","fit":"small clinics"}`)
+	withOverture := validCampaign("Clinics")
+	withOverture.Source, withOverture.SourceConfig = "osm", config
+	c := e.campaign(t, withOverture)
+	// A config stored before Overture categories existed.
+	old := validCampaign("Dentists")
+	old.Source = "osm"
+	old.SourceConfig = json.RawMessage(`{"areas":[{"country":"US","name":"Austin, Texas","osm_area_id":3600113314,
+		"bbox":[-98.04,30.1,-97.56,30.52]}],"categories":["amenity=dentist"]}`)
+	e.campaign(t, old)
+	paused := validCampaign("Paused")
+	paused.Source, paused.SourceConfig, paused.Status = "osm", config, "paused"
+	e.campaign(t, paused)
+
+	for range 2 {
+		if err := e.svc.HandleSource(t.Context(), json.RawMessage("null")); err != nil {
+			t.Fatalf("campaign.source: %v", err)
+		}
+	}
+
+	rows, err := e.db.QueryContext(t.Context(),
+		`SELECT dedupe_key, payload_json FROM jobs WHERE kind = 'source.overture.fetch' ORDER BY id`)
+	if err != nil {
+		t.Fatalf("listing jobs: %v", err)
+	}
+	defer rows.Close()
+	var keys []string
+	var boxes [][4]float64
+	for rows.Next() {
+		var key, body string
+		if err := rows.Scan(&key, &body); err != nil {
+			t.Fatalf("scanning job: %v", err)
+		}
+		var p overtureFetch
+		if err := json.Unmarshal([]byte(body), &p); err != nil {
+			t.Fatalf("decoding payload %s: %v", body, err)
+		}
+		if p.CampaignID != c.ID || !sameStrings(p.Categories, []string{"dental_clinic"}) ||
+			p.Evidence != "quotes" || p.Fit != "small clinics" {
+			t.Errorf("payload = %s, want the campaign's Overture categories, evidence and fit", body)
+		}
+		keys = append(keys, key)
+		boxes = append(boxes, p.BBox)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatalf("listing jobs: %v", err)
+	}
+	want := []string{fmt.Sprintf("overture:%d:0", c.ID), fmt.Sprintf("overture:%d:2", c.ID)}
+	if !sameStrings(keys, want) {
+		t.Fatalf("source.overture.fetch dedupe keys = %v, want %v", keys, want)
+	}
+	if boxes[0] != [4]float64{-98.04, 30.1, -97.56, 30.52} || boxes[1] != [4]float64{-97, 32.6, -96.5, 33} {
+		t.Errorf("boxes = %v, want Austin's then Dallas's", boxes)
+	}
+	var osmFetches int
+	if err := e.db.QueryRowContext(t.Context(), `SELECT COUNT(*) FROM jobs WHERE kind = 'source.osm.fetch'`).
+		Scan(&osmFetches); err != nil || osmFetches != 1 {
+		t.Errorf("source.osm.fetch jobs = %d, %v; want 1, only for the campaign with map categories", osmFetches, err)
+	}
+}

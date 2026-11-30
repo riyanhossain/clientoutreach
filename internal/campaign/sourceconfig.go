@@ -16,12 +16,13 @@ const (
 // SourceConfig is an osm or web campaign's source_config_json: where its
 // leads come from and what is gathered about them.
 type SourceConfig struct {
-	Areas      []osm.Area `json:"areas"`
-	Categories []string   `json:"categories"`
-	Phrases    []string   `json:"phrases"`
-	Pages      []string   `json:"pages"`
-	Evidence   string     `json:"evidence"` // EvidenceSiteCheck or EvidenceQuotes
-	Fit        string     `json:"fit"`      // what makes a lead a fit, from the strategy
+	Areas              []osm.Area `json:"areas"`
+	Categories         []string   `json:"categories"`
+	OvertureCategories []string   `json:"overture_categories"` // read from Overture in each area with a box
+	Phrases            []string   `json:"phrases"`
+	Pages              []string   `json:"pages"`
+	Evidence           string     `json:"evidence"` // EvidenceSiteCheck or EvidenceQuotes
+	Fit                string     `json:"fit"`      // what makes a lead a fit, from the strategy
 }
 
 // UnmarshalJSON decodes a config, reading one without "evidence" as
