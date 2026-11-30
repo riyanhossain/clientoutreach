@@ -33,7 +33,9 @@ An outreach product anyone can run for their own work: a designer, a marketer, a
 ## Commands
 
 ```bash
-make verify          # everything CI runs: gofmt check, go vet, go test -race ./..., go build ./...  (definition of done)
+make verify          # everything CI runs: gofmt check, go vet, go test -race ./..., go build ./...  (CI runs it on Linux for every PR; don't run it locally)
+gofmt -l . && go vet ./... && go build ./...   # local: quick checks across the module
+go test -race ./internal/<pkg>/...              # local: only the packages you changed, and their direct importers
 make build           # builds bin/outreach
 make run             # go run ./cmd/outreach serve, with OUTREACH_DATA_DIR=./.data
 go test ./internal/<pkg>/...        # one package
@@ -44,7 +46,7 @@ go get <module>@<version>           # add a dependency; never hand-edit go.mod o
 
 1. Branch `co-0xx/<short-slug>` from up-to-date `main` (under Orca, the worktree is already on it).
 2. Commit with Conventional Commits plus the task ID: `feat(jobs): retry with backoff (CO-005)`.
-3. Before opening the PR, run `make verify` and the task's own Acceptance commands.
+3. Before opening the PR, run the local checks above for the packages you changed, plus the task's own Acceptance commands. **Don't run the full `make verify` or the whole e2e suite locally:** it loads the owner's machine, and CI runs exactly that on Linux for every PR (the Acceptance line "`make verify` is green" means CI's `verify` check). If CI fails, fix it on the branch and push again.
 4. PR title `[CO-0xx] <task title>`. Fill in [the PR template](.github/pull_request_template.md): `Closes #<issue>`, the Acceptance checklist **with evidence**, and any decisions made through `ask`.
 5. On a `go.sum` conflict, take `main`'s version and run `go mod tidy`. On a conflict in a shared registry file, keep both sides.
 
