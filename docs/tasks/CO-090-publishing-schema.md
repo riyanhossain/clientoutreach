@@ -10,7 +10,7 @@ difficulty: D4
 profile: claude-xhigh
 reviewers: []
 depends_on: [CO-089]
-owns: [internal/store/migrations/*_social_publishing.sql, internal/store/publishing_test.go]
+owns: [internal/store/migrations/*_social_publishing.sql, internal/store/publishing_test.go, internal/store/schema_test.go]
 ---
 
 ## Context
