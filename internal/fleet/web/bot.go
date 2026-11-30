@@ -67,11 +67,15 @@ func botFinding(r botRow) finding {
 	if !r.Figures {
 		return f
 	}
-	f.Rest = fmt.Sprintf("%d leads are ready and %d emails can go tomorrow", r.F.Ready, r.F.CapTomorrow)
-	if r.Short {
-		f.Rest += ", so it will run short."
+	if r.State == "Planning" {
+		f.Rest = "No approved strategy yet; nothing runs until you approve one."
 	} else {
-		f.Rest += "."
+		f.Rest = fmt.Sprintf("%d leads are ready and %d emails can go tomorrow", r.F.Ready, r.F.CapTomorrow)
+		if r.Short {
+			f.Rest += ", so it will run short."
+		} else {
+			f.Rest += "."
+		}
 	}
 	if r.Stale {
 		f.Rest += " Last heard " + r.LastHeard + "."
@@ -89,8 +93,12 @@ func botStrip(r botRow) []kpi {
 	if r.Res != nil {
 		usage.Value, usage.Small = cpu(r.Res.CPUMilli), mb(r.Res.MemBytes)
 	}
+	needsNote := plural(n.Approvals, "sequence", "sequences") + " to approve"
+	if n.Approvals == 0 && r.Sum.Strategy.Waiting > 0 {
+		needsNote = "strategy to approve"
+	}
 	return []kpi{
-		{Lead: true, Label: "Needs you", Value: fmt.Sprint(r.Needs), Note: plural(n.Approvals, "sequence", "sequences") + " to approve"},
+		{Lead: true, Label: "Needs you", Value: fmt.Sprint(r.Needs), Note: needsNote},
 		{Label: "Emails sent today", Value: fmt.Sprint(r.F.Sent), Small: fmt.Sprintf("of %d", r.F.Cap), Note: "from its email channel"},
 		{Money: true, Label: "Cost today", Value: r.F.Cost, Small: "of " + r.F.Budget,
 			Note: r.F.TokensIn + " tokens in, " + r.F.TokensOut + " out"},

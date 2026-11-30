@@ -20,8 +20,8 @@ type needsView struct {
 }
 
 // needsOf lists every bot's waiting items, most urgent first: a bot that
-// stopped, replies, sends to check, paused mailboxes, sequences to approve,
-// spot checks, then alerts.
+// stopped, strategies and replies, sends to check, paused mailboxes,
+// sequences to approve, spot checks, then alerts.
 func needsOf(rows []botRow) []needItem {
 	var items []needItem
 	for _, r := range rows {
@@ -32,6 +32,17 @@ func needsOf(rows []botRow) []needItem {
 		}
 		if !r.Figures {
 			continue
+		}
+		if w := r.Sum.Strategy.Waiting; w > 0 {
+			note := plural(w, "proposal is", "proposals are") + " waiting; nothing runs until you approve one"
+			if w == 1 {
+				note = "1 proposal is waiting; nothing runs until you approve it"
+			}
+			if r.Sum.Strategy.Approved {
+				note = plural(w, "proposal is", "proposals are") + " waiting for your decision"
+			}
+			items = append(items, needItem{What: "Strategy to approve", Bot: r.Name,
+				Note: note, Action: "Review", Href: r.Strategy, rank: 1})
 		}
 		n := r.Sum.NeedsYou
 		if n.Replies > 0 {

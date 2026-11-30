@@ -29,7 +29,7 @@ const (
 )
 
 func stepTitles() []string {
-	return []string{"The rules every bot follows", "Describe the job", "Connect a model", "Connect a way to send", "What happens next"}
+	return []string{"The rules every bot follows", "Describe the job", "Connect a model", "Connect a way to send", "Read the proposed strategy"}
 }
 
 func rules() []string {
@@ -237,7 +237,7 @@ func (s *server) connectModel(w http.ResponseWriter, r *http.Request) {
 	v.Model = modelStep{Provider: get("provider"), BaseURL: get("base_url"), Sort: get("model_sort"), Write: get("model_write")}
 	c := fleetapp.ModelConnection{BaseURL: openRouterURL, Key: get("key"), Test: get("test") != "",
 		Models: map[string]string{"score": v.Model.Sort, "classify": v.Model.Sort, "extract": v.Model.Sort,
-			"draft": v.Model.Write, "reply": v.Model.Write, "review": v.Model.Write}}
+			"draft": v.Model.Write, "reply": v.Model.Write, "review": v.Model.Write, "plan": v.Model.Write}}
 	if v.Model.Provider != "openrouter" {
 		c.BaseURL = v.Model.BaseURL
 	}
@@ -257,7 +257,7 @@ func checkModelStep(m modelStep, key string) string {
 	case m.Provider != "openrouter" && !webAddress(m.BaseURL):
 		return "Enter the provider's address, starting with https:// or http://."
 	case m.Sort == "" || m.Write == "":
-		return "Name a model for sorting and scoring, and one for writing."
+		return "Name a model for sorting and scoring, and one for planning and writing."
 	}
 	return ""
 }

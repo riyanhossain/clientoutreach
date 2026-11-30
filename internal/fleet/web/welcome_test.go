@@ -88,7 +88,7 @@ func TestWelcomeModelStepPassesTheConnectionAndMovesOn(t *testing.T) {
 	}
 	c := h.app.models[0]
 	want := map[string]string{"score": "example/small", "classify": "example/small", "extract": "example/small",
-		"draft": "example/large", "reply": "example/large", "review": "example/large"}
+		"draft": "example/large", "reply": "example/large", "review": "example/large", "plan": "example/large"}
 	if c.BaseURL != "https://openrouter.ai/api/v1" || c.Key != typedKey || c.Test || len(c.Models) != len(want) {
 		t.Errorf("ConnectModel got %+v", c)
 	}
@@ -243,5 +243,50 @@ func TestWelcomeForUnknownBotIsNotFound(t *testing.T) {
 
 	if resp.StatusCode != http.StatusNotFound {
 		t.Errorf("status = %d, want 404", resp.StatusCode)
+	}
+}
+
+func TestFirstRunSetsPlanModel(t *testing.T) {
+	h := newHarness(t, live(1, "Clients for the studio", nil))
+	h.app.answer = fleetapp.ConnectResult{OK: true, Detail: "Both models answered."}
+
+	step3 := h.get(t, "/welcome?slot=1&step=3")
+	if !strings.Contains(step3, "For planning and writing") {
+		t.Errorf("step 3 does not label the writing field for planning and writing:\n%s", step3)
+	}
+
+	resp := h.post(t, "/welcome/3", modelForm(), h.srv.URL)
+	if resp.StatusCode != http.StatusSeeOther {
+		t.Fatalf("status = %d, want 303", resp.StatusCode)
+	}
+	if len(h.app.models) != 1 {
+		t.Fatalf("ConnectModel calls = %d, want 1", len(h.app.models))
+	}
+	got := h.app.models[0].Models
+	for _, task := range []string{"plan", "draft", "reply", "review"} {
+		if got[task] != "example/large" {
+			t.Errorf("model for %s = %q, want example/large", task, got[task])
+		}
+	}
+}
+
+func TestFirstRunEndsOnStrategy(t *testing.T) {
+	h := newHarness(t, live(2, "Clients for the studio", func(s *fleetclient.Summary) {
+		s.Setup.Model, s.Setup.Sender = true, true
+	}))
+
+	page := h.get(t, "/welcome?slot=2&step=5")
+
+	for _, want := range []string{
+		"Read the proposed strategy",
+		"Open its strategy",
+		`href="http://127.0.0.1:7802/strategy"`,
+	} {
+		if !strings.Contains(page, want) {
+			t.Errorf("step 5 lacks %q:\n%s", want, page)
+		}
+	}
+	if strings.Contains(page, `href="http://127.0.0.1:7802/"`) || strings.Contains(page, "Open its dashboard") {
+		t.Errorf("step 5 still links to the dashboard instead of Strategy:\n%s", page)
 	}
 }
