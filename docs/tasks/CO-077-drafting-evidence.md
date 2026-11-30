@@ -10,7 +10,7 @@ difficulty: D4
 profile: claude-xhigh
 reviewers: []
 depends_on: [CO-070, CO-071]
-owns: [internal/drafting/**]
+owns: [internal/drafting/**, internal/e2e/fakes_test.go]
 ---
 
 ## Context
