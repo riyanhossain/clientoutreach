@@ -10,7 +10,7 @@ difficulty: D2
 profile: agy-carbon-high
 reviewers: []
 depends_on: [CO-091, CO-095]
-owns: [internal/summary/**, internal/fleet/web/needs*.go, internal/fleet/web/rows.go, internal/fleet/web/fleetrow_test.go, internal/fleet/web/templates/fleet.html, internal/fleet/web/templates/needs.html, internal/fleet/web/templates/bot.html]
+owns: [internal/summary/**, internal/fleet/web/needs*.go, internal/fleet/web/rows.go, internal/fleet/web/fleetrow_test.go, internal/fleet/web/templates/fleet.html, internal/fleet/web/templates/needs.html, internal/fleet/web/templates/bot.html, internal/fleet/web/fleet.go, internal/fleet/web/bot.go, internal/e2e/fleet_screens_test.go, internal/e2e/fleet_test.go]
 ---
 
 ## Context
