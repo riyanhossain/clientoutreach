@@ -167,7 +167,7 @@ func TestBotsWaitWhileTheViewIsOpen(t *testing.T) {
 
 func TestClosingTheViewReleasesTheEnvironment(t *testing.T) {
 	for name, closeView := range map[string]func(io.ReadWriteCloser){
-		"the owner closes it":   func(c io.ReadWriteCloser) { c.Close() },
+		"the owner closes it": func(c io.ReadWriteCloser) { c.Close() },
 		// The owner's browser closes its side once the browser has closed.
 		"the browser closes it": func(c io.ReadWriteCloser) {
 			io.WriteString(c, "close\n")
