@@ -51,7 +51,7 @@ func TestCDPPageAgainstChromium(t *testing.T) {
 	base := "http://" + pageHost + ":" + port
 
 	ctx := context.Background()
-	d := &cdpDialer{hc: http.DefaultClient, addr: func(int) string { return cdpTestAddr }}
+	d := newCDPDialer(http.DefaultClient, func(int) string { return cdpTestAddr })
 	p, closeTab, err := d.Open(ctx, 1, []string{pageHost})
 	if err != nil {
 		t.Fatalf("Open: %v", err)

@@ -56,7 +56,7 @@ func newFakeChrome(t *testing.T, redirects map[string]string) (*fakeChrome, Dial
 		mux.ServeHTTP(w, r)
 	}))
 	t.Cleanup(srv.Close)
-	return f, &cdpDialer{hc: srv.Client(), addr: func(int) string { return srv.Listener.Addr().String() }}
+	return f, newCDPDialer(srv.Client(), func(int) string { return srv.Listener.Addr().String() })
 }
 
 func (f *fakeChrome) serve(ws *websocket.Conn) {
@@ -197,5 +197,24 @@ func TestEveryOpenIsAFreshTabAndIsClosed(t *testing.T) {
 		if h != cdpHost {
 			t.Errorf("a request named Host %q, want %q", h, cdpHost)
 		}
+	}
+}
+
+func TestOpenFollowsNoRedirectFromTheBrowser(t *testing.T) {
+	var followed bool
+	elsewhere := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { followed = true }))
+	defer elsewhere.Close()
+	endpoint := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, elsewhere.URL+"/internal", http.StatusTemporaryRedirect)
+	}))
+	defer endpoint.Close()
+
+	d := NewDialer(endpoint.Client()).(*cdpDialer)
+	d.addr = func(int) string { return endpoint.Listener.Addr().String() }
+	if _, _, err := d.Open(context.Background(), 1, []string{"www.example.com"}); err == nil {
+		t.Fatal("Open succeeded on a redirect")
+	}
+	if followed {
+		t.Error("the dialer followed the browser's redirect")
 	}
 }

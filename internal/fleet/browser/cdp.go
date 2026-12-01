@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"net/url"
@@ -19,13 +20,24 @@ const (
 	// cdpHost is the Host every request names: Chromium's automation
 	// endpoint serves only an IP address or localhost (deploy/browser).
 	cdpHost = "127.0.0.1:9222"
+	// maxAnswerBytes bounds an HTTP answer from the endpoint; a tab's is
+	// well under a kilobyte.
+	maxAnswerBytes = 64 << 10
 )
 
 // NewDialer returns the Dialer that drives browser-<env> on port 9222 over
 // browser-<env>-net with the Chrome DevTools Protocol. hc makes the
 // endpoint's HTTP calls.
 func NewDialer(hc *http.Client) Dialer {
-	return &cdpDialer{hc: hc, addr: func(env int) string { return fmt.Sprintf("browser-%d:9222", env) }}
+	return newCDPDialer(hc, func(env int) string { return fmt.Sprintf("browser-%d:9222", env) })
+}
+
+// newCDPDialer never follows a redirect: a browser container loads any page,
+// so its answers must not send the fleet anywhere else.
+func newCDPDialer(hc *http.Client, addr func(env int) string) *cdpDialer {
+	c := *hc
+	c.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	return &cdpDialer{hc: &c, addr: addr}
 }
 
 type cdpDialer struct {
@@ -93,7 +105,7 @@ func (d *cdpDialer) endpoint(ctx context.Context, method, addr, path string, out
 	if out == nil {
 		return nil
 	}
-	return json.NewDecoder(resp.Body).Decode(out)
+	return json.NewDecoder(io.LimitReader(resp.Body, maxAnswerBytes)).Decode(out)
 }
 
 // dial opens the protocol's websocket to the tab id at addr.
