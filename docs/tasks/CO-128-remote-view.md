@@ -10,7 +10,7 @@ difficulty: D4
 profile: claude-xhigh
 reviewers: []
 depends_on: [CO-113, CO-115, CO-121, CO-125]
-owns: [internal/fleet/web/view*.go, internal/fleet/web/server.go, internal/fleet/web/templates/view.html, internal/web/origin.go, internal/web/origin_test.go]
+owns: [internal/fleet/web/view*.go, internal/fleet/web/server.go, internal/fleet/web/templates/view.html, internal/web/origin.go, internal/web/origin_test.go, internal/fleet/app/environments.go, internal/fleet/app/view_test.go]
 ---
 
 ## Context
