@@ -95,13 +95,6 @@ func (s *Server) qualityPage(w http.ResponseWriter, r *http.Request) {
 	s.render(w, r, "quality/quality", v)
 }
 
-func (s *Server) resultsService() *results.Service {
-	if s.d.Results != nil {
-		return s.d.Results
-	}
-	return results.New(s.d.DB, s.d.Settings, s.d.Clock)
-}
-
 func (s *Server) buildQualityView(ctx context.Context, days int) (qualityView, error) {
 	now, err := s.now(ctx)
 	if err != nil {
