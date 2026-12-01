@@ -41,6 +41,7 @@ type App interface {
 	PauseAll(ctx context.Context) error
 	ResumeAll(ctx context.Context) error
 	IsBotAddr(ip netip.Addr) bool
+	IsBrowserAddr(ip netip.Addr) bool
 	ConnectModel(ctx context.Context, slot int, c fleetapp.ModelConnection) (fleetapp.ConnectResult, error)
 	ConnectMailbox(ctx context.Context, slot int, c fleetapp.MailboxConnection) (fleetapp.ConnectResult, error)
 	Publisher() *publish.Service
@@ -90,15 +91,20 @@ func New(app App, c clock.Clock, keys Keys, rt http.RoundTripper) http.Handler {
 	return refuseBots(app, hostPerPort(signInReturn(s.ownerHandoff(keys.Fleet, gated))))
 }
 
-// refuseBots answers 403 to a request from a bot container's address, on
-// every port. The fleet shares a network with every bot, which can forge the
-// Host and Origin headers web.Gate reads (architecture-fleet §3). A source
-// that cannot be read is refused too.
+// refuseBots answers 403 to a request from a bot or browser container's
+// address, on every port. The fleet shares a network with every bot and
+// browser, which can forge the Host and Origin headers web.Gate reads
+// (architecture-fleet §3, §16.2). A source that cannot be read is refused too.
 func refuseBots(app App, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		src, err := netip.ParseAddrPort(r.RemoteAddr)
-		if err != nil || app.IsBotAddr(src.Addr().Unmap()) {
-			http.Error(w, "Forbidden: bots cannot use the fleet's main screen.", http.StatusForbidden)
+		if err != nil {
+			http.Error(w, "Forbidden: containers cannot use the fleet's screens.", http.StatusForbidden)
+			return
+		}
+		ip := src.Addr().Unmap()
+		if app.IsBotAddr(ip) || app.IsBrowserAddr(ip) {
+			http.Error(w, "Forbidden: containers cannot use the fleet's screens.", http.StatusForbidden)
 			return
 		}
 		next.ServeHTTP(w, r)

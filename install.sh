@@ -57,12 +57,12 @@ if [ $# -gt 0 ]; then
 fi
 
 # The settings: the machine's time zone; each bot's own private token, which
-# proves a call between the fleet and that bot comes from one of them; and
-# the owner keys. The fleet's owner key reaches the owner's browser once,
-# through the link printed below; each bot's stays with the fleet and that
-# bot. Each is created once; a later run keeps them and adds only what is
-# missing. The one token an older install shared between all bots stays,
-# unused.
+# proves a call between the fleet and that bot comes from one of them; the
+# owner keys; and each browser environment's view key. The fleet's owner key
+# reaches the owner's browser once, through the link printed below; each bot's
+# and browser's stays with the fleet and that container. Each is created once;
+# a later run keeps them and adds only what is missing. The one token an older
+# install shared between all bots stays, unused.
 if [ ! -e .env ]; then
 	zone=$(readlink /etc/localtime 2>/dev/null | sed -n 's|.*/zoneinfo/||p')
 	if [ -z "$zone" ] && [ -r /etc/timezone ]; then
@@ -90,6 +90,12 @@ for secret in POSTIZ_JWT_SECRET POSTIZ_DB_PASSWORD TEMPORAL_DB_PASSWORD; do
 	if ! grep -q "^${secret}=" .env; then
 		value=$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')
 		printf '%s=%s\n' "$secret" "$value" >>.env
+	fi
+done
+for n in 1 2 3 4 5; do
+	if ! grep -q "^OUTREACH_BROWSER_${n}_KEY=" .env; then
+		key=$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')
+		printf 'OUTREACH_BROWSER_%s_KEY=%s\n' "$n" "$key" >>.env
 	fi
 done
 

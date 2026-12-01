@@ -9,6 +9,7 @@ import (
 	"maps"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -35,13 +36,23 @@ func (m *memLimit) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
+type buildConfig struct {
+	Context    string `json:"context"`
+	Dockerfile string `json:"dockerfile"`
+}
+
 type service struct {
 	ContainerName string            `json:"container_name"`
 	Image         string            `json:"image"`
+	Build         *buildConfig      `json:"build"`
 	Restart       string            `json:"restart"`
+	ReadOnly      bool              `json:"read_only"`
 	MemLimit      memLimit          `json:"mem_limit"`
 	Privileged    bool              `json:"privileged"`
 	CapAdd        []string          `json:"cap_add"`
+	CapDrop       []string          `json:"cap_drop"`
+	SecurityOpt   []string          `json:"security_opt"`
+	Tmpfs         []string          `json:"tmpfs"`
 	Labels        map[string]string `json:"labels"`
 	Ports         []port            `json:"ports"`
 	Volumes       []volume          `json:"volumes"`
@@ -65,9 +76,10 @@ type volume struct {
 }
 
 // problems lists every way cfg breaks invariants 11 to 13: a port published
-// beyond loopback, a bot publishing a port of its own, a privileged service,
-// a bot without its own /data volume, or a bot sharing a network with another
-// bot or with docker-proxy.
+// beyond loopback, a bot or browser publishing a port of its own, a
+// privileged service, a bot or browser without its own /data volume, a bot
+// sharing a network with another bot, a browser or docker-proxy, or a browser
+// sharing a network with anything other than the fleet.
 func problems(cfg composeConfig) []string {
 	var out []string
 	for _, name := range slices.Sorted(maps.Keys(cfg.Services)) {
@@ -95,6 +107,12 @@ func problems(cfg composeConfig) []string {
 		if s.Labels["outreach.role"] == "bot" && len(s.Ports) > 0 {
 			out = append(out, name+" publishes a port; the fleet publishes the bots' ports")
 		}
+		if s.Labels["outreach.role"] == "env" {
+			out = append(out, browserProblems(cfg, name)...)
+			if len(s.Ports) > 0 {
+				out = append(out, name+" is a browser environment and publishes a port")
+			}
+		}
 	}
 	return out
 }
@@ -120,12 +138,46 @@ func botProblems(cfg composeConfig, bot string) []string {
 				out = append(out, fmt.Sprintf("%s shares %s's volume %s", name, bot, data))
 			}
 		}
-		if other.Labels["outreach.role"] != "bot" && name != "docker-proxy" {
+		role := other.Labels["outreach.role"]
+		if role != "bot" && role != "env" && name != "docker-proxy" {
 			continue
 		}
 		for net := range cfg.Services[bot].Networks {
 			if _, ok := other.Networks[net]; ok {
 				out = append(out, fmt.Sprintf("%s shares network %s with %s", bot, net, name))
+			}
+		}
+	}
+	return out
+}
+
+func browserProblems(cfg composeConfig, browser string) []string {
+	var out []string
+	data := ""
+	for _, v := range cfg.Services[browser].Volumes {
+		if v.Type == "volume" && v.Target == "/data" {
+			data = v.Source
+		}
+	}
+	if data == "" {
+		out = append(out, browser+" has no volume at /data")
+	}
+	for _, name := range slices.Sorted(maps.Keys(cfg.Services)) {
+		other := cfg.Services[name]
+		if name == browser {
+			continue
+		}
+		for _, v := range other.Volumes {
+			if data != "" && v.Type == "volume" && v.Source == data {
+				out = append(out, fmt.Sprintf("%s shares %s's volume %s", name, browser, data))
+			}
+		}
+		if name == "fleet" {
+			continue
+		}
+		for net := range cfg.Services[browser].Networks {
+			if _, ok := other.Networks[net]; ok {
+				out = append(out, fmt.Sprintf("%s shares network %s with %s", browser, net, name))
 			}
 		}
 	}
@@ -146,9 +198,12 @@ const (
 
 func botOwnerKey(slot int) string { return fmt.Sprintf("compose-bot-%d-owner-key", slot) }
 
+func browserKey(slot int) string { return fmt.Sprintf("compose-browser-%d-key", slot) }
+
 // loadCompose reads docker-compose.yml as Compose does, with .env holding a
-// time zone, each bot's own token, owner keys, Postiz secrets and an older
-// install's shared token. Optional profiles are passed as --profile flags.
+// time zone, each bot's own token, owner keys, browser view keys, Postiz
+// secrets and an older install's shared token. Optional profiles are passed
+// as --profile flags.
 func loadCompose(t *testing.T, profiles ...string) composeConfig {
 	t.Helper()
 	if _, err := exec.LookPath("docker"); err != nil {
@@ -169,8 +224,11 @@ func loadCompose(t *testing.T, profiles ...string) composeConfig {
 		"TEMPORAL_DB_PASSWORD="+temporalDBPassword,
 	)
 	for slot := 1; slot <= 5; slot++ {
-		cmd.Env = append(cmd.Env, fmt.Sprintf("OUTREACH_BOT_%d_TOKEN=%s", slot, botToken(slot)),
-			fmt.Sprintf("OUTREACH_BOT_%d_OWNER_KEY=%s", slot, botOwnerKey(slot)))
+		cmd.Env = append(cmd.Env,
+			fmt.Sprintf("OUTREACH_BOT_%d_TOKEN=%s", slot, botToken(slot)),
+			fmt.Sprintf("OUTREACH_BOT_%d_OWNER_KEY=%s", slot, botOwnerKey(slot)),
+			fmt.Sprintf("OUTREACH_BROWSER_%d_KEY=%s", slot, browserKey(slot)),
+		)
 	}
 	out, err := cmd.Output()
 	if err != nil {
@@ -189,7 +247,8 @@ func TestComposePublishesOnlyLoopback(t *testing.T) {
 	if p := problems(cfg); len(p) > 0 {
 		t.Errorf("docker-compose.yml:\n%s", strings.Join(p, "\n"))
 	}
-	for _, name := range []string{"fleet", "bot-1", "bot-2", "bot-3", "bot-4", "bot-5", "docker-proxy"} {
+	for _, name := range []string{"fleet", "bot-1", "bot-2", "bot-3", "bot-4", "bot-5",
+		"browser-1", "browser-2", "browser-3", "browser-4", "browser-5", "docker-proxy"} {
 		if _, ok := cfg.Services[name]; !ok {
 			t.Errorf("service %s is missing", name)
 		}
@@ -216,16 +275,25 @@ func safeConfig() composeConfig {
 			Networks: map[string]any{"bot-" + n + "-net": nil},
 		}
 	}
+	browser := func(n string) service {
+		return service{
+			Labels:   map[string]string{"outreach.role": "env", "outreach.env": n},
+			Volumes:  []volume{{Type: "volume", Source: "browser-" + n + "-data", Target: "/data"}},
+			Networks: map[string]any{"browser-" + n + "-net": nil},
+		}
+	}
 	return composeConfig{Services: map[string]service{
 		"fleet": {
 			Labels: map[string]string{"outreach.role": "fleet"},
 			Ports: []port{{HostIP: "127.0.0.1", Published: "7878"}, {HostIP: "127.0.0.1", Published: "7801"},
 				{HostIP: "127.0.0.1", Published: "7802"}},
 			Volumes:  []volume{{Type: "volume", Source: "fleet-data", Target: "/data"}},
-			Networks: map[string]any{"control": nil, "bot-1-net": nil, "bot-2-net": nil},
+			Networks: map[string]any{"control": nil, "bot-1-net": nil, "bot-2-net": nil, "browser-1-net": nil, "browser-2-net": nil},
 		},
 		"bot-1":        bot("1"),
 		"bot-2":        bot("2"),
+		"browser-1":    browser("1"),
+		"browser-2":    browser("2"),
 		"docker-proxy": {Labels: map[string]string{"outreach.role": "service"}, Networks: map[string]any{"control": nil}},
 	}}
 }
@@ -255,6 +323,14 @@ func TestComposeChecksCatchEveryUnsafeChange(t *testing.T) {
 		{"bots sharing a volume", func(c composeConfig) { c.Services["bot-2"].Volumes[0].Source = "bot-1-data" }, "shares bot-1's volume bot-1-data"},
 		{"bots sharing a network", func(c composeConfig) { c.Services["bot-2"].Networks["bot-1-net"] = nil }, "bot-1 shares network bot-1-net with bot-2"},
 		{"bot on the proxy's network", func(c composeConfig) { c.Services["bot-1"].Networks["control"] = nil }, "bot-1 shares network control with docker-proxy"},
+		{"bot on a browser's network", func(c composeConfig) { c.Services["bot-1"].Networks["browser-1-net"] = nil }, "bot-1 shares network browser-1-net with browser-1"},
+		{"browser publishing a port", func(c composeConfig) {
+			edit(c, "browser-1", func(s *service) { s.Ports = []port{{HostIP: "127.0.0.1", Published: "6080"}} })
+		}, "browser-1 is a browser environment and publishes a port"},
+		{"browser without a volume", func(c composeConfig) { edit(c, "browser-1", func(s *service) { s.Volumes = nil }) }, "browser-1 has no volume at /data"},
+		{"browsers sharing a volume", func(c composeConfig) { c.Services["browser-2"].Volumes[0].Source = "browser-1-data" }, "shares browser-1's volume browser-1-data"},
+		{"browsers sharing a network", func(c composeConfig) { c.Services["browser-2"].Networks["browser-1-net"] = nil }, "browser-1 shares network browser-1-net with browser-2"},
+		{"browser on the proxy's network", func(c composeConfig) { c.Services["browser-1"].Networks["control"] = nil }, "browser-1 shares network control with docker-proxy"},
 		{"proxy publishing", func(c composeConfig) {
 			edit(c, "docker-proxy", func(s *service) { s.Ports = []port{{HostIP: "127.0.0.1", Published: "2375"}} })
 		}, "docker-proxy publishes a port"},
@@ -336,6 +412,127 @@ func TestComposeGivesEachServiceOnlyItsOwnOwnerKey(t *testing.T) {
 		}
 		if !maps.Equal(got, want[name]) {
 			t.Errorf("%s gets the owner keys %v, want %v", name, got, want[name])
+		}
+	}
+}
+
+func TestNoBrowserPublishesAPort(t *testing.T) {
+	cfg := loadCompose(t, "publishing")
+	if p := problems(cfg); len(p) > 0 {
+		t.Errorf("docker-compose.yml:\n%s", strings.Join(p, "\n"))
+	}
+	fleet := cfg.Services["fleet"]
+	for slot := 1; slot <= 5; slot++ {
+		name := fmt.Sprintf("browser-%d", slot)
+		s, ok := cfg.Services[name]
+		if !ok {
+			t.Fatalf("service %s is missing", name)
+		}
+		if len(s.Ports) > 0 {
+			t.Errorf("%s publishes ports %+v, want none", name, s.Ports)
+		}
+		checkBrowserService(t, slot, name, s)
+		if _, ok := fleet.DependsOn[name]; !ok {
+			t.Errorf("fleet depends_on is missing %s", name)
+		}
+	}
+	checkBrowserKeys(t, cfg)
+}
+
+func checkBrowserService(t *testing.T, slot int, name string, s service) {
+	t.Helper()
+	if s.ContainerName != name {
+		t.Errorf("%s container_name = %q, want %q", name, s.ContainerName, name)
+	}
+	if s.Build == nil || !strings.HasSuffix(filepath.ToSlash(s.Build.Context), "/deploy/browser") {
+		t.Errorf("%s build = %+v, want deploy/browser", name, s.Build)
+	}
+	if s.Labels["outreach.role"] != "env" || s.Labels["outreach.env"] != strconv.Itoa(slot) {
+		t.Errorf("%s labels = %v, want outreach.role=env outreach.env=%d", name, s.Labels, slot)
+	}
+	if !hasVolume(s.Volumes, fmt.Sprintf("browser-%d-data", slot), "/data", false) {
+		t.Errorf("%s volumes %+v missing browser-%d-data:/data", name, s.Volumes, slot)
+	}
+	if !s.ReadOnly || !slices.Equal(s.CapDrop, []string{"ALL"}) || !slices.Equal(s.SecurityOpt, []string{"no-new-privileges:true"}) {
+		t.Errorf("%s hardening: read_only=%v cap_drop=%v security_opt=%v", name, s.ReadOnly, s.CapDrop, s.SecurityOpt)
+	}
+	if int64(s.MemLimit) != 1<<30 || s.Restart != "unless-stopped" {
+		t.Errorf("%s mem_limit=%d restart=%q, want 1g and unless-stopped", name, s.MemLimit, s.Restart)
+	}
+	if !slices.Contains(s.Tmpfs, "/tmp:rw,nosuid,nodev,size=256m") {
+		t.Errorf("%s tmpfs = %v, want /tmp:rw,nosuid,nodev,size=256m", name, s.Tmpfs)
+	}
+	if s.Environment["TZ"] != "UTC" {
+		t.Errorf("%s TZ = %q, want UTC", name, s.Environment["TZ"])
+	}
+}
+
+func checkBrowserKeys(t *testing.T, cfg composeConfig) {
+	t.Helper()
+	isKey := map[string]bool{}
+	want := map[string]map[string]string{"fleet": {}}
+	for slot := 1; slot <= 5; slot++ {
+		k := browserKey(slot)
+		isKey[k] = true
+		want["fleet"][fmt.Sprintf("OUTREACH_BROWSER_%d_KEY", slot)] = k
+		want[fmt.Sprintf("browser-%d", slot)] = map[string]string{"OUTREACH_VIEW_KEY": k}
+	}
+	for _, name := range slices.Sorted(maps.Keys(cfg.Services)) {
+		got := map[string]string{}
+		for key, value := range cfg.Services[name].Environment {
+			if isKey[value] || strings.Contains(key, "VIEW_KEY") || strings.Contains(key, "BROWSER_") {
+				got[key] = value
+			}
+		}
+		if !maps.Equal(got, want[name]) {
+			t.Errorf("%s gets the browser keys %v, want %v", name, got, want[name])
+		}
+	}
+}
+
+func TestEachBrowserNetworkHoldsOnlyItsBrowserAndTheFleet(t *testing.T) {
+	cfg := loadCompose(t, "publishing")
+	for slot := 1; slot <= 5; slot++ {
+		browser := fmt.Sprintf("browser-%d", slot)
+		net := fmt.Sprintf("browser-%d-net", slot)
+		if got := slices.Sorted(maps.Keys(cfg.Services[browser].Networks)); !slices.Equal(got, []string{net}) {
+			t.Errorf("%s networks = %v, want [%s]", browser, got, net)
+		}
+		var members []string
+		for _, name := range slices.Sorted(maps.Keys(cfg.Services)) {
+			if _, ok := cfg.Services[name].Networks[net]; ok {
+				members = append(members, name)
+			}
+		}
+		want := []string{browser, "fleet"}
+		if !slices.Equal(members, want) {
+			t.Errorf("network %s has members %v, want %v", net, members, want)
+		}
+	}
+}
+
+func TestNoBotJoinsABrowserNetwork(t *testing.T) {
+	cfg := loadCompose(t, "publishing")
+	browserNets := map[string]bool{}
+	for slot := 1; slot <= 5; slot++ {
+		browserNets[fmt.Sprintf("browser-%d-net", slot)] = true
+	}
+	for _, s := range cfg.Services {
+		if s.Labels["outreach.role"] == "env" {
+			for net := range s.Networks {
+				browserNets[net] = true
+			}
+		}
+	}
+	for _, name := range slices.Sorted(maps.Keys(cfg.Services)) {
+		s := cfg.Services[name]
+		if s.Labels["outreach.role"] != "bot" {
+			continue
+		}
+		for net := range s.Networks {
+			if browserNets[net] {
+				t.Errorf("%s joins browser network %s", name, net)
+			}
 		}
 	}
 }

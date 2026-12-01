@@ -19,12 +19,14 @@ import (
 // receive its keys.
 const botPortBase = 7800
 
-// Keys are the owner keys (architecture-fleet §2): Fleet is the one the
-// owner's browser holds for every screen; Bots[n-1] is the one the fleet
-// passes to bot n's dashboard.
+// Keys are the owner and browser view keys (architecture-fleet §2, §16.2):
+// Fleet is the one the owner's browser holds for every screen, Bots[n-1] is
+// the one the fleet passes to bot n's dashboard, and Browsers[n-1] is the
+// view key the fleet sends to browser-n.
 type Keys struct {
-	Fleet string
-	Bots  [maxBots]string
+	Fleet    string
+	Bots     [maxBots]string
+	Browsers [5]string
 }
 
 // botSlot returns the slot whose dashboard port the Host names, or 0 for the

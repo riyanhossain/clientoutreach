@@ -3,6 +3,7 @@ package app_test
 import (
 	"context"
 	"net/http"
+	"net/http/httptest"
 	"net/netip"
 	"slices"
 	"strings"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/riyanhossain/clientoutreach/internal/fleet"
 	"github.com/riyanhossain/clientoutreach/internal/fleet/app"
+	"github.com/riyanhossain/clientoutreach/internal/fleet/web"
 	"github.com/riyanhossain/clientoutreach/internal/fleetclient"
 )
 
@@ -229,5 +231,111 @@ func TestIsBotAddrKnowsEveryBotAddressSeenThisRun(t *testing.T) {
 		if got := a.IsBotAddr(netip.MustParseAddr(addr)); got != want {
 			t.Errorf("IsBotAddr(%s) = %v, want %v", addr, got, want)
 		}
+	}
+}
+
+func serveListing(w *world, list func() string) {
+	w.engine.set("fleet", "running")
+	w.addrs["docker-proxy:2375"] = w.serve(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		if !strings.HasSuffix(r.URL.Path, "/containers/json") {
+			w.engine.ServeHTTP(rw, r)
+			return
+		}
+		_, _ = rw.Write([]byte(list()))
+	}))
+}
+
+func TestIsBrowserAddrKnowsEveryBrowserAddressSeenThisRun(t *testing.T) {
+	w := newWorld(t)
+	listings := 0
+	serveListing(w, func() string {
+		browser := `{"Names":["/browser-1"],"State":"running","Labels":{"outreach.role":"env","outreach.env":"1"},
+			 "NetworkSettings":{"Networks":{"b1":{"IPAddress":"172.22.0.3"}}}}`
+		if listings++; listings > 1 {
+			browser = `{"Names":["/browser-1"],"State":"exited","Labels":{"outreach.role":"env","outreach.env":"1"}}`
+		}
+		return `[
+			{"Names":["/fleet"],"State":"running","Labels":{"outreach.role":"fleet"},
+			 "NetworkSettings":{"Networks":{"c":{"IPAddress":"172.20.0.2"},"n1":{"IPAddress":"172.21.0.2"},"b1":{"IPAddress":"172.22.0.2"}}}},
+			{"Names":["/bot-1"],"State":"running","Labels":{"outreach.role":"bot","outreach.slot":"1"},
+			 "NetworkSettings":{"Networks":{"n1":{"IPAddress":"172.21.0.3"}}}},
+			` + browser + `,
+			{"Names":["/docker-proxy"],"State":"running","Labels":{"outreach.role":"service"},
+			 "NetworkSettings":{"Networks":{"c":{"IPAddress":"172.20.0.4"}}}}]`
+	})
+	a := w.newApp()
+
+	for range 2 {
+		if err := app.Prepare(context.Background(), a); err != nil {
+			t.Fatalf("start steps: %v", err)
+		}
+	}
+
+	for addr, want := range map[string]bool{
+		"172.22.0.3":        true,  // browser-1, though the latest listing shows it stopped
+		"::ffff:172.22.0.3": true,  // IPv4-mapped IPv6 form
+		"172.21.0.3":        false, // bot-1 is not a browser
+		"172.22.0.2":        false, // the fleet itself
+		"172.20.0.4":        false, // docker-proxy
+		"127.0.0.1":         false, // the published port
+		"10.9.9.9":          false, // unknown
+	} {
+		if got := a.IsBrowserAddr(netip.MustParseAddr(addr)); got != want {
+			t.Errorf("IsBrowserAddr(%s) = %v, want %v", addr, got, want)
+		}
+	}
+	if a.IsBotAddr(netip.MustParseAddr("172.22.0.3")) {
+		t.Error("IsBotAddr reported a browser address as a bot")
+	}
+}
+
+func TestBrowserAddressIsRefusedOnBothListeners(t *testing.T) {
+	w := newWorld(t)
+	serveListing(w, func() string {
+		return `[
+			{"Names":["/fleet"],"State":"running","Labels":{"outreach.role":"fleet"},
+			 "NetworkSettings":{"Networks":{"n1":{"IPAddress":"172.21.0.2"},"b1":{"IPAddress":"172.22.0.2"}}}},
+			{"Names":["/bot-1"],"State":"running","Labels":{"outreach.role":"bot","outreach.slot":"1"},
+			 "NetworkSettings":{"Networks":{"n1":{"IPAddress":"172.21.0.3"}}}},
+			{"Names":["/browser-1"],"State":"running","Labels":{"outreach.role":"env","outreach.env":"1"},
+			 "NetworkSettings":{"Networks":{"b1":{"IPAddress":"172.22.0.3"}}}}]`
+	})
+	a := w.started(1)
+	screen, apiHandler := web.New(a, w.clk, web.Keys{}, nil), a.API()
+	const checkBody = `{"Slot":1,"To":"lead@example.com","Domain":"example.com"}`
+	tests := []struct {
+		name                         string
+		handler                      http.Handler
+		method, url, body, rem, auth string
+		want                         int
+	}{
+		{"screen/browser main", screen, http.MethodGet, "http://127.0.0.1:7878/", "", "172.22.0.3:40000", "", http.StatusForbidden},
+		{"screen/browser v6", screen, http.MethodGet, "http://127.0.0.1:7878/", "", "[::ffff:172.22.0.3]:40000", "", http.StatusForbidden},
+		{"screen/browser healthz", screen, http.MethodGet, "http://127.0.0.1:7878/healthz", "", "172.22.0.3:40000", "", http.StatusForbidden},
+		{"screen/browser control", screen, http.MethodPost, "http://127.0.0.1:7878/pause-all", "", "172.22.0.3:40000", "", http.StatusForbidden},
+		{"screen/browser bot port", screen, http.MethodGet, "http://127.0.0.1:7801/", "", "172.22.0.3:40000", "", http.StatusForbidden},
+		{"screen/browser publisher", screen, http.MethodGet, "http://localhost:7809/", "", "172.22.0.3:40000", "", http.StatusForbidden},
+		{"screen/loopback", screen, http.MethodGet, "http://127.0.0.1:7878/", "", "127.0.0.1:40000", "", http.StatusOK},
+		{"api/browser no token", apiHandler, http.MethodPost, "http://fleet:7870/api/v1/check", checkBody, "172.22.0.3:40000", "", http.StatusForbidden},
+		{"api/browser bot token", apiHandler, http.MethodPost, "http://fleet:7870/api/v1/check", checkBody, "172.22.0.3:40000", "Bearer " + tokenOf(1), http.StatusForbidden},
+		{"api/browser v6 token", apiHandler, http.MethodPost, "http://fleet:7870/api/v1/check", checkBody, "[::ffff:172.22.0.3]:40000", "Bearer " + tokenOf(1), http.StatusForbidden},
+		{"api/unreadable source", apiHandler, http.MethodPost, "http://fleet:7870/api/v1/check", checkBody, "nonsense", "Bearer " + tokenOf(1), http.StatusForbidden},
+		{"api/bot valid token", apiHandler, http.MethodPost, "http://fleet:7870/api/v1/check", checkBody, "172.21.0.3:40000", "Bearer " + tokenOf(1), http.StatusOK},
+		{"api/bot no token", apiHandler, http.MethodPost, "http://fleet:7870/api/v1/check", checkBody, "172.21.0.3:40000", "", http.StatusUnauthorized},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			req := httptest.NewRequest(tt.method, tt.url, strings.NewReader(tt.body))
+			req.RemoteAddr = tt.rem
+			req.Header.Set("Origin", "http://127.0.0.1:7878")
+			if tt.auth != "" {
+				req.Header.Set("Authorization", tt.auth)
+			}
+			rec := httptest.NewRecorder()
+			tt.handler.ServeHTTP(rec, req)
+			if rec.Code != tt.want {
+				t.Errorf("%s %s from %s = %d, want %d (body: %q)", tt.method, tt.url, tt.rem, rec.Code, tt.want, rec.Body.String())
+			}
+		})
 	}
 }

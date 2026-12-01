@@ -1,19 +1,23 @@
-# The fleet: one main screen, up to five bots and a Docker proxy
-# (architecture-fleet §3). install.sh creates .env and secrets/ and starts it.
+# The fleet: one main screen, up to five bots, five browser environments and
+# a Docker proxy (architecture-fleet §3, §16.2). install.sh creates .env and
+# secrets/ and starts it.
 #
 # Every published port is on 127.0.0.1 only (invariant 13), and every one is
 # the fleet's: the main screen on 7878, bot n's dashboard on 7800+n, and the
 # optional publisher (Postiz) on 7809, which the fleet passes on without the
 # owner cookie and answers only as localhost:7809. A browser sends its cookies
-# to every port of a host, so neither bots nor publishing services publish a
-# port (architecture-fleet §3, §15.1).
-# Each bot has its own network shared only with the fleet and Postiz, so bots
-# never reach each other, the Docker proxy, or Postiz's backing services
-# (invariants 11 and 12). Networks are not the boundary: on some runtimes a
-# container reaches the published ports through host.docker.internal.
-# Credentials are the boundary: bot-N holds only its own token, as
-# OUTREACH_FLEET_TOKEN, and its own owner key, as OUTREACH_OWNER_KEY; the
-# fleet holds all of them (architecture-fleet §2).
+# to every port of a host, so neither bots, browser environments nor
+# publishing services publish a port (architecture-fleet §3, §15.1, §16.2).
+# Each bot has its own network shared only with the fleet and Postiz, and each
+# browser environment has its own network shared only with the fleet, so bots
+# and browsers never reach each other, other bots or browsers, the Docker
+# proxy, or Postiz's backing services (invariants 11 and 12, R6-1). Networks
+# are not the boundary: on some runtimes a container reaches the published
+# ports through host.docker.internal. Credentials are the boundary: bot-N
+# holds only its own token (OUTREACH_FLEET_TOKEN) and owner key
+# (OUTREACH_OWNER_KEY), browser-N holds only its own view key
+# (OUTREACH_VIEW_KEY), and the fleet holds all of them (architecture-fleet §2,
+# §16.2).
 
 name: outreach
 
@@ -33,6 +37,16 @@ x-app: &app
     interval: 30s
     start_period: 60s
     start_interval: 2s
+
+# Browser environments (CO-110 contract): ordinary Chromium on a virtual display
+# with --disable-dev-shm-usage, so /tmp tmpfs holds shared-memory scratch files
+# and no shm_size is needed. Keeps Docker's default seccomp profile.
+x-browser: &browser
+  <<: *hardened
+  build: ./deploy/browser
+  image: outreach-browser:local
+  mem_limit: 1g
+  tmpfs: ["/tmp:rw,nosuid,nodev,size=256m"]
 
 x-env: &env
   TZ: ${TZ:?run install.sh first; .env has no TZ}
@@ -71,6 +85,11 @@ services:
       OUTREACH_BOT_3_OWNER_KEY: ${OUTREACH_BOT_3_OWNER_KEY:?run install.sh; .env has no OUTREACH_BOT_3_OWNER_KEY}
       OUTREACH_BOT_4_OWNER_KEY: ${OUTREACH_BOT_4_OWNER_KEY:?run install.sh; .env has no OUTREACH_BOT_4_OWNER_KEY}
       OUTREACH_BOT_5_OWNER_KEY: ${OUTREACH_BOT_5_OWNER_KEY:?run install.sh; .env has no OUTREACH_BOT_5_OWNER_KEY}
+      OUTREACH_BROWSER_1_KEY: ${OUTREACH_BROWSER_1_KEY:?run install.sh; .env has no OUTREACH_BROWSER_1_KEY}
+      OUTREACH_BROWSER_2_KEY: ${OUTREACH_BROWSER_2_KEY:?run install.sh; .env has no OUTREACH_BROWSER_2_KEY}
+      OUTREACH_BROWSER_3_KEY: ${OUTREACH_BROWSER_3_KEY:?run install.sh; .env has no OUTREACH_BROWSER_3_KEY}
+      OUTREACH_BROWSER_4_KEY: ${OUTREACH_BROWSER_4_KEY:?run install.sh; .env has no OUTREACH_BROWSER_4_KEY}
+      OUTREACH_BROWSER_5_KEY: ${OUTREACH_BROWSER_5_KEY:?run install.sh; .env has no OUTREACH_BROWSER_5_KEY}
       OUTREACH_POSTIZ_UI: http://postiz:5000
       OUTREACH_PUBLISHING_DIR: /publishing
     # One listener for every screen: the fleet tells them apart by port.
@@ -84,11 +103,12 @@ services:
       - 127.0.0.1:7809:7878
     volumes: ["fleet-data:/data", "publishing-config:/publishing"]
     labels: {outreach.role: fleet}
-    networks: [control, publish-net, bot-1-net, bot-2-net, bot-3-net, bot-4-net, bot-5-net]
-    # The fleet stops the containers of empty slots when it starts, so it
-    # starts after them. Publishing services stay optional and are never
-    # included in depends_on (invariant R5-8).
-    depends_on: [docker-proxy, bot-1, bot-2, bot-3, bot-4, bot-5]
+    networks: [control, publish-net, bot-1-net, bot-2-net, bot-3-net, bot-4-net, bot-5-net, browser-1-net, browser-2-net, browser-3-net, browser-4-net, browser-5-net]
+    # The fleet stops the containers of empty slots when it starts and learns
+    # bot and browser addresses from its first listing, so it starts after them.
+    # Publishing services stay optional and are never included in depends_on
+    # (invariant R5-8).
+    depends_on: [docker-proxy, bot-1, bot-2, bot-3, bot-4, bot-5, browser-1, browser-2, browser-3, browser-4, browser-5]
 
   bot-1:
     <<: *app
@@ -154,6 +174,59 @@ services:
     volumes: ["bot-5-data:/data", "./secrets/bot-5.env:/run/secrets/outreach.env:ro"]
     labels: {outreach.role: bot, outreach.slot: "5"}
     networks: [bot-5-net]
+
+  # Browser environments (architecture-fleet §16.2): each holds its own
+  # profile volume and view key, shares a network only with the fleet, and
+  # publishes no port.
+  browser-1:
+    <<: *browser
+    container_name: browser-1
+    environment:
+      <<: *env
+      OUTREACH_VIEW_KEY: ${OUTREACH_BROWSER_1_KEY:?run install.sh; .env has no OUTREACH_BROWSER_1_KEY}
+    volumes: ["browser-1-data:/data"]
+    labels: {outreach.role: env, outreach.env: "1"}
+    networks: [browser-1-net]
+
+  browser-2:
+    <<: *browser
+    container_name: browser-2
+    environment:
+      <<: *env
+      OUTREACH_VIEW_KEY: ${OUTREACH_BROWSER_2_KEY:?run install.sh; .env has no OUTREACH_BROWSER_2_KEY}
+    volumes: ["browser-2-data:/data"]
+    labels: {outreach.role: env, outreach.env: "2"}
+    networks: [browser-2-net]
+
+  browser-3:
+    <<: *browser
+    container_name: browser-3
+    environment:
+      <<: *env
+      OUTREACH_VIEW_KEY: ${OUTREACH_BROWSER_3_KEY:?run install.sh; .env has no OUTREACH_BROWSER_3_KEY}
+    volumes: ["browser-3-data:/data"]
+    labels: {outreach.role: env, outreach.env: "3"}
+    networks: [browser-3-net]
+
+  browser-4:
+    <<: *browser
+    container_name: browser-4
+    environment:
+      <<: *env
+      OUTREACH_VIEW_KEY: ${OUTREACH_BROWSER_4_KEY:?run install.sh; .env has no OUTREACH_BROWSER_4_KEY}
+    volumes: ["browser-4-data:/data"]
+    labels: {outreach.role: env, outreach.env: "4"}
+    networks: [browser-4-net]
+
+  browser-5:
+    <<: *browser
+    container_name: browser-5
+    environment:
+      <<: *env
+      OUTREACH_VIEW_KEY: ${OUTREACH_BROWSER_5_KEY:?run install.sh; .env has no OUTREACH_BROWSER_5_KEY}
+    volumes: ["browser-5-data:/data"]
+    labels: {outreach.role: env, outreach.env: "5"}
+    networks: [browser-5-net]
 
   # wollomatic/socket-proxy answers only the fleet, and only the calls in
   # internal/fleet/docker: list, inspect and stats (GET), start, stop and
@@ -340,6 +413,11 @@ networks:
   bot-3-net:
   bot-4-net:
   bot-5-net:
+  browser-1-net:
+  browser-2-net:
+  browser-3-net:
+  browser-4-net:
+  browser-5-net:
 
 volumes:
   fleet-data:
@@ -353,3 +431,8 @@ volumes:
   bot-3-data:
   bot-4-data:
   bot-5-data:
+  browser-1-data:
+  browser-2-data:
+  browser-3-data:
+  browser-4-data:
+  browser-5-data:

@@ -39,6 +39,18 @@ func ownerKeys(env string) (services []string, values []string) {
 // the fleet's owner key, which the fleet exchanges for a cookie.
 var ownerLink = regexp.MustCompile(`http://127\.0\.0\.1:7878/\?key=([0-9a-f]{64})`)
 
+// browserKeyLine is one browser environment's view key in .env, by slot.
+var browserKeyLine = regexp.MustCompile(`(?m)^OUTREACH_BROWSER_([1-5])_KEY=(.*)$`)
+
+// browserKeys returns the slots and values of env's browser keys, in order.
+func browserKeys(env string) (slots string, values []string) {
+	for _, m := range browserKeyLine.FindAllStringSubmatch(env, -1) {
+		slots += m[1]
+		values = append(values, m[2])
+	}
+	return slots, values
+}
+
 func TestInstallScriptIsPortable(t *testing.T) {
 	tests := []struct {
 		uname    string
@@ -253,6 +265,59 @@ func TestInstallAddsMissingOwnerKeysAndKeepsTheRest(t *testing.T) {
 	for _, v := range keys {
 		if !newToken(v) {
 			t.Errorf("an added owner key %q is not 64 hex digits", v)
+		}
+	}
+}
+
+func TestInstallWritesBrowserKeysOnceAndKeepsThem(t *testing.T) {
+	s := newScript(t, "install.sh", "Linux", true)
+	out, ok := s.run()
+	if !ok {
+		t.Fatalf("first run failed:\n%s", out)
+	}
+	env := s.read(".env")
+	slots, values := browserKeys(env)
+	if slots != "12345" {
+		t.Fatalf(".env has browser keys for slots %q, want 12345", slots)
+	}
+	seen := map[string]bool{}
+	for i, v := range values {
+		if !newToken(v) || seen[v] {
+			t.Errorf("browser %d's key is not 64 distinct hex digits", i+1)
+		}
+		if strings.Contains(out, v) {
+			t.Errorf("install.sh printed browser %d's view key", i+1)
+		}
+		seen[v] = true
+	}
+	if out2, ok := s.run(); !ok {
+		t.Fatalf("second run failed:\n%s", out2)
+	}
+	if got := s.read(".env"); got != env {
+		t.Errorf("second run changed .env")
+	}
+
+	// Upgrading an existing .env keeps browser keys already set and adds only missing ones.
+	s2 := newScript(t, "install.sh", "Linux", true)
+	kept := strings.Repeat("bc", 32)
+	older := "TZ=Europe/Berlin\nOUTREACH_BROWSER_3_KEY=" + kept + "\n"
+	if err := os.WriteFile(filepath.Join(s2.repo, ".env"), []byte(older), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if out, ok := s2.run(); !ok {
+		t.Fatalf("upgrade run failed:\n%s", out)
+	}
+	upgraded := s2.read(".env")
+	if !strings.HasPrefix(upgraded, older) {
+		t.Fatalf(".env = %q; install.sh modified existing lines", upgraded)
+	}
+	addedSlots, addedValues := browserKeys(strings.TrimPrefix(upgraded, older))
+	if addedSlots != "1245" {
+		t.Fatalf("install.sh added browser keys for slots %q, want 1245", addedSlots)
+	}
+	for _, v := range addedValues {
+		if !newToken(v) {
+			t.Errorf("an added browser key %q is not 64 hex digits", v)
 		}
 	}
 }

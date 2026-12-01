@@ -60,13 +60,21 @@ It starts with an `outreach started` line showing `"data_dir":"/data"`. Errors a
 
 `install.sh` gives each bot a private token of its own in `.env`: `OUTREACH_BOT_1_TOKEN` to `OUTREACH_BOT_5_TOKEN`. A bot proves with it that a call between it and the fleet comes from that bot. The fleet holds all five; each bot holds only its own, so a bot cannot act as another or change another bot's settings. Never copy one bot's token to another bot's line.
 
-It also makes the owner keys: `OUTREACH_FLEET_OWNER_KEY`, which reaches your browser once through the printed link, and `OUTREACH_BOT_1_OWNER_KEY` to `OUTREACH_BOT_5_OWNER_KEY`, which only the fleet and that bot hold. Every screen, the fleet's and each bot's, opens only with the fleet's key in the browser. A bot publishes no port of its own: the fleet answers bot *n*'s address `127.0.0.1:780n` and passes the request on with that bot's key, so no bot ever sees your browser's key.
+It also makes the owner keys (`OUTREACH_FLEET_OWNER_KEY`, which reaches your browser once through the printed link, and `OUTREACH_BOT_1_OWNER_KEY` to `OUTREACH_BOT_5_OWNER_KEY`, which only the fleet and that bot hold) and each browser environment's view key (`OUTREACH_BROWSER_1_KEY` to `OUTREACH_BROWSER_5_KEY`, which only the fleet and that browser container hold). Every screen, the fleet's and each bot's, opens only with the fleet's key in the browser. Neither bots nor browser containers publish a port of their own: the fleet answers bot *n*'s address `127.0.0.1:780n` and passes the request on with that bot's key, so no bot or browser ever sees your browser's key.
 
-Running `sh install.sh` again keeps the tokens and keys already in `.env` and adds only missing ones. If you installed the fleet before it had owner keys, `docker compose up` stops with `.env has no OUTREACH_FLEET_OWNER_KEY` until you run `sh install.sh` once. If you installed the fleet before bots had tokens of their own, run `sh install.sh` once: it adds the five tokens and restarts every container with them. Until then, `docker compose up` stops with `.env has no OUTREACH_BOT_1_TOKEN`. The older `OUTREACH_FLEET_TOKEN` line in `.env` is no longer used; you can leave it or delete it.
+Running `sh install.sh` again keeps the tokens and keys already in `.env` and adds only missing ones. If you installed the fleet before it had browser view keys, owner keys, or per-bot tokens, run `sh install.sh` once: it adds whatever is missing and restarts the containers with them. Until then, `docker compose up` stops with `.env has no OUTREACH_BROWSER_1_KEY` (or the missing key's name). The older `OUTREACH_FLEET_TOKEN` line in `.env` is no longer used; you can leave it or delete it.
 
 ## Social publishing
 
 Social publishing is optional and starts turned off. `sh install.sh` downloads and creates the publishing containers (about 5.2 GB on disk) without starting them, so they use no memory until you turn publishing on from the fleet screen; re-running `sh install.sh` leaves their state and data untouched. To turn publishing on and connect social accounts, see [Publishing social posts](social-publishing.md).
+
+## Browser environments
+
+`browser-1` to `browser-5` are isolated browser containers for social channels that have no public API. Each runs Chromium on a virtual display inside its own container with its own saved profile volume (`browser-1-data` to `browser-5-data`), on a private network shared only with the fleet, and publishes no port on your machine. Nothing appears on your desktop; when you connect an account, you sign in once by hand through the remote view inside the fleet screen.
+
+Each running browser container uses about 220 to 350 MiB of memory during normal browsing (peaking around 510 MiB on heavy pages) and has a hard limit of 1 GB (including up to 256 MiB for its temporary `/tmp` scratch area). Running several at once takes noticeable memory on an 8 GB machine; the fleet's Resources screen shows each container's usage.
+
+All five browser containers are defined in Compose, and each stays stopped until an environment uses that slot, so unused slots take no memory.
 
 ## Reading logs
 
@@ -77,12 +85,13 @@ Each container writes one JSON object per line, and Docker keeps them. Version 1
 | Which containers run, and their health | `docker compose ps -a` |
 | The fleet's log | `docker compose logs fleet` |
 | One bot's log | `docker compose logs bot-1` (`bot-2` … `bot-5`) |
+| One browser container's log | `docker compose logs browser-1` (`browser-2` … `browser-5`) |
 | Follow a log live (Ctrl-C to stop) | `docker compose logs -f bot-1` |
 | Only the last hour | `docker compose logs --since 1h bot-1` |
 | Only errors | `docker compose logs bot-1 \| grep '"level":"ERROR"'` |
 | The Docker proxy's log | `docker compose logs docker-proxy` |
 
-Empty bot slots show `Exited (0)`: the fleet stops them until a bot is created there.
+Empty bot and environment slots show `Exited (0)`: the fleet stops them until a bot or environment uses that slot.
 
 ## Going back
 
