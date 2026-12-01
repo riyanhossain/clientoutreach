@@ -30,7 +30,7 @@ The Compose stack, the fleet's port and host routing, a one-time handoff for the
 3. **A one-time handoff for the second host.** The owner key's cookie on `127.0.0.1` isn't sent to `localhost`, and the key must never appear in a page or a URL (AGENTS rule 6).
    - "Open the publisher" on the fleet's Publishing screen becomes `POST /publishing/open`, behind `web.Gate` and the origin check. It mints a random one-time token, kept in memory only, valid for 60 seconds and used once.
    - It answers 303 to `http://localhost:7809/owner-handoff?t=<token>`.
-   - On 7809, `GET /owner-handoff` consumes the token. A valid token sets `web.OwnerCookie` with the fleet's key for host `localhost` (`HttpOnly`, `SameSite=Strict`, `Path=/`, the same lifetime as today), then answers 303 to `/`.
+   - On 7809, `GET /owner-handoff` consumes the token. A valid token sets `web.OwnerCookie` with the fleet's key for host `localhost` (`HttpOnly`, `SameSite=Strict`, `Path=/`, the same lifetime as today), then answers 200 with the fixed continue page that the OAuth bounce uses (target `/`, a meta refresh plus a Continue link, with the same headers). A 303 would fail: after a cross-site start, browsers don't send a Strict cookie on the redirected request. The reload starts on `localhost:7809` itself, so it carries the cookie, and `no-referrer` keeps the token out of Postiz's `Referer` (PM, 2026-12-01, CO-108's `ask`).
    - An unknown, used or expired token gets 403 and sets nothing.
    - The token never reaches Postiz, a log or an action.
 4. **Network returns:**
