@@ -1,8 +1,8 @@
 // Package web serves the fleet's screens on the main screen's address
 // (architecture-fleet §11): every bot at a glance, one bot, a new bot, the
 // first run, the controls, everything waiting on the owner, and the
-// containers' resources.
-// Every route sits behind the instance's one gate, web.Gate.
+// containers' resources, publishing, and the publisher's own screens on its
+// port. Every route sits behind the instance's one gate, web.Gate.
 package web
 
 import (
@@ -17,6 +17,7 @@ import (
 	"github.com/riyanhossain/clientoutreach/internal/clock"
 	"github.com/riyanhossain/clientoutreach/internal/fleet"
 	fleetapp "github.com/riyanhossain/clientoutreach/internal/fleet/app"
+	"github.com/riyanhossain/clientoutreach/internal/fleet/publish"
 	"github.com/riyanhossain/clientoutreach/internal/fleetclient"
 	"github.com/riyanhossain/clientoutreach/internal/settings"
 	dashboard "github.com/riyanhossain/clientoutreach/internal/web"
@@ -41,6 +42,7 @@ type App interface {
 	IsBotAddr(ip netip.Addr) bool
 	ConnectModel(ctx context.Context, slot int, c fleetapp.ModelConnection) (fleetapp.ConnectResult, error)
 	ConnectMailbox(ctx context.Context, slot int, c fleetapp.MailboxConnection) (fleetapp.ConnectResult, error)
+	Publisher() *publish.Service
 }
 
 type server struct {
@@ -48,9 +50,10 @@ type server struct {
 	clock clock.Clock
 }
 
-// New returns the fleet's screens over app, and each bot's dashboard on that
-// bot's port, all behind web.Gate with the fleet's key. It reaches the bots
-// through rt (nil is http.DefaultTransport). The stylesheet and fonts are the
+// New returns the fleet's screens over app, each bot's dashboard on that
+// bot's port and the publisher's screens on its port, all behind web.Gate
+// with the fleet's key. It reaches the bots and the publisher through rt (nil
+// is http.DefaultTransport). The stylesheet and fonts are the
 // instance's own embedded files.
 func New(app App, c clock.Clock, keys Keys, rt http.RoundTripper) http.Handler {
 	s := &server{app: app, clock: c}
@@ -68,11 +71,15 @@ func New(app App, c clock.Clock, keys Keys, rt http.RoundTripper) http.Handler {
 	mux.HandleFunc("GET /healthz", healthz)
 	mux.HandleFunc("GET /welcome", s.welcomePage)
 	mux.HandleFunc("POST /welcome/{step}", s.welcomeStep)
+	mux.HandleFunc("GET /publishing", s.publishingPage)
+	mux.HandleFunc("POST /publishing/on", s.publishingOn)
+	mux.HandleFunc("POST /publishing/off", s.publishingOff)
+	mux.HandleFunc("POST /publishing/networks/{network}", s.setNetwork)
 	var bots [maxBots]http.Handler
 	for i := range bots {
 		bots[i] = botDashboard(i+1, keys.Bots[i], rt)
 	}
-	return refuseBots(app, dashboard.Gate(keys.Fleet, byPort(mux, bots)))
+	return refuseBots(app, signInReturn(dashboard.Gate(keys.Fleet, byPort(byPublisherPort(app, rt, mux), bots))))
 }
 
 // refuseBots answers 403 to a request from a bot container's address, on
@@ -98,7 +105,7 @@ func healthz(w http.ResponseWriter, _ *http.Request) {
 
 // frame is what the fleet's base template draws around every screen.
 type frame struct {
-	Current        string // "fleet", "needs", "resources", "new" or the bot's path
+	Current        string // "fleet", "needs", "resources", "publishing", "new" or the bot's path
 	Bots           []botRow
 	Used, Max      int
 	Running, Needs int

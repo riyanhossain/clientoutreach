@@ -1,0 +1,65 @@
+{{define "title"}}Publishing{{end}}
+
+{{define "content"}}
+{{- with .Notice}}
+<div class="notice" role="status" style="margin-bottom:16px"><span>{{.}}</span></div>
+{{- end}}
+{{- if not .Installed}}
+<div class="title-row"><div><h1>Publishing</h1><p class="sub"><b>Publishing is not installed.</b></p></div></div>
+<section class="card" style="margin-top:20px"><div class="card-h"><h2>Publishing is not installed</h2></div><div class="card-b"><p class="empty">Social publishing is not included in this installation. Run the Outreach install command again to create the publishing services; your bots, leads and emails stay untouched.</p></div></section>
+{{- else}}
+<div class="title-row"><div><h1>Publishing</h1><p class="sub">
+  {{- if .On}}<b>Publishing is on.</b> The publisher (Postiz) is running on this machine and using {{.Total.Mem}} of memory across its background services.
+  {{- else}}<b>Publishing is off.</b> It starts turned off so it uses no memory until you want social posts. Saved Mastodon and LinkedIn settings stay ready for the next time you turn it on.{{end}}</p></div>
+  <div class="actions">
+    {{- if .On}}<form method="post" action="/publishing/off"><button class="btn secondary">Turn off</button></form><a class="btn primary" href="http://127.0.0.1:7809/">Open the publisher</a>
+    {{- else}}<form method="post" action="/publishing/on"><button class="btn primary">Turn on</button></form>{{end}}
+  </div></div>
+<div style="margin-top:20px" class="stack">
+  {{template "strip" .Strip}}
+  <section class="card"><div class="card-h"><h2>What publishing costs in memory</h2><span class="small muted">Measured every 15 seconds</span></div><div class="card-b flush">
+    <p class="small muted" style="padding:12px var(--card-pad)">The publisher brings its own databases and workflow engine, so it is the heaviest optional part of Outreach. Turn it off whenever no bot is publishing to free all of its memory.</p>
+    <table><thead><tr><th>Service</th><th class="opt">What it does</th><th>State</th><th class="num opt">CPU</th><th class="num">Memory</th></tr></thead><tbody>
+    {{- range .Services}}
+    <tr><td class="id">{{.Name}}<span class="m-sub">{{.Does}} · {{.Mem}}</span></td><td class="opt"><span class="muted">{{.Does}}</span></td><td><span class="pill{{if .Running}} pos{{end}}">{{.State}}</span></td><td class="num opt">{{.CPU}}</td><td class="num">{{.Mem}}</td></tr>
+    {{- end}}
+    {{- with .Total}}
+    <tr><td class="muted">{{.Name}}</td><td class="opt"></td><td></td><td class="num opt">{{.CPU}}</td><td class="num">{{.Mem}}</td></tr>
+    {{- end}}
+    </tbody></table></div></section>
+  <div>
+    <section class="set"><div><h2>The publisher (Postiz)</h2><p class="desc">Create your one login inside the publisher, then make one workspace for each bot that will post. Connect that bot's social accounts inside its workspace and copy the workspace's API key into that bot's Connections screen.</p><p class="desc">The publisher holds nothing for later: a bot hands a post over only when its scheduled time arrives.</p></div>
+      <div class="panel">
+        <dl class="kv">
+          <dt>Address</dt><dd class="mono">http://127.0.0.1:7809/</dd>
+          <dt>Access</dt><dd>This machine only, protected by your Outreach owner key</dd>
+          <dt>Workspaces</dt><dd>One workspace per bot, so one bot's key never sees another bot's accounts</dd>
+        </dl>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;padding-top:8px;border-top:1px solid var(--rule);flex-wrap:wrap"><span class="small muted">{{if .On}}Sign in to Bluesky, Mastodon or LinkedIn accounts inside each bot's workspace.{{else}}Turn publishing on to open the publisher.{{end}}</span><a class="btn outline" href="http://127.0.0.1:7809/">Open the publisher</a></div>
+      </div></section>
+    <section class="set"><div><h2>Mastodon</h2><p class="desc">Enter the address of your Mastodon server. Outreach registers an app on that server for the publisher automatically and restarts the publisher when publishing is on.</p><p class="desc"><b style="color:var(--text);font-weight:500">One server for every bot.</b> The publisher supports one Mastodon server per installation, so every bot's Mastodon account must be on this server.</p></div>
+      <form class="panel" method="post" action="/publishing/networks/mastodon">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap"><span class="lbl">Server registration</span><span class="pill{{if .Mastodon.SetOn}} pos{{end}}">{{or .Mastodon.SetOn "Not set"}}</span></div>
+        <div class="field"><label for="server">Mastodon server address</label><input class="input mono" id="server" name="server" value="{{.Mastodon.Server}}" placeholder="https://mastodon.example" autocomplete="off" spellcheck="false"></div>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><span class="small muted">Must be a public https address. The generated app secret is write-only and never shown.</span><button class="btn secondary">Save Mastodon server</button></div>
+      </form></section>
+    <section class="set"><div><h2>LinkedIn</h2><p class="desc">Optional. LinkedIn needs your own LinkedIn developer app, associated with a LinkedIn Page, with LinkedIn's Advertising API access approved.</p><p class="desc">Paste your app's client ID and client secret below. Both are write-only and never shown again.</p></div>
+      <form class="panel" method="post" action="/publishing/networks/linkedin">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap"><span class="lbl">Developer app credentials</span><span class="pill{{if .LinkedIn.SetOn}} pos{{end}}">{{or .LinkedIn.SetOn "Not set"}}</span></div>
+        <div class="grid2">
+          <div class="field"><label for="client_id">Client ID{{with .LinkedIn.SetOn}} <span class="small muted" style="font-weight:400">{{.}}</span>{{end}}</label><input class="input" type="password" id="client_id" name="client_id" autocomplete="off" spellcheck="false" placeholder="{{if .LinkedIn.SetOn}}Replace: paste a new client ID{{else}}Paste the client ID{{end}}"></div>
+          <div class="field"><label for="client_secret">Client secret{{with .LinkedIn.SetOn}} <span class="small muted" style="font-weight:400">{{.}}</span>{{end}}</label><input class="input" type="password" id="client_secret" name="client_secret" autocomplete="off" spellcheck="false" placeholder="{{if .LinkedIn.SetOn}}Replace: paste a new client secret{{else}}Paste the client secret{{end}}"></div>
+        </div>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><span class="small muted">Saving keeps your Mastodon setup untouched and restarts the publisher if it is on.</span><button class="btn secondary">Save LinkedIn app</button></div>
+      </form></section>
+  </div>
+  <section class="card"><div class="card-h"><h2>What each network needs</h2></div><div class="card-b flush"><table><thead><tr><th>Network</th><th>In Outreach</th><th class="opt">What it needs, in plain words</th></tr></thead><tbody>
+    <tr><td class="id">Bluesky<span class="m-sub">Free. Needs a Bluesky app password, typed straight into the publisher when you connect the account. Nothing to set up on this page.</span></td><td><span class="pill pos">Offered</span></td><td class="opt"><div style="white-space:normal;padding-block:8px" class="muted">Free. Needs a Bluesky app password, typed straight into the publisher when you connect the account. Nothing to set up on this page.</div></td></tr>
+    <tr><td class="id">Mastodon<span class="m-sub">Free. Needs the server address above. The publisher takes one Mastodon server for the whole installation, so every bot's Mastodon account must be on that one server.</span></td><td><span class="pill pos">Offered</span></td><td class="opt"><div style="white-space:normal;padding-block:8px" class="muted">Free. Needs the server address above. The publisher takes one Mastodon server for the whole installation, so every bot's Mastodon account must be on that one server.</div></td></tr>
+    <tr><td class="id">LinkedIn<span class="m-sub">Free in money, but needs your own LinkedIn developer app, a LinkedIn Page tied to that app, and LinkedIn's approval for Advertising API access (requested by form).</span></td><td><span class="pill">Optional</span></td><td class="opt"><div style="white-space:normal;padding-block:8px" class="muted">Free in money, but needs your own LinkedIn developer app, a LinkedIn Page tied to that app, and LinkedIn's approval for Advertising API access (requested by form).</div></td></tr>
+    <tr><td class="id">Facebook, Instagram and Threads<span class="m-sub">Not offered. Meta requires app review before an app can publish, Facebook posts only to Pages, and Instagram only from professional accounts.</span></td><td><span class="pill">Not offered</span></td><td class="opt"><div style="white-space:normal;padding-block:8px" class="muted">Not offered. Meta requires app review before an app can publish, Facebook posts only to Pages, and Instagram only from professional accounts.</div></td></tr>
+    <tr><td class="id">X<span class="m-sub">Not offered. X charges for API access to publish posts.</span></td><td><span class="pill">Not offered</span></td><td class="opt"><div style="white-space:normal;padding-block:8px" class="muted">Not offered. X charges for API access to publish posts.</div></td></tr>
+  </tbody></table></div></section>
+</div>
+{{- end}}
+{{end}}
