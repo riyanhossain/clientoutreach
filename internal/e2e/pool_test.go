@@ -126,18 +126,41 @@ func TestRefusalNamingServerPausesAll(t *testing.T) {
 	h.runUntilOutreach(3)
 
 	// A receiver refuses ben's message, naming the owner's server as listed.
-	ben := poolAddresses[1]
+	// One lead could forge that, so one domain pauses only ben.
+	anna, ben, cara := poolAddresses[0], poolAddresses[1], poolAddresses[2]
+	refuse := func(m emailtest.RawMessage) {
+		h.deliveryReport(m, "5.7.1",
+			"550 5.7.1 Service unavailable; client host ["+serverIPv4+"] blocked using bl.spamcop.net")
+		h.advance(tick)
+	}
 	i := slices.IndexFunc(h.outreach(), func(m emailtest.RawMessage) bool { return m.From == ben })
 	if i < 0 {
 		t.Fatalf("ben sent nothing; sent %v", h.sentFrom())
 	}
-	h.deliveryReport(h.outreach()[i], "5.7.1",
-		"550 5.7.1 Service unavailable; client host ["+serverIPv4+"] blocked using bl.spamcop.net")
-	h.advance(tick)
-	for _, address := range poolAddresses {
+	refuse(h.outreach()[i])
+	if m := h.mailbox(ben); m.Status != "paused" || m.PauseReason != "refused" {
+		t.Errorf("ben = %s (%s), want paused for refused", m.Status, m.PauseReason)
+	}
+	for _, address := range []string{anna, cara} {
+		if m := h.mailbox(address); m.Status != "ok" {
+			t.Errorf("%s = %s (%s) after one domain's refusal, want ok", address, m.Status, m.PauseReason)
+		}
+	}
+
+	// A second domain refuses another mailbox's message the same way: the
+	// server pauses, and every mailbox on it with it.
+	i = slices.IndexFunc(h.outreach(), func(m emailtest.RawMessage) bool { return m.From != ben })
+	if i < 0 {
+		t.Fatalf("only ben sent; sent %v", h.sentFrom())
+	}
+	refuse(h.outreach()[i])
+	for _, address := range []string{anna, cara} {
 		if m := h.mailbox(address); m.Status != "paused" || m.PauseReason != "server_refused" {
 			t.Errorf("%s = %s (%s), want paused for server_refused", address, m.Status, m.PauseReason)
 		}
+	}
+	if m := h.mailbox(ben); m.Status != "paused" || m.PauseReason != "refused" {
+		t.Errorf("ben = %s (%s), want still paused for refused, its first reason", m.Status, m.PauseReason)
 	}
 
 	// Nothing goes out while the server is paused, for days.
