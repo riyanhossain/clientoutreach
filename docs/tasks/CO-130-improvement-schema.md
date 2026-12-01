@@ -10,7 +10,7 @@ difficulty: D4
 profile: claude-xhigh
 reviewers: []
 depends_on: [CO-129]
-owns: [internal/store/migrations/*_improvement.sql, internal/store/schema_test.go, internal/actionlog/types*.go, internal/fleetclient/types*.go]
+owns: [internal/store/migrations/*_improvement.sql, internal/store/improvement_test.go, internal/store/schema_test.go, internal/actionlog/types*.go, internal/fleetclient/types*.go]
 ---
 
 ## Context
