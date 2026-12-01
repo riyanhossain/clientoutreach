@@ -7,6 +7,7 @@ package improve
 import (
 	"database/sql"
 	"errors"
+	"sync"
 
 	"github.com/riyanhossain/clientoutreach/internal/actionlog"
 	"github.com/riyanhossain/clientoutreach/internal/campaign"
@@ -49,6 +50,9 @@ type Service struct {
 	settings  *settings.Store
 	log       *actionlog.Log
 	clock     clock.Clock
+	// applying is held for the whole of an Apply, so two tabs pressing
+	// Apply at once can't both pass the open check and change twice (R7-6).
+	applying sync.Mutex
 }
 
 // New returns a Service over the instance's database.

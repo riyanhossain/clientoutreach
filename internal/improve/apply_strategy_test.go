@@ -1,6 +1,7 @@
 package improve_test
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"reflect"
@@ -229,6 +230,43 @@ func TestApplyTwiceIsRefused(t *testing.T) {
 			want := []string{"Open with the hours lost", "lead with the delivery times"}
 			if n, angles := f.versions(), f.approved().Sections[0].Angles; n != 2 || !slices.Equal(angles, want) {
 				t.Errorf("%d versions, approved angles %q, want one more version with %q", n, angles, want)
+			}
+		})
+	}
+}
+
+func TestTwoAppliesAtOnceChangeOnce(t *testing.T) {
+	for _, through := range []string{"campaign", "strategy"} {
+		t.Run(through, func(t *testing.T) {
+			f := newApplyFixture(t)
+			c, v := f.newCampaign("A")
+			if through == "strategy" {
+				c, v = f.strategyCampaign(sectionOf("Open with the hours lost"))
+			}
+			id := f.mustSave(try(c, v[0], "Delivery"))
+			versions := f.versions()
+
+			// Two tabs press Apply at the same moment.
+			errs := make(chan error, 2)
+			for range 2 {
+				go func() { errs <- f.svc.Apply(t.Context(), id) }()
+			}
+			first, second := <-errs, <-errs
+
+			if first != nil && second != nil || !errors.Is(cmp.Or(first, second), improve.ErrNotOpen) {
+				t.Errorf("Applies = %v and %v, want one nil and one ErrNotOpen", first, second)
+			}
+			f.run()
+			if _, _, variants := f.get(c); len(variants) != 2 {
+				t.Errorf("variants = %+v, want one new angle beside the first", variants)
+			}
+			if through == "strategy" && f.versions() != versions+1 {
+				t.Errorf("%d strategy versions, want %d", f.versions(), versions+1)
+			}
+			applied, stale := f.actions(actionlog.SuggestionApplied), f.actions(actionlog.SuggestionStale)
+			if len(applied) != 1 || applied[0].Detail["through"] != through || len(stale) != 0 {
+				t.Errorf("suggestion.applied = %+v and suggestion.stale = %+v, want one applied through %s and none stale",
+					applied, stale, through)
 			}
 		})
 	}

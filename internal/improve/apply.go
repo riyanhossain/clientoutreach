@@ -24,6 +24,8 @@ var ErrStale = errors.New("the campaign changed since the suggestion was made")
 // ErrNotOpen for a decided suggestion, and ErrStale, having marked the
 // suggestion stale, when its campaign is out of date.
 func (s *Service) Apply(ctx context.Context, id int64) error {
+	s.applying.Lock()
+	defer s.applying.Unlock()
 	sg, err := s.Get(ctx, id)
 	if err != nil {
 		return fmt.Errorf("applying: %w", err)
