@@ -1,0 +1,220 @@
+package browser
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"slices"
+	"sync"
+	"testing"
+
+	"golang.org/x/net/websocket"
+)
+
+// fakeChrome speaks just enough of Chromium's automation endpoint for the
+// driver: tabs over HTTP, and on each tab's websocket a navigation whose
+// top-level requests, redirects included, wait on the Fetch domain.
+type fakeChrome struct {
+	redirects map[string]string // address → where the server redirects it
+
+	mu      sync.Mutex
+	next    int
+	open    map[string]bool
+	created []string
+	hosts   []string // every request's Host header
+	fetched []string // addresses the browser was let fetch
+}
+
+func newFakeChrome(t *testing.T, redirects map[string]string) (*fakeChrome, Dialer) {
+	t.Helper()
+	f := &fakeChrome{redirects: redirects, open: map[string]bool{}}
+	mux := http.NewServeMux()
+	mux.HandleFunc("PUT /json/new", func(w http.ResponseWriter, r *http.Request) {
+		f.mu.Lock()
+		f.next++
+		id := fmt.Sprintf("TAB%d", f.next)
+		f.open[id] = true
+		f.created = append(f.created, id)
+		f.mu.Unlock()
+		fmt.Fprintf(w, `{"id":%q,"type":"page"}`, id)
+	})
+	mux.HandleFunc("GET /json/close/{id}", func(w http.ResponseWriter, r *http.Request) {
+		f.mu.Lock()
+		delete(f.open, r.PathValue("id"))
+		f.mu.Unlock()
+	})
+	mux.Handle("/devtools/page/{id}", websocket.Server{
+		Handshake: func(*websocket.Config, *http.Request) error { return nil },
+		Handler:   f.serve,
+	})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		f.mu.Lock()
+		f.hosts = append(f.hosts, r.Host)
+		f.mu.Unlock()
+		mux.ServeHTTP(w, r)
+	}))
+	t.Cleanup(srv.Close)
+	return f, newCDPDialer(srv.Client(), func(int) string { return srv.Listener.Addr().String() })
+}
+
+func (f *fakeChrome) serve(ws *websocket.Conn) {
+	frame := ws.Request().PathValue("id")
+	send := func(v any) { _ = websocket.JSON.Send(ws, v) }
+	paused := func(n int, addr string) {
+		send(map[string]any{"method": "Fetch.requestPaused", "params": map[string]any{
+			"requestId": fmt.Sprint(n), "frameId": frame, "resourceType": "Document", "request": map[string]string{"url": addr},
+		}})
+	}
+	var navID int64 // the Page.navigate waiting for its answer
+	var addr string // the request paused now
+	requests := 0
+	for {
+		var m struct {
+			ID     int64
+			Method string
+			Params struct{ URL string }
+		}
+		if websocket.JSON.Receive(ws, &m) != nil {
+			return
+		}
+		switch m.Method {
+		case "Page.navigate":
+			navID, addr = m.ID, m.Params.URL
+			requests++
+			paused(requests, addr)
+		case "Fetch.continueRequest":
+			if to, ok := f.redirects[addr]; ok {
+				addr = to
+				requests++
+				paused(requests, addr)
+				continue
+			}
+			f.mu.Lock()
+			f.fetched = append(f.fetched, addr)
+			f.mu.Unlock()
+			send(map[string]any{"method": "Page.frameNavigated", "params": map[string]any{"frame": map[string]string{"id": frame, "url": addr}}})
+			send(map[string]any{"id": navID, "result": map[string]string{"frameId": frame, "loaderId": "L"}})
+			send(map[string]any{"method": "Page.loadEventFired", "params": map[string]any{}})
+		case "Fetch.failRequest":
+			send(map[string]any{"id": navID, "result": map[string]string{"frameId": frame, "errorText": "net::ERR_BLOCKED_BY_CLIENT"}})
+		default:
+			send(map[string]any{"id": m.ID, "result": map[string]any{}})
+		}
+	}
+}
+
+func (f *fakeChrome) wasFetched(addr string) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Contains(f.fetched, addr)
+}
+
+func openTab(t *testing.T, d Dialer, hosts ...string) Page {
+	t.Helper()
+	p, closeTab, err := d.Open(context.Background(), 1, hosts)
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	t.Cleanup(closeTab)
+	return p
+}
+
+func TestGoRefusesAHostOffTheList(t *testing.T) {
+	f, d := newFakeChrome(t, nil)
+	p := openTab(t, d, "www.example.com")
+	for _, addr := range []string{
+		"https://evil.example.org/",
+		"https://www.example.com.evil.example.org/",
+		"https://www.example.com@evil.example.org/",
+		"file:///etc/passwd",
+		"javascript:alert(1)",
+		"about:blank",
+	} {
+		if err := p.Go(context.Background(), addr); !errors.Is(err, ErrHostRefused) {
+			t.Errorf("Go(%q) = %v, want ErrHostRefused", addr, err)
+		}
+	}
+	f.mu.Lock()
+	fetched := len(f.fetched)
+	f.mu.Unlock()
+	if fetched != 0 {
+		t.Errorf("fetched %d addresses, want none", fetched)
+	}
+	if err := p.Go(context.Background(), "https://WWW.example.com/feed?x=1"); err != nil {
+		t.Fatalf("Go on the list: %v", err)
+	}
+	if p.URL() != "https://WWW.example.com/feed?x=1" {
+		t.Errorf("URL() = %q", p.URL())
+	}
+}
+
+func TestRedirectOffTheListIsRefused(t *testing.T) {
+	f, d := newFakeChrome(t, map[string]string{
+		"https://www.example.com/out":  "https://www.example.com/hop",
+		"https://www.example.com/hop":  "https://evil.example.org/",
+		"https://www.example.com/move": "https://example.com/here",
+	})
+	p := openTab(t, d, "www.example.com", "example.com")
+
+	if err := p.Go(context.Background(), "https://www.example.com/out"); !errors.Is(err, ErrHostRefused) {
+		t.Fatalf("Go through redirects off the list = %v, want ErrHostRefused", err)
+	}
+	if f.wasFetched("https://evil.example.org/") {
+		t.Error("the redirect's target was fetched")
+	}
+
+	if err := p.Go(context.Background(), "https://www.example.com/move"); err != nil {
+		t.Fatalf("Go through a redirect on the list: %v", err)
+	}
+	if p.URL() != "https://example.com/here" {
+		t.Errorf("URL() = %q, want where the redirect ended", p.URL())
+	}
+}
+
+func TestEveryOpenIsAFreshTabAndIsClosed(t *testing.T) {
+	f, d := newFakeChrome(t, nil)
+	for range 2 {
+		p, closeTab, err := d.Open(context.Background(), 1, []string{"www.example.com"})
+		if err != nil {
+			t.Fatalf("Open: %v", err)
+		}
+		if err := p.Go(context.Background(), "https://www.example.com/"); err != nil {
+			t.Fatalf("Go: %v", err)
+		}
+		closeTab()
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if len(f.created) != 2 || f.created[0] == f.created[1] {
+		t.Errorf("created tabs %q, want two different ones", f.created)
+	}
+	if len(f.open) != 0 {
+		t.Errorf("tabs still open: %v", f.open)
+	}
+	for _, h := range f.hosts {
+		if h != cdpHost {
+			t.Errorf("a request named Host %q, want %q", h, cdpHost)
+		}
+	}
+}
+
+func TestOpenFollowsNoRedirectFromTheBrowser(t *testing.T) {
+	var followed bool
+	elsewhere := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { followed = true }))
+	defer elsewhere.Close()
+	endpoint := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, elsewhere.URL+"/internal", http.StatusTemporaryRedirect)
+	}))
+	defer endpoint.Close()
+
+	d := NewDialer(endpoint.Client()).(*cdpDialer)
+	d.addr = func(int) string { return endpoint.Listener.Addr().String() }
+	if _, _, err := d.Open(context.Background(), 1, []string{"www.example.com"}); err == nil {
+		t.Fatal("Open succeeded on a redirect")
+	}
+	if followed {
+		t.Error("the dialer followed the browser's redirect")
+	}
+}
