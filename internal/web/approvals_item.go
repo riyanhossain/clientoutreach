@@ -36,6 +36,7 @@ type itemView struct {
 	Problem           string // why the last action was refused
 	Blocked           bool   // a message has problems, so approval is refused
 	SpotCheck         bool
+	Social            *socialItemView
 	FirstSent         string // when a spot check's first email went out
 	CampaignID        int64
 	TrustedSince      string // the day a spot check's campaign became trusted; "" once it is not
@@ -48,6 +49,7 @@ type inboundView struct {
 type messageView struct {
 	ID                    int64
 	Heading, Planned      string
+	Rule                  string
 	Subject, Body, Footer string
 	Words                 int
 	Locked, Saved         bool
@@ -86,6 +88,12 @@ func (s *Server) itemView(ctx context.Context, id int64) (itemView, error) {
 	}
 	if len(msgs) > 0 {
 		v.To = msgs[0].To
+	}
+	if it.Kind == "social" {
+		if err := s.fillSocialItem(ctx, &v, it, msgs, p, now); err != nil {
+			return itemView{}, err
+		}
+		return v, nil
 	}
 	offsets := map[int]int{}
 	start := now // the day the sequence's days count from

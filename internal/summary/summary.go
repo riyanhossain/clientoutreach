@@ -122,6 +122,15 @@ func (s *Service) fillToday(ctx context.Context, sum *fleetclient.Summary, now, 
 	if err != nil {
 		return fmt.Errorf("counting today's work: %w", err)
 	}
+	err = s.db.QueryRowContext(ctx, `SELECT
+		COALESCE(SUM(action = 'comment'), 0),
+		COALESCE(SUM(action = 'connect'), 0),
+		COALESCE(SUM(action = 'message'), 0)
+		FROM send_ledger WHERE channel != 'email' AND post_target_id IS NULL AND confirmed_at >= ?`,
+		since).Scan(&sum.SocialToday.Comments, &sum.SocialToday.Connects, &sum.SocialToday.Messages)
+	if err != nil {
+		return fmt.Errorf("counting today's browser work: %w", err)
+	}
 	sum.Today.EmailCapacity, _, err = s.guard.EffectiveCap(ctx, "email", "first_contact")
 	return err
 }

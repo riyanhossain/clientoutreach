@@ -10,20 +10,42 @@
     {{- with .StageError}}<p class="small" role="alert" style="color:var(--negative);flex-basis:100%">{{.}}</p>{{end}}
   </form></div>
 <div class="cols" style="grid-template-columns:minmax(0,1fr) 384px;margin-top:20px">
-  <section class="card"><div class="card-h"><h2>Everything that happened</h2><div class="legend">{{range .Legend}}<span>{{.Icon}}{{.Label}}</span>{{end}}</div></div><div class="card-b">
-    {{- if .Timeline}}<div class="tl">
-    {{- range .Timeline}}<span class="when">{{.When}}</span><span class="mk">{{.Mark}}</span><span class="what"><b>{{.Title}}</b> <span class="muted">{{.Note}}</span> <span class="small muted">{{.Result}}</span>{{with .Body}}<details><summary class="small muted">Show the email</summary><pre style="white-space:pre-wrap;font:inherit;margin-top:8px">{{.}}</pre></details>{{end}}</span>{{end}}
-    </div>
-    {{- else}}<p class="muted">Nothing has happened yet.</p>{{end}}
-  </div></section>
+  <div class="stack">
+    {{- if .Signals}}
+    <section class="card"><div class="card-h"><h2>Signals</h2><span class="small muted">{{len .Signals}} {{if eq (len .Signals) 1}}signal{{else}}signals{{end}}{{with .SignalNetwork}} on {{.}}{{end}}</span></div><div class="card-b flush">
+      <div class="rows">
+        {{- range .Signals}}
+        <div style="flex-direction:column;align-items:stretch;gap:6px;padding-block:12px">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
+            <span style="display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap"><span class="pill {{.PillClass}}">{{.Label}}</span>{{if .ReplyClass}}<span class="pill {{.ReplyClassPill}}">{{.ReplyClass}}</span>{{end}}</span>
+            {{- with .When}}<span class="small muted num">{{.}}</span>{{end}}
+          </div>
+          <p class="small muted">{{.Note}} · {{.Allows}}</p>
+          {{- if .Quote}}<p>"{{.Quote}}"</p>{{end}}
+          {{- if .SafeURL}}<a class="small muted" href="{{.URL}}" target="_blank" rel="noopener noreferrer" style="text-decoration:underline">{{.ShortURL}}</a>{{end}}
+        </div>
+        {{- end}}
+      </div>
+      <p class="small muted" style="padding:10px var(--card-pad) 12px;border-top:1px solid var(--rule)">Quoted word for word{{with .SignalNetwork}} from {{.}}{{end}}. Every browser action checks that a recorded signal allows it.</p>
+    </div></section>
+    {{- end}}
+    <section class="card"><div class="card-h"><h2>Everything that happened</h2><div class="legend">{{range .Legend}}<span>{{.Icon}}{{.Label}}</span>{{end}}</div></div><div class="card-b">
+      {{- if .Timeline}}<div class="tl">
+      {{- range .Timeline}}<span class="when">{{.When}}</span><span class="mk">{{.Mark}}</span><span class="what"><b>{{.Title}}</b> <span class="muted">{{.Note}}</span> <span class="small muted">{{.Result}}</span>{{if .Body}}<details><summary class="small muted">{{.ShowLabel}}</summary><pre style="white-space:pre-wrap;font:inherit;margin-top:8px">{{.Body}}</pre></details>{{end}}</span>{{end}}
+      </div>
+      {{- else}}<p class="muted">Nothing has happened yet.</p>{{end}}
+    </div></section>
+  </div>
   <div class="stack">
     {{- if .Strip}}
     <section class="card"><div class="card-h"><h2>Sequence</h2></div><div class="card-b">{{.Strip}}<div class="ends"><span>Day 0, {{.StripStart}}</span><span>Day 10</span></div></div></section>
     {{- end}}
+    {{- if or .Scored (not .Signals)}}
     <section class="card"><div class="card-h"><h2>Why it qualified</h2></div><div class="card-b">
       {{- if .Scored}}<p><span class="num" style="font-size:24px;letter-spacing:-0.02em">{{.Lead.Score}}</span> <span class="muted">out of 100</span></p>{{with .Lead.ScoreReason}}<p class="muted" style="margin-top:6px">{{.}}</p>{{end}}
       {{- else}}<p class="muted">Not scored yet.</p>{{end}}
     </div></section>
+    {{- end}}
     {{- if .Quotes}}
     <section class="card"><div class="card-h"><h2>Evidence from their site</h2><span class="small muted">{{len .Quotes}} {{if eq (len .Quotes) 1}}quote{{else}}quotes{{end}}</span></div><div class="card-b flush">
       <div class="rows">
@@ -37,7 +59,7 @@
       <p class="small muted" style="padding:10px var(--card-pad) 12px;border-top:1px solid var(--rule)">Quoted word for word from {{.EvidenceFrom}} on {{.EvidenceDate}}. Never rewritten by the model.</p>
     </div></section>
     {{- end}}
-    {{- if or .Checked (not .Quotes)}}
+    {{- if or .Checked (and (not .Quotes) (not .Signals))}}
     <section class="card"><div class="card-h"><h2>Site check</h2></div><div class="card-b">
       {{- if not .Checked}}<p class="muted">Not checked yet.</p>
       {{- else if .Findings}}<dl class="kv" style="grid-template-columns:132px minmax(0,1fr)">{{range .Findings}}<dt>{{.Label}}</dt><dd>{{.Detail}}</dd>{{end}}</dl>
@@ -45,9 +67,18 @@
     </div></section>
     {{- end}}
     <section class="card"><div class="card-h"><h2>How to reach them</h2></div><div class="card-b">
-      {{- if .Identities}}<dl class="kv" style="grid-template-columns:132px minmax(0,1fr)">{{range .Identities}}<dt>{{if eq .Kind "email"}}Email{{else}}{{.Channel}} {{.Kind}}{{end}}</dt><dd>{{.Value}}{{if .Published}}<br><span class="small muted">published on their site</span>{{end}}</dd>{{end}}</dl>
+      {{- if .Contacts}}<dl class="kv" style="grid-template-columns:132px minmax(0,1fr)">{{range .Contacts}}<dt>{{.Label}}</dt><dd>{{.Value}}{{with .Note}}<br><span class="small muted">{{.}}</span>{{end}}</dd>{{end}}</dl>
       {{- else}}<p class="muted">No address or handle yet.</p>{{end}}
     </div></section>
+    {{- if .SignalRules}}
+    <section class="card"><div class="card-h"><h2>What signals allow</h2><span class="small muted">Always checked</span></div><div class="card-b flush">
+      <div class="rows">
+        {{- range .SignalRules}}
+        <div style="flex-direction:column;align-items:flex-start;gap:4px;padding-block:10px"><span class="pill {{.PillClass}}">{{.Label}}</span><span class="small muted">{{.Allows}}</span></div>
+        {{- end}}
+      </div>
+    </div></section>
+    {{- end}}
   </div>
 </div>
 {{end}}

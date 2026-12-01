@@ -2,14 +2,14 @@
 
 {{define "content"}}
 <div class="title-row"><div><h1>Approvals</h1><p class="sub">{{if .Total}}<b>{{.Total}} {{if eq .Total 1}}item{{else}}items{{end}} to decide.</b> The oldest has waited {{.Oldest}}.{{else}}<b>Nothing to decide.</b> New drafts appear here before anything is sent.{{end}}</p></div></div>
-<div class="scope-row"><div class="seg" role="group" aria-label="Kind">{{range .Kinds}}<a href="{{.Href}}"><span aria-pressed="{{.Current}}">{{.Label}} {{.Count}}</span></a>{{end}}</div><span class="stamp">Only a trusted campaign sends without waiting. Replies always wait for you.</span></div>
+<div class="scope-row"><div class="seg" role="group" aria-label="Kind">{{range .Kinds}}<a href="{{.Href}}"><span aria-pressed="{{.Current}}">{{.Label}} {{.Count}}</span></a>{{end}}</div><span class="stamp">{{if .SocialStamp}}Every comment, connection request and message waits for you one at a time, beside the signal that allows it.{{else}}Only a trusted campaign sends without waiting. Replies always wait for you.{{end}}</span></div>
 {{- if .WaitingPosts}}
 <section class="card" style="margin-bottom:12px"><div class="card-b" style="display:flex;align-items:center;justify-content:space-between;gap:16px;padding-block:12px;flex-wrap:wrap"><div><b style="font-weight:500">{{.WaitingPostsText}}</b><p class="small muted" style="margin-top:2px">Weekly social posts are reviewed together on Posts and never go out automatically.</p></div><a class="btn outline sm" href="/posts">Open Posts</a></div></section>
 {{- end}}
 {{- if .Item}}
 <div class="panes">
   <nav class="card queue" aria-label="Waiting for a decision">
-    {{- range .Queue}}<a id="queue-{{.ID}}" href="/approvals?item={{.ID}}"{{if .Current}} aria-current="true"{{end}}><span class="l1"><b>{{.Name}}</b>{{if .Urgent}}<span class="pill warn">Urgent</span>{{end}}{{if .SpotCheck}}<span class="pill">Spot check</span>{{end}}<span class="when num">{{.When}}</span></span><span class="l2">{{.Line}}</span></a>{{end -}}
+    {{- range .Queue}}<a id="queue-{{.ID}}" href="{{.Href}}"{{if .Current}} aria-current="true"{{end}}><span class="l1"><b>{{.Name}}</b>{{if .Urgent}}<span class="pill warn">Urgent</span>{{end}}{{if .SpotCheck}}<span class="pill">Spot check</span>{{end}}{{if .Social}}<span class="pill">Social</span>{{end}}<span class="when num">{{.When}}</span></span><span class="l2">{{.Line}}</span></a>{{end -}}
   </nav>
   {{template "item" .Item}}
 </div>
@@ -19,6 +19,61 @@
 {{- /* One item: the context, the drafts and the decisions. Every action
        answers with this block, or with "decided", swapped in place. */ -}}
 {{define "item"}}
+{{- if .Social}}
+<section class="card" id="item-{{.ID}}">
+  <div class="card-h" style="align-items:flex-start;flex-wrap:wrap">
+    <div>
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+        <h2>{{.Name}}</h2>
+        <span class="pill">{{.Social.ActionBadge}}</span>
+        {{- with .Social.ReplyClass}}<span class="pill {{$.Social.ReplyClassPill}}">{{.}}</span>{{end}}
+      </div>
+      {{- with .Place}}<p class="muted">{{.}}</p>{{end}}
+    </div>
+  </div>
+  <div class="card-b" style="display:flex;flex-direction:column;gap:14px">
+    {{- with .Problem}}<p class="notice" role="alert">{{.}}</p>{{end}}
+    {{- with .Social.Signal}}
+    <div style="background:var(--raised);border:1px solid var(--border);border-radius:var(--radius-control);padding:12px 14px;display:flex;flex-direction:column;gap:8px">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
+        <span style="display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap"><span class="small muted">Signal that allows this action</span><span class="pill {{.PillClass}}">{{.Label}}</span></span>
+        {{- with .When}}<span class="small muted num">{{.}}</span>{{end}}
+      </div>
+      {{- with .Context}}<p class="small muted">{{.}}</p>{{end}}
+      {{- if .Quote}}<p>"{{.Quote}}"</p>{{else if .Summary}}<p class="muted">{{.Summary}}</p>{{end}}
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
+        <span class="small muted">{{.Allows}}</span>
+        {{- if .SafeURL}}<a class="small" href="{{.URL}}" target="_blank" rel="noopener noreferrer" style="text-decoration:underline">{{.ShortURL}}</a>{{end}}
+      </div>
+    </div>
+    {{- end}}
+    {{- range .Messages}}
+    <div>
+      <div class="msg-h" style="margin-bottom:6px"><h3>{{.Heading}}</h3><span class="small muted num">{{.Rule}}</span></div>
+      <div class="msg-body"><p>{{.Body}}</p></div>
+      <details style="margin-top:10px"{{if or .Saved .Problems}} open{{end}}>
+        <summary class="btn outline sm">Edit</summary>
+        <form class="stack" style="gap:8px;margin-top:8px" method="post" action="/messages/{{.ID}}/edit" hx-post="/messages/{{.ID}}/edit" hx-target="#item-{{$.ID}}" hx-swap="outerHTML">
+          <textarea class="area" name="body" rows="4" aria-label="Body of {{.Heading}}">{{.Body}}</textarea>
+          {{- range .Problems}}<p class="small" role="alert" style="color:var(--negative)">{{.}}</p>{{end}}
+          <div class="actions"><button class="btn outline sm">Save changes</button>{{if .Saved}}<span class="small muted" role="status" style="align-self:center">Saved.{{if not .Problems}} No problems found.{{end}}</span>{{end}}</div>
+        </form>
+      </details>
+    </div>
+    {{- end}}
+  </div>
+  <div class="bar-actions" style="flex-wrap:wrap">
+    <form class="actions" style="flex-wrap:wrap;align-items:center" method="post" action="/approvals/{{.ID}}/reject" hx-post="/approvals/{{.ID}}/reject" hx-target="#item-{{.ID}}" hx-swap="outerHTML">
+      {{- range .Picks}}<button class="btn outline sm" name="pick" value="{{.}}">{{.}}</button>{{end}}
+      <input class="input" name="note" placeholder="Or say why" aria-label="Why reject" style="width:180px;min-height:28px;padding:4px 10px">
+      <button class="btn text danger">Reject</button>
+    </form>
+    <span class="spacer"></span>
+    <form class="actions" method="post" action="/approvals/{{.ID}}/snooze" hx-post="/approvals/{{.ID}}/snooze" hx-target="#item-{{.ID}}" hx-swap="outerHTML"><span class="small muted" style="align-self:center">Snooze</span><button class="btn outline sm" name="for" value="1d">1 day</button><button class="btn outline sm" name="for" value="3d">3 days</button><button class="btn outline sm" name="for" value="1w">1 week</button></form>
+    <form method="post" action="/approvals/{{.ID}}/approve" hx-post="/approvals/{{.ID}}/approve" hx-target="#item-{{.ID}}" hx-swap="outerHTML"><button class="btn primary"{{if .Blocked}} disabled title="Fix the problems first"{{end}}>Approve</button></form>
+  </div>
+</section>
+{{- else}}
 <section class="card" id="item-{{.ID}}">
   <div class="card-h" style="align-items:flex-start"><div><h2>{{.Name}}</h2><p class="muted">{{.Place}}</p></div></div>
   <div class="card-b">
@@ -89,6 +144,7 @@
     <button class="btn primary" hx-post="/approvals/{{.ID}}/approve" hx-target="#item-{{.ID}}" hx-swap="outerHTML"{{if .Blocked}} disabled title="Fix the problems first"{{end}}>{{if .Reply}}Approve reply{{else if .SpotCheck}}Looks right{{else}}Approve sequence{{end}}</button>
   </div>
 </section>
+{{- end}}
 {{end}}
 
 {{define "decided"}}

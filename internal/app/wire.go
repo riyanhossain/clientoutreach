@@ -234,6 +234,13 @@ func build(ctx context.Context, cfg config.Config, o Options) (a *App, err error
 	socialDrafts := drafting.NewSocial(db, a.llm, a.settings, signals.New(db, a.log, c), a.leads, campaigns, messages, approvals, a.log, c)
 	a.jobs.Register("draft.social", socialDrafts.HandleSocial)
 	a.jobs.Schedule("draft.social", "draft.social", 15*time.Minute)
+	signalStore := signals.New(db, a.log, c)
+	var browserChannels []*browser.Channel
+	var browserFleet web.BrowserFleet
+	if linkedinChannel != nil {
+		browserChannels = []*browser.Channel{linkedinChannel}
+		browserFleet = fleet
+	}
 	a.web = web.New(web.Deps{DB: db, Settings: a.settings, Log: a.log, Jobs: a.jobs, Clock: c,
 		Leads: a.leads, Guard: guard, Approvals: approvals, Notifier: a.notify, Messages: messages,
 		Campaigns: campaigns, OSM: osmSource, Email: emailChannel,
@@ -246,6 +253,7 @@ func build(ctx context.Context, cfg config.Config, o Options) (a *App, err error
 		Pool:     mailboxes, Sequences: sequences,
 		Strategy:  strategies,
 		Posts:     postStore,
-		PostizAPI: cfg.PostizAPI, Publishers: publishers})
+		PostizAPI: cfg.PostizAPI, Publishers: publishers,
+		Signals: signalStore, Browsers: browserChannels, Fleet: browserFleet})
 	return a, nil
 }

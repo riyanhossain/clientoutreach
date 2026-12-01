@@ -24,6 +24,12 @@
       <span class="end" style="display:flex;gap:8px;flex:none">
         <form method="post" action="/channels/unresolved/{{$u.ID}}/sent"><button class="btn outline sm">It went out</button></form>
         <form method="post" action="/channels/unresolved/{{$u.ID}}/not-sent"><button class="btn outline sm">It did not</button></form></span></div>
+    {{- else if $u.IsBrowser}}
+    <div style="padding:10px 0 6px;{{if eq $i 0}}border-top:0{{else}}border-top:1px solid var(--pill-warning-line){{end}};flex-wrap:wrap">
+      <span><b style="font-weight:500">{{$u.Network}}</b> · {{$u.Action}} to {{$u.Lead}}, “{{$u.Excerpt}}”, attempted {{$u.At}}</span>
+      <span class="end" style="display:flex;gap:8px;flex:none">
+        <form method="post" action="/channels/unresolved/{{$u.ID}}/sent"><button class="btn outline sm">It was sent</button></form>
+        <form method="post" action="/channels/unresolved/{{$u.ID}}/not-sent"><button class="btn outline sm">It was not sent</button></form></span></div>
     {{- else}}
     <div style="padding:10px 0 6px;{{if eq $i 0}}border-top:0{{else}}border-top:1px solid var(--pill-warning-line){{end}};flex-wrap:wrap">
       <span><b style="font-weight:500">Email</b> · Step {{$u.StepNo}} to {{$u.Lead}}, “{{$u.Subject}}”, attempted {{$u.At}}</span>
@@ -36,6 +42,43 @@
 {{- end}}
 <div class="cols" style="grid-template-columns:minmax(0,1fr) 384px;margin-top:16px">
   <div class="stack">
+    {{- range .BrowserChannels}}
+    <section class="card">
+      <div class="card-h" style="align-items:center;flex-wrap:wrap">
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+          <h2>{{.Label}}</h2>
+          <span class="pill {{.HeadPillClass}}">{{.HeadPill}}</span>
+          {{- if .ChannelPill}}<span class="pill {{.ChannelPillCls}}">{{.ChannelPill}}</span>{{end}}
+          {{- if .Shared}}<span class="pill">Shared with another bot</span>{{end}}
+        </div>
+        {{- if .CanTurnOn}}<form method="post" action="/channels/{{.Network}}/resume"><button class="btn outline sm">Turn on</button></form>{{end}}
+      </div>
+      <div class="card-b" style="padding-bottom:12px">
+        <p class="muted">{{.Summary}}</p>
+        <dl class="kv" style="margin-top:12px">
+          <dt>Account state</dt><dd><span class="pill {{.StatePillClass}}">{{.StateLabel}}</span> <span class="small muted">reported by the fleet{{with .LastInboxRead}} · last inbox check {{.}}{{end}}</span></dd>
+          {{- if .HasAccount}}
+          <dt>Sharing</dt><dd>{{if .Shared}}Shared with another bot <span class="small muted">each bot sees only people it contacted</span>{{else}}Used only by this bot{{end}}</dd>
+          {{- end}}
+          {{- if .WaitingDrafts}}
+          <dt>Waiting for you</dt><dd><a href="/approvals?kind=social" style="text-decoration:underline">{{.WaitingDrafts}} {{.Label}} {{if eq .WaitingDrafts 1}}draft{{else}}drafts{{end}} on Approvals</a></dd>
+          {{- end}}
+        </dl>
+      </div>
+      <table>
+        <thead><tr><th>Action</th><th>Today</th><th class="opt">Bot cap</th></tr></thead>
+        <tbody>
+          {{- range .Actions}}
+          <tr>
+            <td class="id"><div style="white-space:normal;padding-block:6px">{{.Label}}<span class="two" style="white-space:normal">{{.Note}}</span></div></td>
+            <td><span class="num">{{.Used}}</span> <span class="muted num">of {{.Cap}}</span><span class="track" style="display:block;width:96px;margin-top:6px"><i style="width:{{.WidthPct}}%"></i></span></td>
+            <td class="opt"><span class="muted">{{.Cap}} a day on this bot</span></td>
+          </tr>
+          {{- end}}
+        </tbody>
+      </table>
+    </section>
+    {{- end}}
     {{- if .ShowSocial}}
     <section class="card">
       <div class="card-h"><h2>Social publishing</h2><a class="btn text sm" href="/settings/connections">Choose networks</a></div>
@@ -83,9 +126,17 @@
         {{- range .Today}}<dt>{{.Label}}</dt><dd class="num">{{.Sent}} of {{.Cap}}</dd>{{end}}
       </dl>
       <p class="small muted" style="margin-top:14px">Passwords are kept in the bot's own store and are never shown.</p></div></section>
+    {{- if .BrowserChannels}}
+    <section class="card"><div class="card-h"><h2>Browser channel rules</h2><span class="small muted">Always on</span></div><div class="card-b flush"><div class="rows">
+      <div style="flex-direction:column;align-items:flex-start;gap:2px;padding-block:10px"><span style="font-weight:500">Every action waits for you</span><span class="small muted">Comments, connection requests and messages are approved one at a time on Approvals</span></div>
+      <div style="flex-direction:column;align-items:flex-start;gap:2px;padding-block:10px"><span style="font-weight:500">Only after a signal</span><span class="small muted">The bot acts only when a matching post, comment reply, accepted request or message allows it</span></div>
+      <div style="flex-direction:column;align-items:flex-start;gap:2px;padding-block:10px"><span style="font-weight:500">Stops on any check</span><span class="small muted">A sign-in prompt, verification step or warning stops the account at once</span></div>
+    </div></div></section>
+    {{- else}}
     <section class="card"><div class="card-h"><h2>Coming later</h2></div><div class="card-b flush"><div class="rows">
       <div><span class="muted">LinkedIn comments and messages</span><span class="end small muted">Release 6</span></div>
       <div><span class="muted">Shared browser sign-in</span><span class="end small muted">Release 6</span></div></div></div></section>
+    {{- end}}
   </div>
 </div>
 {{end}}

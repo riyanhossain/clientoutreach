@@ -14,6 +14,7 @@ type approvalsView struct {
 	Total            int
 	Oldest           string // how long the oldest item has waited
 	Kinds            []kindTab
+	SocialStamp      bool
 	WaitingPosts     int
 	WaitingPostsText string
 	Queue            []queueRow
@@ -32,6 +33,8 @@ type queueRow struct {
 	Name       string
 	Urgent     bool
 	SpotCheck  bool
+	Social     bool
+	Href       string
 	When, Line string
 	Current    bool
 }
@@ -68,7 +71,7 @@ func (s *Server) approvalsPage(w http.ResponseWriter, r *http.Request) {
 		if kind != "" && k != kind {
 			continue
 		}
-		row, err := s.queueRow(ctx, it, now)
+		row, err := s.queueRow(ctx, it, kind, now)
 		if err != nil {
 			s.fail(w, r, err)
 			return
@@ -90,11 +93,12 @@ func (s *Server) approvalsPage(w http.ResponseWriter, r *http.Request) {
 		}
 		v.Item = &iv
 	}
+	v.SocialStamp = kind == "social" || (v.Item != nil && v.Item.Social != nil)
 	s.render(w, r, "approvals/approvals", v)
 }
 
 // queueRow is an item's line in the queue: who, when, and what it holds.
-func (s *Server) queueRow(ctx context.Context, it approval.Item, now time.Time) (queueRow, error) {
+func (s *Server) queueRow(ctx context.Context, it approval.Item, kind string, now time.Time) (queueRow, error) {
 	lead, err := s.d.Leads.Get(ctx, it.LeadID)
 	if err != nil {
 		return queueRow{}, err
@@ -103,38 +107,53 @@ func (s *Server) queueRow(ctx context.Context, it approval.Item, now time.Time) 
 	if err != nil {
 		return queueRow{}, err
 	}
-	row := queueRow{ID: it.ID, Name: lead.Name, Urgent: it.Urgent, When: when(it.CreatedAt, now),
+	href := fmt.Sprintf("/approvals?item=%d", it.ID)
+	if kind != "" {
+		href = fmt.Sprintf("/approvals?kind=%s&item=%d", kind, it.ID)
+	}
+	row := queueRow{ID: it.ID, Name: lead.Name, Urgent: it.Urgent, Href: href, When: when(it.CreatedAt, now),
 		Line: fmt.Sprintf("%d emails, first one goes today", len(msgs))}
-	if it.Kind == "spot_check" {
+	switch it.Kind {
+	case "spot_check":
 		row.SpotCheck, row.Line = true, "Spot check: first email already sent"
 		return row, nil
-	}
-	if it.Kind != "reply" {
-		return row, nil
-	}
-	in, err := s.answered(ctx, msgs, now)
-	if err != nil {
-		return queueRow{}, err
-	}
-	row.Line = "Reply"
-	if in != nil && in.Summary != "" {
-		row.Line = "Reply: " + in.Summary
+	case "social":
+		row.Social = true
+		row.Line, err = s.socialQueueLine(ctx, it, msgs)
+		return row, err
+	case "reply":
+		in, err := s.answered(ctx, msgs, now)
+		if err != nil {
+			return queueRow{}, err
+		}
+		row.Line = "Reply"
+		if in != nil && in.Summary != "" {
+			row.Line = "Reply: " + in.Summary
+		}
 	}
 	return row, nil
 }
 
 func kindTabs(items []approval.Item, current string) []kindTab {
-	tabs := []kindTab{{Label: "All", Href: "/approvals"},
-		{Label: "Sequences", Href: "/approvals?kind=sequence"}, {Label: "Replies", Href: "/approvals?kind=reply"}}
+	var seqCount, replyCount, socialCount int
 	for _, it := range items {
-		tabs[0].Count++
-		if it.Kind == "reply" {
-			tabs[2].Count++
-		} else {
-			tabs[1].Count++
+		switch it.Kind {
+		case "reply":
+			replyCount++
+		case "social":
+			socialCount++
+		default:
+			seqCount++
 		}
 	}
-	tabs[0].Current, tabs[1].Current, tabs[2].Current = current == "", current == "sequence", current == "reply"
+	tabs := []kindTab{{Label: "All", Href: "/approvals", Count: len(items), Current: current == ""}}
+	if socialCount > 0 || current == "social" {
+		tabs = append(tabs, kindTab{Label: "Social", Href: "/approvals?kind=social", Count: socialCount, Current: current == "social"})
+	}
+	tabs = append(tabs,
+		kindTab{Label: "Sequences", Href: "/approvals?kind=sequence", Count: seqCount, Current: current == "sequence"},
+		kindTab{Label: "Replies", Href: "/approvals?kind=reply", Count: replyCount, Current: current == "reply"},
+	)
 	return tabs
 }
 

@@ -12,6 +12,7 @@ import (
 	"github.com/riyanhossain/clientoutreach/internal/approval"
 	"github.com/riyanhossain/clientoutreach/internal/campaign"
 	"github.com/riyanhossain/clientoutreach/internal/channel"
+	"github.com/riyanhossain/clientoutreach/internal/channel/browser"
 	"github.com/riyanhossain/clientoutreach/internal/channel/email"
 	"github.com/riyanhossain/clientoutreach/internal/clock"
 	"github.com/riyanhossain/clientoutreach/internal/config"
@@ -26,6 +27,7 @@ import (
 	"github.com/riyanhossain/clientoutreach/internal/secrets"
 	"github.com/riyanhossain/clientoutreach/internal/sequence"
 	"github.com/riyanhossain/clientoutreach/internal/settings"
+	"github.com/riyanhossain/clientoutreach/internal/signals"
 	"github.com/riyanhossain/clientoutreach/internal/sources/osm"
 	"github.com/riyanhossain/clientoutreach/internal/strategy"
 	"github.com/riyanhossain/clientoutreach/internal/summary"
@@ -81,6 +83,9 @@ type Deps struct {
 	// networks, one postiz channel each, built only when PostizAPI is set.
 	PostizAPI  string
 	Publishers map[string]channel.Publisher
+	Signals    *signals.Store
+	Browsers   []*browser.Channel
+	Fleet      BrowserFleet
 }
 
 func (s *Server) routes(mux *http.ServeMux) {
