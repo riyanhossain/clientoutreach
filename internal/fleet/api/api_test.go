@@ -51,7 +51,7 @@ func newServer(t *testing.T, toks [5]string) (*httptest.Server, *clock.Fake, str
 			t.Errorf("closing the fleet store: %v", err)
 		}
 	})
-	srv := httptest.NewServer(api.New(st, toks))
+	srv := httptest.NewServer(api.New(st, toks, nil))
 	t.Cleanup(srv.Close)
 	return srv, clk, path
 }
@@ -302,7 +302,7 @@ func TestAPIRefusesOversizedAndMalformedBodies(t *testing.T) {
 
 func TestAPIStoreFailureReachesTheBotAsUnreachable(t *testing.T) {
 	st, _, _ := openStore(t)
-	srv := httptest.NewServer(api.New(st, tokens))
+	srv := httptest.NewServer(api.New(st, tokens, nil))
 	t.Cleanup(srv.Close)
 	if err := st.Close(); err != nil {
 		t.Fatalf("closing the store: %v", err)

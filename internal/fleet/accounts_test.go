@@ -74,10 +74,12 @@ func TestAccountMovesOnlyAlongStates(t *testing.T) {
 		"live":      {"read_only", "live"},
 		"stopped":   {"read_only", "live", "stopped"},
 	}
-	// The moves of architecture-fleet §16.3, each with the time it stamps.
+	// The moves of architecture-fleet §16.3, each with the time it stamps. A
+	// read_only account stops too: it still loads the network's pages (R6-4).
 	moves := map[[2]string]func(fleet.Account) time.Time{
 		{"signed_out", "read_only"}: func(a fleet.Account) time.Time { return a.SignedInAt },
 		{"read_only", "live"}:       func(a fleet.Account) time.Time { return a.LiveAt },
+		{"read_only", "stopped"}:    func(a fleet.Account) time.Time { return a.StoppedAt },
 		{"live", "stopped"}:         func(a fleet.Account) time.Time { return a.StoppedAt },
 		{"stopped", "read_only"}:    func(a fleet.Account) time.Time { return a.SignedInAt },
 	}

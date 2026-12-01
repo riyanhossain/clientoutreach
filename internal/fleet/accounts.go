@@ -118,15 +118,16 @@ func (s *Store) SetAccountState(ctx context.Context, env int, network, state, re
 
 // accountMove returns the time column a move from one state to another stamps
 // and the event it records, for the moves of architecture-fleet §16.3 only. A
-// stop goes back through read_only, so going live again is always the owner's
-// deliberate press.
+// read_only account stops as a live one does, since it still loads the
+// network's pages (R6-4). A stop goes back through read_only, so going live
+// again is always the owner's deliberate press.
 func accountMove(from, to string) (column, event string, ok bool) {
 	switch {
 	case to == "read_only" && (from == "signed_out" || from == "stopped"):
 		return "signed_in_at", "account.signed_in", true
 	case from == "read_only" && to == "live":
 		return "live_at", "account.live", true
-	case from == "live" && to == "stopped":
+	case (from == "live" || from == "read_only") && to == "stopped":
 		return "stopped_at", "account.stopped", true
 	}
 	return "", "", false

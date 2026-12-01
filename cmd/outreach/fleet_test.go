@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -55,7 +56,7 @@ func TestFleetConfigAppliesDefaults(t *testing.T) {
 		t.Setenv(fmt.Sprintf("OUTREACH_BOT_%d_TOKEN", slot), want.Tokens[slot-1])
 	}
 
-	if cfg := fleetConfig(); cfg != want {
+	if cfg := fleetConfig(); !reflect.DeepEqual(cfg, want) {
 		t.Errorf("fleetConfig = %+v, want %+v", cfg, want)
 	}
 }

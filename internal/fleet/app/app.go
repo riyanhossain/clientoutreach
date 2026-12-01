@@ -45,9 +45,10 @@ func (a *App) Run(ctx context.Context, screen http.Handler) error {
 }
 
 // API returns the internal API that instances call (architecture-fleet §6),
-// which Run serves on the internal API's address. Requests from a browser
-// container's address are refused with 403 (architecture-fleet §16.2).
-func (a *App) API() http.Handler { return a.refuseBrowsers(api.New(a.store, a.cfg.Tokens)) }
+// with the browser calls of §16.5, which Run serves on the internal API's
+// address. Requests from a browser container's address are refused with 403
+// (architecture-fleet §16.2).
+func (a *App) API() http.Handler { return a.refuseBrowsers(api.New(a.store, a.cfg.Tokens, a)) }
 
 func (a *App) refuseBrowsers(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -63,8 +64,8 @@ func (a *App) refuseBrowsers(next http.Handler) http.Handler {
 // Prepare takes the start steps Run takes before it serves: it lists the
 // containers, which also lets the Docker client control them; registers
 // version 1's bot as bot 1 on an empty register; and stops the containers of
-// empty slots. Bot 1 is registered first, so a version 1 bot is never stopped
-// as an empty slot.
+// empty bot slots and the browsers of empty environment slots. Bot 1 is
+// registered first, so a version 1 bot is never stopped as an empty slot.
 func (a *App) Prepare(ctx context.Context) error {
 	if err := a.listContainers(ctx); err != nil {
 		return err
@@ -77,15 +78,32 @@ func (a *App) Prepare(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		name := containerName(slot)
-		if state := a.containerState(name); ok || (state != "running" && state != "restarting") {
-			continue
-		}
-		if err := a.docker.Stop(ctx, name); err != nil {
+		if err := a.stopEmpty(ctx, containerName(slot), ok); err != nil {
 			return fmt.Errorf("stopping the container of empty slot %d: %w", slot, err)
 		}
-		a.setContainerState(name, "exited")
 	}
+	for env := 1; env <= maxEnvironments; env++ {
+		_, ok, err := a.store.Environment(ctx, env)
+		if err != nil {
+			return err
+		}
+		if err := a.stopEmpty(ctx, browserName(env), ok); err != nil {
+			return fmt.Errorf("stopping the browser of empty environment slot %d: %w", env, err)
+		}
+	}
+	return nil
+}
+
+// stopEmpty stops the container name when its slot is not used and it is
+// running or restarting.
+func (a *App) stopEmpty(ctx context.Context, name string, used bool) error {
+	if state := a.containerState(name); used || (state != "running" && state != "restarting") {
+		return nil
+	}
+	if err := a.docker.Stop(ctx, name); err != nil {
+		return err
+	}
+	a.setContainerState(name, "exited")
 	return nil
 }
 

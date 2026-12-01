@@ -16,7 +16,9 @@ import (
 
 	"github.com/riyanhossain/clientoutreach/internal/clock"
 	"github.com/riyanhossain/clientoutreach/internal/fleet"
+	"github.com/riyanhossain/clientoutreach/internal/fleet/browser"
 	"github.com/riyanhossain/clientoutreach/internal/fleet/docker"
+	"github.com/riyanhossain/clientoutreach/internal/fleet/lease"
 	"github.com/riyanhossain/clientoutreach/internal/fleet/publish"
 	"github.com/riyanhossain/clientoutreach/internal/fleet/sampler"
 )
@@ -34,6 +36,10 @@ type Config struct {
 	Container     bool      // OUTREACH_CONTAINER=1: the main screen may listen beyond loopback
 	PostizUI      string    // OUTREACH_POSTIZ_UI: Postiz's interface as the fleet reaches it
 	PublishingDir string    // OUTREACH_PUBLISHING_DIR: where the fleet writes postiz.env
+	BrowserKeys   [5]string // OUTREACH_BROWSER_1_KEY … _5_KEY: BrowserKeys[n-1] is browser-n's view key
+
+	Networks []browser.Network // the networks a browser can drive (architecture-fleet §16.1)
+	Dialer   browser.Dialer    // opens tabs in the browsers; nil: browser.NewDialer with BrowserKeys
 }
 
 // App is the fleet service.
@@ -45,6 +51,8 @@ type App struct {
 	docker    *docker.Client
 	sampler   *sampler.Sampler
 	publisher *publish.Service
+	leases    *lease.Manager
+	dialer    browser.Dialer
 
 	healthWait, healthEvery time.Duration
 	// instanceTimeout bounds a call to an instance; connectTimeout bounds a
@@ -82,10 +90,16 @@ func New(ctx context.Context, cfg Config, c clock.Clock, hc *http.Client) (*App,
 		return nil, err
 	}
 	dc := docker.New(cfg.DockerHost, hc)
+	dialer := cfg.Dialer
+	if dialer == nil {
+		dialer = browser.NewDialer(hc, func(env int) string { return cfg.BrowserKeys[env-1] })
+	}
 	return &App{
 		cfg: cfg, clock: c, hc: hc, store: st, docker: dc,
 		sampler:    sampler.New(st, dc, c),
 		publisher:  publish.New(dc, cfg.PublishingDir, cfg.PostizUI, hc, st, c),
+		leases:     lease.New(c),
+		dialer:     dialer,
 		healthWait: healthWait, healthEvery: time.Second,
 		instanceTimeout: instanceTimeout, connectTimeout: connectTimeout,
 		containers:   map[string]string{},
