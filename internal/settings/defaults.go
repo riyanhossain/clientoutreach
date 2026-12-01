@@ -57,6 +57,8 @@ func lookupKey(key string) (keySpec, bool) {
 		return keySpec{func() any { return new([]string) }, `[]`}, true
 	case "posts_per_week":
 		return keySpec{func() any { return new(int) }, `3`}, true
+	case "browser_cursors":
+		return keySpec{func() any { return new(map[string]time.Time) }, `{}`}, true
 	}
 	return keySpec{}, false
 }

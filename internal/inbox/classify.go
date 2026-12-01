@@ -13,6 +13,7 @@ import (
 	"github.com/riyanhossain/clientoutreach/internal/message"
 	"github.com/riyanhossain/clientoutreach/internal/notify"
 	"github.com/riyanhossain/clientoutreach/internal/safety"
+	"github.com/riyanhossain/clientoutreach/internal/signals"
 )
 
 // stopPhrases mark a request to stop, wherever they appear in a reply's own
@@ -109,7 +110,9 @@ func isStopRequest(text string) bool {
 	return false
 }
 
-// act does what a reply's class calls for (PRD §5.6).
+// act does what a reply's class calls for (PRD §5.6). A message on a browser
+// network is answered through drafting (answer), and one of class other is
+// shown to the owner as well.
 func (s *Service) act(ctx context.Context, m message.Message, v verdict) error {
 	lead, err := s.leads.Get(ctx, m.LeadID)
 	if err != nil {
@@ -120,14 +123,14 @@ func (s *Service) act(ctx context.Context, m message.Message, v verdict) error {
 		if err := s.setStage(ctx, lead.ID, leads.StagePositive, "interested"); err != nil {
 			return err
 		}
-		if err := s.draftReply(ctx, m, lead, purposeInterested, true); err != nil {
+		if err := s.answer(ctx, m, lead, purposeInterested, true); err != nil {
 			return err
 		}
 		return s.notify.Alert(ctx, notify.KindHotLead, "Hot lead: "+lead.Name, v.summary, lead.ID)
 	case "question":
-		return s.draftReply(ctx, m, lead, purposeQuestion, true)
+		return s.answer(ctx, m, lead, purposeQuestion, true)
 	case "not_now":
-		if err := s.draftReply(ctx, m, lead, purposeNotNow, false); err != nil {
+		if err := s.answer(ctx, m, lead, purposeNotNow, false); err != nil {
 			return err
 		}
 		return s.scheduleFollowUp(ctx, m)
@@ -136,9 +139,32 @@ func (s *Service) act(ctx context.Context, m message.Message, v verdict) error {
 	case "stop":
 		return s.honourStop(ctx, m, lead)
 	case "other":
+		if m.Channel != "email" {
+			if err := s.messageSignal(ctx, m); err != nil {
+				return err
+			}
+		}
 		return s.notify.Alert(ctx, notify.KindNeedsReview, "Reply from "+lead.Name+" needs you", v.summary, lead.ID)
 	}
 	return nil // spam, out_of_office and bounce need nothing further
+}
+
+// answer has reply m answered: an email by a draft for approval here, and a
+// message on a browser network by its message signal, which draft.social
+// answers there.
+func (s *Service) answer(ctx context.Context, m message.Message, lead leads.Lead, purpose string, urgent bool) error {
+	if m.Channel == "email" {
+		return s.draftReply(ctx, m, lead, purpose, urgent)
+	}
+	return s.messageSignal(ctx, m)
+}
+
+// messageSignal records browser message m as the message signal that lets
+// the bot answer it (architecture-fleet §16.7).
+func (s *Service) messageSignal(ctx context.Context, m message.Message) error {
+	_, _, err := s.signals.Record(ctx, signals.Signal{LeadID: m.LeadID, Channel: m.Channel, Kind: "message",
+		Text: m.Body, ExternalID: m.ExternalID, At: m.SentAt})
+	return err
 }
 
 // scheduleFollowUp queues the one reminder a not_now reply earns.
@@ -155,11 +181,17 @@ func (s *Service) scheduleFollowUp(ctx context.Context, m message.Message) error
 
 // honourStop puts the sender's address, the lead and, for a business with
 // its own domain, that domain on the do-not-contact list for good, and
-// counts the request against the mailbox it arrived at.
+// counts the request against the mailbox it arrived at. On a browser network
+// the sender is a handle, which the guard shares with every bot of the
+// fleet, and there is no mailbox.
 func (s *Service) honourStop(ctx context.Context, m message.Message, lead leads.Lead) error {
 	sups := []safety.Suppression{{Kind: "lead", LeadID: lead.ID}}
 	if m.From != "" {
-		sups = append(sups, safety.Suppression{Kind: "email", Value: m.From})
+		kind := "email"
+		if m.Channel != "email" {
+			kind = "handle"
+		}
+		sups = append(sups, safety.Suppression{Kind: kind, Value: m.From})
 	}
 	if lead.Kind == "business" && lead.Domain != "" && !leads.IsFreeMail(lead.Domain) {
 		sups = append(sups, safety.Suppression{Kind: "domain", Value: lead.Domain})
@@ -172,6 +204,9 @@ func (s *Service) honourStop(ctx context.Context, m message.Message, lead leads.
 	}
 	if err := s.setStage(ctx, lead.ID, leads.StageDoNotContact, "stop_request"); err != nil {
 		return err
+	}
+	if m.Channel != "email" {
+		return nil
 	}
 	return s.recordStop(ctx, m)
 }

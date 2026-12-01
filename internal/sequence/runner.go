@@ -38,7 +38,8 @@ type Runner struct {
 	campaigns *campaign.Service
 	leads     *leads.Service
 	guard     *safety.Guard
-	sender    channel.Sender
+	sender    channel.Sender            // email's, the default
+	senders   map[string]channel.Sender // every sender by its channel's name, email's included
 	jobs      *jobs.Queue
 	notify    *notify.Notifier
 	log       *actionlog.Log
@@ -47,20 +48,36 @@ type Runner struct {
 	pool      *pool.Service
 }
 
-// New returns a Runner that sends through s from the mailboxes of p, which
-// g must count (safety.WithPool), and re-reads each mailbox with r before
-// sending from it.
-func New(db *sql.DB, st *settings.Store, ms *message.Store, cs *campaign.Service, ld *leads.Service,
-	g *safety.Guard, s channel.Sender, q *jobs.Queue, n *notify.Notifier, l *actionlog.Log, c clock.Clock,
-	r Refresher, p *pool.Service) *Runner {
-	return &Runner{db: db, settings: st, messages: ms, campaigns: cs, leads: ld, guard: g, sender: s, jobs: q,
-		notify: n, log: l, clock: c, refresher: r, pool: p}
+// Option changes how a Runner is built.
+type Option func(*Runner)
+
+// WithSender makes the runner send each message whose channel is s's name
+// through s: a browser channel, in a fleet.
+func WithSender(s channel.Sender) Option {
+	return func(r *Runner) { r.senders[s.Name()] = s }
 }
 
-// action names m's send for the guard's caps and pacing: a reply has no
-// enrolment, and an enrolment's first step is its first contact.
+// New returns a Runner that sends email through s from the mailboxes of p,
+// which g must count (safety.WithPool), and re-reads each mailbox with r
+// before sending from it.
+func New(db *sql.DB, st *settings.Store, ms *message.Store, cs *campaign.Service, ld *leads.Service,
+	g *safety.Guard, s channel.Sender, q *jobs.Queue, n *notify.Notifier, l *actionlog.Log, c clock.Clock,
+	r Refresher, p *pool.Service, opts ...Option) *Runner {
+	run := &Runner{db: db, settings: st, messages: ms, campaigns: cs, leads: ld, guard: g, sender: s,
+		senders: map[string]channel.Sender{s.Name(): s}, jobs: q, notify: n, log: l, clock: c, refresher: r, pool: p}
+	for _, opt := range opts {
+		opt(run)
+	}
+	return run
+}
+
+// action names m's send for the guard's caps and pacing: a browser
+// message's own action when it has one, else a reply has no enrolment, and an
+// enrolment's first step is its first contact.
 func action(m message.Message) string {
 	switch {
+	case m.Action != "":
+		return m.Action
 	case m.EnrollmentID == 0:
 		return "reply"
 	case m.StepNo == 1:

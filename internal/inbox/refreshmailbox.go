@@ -9,7 +9,7 @@ func (s *Service) RefreshMailbox(ctx context.Context, id int64) error {
 	s.refreshMu.Lock()
 	defer s.refreshMu.Unlock()
 
-	if on, err := s.channelOn(ctx); err != nil || !on {
+	if on, err := s.channelOn(ctx, s.fetcher.Name()); err != nil || !on {
 		return err
 	}
 	m, err := s.pool.Get(ctx, id)

@@ -121,7 +121,7 @@ func build(ctx context.Context, cfg config.Config, o Options) (a *App, err error
 	}
 	osmSource := osm.New(leads.New(db, a.log, c), a.jobs, c, o.osmOptions()...)
 	a.leads = leads.New(db, a.log, c)
-	fleet, fleetOpts, err := fleetOptions()
+	fleet, fleetOpts, err := fleetOptions(signals.New(db, a.log, c))
 	if err != nil {
 		return nil, err
 	}
@@ -149,6 +149,7 @@ func build(ctx context.Context, cfg config.Config, o Options) (a *App, err error
 	// the owner's sent mail, and the inbox reads mail through the channel,
 	// so the inbox is set after the channel is built.
 	var inboxService *inbox.Service
+	linkedin, inboxOpts, sequenceOpts := linkedIn(fleet)
 	emailConfig := email.Config{Address: file.EmailAddress, Login: file.EmailLogin,
 		AppPassword: file.EmailAppPassword, IMAPAddr: file.IMAPAddr, SMTPAddr: file.SMTPAddr}
 	if o.Email != nil {
@@ -160,13 +161,13 @@ func build(ctx context.Context, cfg config.Config, o Options) (a *App, err error
 	emailConfig.IsBotThread = func(ctx context.Context, ids []string) bool { return inboxService.IsBotThread(ctx, ids) }
 	emailChannel := email.New(emailConfig)
 	inboxService = inbox.New(db, emailChannel, mailboxes, messages, a.leads, campaigns, guard, approvals, a.llm,
-		a.settings, a.notify, a.jobs, a.log, c)
+		a.settings, a.notify, a.jobs, a.log, c, inboxOpts...)
 	a.jobs.Register("inbox.poll", inboxService.HandlePoll)
 	a.jobs.Register("inbox.classify", inboxService.HandleClassify)
 	a.jobs.Register("inbox.followup", inboxService.HandleFollowUp)
 	a.jobs.Schedule("inbox.poll", "inbox.poll", 5*time.Minute)
 	sequences := sequence.New(db, a.settings, messages, campaigns, a.leads, guard, emailChannel, a.jobs, a.notify,
-		a.log, c, inboxService, mailboxes)
+		a.log, c, inboxService, mailboxes, sequenceOpts...)
 	a.jobs.Register("sequence.tick", sequences.HandleTick)
 	a.jobs.Register("message.send", sequences.HandleSend)
 	a.jobs.Schedule("sequence.tick", "sequence.tick", 5*time.Minute)
@@ -223,10 +224,12 @@ func build(ctx context.Context, cfg config.Config, o Options) (a *App, err error
 	}
 	var linkedinChannel *browser.Channel
 	if fleet != nil {
-		linkedinChannel = browser.New("linkedin", fleet)
+		linkedinChannel = linkedin
 		a.linkedin = linkedinChannel
 		postsSource := postssource.New(a.leads, signals.New(db, a.log, c), campaigns, a.jobs, a.log, c, linkedinChannel)
 		a.jobs.Register("source.posts.search", postsSource.HandleSearch)
+		a.jobs.Register("inbox.browser", inboxService.HandleBrowserPoll)
+		a.jobs.Schedule("inbox.browser", "inbox.browser", 30*time.Minute)
 	}
 	socialDrafts := drafting.NewSocial(db, a.llm, a.settings, signals.New(db, a.log, c), a.leads, campaigns, messages, approvals, a.log, c)
 	a.jobs.Register("draft.social", socialDrafts.HandleSocial)
