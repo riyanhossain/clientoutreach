@@ -68,9 +68,8 @@ func (a *App) Act(ctx context.Context, act fleetclient.Act) (fleetclient.ActResu
 		return fleetclient.ActResult{}, err
 	}
 	// The fleet's check is on Handle, so a connection or message goes only to
-	// that exact value; case folding would let a look-alike through.
-	// shortcut: a comment's post is trusted to be Handle's; checking its
-	// author needs the network to read the post.
+	// that exact value; case folding would let a look-alike through. A
+	// comment's network refuses a post whose author isn't Handle.
 	if act.Action != "comment" && act.Target != act.Handle {
 		return fleetclient.ActResult{}, fmt.Errorf("acting: the target is not the person checked: %w", fleet.ErrInvalid)
 	}

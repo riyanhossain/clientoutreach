@@ -43,7 +43,8 @@ const (
 	// itemTime is any item's time, in its datetime attribute.
 	itemTime = "time[datetime]"
 
-	// A search's results. A post is found again by its urn.
+	// A search's results, and a post's own page. A post is found again by
+	// its urn.
 	searchList     = ".search-results-container"
 	post           = "div.feed-shared-update-v2"
 	postID         = "data-urn"
