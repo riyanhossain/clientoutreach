@@ -1293,7 +1293,7 @@ func (s *Social) HandleSocial(ctx, payload json.RawMessage) error
 - **Job kinds** (instance): `source.posts.search {campaign_id, phrase}`, enqueued by `campaign.source`; `draft.social`, every 15 minutes; `inbox.browser`, every 30 minutes, only in a fleet.
 - **Action types** (instance): `signal.recorded`.
 - **Block reasons** (instance), in the guard's order: `paused`, `channel_stopped`, `mailbox_paused`, `mailbox_not_ready`, `preflight_to_lead`, `suppressed`, `suppressed_possible`, **`no_signal`**, `fleet_suppressed`, `fleet_held`, `fleet_unreachable`, **`fleet_account_stopped`**, **`fleet_account_not_live`**, **`fleet_account_cap`**, `country_unknown`, `country_mode`, `cap_reached`, `server_cap`, `outside_hours`. A lead with no handle on the channel is `no_signal`.
-- **Settings** (instance): `browser_cursors`, `map[string]time.Time`: per network, the newest inbox item processed; empty by default. The `caps` default gains `linkedin/comment` 10, `linkedin/connect` 10 and `linkedin/message` 15, and `CapFor` uses the default for a pair that a stored `caps` value lacks.
+- **Settings** (instance): `browser_cursors`, `map[string]time.Time`: per network, the newest inbox item processed; empty by default. The stored `caps` default stays as it is, so the Settings screen is unchanged. A `linkedin/<action>` pair missing from `caps` reads as LinkedIn's default, `comment` 10, `connect` 10 and `message` 15 (`defaultBrowserCap`, beside `CapFor`, as R5's `defaultPostCap`). An email pair the owner left out is still 0 (CO-118's `ask`).
 - **Approval kinds:** `social`.
 - **Signal kinds:** `intent_post`, `comment_reply`, `connection_accepted`, `message`.
 - **Account states and stop reasons:** §16.3.
