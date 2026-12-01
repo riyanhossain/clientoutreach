@@ -1,0 +1,156 @@
+{{define "title"}}Experiments{{end}}
+
+{{define "rateCell"}}
+<div style="padding-block:6px">
+  {{- if .TooFew}}
+  <span class="muted">{{.Counts}}</span><span class="two">too few to say</span>
+  {{- else}}
+  <span>{{.Per100}}</span><span class="two">{{.Likely}}</span><span class="two">{{.Counts}}</span>
+  {{- if .HasBar}}<span class="track" style="display:block;width:76px;height:6px;margin-top:4px"><i style="width:{{.BarPct}}%"></i></span>{{end}}
+  {{- end}}
+</div>
+{{- end}}
+
+{{define "content"}}
+<div class="title-row">
+  <div>
+    <h1>Experiments</h1>
+    <p class="sub"><b>{{.SubLead}}</b> When a campaign uses two or more active angles, new leads are split between them at random and judged only after each angle reaches {{.MinCounted}} counted contacts and {{.MinPositive}} positive replies between them.</p>
+  </div>
+  <div class="actions"><a class="btn outline" href="/campaigns">Open Campaigns</a></div>
+</div>
+<div class="scope-row">
+  <span class="small muted">An experiment never changes who is contacted, how fast, or whether drafts wait for you.</span>
+  <span class="stamp">Checked every hour · Updated {{.Updated}}</span>
+</div>
+<div class="stack">
+  {{- if and (not .Running) (not .Ended)}}
+  <section class="card">
+    <div class="card-h" style="align-items:center;flex-wrap:wrap">
+      <h2>No experiments yet</h2>
+      <a class="btn outline sm" href="/campaigns">Open Campaigns</a>
+    </div>
+    <div class="card-b">
+      <p class="empty">No experiments yet. Give a campaign a second angle on its campaign page, and the bot will assign each new lead one angle at random and compare them here once both angles have enough counted contacts.</p>
+    </div>
+  </section>
+  {{- else}}
+  {{- if .Running}}
+  <div class="rail-h">
+    <h2 style="font-size:16px">Running ({{len .Running}})</h2>
+    <p class="small muted">Each angle is measured on leads contacted at least 14 days ago, with its 95% likely range per 100.</p>
+  </div>
+  {{- range .Running}}
+  <section class="card">
+    <div class="card-h" style="align-items:center;flex-wrap:wrap">
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+        <h2><a href="/campaigns/{{.CampaignID}}">{{.CampaignName}}</a></h2>
+        <span class="pill">{{.Channel}}</span>
+        {{- if .CampaignPaused}}<span class="pill">Campaign paused</span>{{end}}
+        <span class="pill{{with .VerdictPillClass}} {{.}}{{end}}">{{.VerdictLabel}}</span>
+      </div>
+      <span class="small muted">Running since {{.StartedAt}} · leads enrolled while {{.ActiveScope}}</span>
+    </div>
+    <div class="card-b" style="padding-bottom:12px">
+      <div class="notice"{{if eq .VerdictState "clear"}} style="background:var(--pill-positive-bg);color:var(--pill-positive-ink);border-color:transparent;justify-content:space-between;align-items:center;flex-wrap:wrap"{{else if eq .VerdictState "mixed"}} style="justify-content:space-between;align-items:center;flex-wrap:wrap"{{else}} style="background:var(--raised);color:var(--text);border-color:var(--border);justify-content:space-between;align-items:center;flex-wrap:wrap"{{end}}>
+        <div style="min-width:0;flex:1">
+          <span>{{.VerdictWords}}</span>
+          {{- with .DaysWords}}
+          <span class="small" style="display:block;margin-top:4px"><b style="font-weight:500">Time to go:</b> {{.}}</span>
+          {{- end}}
+        </div>
+        {{- if .HasSuggestion}}<a class="btn outline sm" href="/suggestions">See suggestion</a>{{end}}
+      </div>
+    </div>
+    <div class="card-b flush tight" style="padding-top:0;overflow-x:auto">
+      <table>
+        <thead>
+          <tr>
+            <th>Angle</th>
+            <th class="num opt">Enrolled</th>
+            <th class="num">Counted</th>
+            <th>Positive replies / 100</th>
+            <th class="opt">All replies / 100</th>
+            <th class="opt">Stop requests / 100</th>
+          </tr>
+        </thead>
+        <tbody>
+          {{- range .Arms}}
+          <tr>
+            <td class="id"><div style="white-space:normal;max-width:280px;padding-block:8px">{{.Name}}{{if .TagLabel}} <span class="pill{{with .TagClass}} {{.}}{{end}}">{{.TagLabel}}</span>{{end}}{{with .Brief}}<span class="two" style="white-space:normal">{{.}}</span>{{end}}<span class="m-sub">{{.MobileLine}}</span></div></td>
+            <td class="num opt">{{.Enrolled}}</td>
+            <td class="num">{{.Counted}}<span class="two">{{.Waiting}} waiting</span></td>
+            <td>{{template "rateCell" .Positive}}</td>
+            <td class="opt">{{template "rateCell" .Replied}}</td>
+            <td class="opt">{{template "rateCell" .Stops}}</td>
+          </tr>
+          {{- end}}
+        </tbody>
+      </table>
+    </div>
+  </section>
+  {{- end}}
+  {{- else}}
+  <section class="card">
+    <div class="card-h" style="align-items:center;flex-wrap:wrap">
+      <h2>Running (0)</h2>
+      <a class="btn outline sm" href="/campaigns">Open Campaigns</a>
+    </div>
+    <div class="card-b">
+      <p class="empty">No experiments are running right now. Give a campaign a second angle on its campaign page to start one.</p>
+    </div>
+  </section>
+  {{- end}}
+
+  {{- if .Ended}}
+  <section class="card">
+    <div class="card-h" style="padding-bottom:12px">
+      <div>
+        <h2>Ended experiments ({{len .Ended}})</h2>
+        <p class="muted">An experiment ends automatically when you add, remove or switch off an angle on the campaign. Pausing a campaign does not end its experiment.</p>
+      </div>
+    </div>
+    {{- range .Ended}}
+    <div style="border-top:1px solid var(--border)">
+      <div style="display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding:14px var(--card-pad) 6px;flex-wrap:wrap">
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+          <h3><a href="/campaigns/{{.CampaignID}}">{{.CampaignName}}</a></h3>
+          {{- with .EndReasonLabel}}<span class="pill">{{.}}</span>{{end}}
+          <span class="pill{{with .VerdictPillClass}} {{.}}{{end}}">{{.VerdictLabel}}</span>
+        </div>
+        <span class="small muted num">{{.StartedAt}} to {{.EndedAt}}</span>
+      </div>
+      <p class="small muted" style="padding:0 var(--card-pad) 10px">{{.VerdictWords}}</p>
+      <div class="tight" style="overflow-x:auto">
+        <table>
+          <thead>
+            <tr>
+              <th>Angle</th>
+              <th class="num opt">Enrolled</th>
+              <th class="num">Counted</th>
+              <th>Positive / 100</th>
+              <th class="opt">Replies / 100</th>
+              <th class="opt">Stops / 100</th>
+            </tr>
+          </thead>
+          <tbody>
+            {{- range .Arms}}
+            <tr>
+              <td class="id">{{.Name}}</td>
+              <td class="num opt">{{.Enrolled}}</td>
+              <td class="num">{{.Counted}}</td>
+              <td>{{template "rateCell" .Positive}}</td>
+              <td class="opt">{{template "rateCell" .Replied}}</td>
+              <td class="opt">{{template "rateCell" .Stops}}</td>
+            </tr>
+            {{- end}}
+          </tbody>
+        </table>
+      </div>
+    </div>
+    {{- end}}
+  </section>
+  {{- end}}
+  {{- end}}
+</div>
+{{end}}
