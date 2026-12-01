@@ -142,6 +142,22 @@ func TestActOnAnUnknownNetworkIsRefused(t *testing.T) {
 	}
 }
 
+func TestActOnAPersonOtherThanItsHandleIsRefused(t *testing.T) {
+	ctx := context.Background()
+	f := newBrowserFleet(t, "live", 1)
+	l := f.lease(t, 1)
+
+	// The fleet checks Handle, so a connection or message must go to it.
+	act := connect(1, l.ID, 1, "in/ann-example")
+	act.Target = "in/someone-else"
+	if _, err := f.bot(1).Act(ctx, act); err == nil || !strings.Contains(err.Error(), "400") {
+		t.Errorf("Act with another target = %v, want 400", err)
+	}
+	if n := f.nw.actCount(); n != 0 {
+		t.Errorf("the network acted %d times, want none", n)
+	}
+}
+
 func TestSharedCapRefusesTheNextAct(t *testing.T) {
 	ctx := context.Background()
 	f := newBrowserFleet(t, "live", 1, 2)
