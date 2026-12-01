@@ -19,31 +19,39 @@ import (
 	"github.com/riyanhossain/clientoutreach/internal/notify"
 	"github.com/riyanhossain/clientoutreach/internal/pool"
 	"github.com/riyanhossain/clientoutreach/internal/settings"
+	"github.com/riyanhossain/clientoutreach/internal/signals"
 )
 
 // Reasons Authorize refuses a send for, in the order it checks them. The
-// three fleet reasons come only from a guard built WithFleet, and the
-// mailbox, preflight and server reasons only from one built WithPool.
+// fleet reasons come only from a guard built WithFleet, no_signal only from
+// one built WithSignals, and the mailbox, preflight and server reasons only
+// from one built WithPool.
 const (
-	reasonPaused             = "paused"
-	reasonChannelStopped     = "channel_stopped"
-	reasonMailboxPaused      = "mailbox_paused"    // its mailbox is paused or removed; only the owner resumes it
-	reasonMailboxNotReady    = "mailbox_not_ready" // an own_server mailbox whose domain has not passed its preflight
-	reasonPreflightToLead    = "preflight_to_lead" // a preflight test to a lead's address or domain
-	reasonSuppressed         = "suppressed"
-	reasonSuppressedPossible = "suppressed_possible"
-	reasonFleetSuppressed    = "fleet_suppressed"  // on the fleet's shared do-not-contact list
-	reasonFleetHeld          = "fleet_held"        // another bot is in touch with this contact
-	reasonFleetUnreachable   = "fleet_unreachable" // no answer from the fleet; retried five minutes on
-	reasonCountryUnknown     = "country_unknown"
-	reasonCountryMode        = "country_mode"
-	reasonCapReached         = "cap_reached"
-	reasonServerCap          = "server_cap" // own_server first contacts reached the server-wide ramp today
-	reasonOutsideHours       = "outside_hours"
+	reasonPaused              = "paused"
+	reasonChannelStopped      = "channel_stopped"
+	reasonMailboxPaused       = "mailbox_paused"    // its mailbox is paused or removed; only the owner resumes it
+	reasonMailboxNotReady     = "mailbox_not_ready" // an own_server mailbox whose domain has not passed its preflight
+	reasonPreflightToLead     = "preflight_to_lead" // a preflight test to a lead's address or domain
+	reasonSuppressed          = "suppressed"
+	reasonSuppressedPossible  = "suppressed_possible"
+	reasonNoSignal            = "no_signal"              // a browser action the person's signals don't allow
+	reasonFleetSuppressed     = "fleet_suppressed"       // on the fleet's shared do-not-contact list
+	reasonFleetHeld           = "fleet_held"             // another bot is in touch with this contact
+	reasonFleetUnreachable    = "fleet_unreachable"      // no answer from the fleet; retried five minutes on
+	reasonFleetAccountStopped = "fleet_account_stopped"  // the browser account is stopped; only the owner restarts it
+	reasonFleetAccountNotLive = "fleet_account_not_live" // the browser account is not live; only the owner makes it so
+	reasonFleetAccountCap     = "fleet_account_cap"      // the shared account's cap is full; retried the next day
+	reasonCountryUnknown      = "country_unknown"
+	reasonCountryMode         = "country_mode"
+	reasonCapReached          = "cap_reached"
+	reasonServerCap           = "server_cap" // own_server first contacts reached the server-wide ramp today
+	reasonOutsideHours        = "outside_hours"
 )
 
 // Send is a message about to go out: To is the address or handle on Channel,
-// and Action is first_contact, follow_up or reply. With a pool, an email
+// and Action is first_contact, follow_up or reply. On a browser network
+// Action is comment, connect or message, and To is its target: the post's
+// address for a comment, the person's handle otherwise. With a pool, an email
 // names the mailbox it goes from. Action preflight_test is the owner's test
 // of a mailbox: it has no lead and no message, so LeadID and MessageID are 0.
 // Action post hands post target PostTargetID to the social network Channel,
@@ -75,6 +83,7 @@ type Guard struct {
 	random   func() float64 // in [0, 1), for NextSlot's gap factor
 	fleet    Fleet          // nil when the bot runs alone
 	pool     *pool.Service  // nil when email is counted per channel, as in version 1
+	signals  *signals.Store // nil when the guard knows no browser channel
 }
 
 // Option changes how a Guard is built.
@@ -99,7 +108,8 @@ func New(db *sql.DB, s *settings.Store, l *actionlog.Log, n *notify.Notifier, c 
 
 // Authorize decides whether s may go out now. It checks, in order: the global
 // pause; the channel's state; with a pool, that the email's mailbox is
-// neither paused nor removed and is Ready; the do-not-contact list; in a
+// neither paused nor removed and is Ready; the do-not-contact list; with
+// signals, on a browser channel, the person's signals (WithSignals); in a
 // fleet, the fleet's answer; for email, the lead's country and that
 // country's email mode; today's cap; with a pool, the server-wide ramp for
 // own_server first contacts; and working hours. A preflight test takes
@@ -166,7 +176,7 @@ func (g *Guard) check(ctx context.Context, s Send) (string, time.Time, error) {
 	if err != nil {
 		return "", time.Time{}, err
 	}
-	reason, err = g.suppressionReason(ctx, l, s.To)
+	reason, err = g.contactReason(ctx, l, s)
 	if err != nil || reason != "" {
 		return reason, time.Time{}, err
 	}
@@ -197,6 +207,20 @@ func (g *Guard) lead(ctx context.Context, id int64) (leadInfo, error) {
 		return leadInfo{}, fmt.Errorf("reading lead %d: %w", id, err)
 	}
 	return l, nil
+}
+
+// contactReason checks the do-not-contact list for whom s reaches (person),
+// then, on a browser channel, the person's signals.
+func (g *Guard) contactReason(ctx context.Context, l leadInfo, s Send) (string, error) {
+	to, err := g.person(ctx, l, s)
+	if err != nil {
+		return "", err
+	}
+	reason, err := g.suppressionReason(ctx, l, to)
+	if err != nil || reason != "" || !g.browser(s.Channel, s.Action) {
+		return reason, err
+	}
+	return g.signalReason(ctx, l, to, s)
 }
 
 // suppressionReason checks the do-not-contact list for a send to the address

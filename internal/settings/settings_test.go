@@ -132,6 +132,43 @@ func TestCapForDefaults(t *testing.T) {
 	}
 }
 
+// An owner who saved caps before R6 has no LinkedIn entries. A stored entry
+// still wins over the default, and an email pair the owner left out has none.
+func TestCapForFallsBackToTheDefaultForLinkedIn(t *testing.T) {
+	s := newStore(t)
+	if got, err := s.CapFor(t.Context(), "linkedin", "message"); err != nil || got != 15 {
+		t.Errorf("CapFor(linkedin, message) with no caps saved = %d, %v, want 15", got, err)
+	}
+	err := s.Set(t.Context(), "caps", []settings.Cap{
+		{Channel: "email", Action: "first_contact", PerDay: 30},
+		{Channel: "linkedin", Action: "message", PerDay: 3},
+	})
+	if err != nil {
+		t.Fatalf("Set(caps): %v", err)
+	}
+	tests := []struct {
+		channel, action string
+		want            int
+	}{
+		{"email", "first_contact", 30},
+		{"email", "follow_up", 0},
+		{"linkedin", "comment", 10},
+		{"linkedin", "connect", 10},
+		{"linkedin", "message", 3},
+		{"linkedin", "first_contact", 0},
+		{"x", "comment", 0},
+	}
+	for _, tt := range tests {
+		got, err := s.CapFor(t.Context(), tt.channel, tt.action)
+		if err != nil {
+			t.Fatalf("CapFor(%s, %s): %v", tt.channel, tt.action, err)
+		}
+		if got != tt.want {
+			t.Errorf("CapFor(%s, %s) = %d, want %d", tt.channel, tt.action, got, tt.want)
+		}
+	}
+}
+
 func TestAutoModeIsOffUntilSet(t *testing.T) {
 	s := newStore(t)
 	on, err := s.AutoMode(t.Context(), "email", "follow_up")
