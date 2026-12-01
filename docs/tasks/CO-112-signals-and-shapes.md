@@ -10,7 +10,7 @@ difficulty: D4
 profile: claude-xhigh
 reviewers: []
 depends_on: [CO-109]
-owns: [internal/store/migrations/*_browser_channels.sql, internal/store/schema_test.go, internal/signals/**, internal/message/store.go, internal/message/store_test.go, internal/channel/channel.go, internal/actionlog/types*.go, internal/fleetclient/types.go]
+owns: [internal/store/migrations/*_browser_channels.sql, internal/store/schema_test.go, internal/signals/**, internal/message/store.go, internal/message/store_test.go, internal/channel/channel.go, internal/actionlog/types*.go, internal/fleetclient/types.go, internal/fleetclient/types_test.go]
 ---
 
 ## Context
