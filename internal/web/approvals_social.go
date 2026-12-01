@@ -12,6 +12,7 @@ import (
 	"unicode/utf16"
 
 	"github.com/riyanhossain/clientoutreach/internal/approval"
+	"github.com/riyanhossain/clientoutreach/internal/drafting"
 	"github.com/riyanhossain/clientoutreach/internal/message"
 	"github.com/riyanhossain/clientoutreach/internal/settings"
 	"github.com/riyanhossain/clientoutreach/internal/signals"
@@ -235,12 +236,12 @@ func newSocialMessageView(m message.Message, p settings.OwnerProfile) messageVie
 		ID:       m.ID,
 		Body:     m.Body,
 		Words:    words,
-		Problems: validateSocialDraftBody(m.Body, m.Action, p),
+		Problems: drafting.ValidateSocial(m.Body, m.Action, p),
 	}
 	switch m.Action {
 	case "connect":
 		mv.Heading = "Connection request · Note"
-		mv.Rule = fmt.Sprintf("%d of %d characters · plain text, no links", chars, socialConnectMaxChars)
+		mv.Rule = fmt.Sprintf("%d of 200 characters · plain text, no links", chars)
 	case "comment":
 		mv.Heading = "Drafted comment"
 		mv.Rule = fmt.Sprintf("%s (%d characters) · plain text, no links", count(words, "word", "words"), chars)

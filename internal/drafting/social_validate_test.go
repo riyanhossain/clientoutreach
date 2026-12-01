@@ -2,10 +2,12 @@ package drafting_test
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/riyanhossain/clientoutreach/internal/actionlog"
+	"github.com/riyanhossain/clientoutreach/internal/drafting"
 	"github.com/riyanhossain/clientoutreach/internal/signals"
 )
 
@@ -267,5 +269,91 @@ func TestSocialNoTargetEscalatesWithoutModelCall(t *testing.T) {
 				t.Errorf("signal drafted_at = %v, err = %v; want marked drafted", sg.DraftedAt, err)
 			}
 		})
+	}
+}
+
+func TestValidateSocialMatchesDrafting(t *testing.T) {
+	signalKind := map[string]string{
+		"comment": "intent_post",
+		"connect": "comment_reply",
+		"message": "connection_accepted",
+	}
+	cases := []struct {
+		name      string
+		action    string
+		body      string
+		wantValid bool
+	}{
+		{"comment at 600 chars", "comment", strings.Repeat("a", 600), true},
+		{"comment over 600 chars", "comment", strings.Repeat("a", 601), false},
+		{"connect at 200 chars", "connect", strings.Repeat("a", 200), true},
+		{"connect over 200 chars", "connect", strings.Repeat("a", 201), false},
+		{"connect over 200 utf-16 units", "connect", strings.Repeat("a", 199) + "😀", false},
+		{"message at 1000 chars", "message", strings.Repeat("a", 1000), true},
+		{"message over 1000 chars", "message", strings.Repeat("a", 1001), false},
+		{"booking link in comment", "comment", "Book at " + profile.BookingURL, false},
+		{"booking link in connect", "connect", "Book at " + profile.BookingURL, false},
+		{"booking link in message", "message", "Pick a time at " + profile.BookingURL + ".", true},
+		{"non-booking link in message", "message", "See https://evil.example.org/promo", false},
+		{"portfolio link in message", "message", "See " + profile.Portfolio[0].URL, false},
+		{"bare domain in comment", "comment", "Visit evil.example.org/deal today.", false},
+		{"technical dotted terms", "comment", "We upgrade Node.js and Go 1.24 apps.", true},
+		{"newline in body", "comment", "First line.\nSecond line.", false},
+		{"tab in body", "connect", "Thanks for\tyour reply.", false},
+		{"html markup", "comment", "We can <b>help</b> with that.", false},
+		{"markdown bold", "message", "This is **very** useful.", false},
+		{"markdown link", "message", "[Book here](" + profile.BookingURL + ")", false},
+		{"bracket placeholder", "connect", "Hi [Name], saw your reply.", false},
+		{"empty body", "comment", "   ", false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			problems := drafting.ValidateSocial(c.body, c.action, profile)
+			draftProblems := runDraftingVerdict(t, signalKind[c.action], c.body)
+			if (len(problems) == 0) != c.wantValid {
+				t.Fatalf("ValidateSocial(%q) problems = %v, wantValid = %v", c.action, problems, c.wantValid)
+			}
+			if !slices.Equal(problems, draftProblems) {
+				t.Errorf("ValidateSocial = %v, drafting = %v; want identical problems", problems, draftProblems)
+			}
+		})
+	}
+}
+
+func runDraftingVerdict(t *testing.T, kind, body string) []string {
+	t.Helper()
+	e := newSocialEnv(t, socialReply(t, body))
+	lead := e.person(t, "Alex Example", socialHandle)
+	e.record(t, signals.Signal{
+		LeadID: lead.ID, Kind: kind, URL: socialPost, Text: "Original text.", ExternalID: "match-1",
+	})
+	e.run(t)
+	ms, err := e.messages.ListByLead(t.Context(), lead.ID)
+	if err != nil {
+		t.Fatalf("ListByLead: %v", err)
+	}
+	es := e.actions(t, actionlog.DraftEscalated)
+	if len(ms) == 1 && len(es) == 0 {
+		return nil
+	}
+	if len(ms) != 0 || len(es) != 1 || es[0].Reason != "invalid_draft" {
+		t.Fatalf("unexpected drafting state: msgs=%d escalated=%+v", len(ms), es)
+	}
+	raw, _ := es[0].Detail["problems"].([]any)
+	out := make([]string, 0, len(raw))
+	for _, p := range raw {
+		out = append(out, fmt.Sprint(p))
+	}
+	return out
+}
+
+func TestValidateSocialUnknownAction(t *testing.T) {
+	for _, action := range []string{"", "post", "reply", "first_contact"} {
+		for _, body := range []string{"Plain short text.", "", "Book at " + profile.BookingURL} {
+			got := drafting.ValidateSocial(body, action, profile)
+			if len(got) != 1 || !strings.Contains(got[0], "action") {
+				t.Errorf("ValidateSocial(%q, %q) = %v, want 1 unknown-action problem", body, action, got)
+			}
+		}
 	}
 }

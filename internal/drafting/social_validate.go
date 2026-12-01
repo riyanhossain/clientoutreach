@@ -40,7 +40,23 @@ var (
 	socialMDItalRe     = regexp.MustCompile(`(?:^|[^A-Za-z0-9*])\*[^*\s\n](?:[^*\n]*[^*\s\n])?\*(?:$|[^A-Za-z0-9*])`)
 )
 
-func validateSocialDraft(body string, m socialMotion, p settings.OwnerProfile) []string {
+// ValidateSocial lists what stops body from being sent for action ("comment",
+// "connect" or "message") and profile p; an empty slice means it may be sent.
+// Both drafting and the approval screen call it so an owner edit cannot pass
+// approval and be refused at send.
+func ValidateSocial(body, action string, p settings.OwnerProfile) []string {
+	var maxChars int
+	var allowBooking bool
+	switch action {
+	case "comment":
+		maxChars = maxCommentChars
+	case "connect":
+		maxChars = maxConnectChars
+	case "message":
+		maxChars, allowBooking = maxMessageChars, true
+	default:
+		return []string{fmt.Sprintf("unknown social action %q", action)}
+	}
 	if strings.TrimSpace(body) == "" {
 		return []string{"body is empty"}
 	}
@@ -50,15 +66,19 @@ func validateSocialDraft(body string, m socialMotion, p settings.OwnerProfile) [
 			problems = append(problems, problem)
 		}
 	}
-	if n := len(utf16.Encode([]rune(body))); n > m.maxChars {
-		add(fmt.Sprintf("body is %d characters; the limit for %s is %d", n, m.action, m.maxChars))
+	if n := len(utf16.Encode([]rune(body))); n > maxChars {
+		add(fmt.Sprintf("body is %d characters; the limit for %s is %d", n, action, maxChars))
 	}
 	if strings.ContainsFunc(body, unicode.IsControl) {
 		add("body must be one paragraph with no line breaks or tabs")
 	}
 	checkSocialMarkupAndPlaceholders(body, add)
-	checkSocialLinks(body, m.allowBooking, p.BookingURL, add)
+	checkSocialLinks(body, allowBooking, p.BookingURL, add)
 	return problems
+}
+
+func validateSocialDraft(body string, m socialMotion, p settings.OwnerProfile) []string {
+	return ValidateSocial(body, m.action, p)
 }
 
 func checkSocialMarkupAndPlaceholders(body string, add func(string)) {

@@ -9,6 +9,7 @@ import (
 
 	"github.com/riyanhossain/clientoutreach/internal/actionlog"
 	"github.com/riyanhossain/clientoutreach/internal/approval"
+	"github.com/riyanhossain/clientoutreach/internal/drafting"
 	"github.com/riyanhossain/clientoutreach/internal/leads"
 	"github.com/riyanhossain/clientoutreach/internal/message"
 	"github.com/riyanhossain/clientoutreach/internal/signals"
@@ -276,5 +277,62 @@ func TestSocialItemHasNoTrustWording(t *testing.T) {
 				t.Errorf("%s contains trust/auto wording %q:\n%s", name, word, text(raw))
 			}
 		}
+	}
+}
+
+func TestApprovalEditUsesDraftingRules(t *testing.T) {
+	f := newApprovalsFixture(t)
+	lead := f.addLead(t, leads.NewLead{
+		Kind: "person", Name: "Maya Lin", City: "Austin", Country: "US", Segment: "B",
+		Source: "posts", SourceRef: "linkedin:in/maya-lin",
+		Identities: []leads.Identity{{Channel: "linkedin", Kind: "handle", Value: "in/maya-lin", Published: true}},
+	})
+	cases := []struct {
+		name, kind, action, to, edit, wantSubstr string
+	}{
+		{"comment over 600 chars", "intent_post", "comment", "https://linkedin.example/posts/1",
+			strings.Repeat("a", 601), "body is 601 characters; the limit for comment is 600"},
+		{"connect over 200 utf-16 units", "comment_reply", "connect", "in/maya-lin",
+			strings.Repeat("a", 199) + "😀", "body is 201 characters; the limit for connect is 200"},
+		{"message over 1000 chars", "connection_accepted", "message", "in/maya-lin",
+			strings.Repeat("a", 1001), "body is 1001 characters; the limit for message is 1000"},
+		{"html markup", "intent_post", "comment", "https://linkedin.example/posts/2",
+			"We can <b>help</b> with your booking page.", "body contains markup; drafts must be plain text"},
+		{"markdown bold", "connection_accepted", "message", "in/maya-lin",
+			"Happy to share **two** quick notes.", "body contains markup; drafts must be plain text"},
+		{"two paragraphs", "intent_post", "comment", "https://linkedin.example/posts/3",
+			"First paragraph.\nSecond paragraph.", "body must be one paragraph with no line breaks or tabs"},
+		{"non-booking link in message", "connection_accepted", "message", "in/maya-lin",
+			"See https://other.example.org/work for details.", "body contains a disallowed link: https://other.example.org/work"},
+		{"bare domain in message", "connection_accepted", "message", "in/maya-lin",
+			"Have a look at other.example.org/work first.", "body contains a disallowed link: other.example.org/work"},
+		{"booking link in comment", "intent_post", "comment", "https://linkedin.example/posts/4",
+			"Pick a time at " + testProfile.BookingURL, "body contains a disallowed link: " + testProfile.BookingURL},
+		{"unknown action refused", "connection_accepted", "post", "in/maya-lin",
+			"Plain short text.", `unknown social action "post"`},
+	}
+	for i, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			want := drafting.ValidateSocial(c.edit, c.action, testProfile)
+			if len(want) == 0 || !strings.Contains(strings.Join(want, "\n"), c.wantSubstr) {
+				t.Fatalf("ValidateSocial(%q, %q) = %v, want %q", c.edit, c.action, want, c.wantSubstr)
+			}
+			itemID, msgID := f.addSocialItem(t, lead, signals.Signal{
+				Kind: c.kind, URL: c.to, ExternalID: fmt.Sprintf("edit-rule-%d", i), Text: "Need help.",
+			}, c.action, c.to, "Clean initial draft.")
+			edited := text(readOK(t, f.postForm(t, fmt.Sprintf("/messages/%d/edit", msgID), url.Values{"body": {c.edit}})))
+			for _, prob := range want {
+				if !strings.Contains(edited, prob) {
+					t.Errorf("edit response lacks drafting problem %q:\n%s", prob, edited)
+				}
+			}
+			refused := text(readOK(t, f.postForm(t, itemPath(itemID, "approve"), nil)))
+			if !strings.Contains(refused, "Fix the problems in the draft before approving.") {
+				t.Errorf("approve did not refuse invalid edit:\n%s", refused)
+			}
+			if it, ms := f.item(t, itemID); it.Status != "pending" || ms[0].Status != message.StatusDraft {
+				t.Errorf("status after refused approve: item=%q msg=%q, want pending/draft", it.Status, ms[0].Status)
+			}
+		})
 	}
 }
