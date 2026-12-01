@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -161,5 +162,25 @@ func TestOwnerKeysGiveTheScreensEachServicesKey(t *testing.T) {
 	want := fleetweb.Keys{Fleet: values[0], Bots: [5]string(values[1:]), Browsers: [5]string(browsers)}
 	if keys != want {
 		t.Errorf("ownerKeys = %+v, want %+v", keys, want)
+	}
+}
+
+func TestFleetRegistersLinkedIn(t *testing.T) {
+	setOwnerKeys(t)
+	setBrowserKeys(t)
+	for slot := 1; slot <= 5; slot++ {
+		t.Setenv(fmt.Sprintf("OUTREACH_BOT_%d_TOKEN", slot), fmt.Sprintf("bot-%d-token", slot))
+	}
+	t.Setenv("OUTREACH_FLEET_DATA_DIR", t.TempDir())
+	t.Setenv("OUTREACH_FLEET_ADDR", "127.0.0.1:7878")
+
+	a, _, err := newFleetApp(t.Context())
+	if err != nil {
+		t.Fatalf("newFleetApp: %v", err)
+	}
+	defer a.Close()
+
+	if got := a.Networks(); !slices.Equal(got, []string{"linkedin"}) {
+		t.Errorf("Networks = %v, want [linkedin]", got)
 	}
 }

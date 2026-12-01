@@ -5,10 +5,14 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
+	"time"
+
+	fleetapp "github.com/riyanhossain/clientoutreach/internal/fleet/app"
 )
 
 // needItem is one thing waiting on the owner. The fleet shows counts only;
-// the items themselves are one click away, in the bot's own dashboard.
+// the items themselves are one click away, in the bot's own dashboard or
+// environment screen.
 type needItem struct {
 	What, Bot, Note, Action, Href string
 	rank                          int // lower is more urgent
@@ -19,11 +23,37 @@ type needsView struct {
 	Items   []needItem
 }
 
-// needsOf lists every bot's waiting items, most urgent first: a bot that
-// stopped, strategies and replies, sends to check, paused mailboxes,
-// sequences and posts to approve, spot checks, then alerts.
-func needsOf(rows []botRow) []needItem {
+// needsOf lists every waiting item across bots and used environments, most
+// urgent first: a stopped account or bot, strategies and replies, sends to
+// check, paused mailboxes, sequences and posts to approve, spot checks, then
+// alerts.
+func needsOf(rows []botRow, envs []fleetapp.EnvironmentState, now time.Time) []needItem {
 	var items []needItem
+	for _, e := range envs {
+		if len(e.Bots) == 0 {
+			continue
+		}
+		who := e.Name + " · " + botNamesOf(e.Bots, rows)
+		href := fmt.Sprintf("/environments/%d", e.Slot)
+		for _, acc := range e.Accounts {
+			if acc.State != "stopped" {
+				continue
+			}
+			note := `Sign in through the browser view, then press "I've signed in"`
+			if !acc.StoppedAt.IsZero() {
+				note = fmt.Sprintf("Stopped at %s; sign in through the browser view, then press \"I've signed in\"",
+					clockTime(acc.StoppedAt, now))
+			}
+			items = append(items, needItem{
+				What:   fmt.Sprintf("%s stopped: %s", networkLabel(acc.Network), stopReasonShort(acc.StopReason)),
+				Bot:    who,
+				Note:   note,
+				Action: "Sign in",
+				Href:   href,
+				rank:   0,
+			})
+		}
+	}
 	for _, r := range rows {
 		items = append(items, botNeeds(r)...)
 	}
@@ -95,10 +125,10 @@ func (s *server) needsYouPage(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	v := needsView{Items: needsOf(p.rows), Finding: finding{Bold: "Nothing is waiting on you."}}
+	v := needsView{Items: needsOf(p.rows, p.envs, p.now), Finding: finding{Bold: "Nothing is waiting on you."}}
 	if len(v.Items) > 0 {
 		v.Finding = finding{Bold: plural(len(v.Items), "item", "items") + ", most urgent first.",
-			Rest: "Each opens in its bot's own dashboard."}
+			Rest: "Each opens in its bot's own dashboard or environment."}
 	}
 	s.render(w, r, p, "needs", "needs", v)
 }

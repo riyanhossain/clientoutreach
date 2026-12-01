@@ -97,6 +97,16 @@ func noticeOf(r *http.Request, rows []botRow) string {
 		outcome, doing = "Every running bot is paused.", "Pausing every bot"
 	case "resume-all":
 		outcome, doing = "Every running bot is sending again.", "Resuming every bot"
+	case "env-own":
+		outcome, doing = name+" now uses its own browser.", "Setting up a browser for "+name
+	case "env-shared":
+		outcome, doing = "Browser choice saved for "+name+". Changes take effect at its next turn.", "Saving the browser choice for "+name
+	case "env-none":
+		outcome, doing = name+" no longer uses a browser.", "Updating the browser choice for "+name
+	case "env-start":
+		outcome, doing = "The environment was saved.", "Starting the browser for "+name
+	case "env":
+		outcome, doing = "Browser choice saved.", "Updating the browser for "+name
 	default:
 		return ""
 	}

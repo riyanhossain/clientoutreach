@@ -66,10 +66,11 @@ func TestFleetPageDrawsStackMemoryAndContainerTotals(t *testing.T) {
 			t.Errorf("the Whole stack row lacks %q:\n%s", want, total)
 		}
 	}
-	if row := rowOf(t, page, `<span class="mono">bot-1</span>`); !strings.Contains(row, "08:00") {
+	containers := page[strings.Index(page, "<h2>Containers</h2>"):]
+	if row := rowOf(t, containers, "Accounting firm leads</td>"); !strings.Contains(row, "08:00") {
 		t.Errorf("bot-1's row does not show when it started:\n%s", row)
 	}
-	if row := rowOf(t, page, `<span class="mono">fleet</span>`); !strings.Contains(row, "—") {
+	if row := rowOf(t, containers, "Fleet service</td>"); !strings.Contains(row, "—") {
 		t.Errorf("the fleet's row shows an up-since time it does not know:\n%s", row)
 	}
 }

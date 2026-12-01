@@ -1,0 +1,68 @@
+{{define "title"}}Environments{{end}}
+
+{{define "content"}}
+{{- with .Notice}}
+<div class="notice" role="status" style="margin-bottom:16px"><span>{{.}}</span></div>
+{{- end}}
+<div class="title-row">
+  <div><h1>Environments</h1><p class="sub"><b>{{.Finding.Bold}}</b>{{with .Finding.Rest}} {{.}}{{end}}</p></div>
+  {{- if not .Full}}<div class="actions"><a class="btn primary" href="#new-environment">New environment</a></div>{{end}}
+</div>
+<div style="margin-top:20px" class="stack">
+  {{template "strip" .Strip}}
+  <section class="card">
+    <div class="card-h"><h2>All environments</h2><span class="small muted">One operation at a time per browser · shared caps counted together</span></div>
+    <div class="card-b flush tight" style="overflow-x:auto">
+      {{- if .Rows}}
+      <table>
+        <thead><tr><th>Environment</th><th class="opt">Running &amp; memory</th><th class="opt">Bots that use it</th><th>Accounts</th><th class="opt">Using it now</th><th class="num"></th></tr></thead>
+        <tbody>
+        {{- range .Rows}}
+        <tr>
+          <td class="id"><a href="{{.Href}}">{{.Name}}</a>{{if .Shared}} <span class="pill">Shared</span>{{end}}<span class="two">{{.BotCount}}</span><span class="m-sub">{{.MobileSub}}</span></td>
+          <td class="opt"><span class="pill{{if .Running}} pos{{end}}">{{.State}}</span><span class="two">{{.MemCPU}}</span></td>
+          <td class="opt"><div style="white-space:normal;padding-block:8px">{{.BotsText}}</div></td>
+          <td><div style="white-space:normal;padding-block:8px">
+            {{- range .Accounts}}
+            <div style="margin-bottom:4px">
+              <span style="display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap"><span style="font-weight:500">{{.Label}}</span><span class="pill{{with .StateClass}} {{.}}{{end}}">{{.State}}</span></span>
+              {{- with .Note}}<span class="two" style="white-space:normal;margin-top:2px">{{.}}</span>{{end}}
+            </div>
+            {{- else}}<span class="muted">No networks yet</span>{{end}}
+          </div></td>
+          <td class="opt"><div><span class="pill{{with .Turn.Class}} {{.}}{{end}}">{{.Turn.Label}}</span><span class="two" style="white-space:normal;margin-top:2px">{{.Turn.Note}}</span></div></td>
+          <td class="num">{{if .NeedsSignIn}}<a class="btn outline sm" href="{{.ViewHref}}">Sign in</a>{{else}}<a class="btn outline sm" href="{{.Href}}">Open</a>{{end}}</td>
+        </tr>
+        {{- end}}
+        </tbody>
+      </table>
+      {{- else}}
+      <div class="card-b"><p class="empty">No environments yet. Create one below when you want a bot to use a browser channel.</p></div>
+      {{- end}}
+    </div>
+  </section>
+
+  <section class="set" id="new-environment">
+    <div>
+      <h2>New environment</h2>
+      <p class="desc">An environment is one isolated browser running in the background on this machine, with its own saved sign-ins and daily caps. Nothing opens on your desktop.</p>
+      <p class="desc">Give a bot its own environment to keep its accounts separate, or share one across bots so they take turns one action at a time. Each browser uses 0 MB when stopped, about 220 MB idle, and about 300 to 345 MB while reading or open in the view, with a 1 GB limit.</p>
+    </div>
+    {{- if .Full}}
+    <div class="panel"><p class="empty">All 5 places are in use. Archive an unused environment to free a place.</p></div>
+    {{- else}}
+    <form class="panel" method="post" action="/environments">
+      {{- with .FormError}}<div class="notice" role="alert"><span>{{.}}</span></div>{{end}}
+      <div class="grid2">
+        <div class="field"><label for="env-name">Environment name</label><input class="input" id="env-name" name="name" value="{{.FormName}}" placeholder="Studio browser" autocomplete="off"></div>
+        <div class="field"><label>Place</label><span class="input muted" style="background:var(--raised)">Place {{.FreePlace}} of 5 free</span></div>
+      </div>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
+        <span class="small muted">Starts with no accounts; accept a network's terms and sign in next.</span>
+        <button class="btn secondary">New environment</button>
+      </div>
+    </form>
+    {{- end}}
+  </section>
+</div>
+{{end}}
