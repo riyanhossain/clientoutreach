@@ -14,6 +14,7 @@
     <nav class="nav" aria-label="Fleet">
       <a href="/"{{if eq .Current "fleet"}} aria-current="page"{{end}}>{{template "icon" "fleet"}}<span>Fleet</span></a>
       <a href="/needs-you"{{if eq .Current "needs"}} aria-current="page"{{end}}>{{template "icon" "needs"}}<span>Needs you</span>{{with .Needs}}<span class="count">{{.}}</span>{{end}}</a>
+      <a href="/publishing"{{if eq .Current "publishing"}} aria-current="page"{{end}}>{{template "icon" "publishing"}}<span>Publishing</span></a>
       <a href="/resources"{{if eq .Current "resources"}} aria-current="page"{{end}}>{{template "icon" "resources"}}<span>Resources</span></a>
     </nav>
     <p class="nav-label">Bots, {{.Used}} of {{.Max}}</p>
@@ -45,6 +46,7 @@
 {{define "icon"}}<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 {{- if eq . "fleet"}}<path d="M8 2.5l5.5 3L8 8.5 2.5 5.5z"/><path d="M2.5 9l5.5 3 5.5-3"/>
 {{- else if eq . "needs"}}<rect x="2.5" y="2.5" width="11" height="11" rx="2"/><path d="M5.5 8.2l1.8 1.8 3.4-3.6"/>
+{{- else if eq . "publishing"}}<circle cx="4.5" cy="8" r="1.8"/><circle cx="11.5" cy="4.5" r="1.8"/><circle cx="11.5" cy="11.5" r="1.8"/><path d="M6.2 7.2l3.6-1.9M6.2 8.8l3.6 1.9"/>
 {{- else if eq . "resources"}}<rect x="2.5" y="3" width="11" height="4" rx="1"/><rect x="2.5" y="9" width="11" height="4" rx="1"/><path d="M5 5h.01M5 11h.01"/>
 {{- else if eq . "plus"}}<path d="M8 3.5v9M3.5 8h9"/>
 {{- end}}</svg>{{end}}
