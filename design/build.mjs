@@ -99,6 +99,7 @@ const ICONS = {
   strategy: '<circle cx="4.5" cy="4.5" r="1.8"/><circle cx="11.5" cy="11.5" r="1.8"/><path d="M6.3 4.5h3.2a2 2 0 0 1 2 2v3.2"/>',
   posts: '<path d="M3 3.5h10a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H6.5L3 14V4.5a1 1 0 0 1 1-1z"/><path d="M5.5 6.3h5M5.5 8.7h3.5"/>',
   publishing: '<circle cx="4.5" cy="8" r="1.8"/><circle cx="11.5" cy="4.5" r="1.8"/><circle cx="11.5" cy="11.5" r="1.8"/><path d="M6.2 7.2l3.6-1.9M6.2 8.8l3.6 1.9"/>',
+  environments: '<rect x="2" y="3" width="12" height="10" rx="1.5"/><path d="M2 6.2h12M4.5 4.6h.01M6.5 4.6h.01"/>',
 };
 const icon = (name, size = 16) =>
   `<svg width="${size}" height="${size}" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name]}</svg>`;
@@ -513,7 +514,8 @@ ${titleRow('Harbour Dental Studio', `<b>Asked for a call 38 minutes ago.</b> har
     ${card('Evidence from their site', quotes, { flush: true, right: `<span class="small muted">${LEAD_QUOTES.length} quotes</span>` })}
     ${card('Site check, 27 Nov', `<dl class="kv" style="grid-template-columns:132px minmax(0,1fr)"><dt>Phone layout</dt><dd>No viewport tag; the page is 980 px wide on a phone</dd><dt>Speed</dt><dd>The page took 5.2 s to arrive</dd><dt>Freshness</dt><dd>Footer says © 2019</dd><dt>HTTPS</dt><dd class="muted">Fine</dd></dl>`, { right: '<span class="small muted">For website checks</span>' })}
   </div>
-</div>`;
+</div>
+${linkedinLeadSection(dot)}`;
 }
 
 // ------------------------------------------------------------------ Campaign setup
@@ -618,7 +620,6 @@ function channelsBody() {
   const stops = [0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0];
   assert.equal(stops.reduce((a, b) => a + b, 0), replyClasses[4][1]);
   const cell = (v) => `<td class="num" style="padding:0 6px;height:36px">${v ? v : '<span class="muted">0</span>'}</td>`;
-  const later = [['LinkedIn comments and messages', 'Release 6'], ['Shared browser sign-in', 'Release 6']];
   const netRows = CHANNEL_NETWORKS.map((c) => ({
     cells: [
       `${esc(c.label)}<span class="two">${esc(c.account)}</span><span class="m-sub">${c.sentToday} of ${c.cap} today · ${esc(c.note)}</span>`,
@@ -630,8 +631,9 @@ function channelsBody() {
   const stopGuide = `<div class="rows" style="border-top:1px solid var(--rule);background:var(--raised)">
     ${Object.values(CHANNEL_STOP_REASONS).map(([title, desc]) => `<div style="padding-block:8px"><span><span class="small" style="font-weight:500">${esc(title)}:</span> <span class="small muted">${esc(desc)}</span></span></div>`).join('')}
   </div>`;
+  const sToday = BOT1_SOCIAL_TODAY;
   return `
-${titleRow('Channels', `<b>Email and Bluesky are working; Mastodon and LinkedIn are stopped.</b> ${sentToday} of ${capToday} first contacts and ${BOT1_POSTS_TODAY} social posts went out today.`, '<button class="btn outline">Test email connection</button>')}
+${titleRow('Channels', `<b>Email and Bluesky are working; LinkedIn (browser) is ready to turn on; Mastodon and LinkedIn publishing are stopped.</b> ${sentToday} of ${capToday} first contacts, ${sToday.comments} LinkedIn comments, ${sToday.connects} connection requests, ${sToday.messages} LinkedIn messages and ${BOT1_POSTS_TODAY} social posts went out today.`, '<button class="btn outline">Test email connection</button>')}
 <div class="notice" style="margin:20px 0 12px;align-items:flex-start;flex-direction:column;gap:8px">
   <div><b style="font-weight:500">2 sends may or may not have gone out.</b> Check your Sent folder or the social network first, then say which. The bot never retries these on its own.</div>
   <div class="rows" style="width:100%;margin:0;border-top:1px solid var(--pill-warning-line)">
@@ -641,17 +643,18 @@ ${titleRow('Channels', `<b>Email and Bluesky are working; Mastodon and LinkedIn 
 </div>
 <div class="cols" style="grid-template-columns:minmax(0,1fr) 384px">
   <div class="stack">
+    ${linkedinBrowserChannelCard()}
     ${card(
       'Social publishing',
-      `${table([{ t: 'Network' }, { t: 'State and stop reason' }, { t: 'Today\'s posts', cls: 'num opt' }, { t: '', cls: 'num' }], netRows)}${stopGuide}`,
+      `<div style="overflow-x:auto">${table([{ t: 'Network' }, { t: 'State and stop reason' }, { t: 'Today\'s posts', cls: 'num opt' }, { t: '', cls: 'num' }], netRows)}</div>${stopGuide}`,
       { flush: true, right: '<a class="btn text sm" href="connections.html">Choose networks</a>' },
     )}
     ${card('First contacts a day during ramp-up', rampChart(), { right: `<div class="legend"><span><svg width="10" height="10"><rect width="10" height="10" style="fill:var(--data)"/></svg>Sent</span><span><svg width="16" height="10"><path d="M0 5h16" style="stroke:var(--text);stroke-width:1.5;stroke-dasharray:4 3"/></svg>Daily cap</span></div>` })}
     ${card(
       'Bounces and stop requests, last 14 days',
-      `<table><thead><tr><th></th>${days.map((d) => `<th class="num" style="padding:0 6px">${d}</th>`).join('')}<th class="num">Total</th></tr></thead><tbody>
+      `<div style="overflow-x:auto"><table><thead><tr><th></th>${days.map((d) => `<th class="num" style="padding:0 6px">${d}</th>`).join('')}<th class="num">Total</th></tr></thead><tbody>
         <tr><td class="id">Bounces</td>${bounces.map(cell).join('')}<td class="num">${bounces.reduce((a, b) => a + b, 0)}</td></tr>
-        <tr><td class="id">Stop requests</td>${stops.map(cell).join('')}<td class="num">${stops.reduce((a, b) => a + b, 0)}</td></tr></tbody></table>`,
+        <tr><td class="id">Stop requests</td>${stops.map(cell).join('')}<td class="num">${stops.reduce((a, b) => a + b, 0)}</td></tr></tbody></table></div>`,
       { flush: true, right: '<span class="small muted">These are the only early warnings the mailbox gives</span>' },
     )}
   </div>
@@ -661,7 +664,15 @@ ${titleRow('Channels', `<b>Email and Bluesky are working; Mastodon and LinkedIn 
       `<dl class="kv" style="grid-template-columns:132px minmax(0,1fr)"><dt>Status</dt><dd>${pill('Working', 'pos')}</dd><dt>Sends from</dt><dd>${OWNER.alias}</dd><dt>Last send</dt><dd class="num">Today 11:31</dd><dt>Mailbox read</dt><dd class="num">Today 11:40</dd><dt>Today's cap</dt><dd class="num">${capToday} <span class="muted">ramp day 14 of 21</span></dd><dt>Working hours</dt><dd class="num">09:00 to 17:00, Mon to Fri</dd></dl>
        <p class="small muted" style="margin-top:14px">Passwords are kept in this bot's own store and are never shown.</p>`,
     )}
-    ${card('Coming later', `<div class="rows">${later.map(([name, rel]) => `<div><span class="muted">${name}</span><span class="end small muted">${rel}</span></div>`).join('')}</div>`, { flush: true })}
+    ${card(
+      'Browser channel rules',
+      `<div class="rows">${[
+        ['Every action waits for you', 'Comments, connection requests and messages are approved one at a time on Approvals'],
+        ['Only after a signal', 'The bot acts only when a matching post, comment reply, accepted request or message allows it'],
+        ['Stops on any check', 'A sign-in prompt, verification step or warning stops the account at once'],
+      ].map(([t, d]) => `<div style="flex-direction:column;align-items:flex-start;gap:2px;padding-block:10px"><span style="font-weight:500">${t}</span><span class="small muted">${d}</span></div>`).join('')}</div>`,
+      { flush: true, right: '<span class="small muted">Always on</span>' },
+    )}
   </div>
 </div>`;
 }
@@ -849,12 +860,17 @@ const fleetSideR5 = (current, bots = FLEET_BOTS_R5) => {
 };
 
 function memChart(nowMem = stackMem) {
-  const W = 700, H = 276, L = 52, R = 12, T = 14, B = 28, MAX = 300;
+  const high = nowMem > 300;
+  const W = 700, H = 276, L = high ? 68 : 52, R = 12, T = 14, B = 28;
+  const MAX = high ? 1500 : 300;
+  const steps = high ? [0, 500, 1000, 1500] : [0, 100, 200, 300];
   // Stack memory in MB, one point per hour for 24 hours; the last point is now.
-  const pts = [181, 181, 180, 180, 181, 180, 181, 182, 205, 214, 219, 221, 220, 222, 224, 221, 219, 222, 225, 223, 220, 219, 221, nowMem];
+  const pts = high
+    ? [812, 811, 810, 810, 811, 810, 812, 815, 824, 1102, 1106, 1108, 1105, 1109, 1112, 1107, 1104, 1110, 1114, 1109, 1106, 1105, 1108, nowMem]
+    : [181, 181, 180, 180, 181, 180, 181, 182, 205, 214, 219, 221, 220, 222, 224, 221, 219, 222, 225, 223, 220, 219, 221, nowMem];
   const x = (i) => L + (i * (W - L - R)) / (pts.length - 1);
   const y = (v) => T + (H - T - B) * (1 - v / MAX);
-  const grid = [0, 100, 200, 300].map((v) => `<path d="M${L} ${y(v)}H${W - R}" style="stroke:var(--grid);stroke-width:1"/><text x="${L - 8}" y="${y(v) + 4}" text-anchor="end" style="fill:var(--faint);font-size:12px">${v} MB</text>`).join('');
+  const grid = steps.map((v) => `<path d="M${L} ${y(v)}H${W - R}" style="stroke:var(--grid);stroke-width:1"/><text x="${L - 8}" y="${y(v) + 4}" text-anchor="end" style="fill:var(--faint);font-size:12px">${n(v)} MB</text>`).join('');
   const line = pts.map((v, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)} ${y(v).toFixed(1)}`).join(' ');
   const labels = [[0, '12:00'], [6, '18:00'], [12, '00:00'], [18, '06:00'], [23, 'Now']].map(([i, t]) => `<text x="${x(i)}" y="${H - 8}" text-anchor="${i === 23 ? 'end' : 'middle'}" style="fill:${i === 23 ? 'var(--text)' : 'var(--faint)'};font-size:12px">${t}</text>`).join('');
   const note = `<path d="M${x(8)} ${T}V${y(0)}" style="stroke:var(--faint);stroke-width:1"/><text x="${x(8) + 6}" y="${T + 10}" style="fill:var(--muted);font-size:12px">Sending hours began</text>`;
@@ -884,85 +900,221 @@ function fleetRowR5(b) {
 }
 assert.equal(fleetRowR5({ ...FLEET_BOTS_R5[0], state: 'Stopped' }).cells[2], '<span class="muted">–</span>');
 
+function fleetRowR6(b) {
+  const dash = '<span class="muted">–</span>';
+  const s = b.socialToday;
+  const socialTotal = s.comments + s.connects + s.messages;
+  const head = `<a href="${b.href}">${esc(b.name)}</a> ${pill(b.state, STATE_PILL[b.state])}<span class="two">${b.goal}${b.state === 'Planning' ? ', no strategy yet' : ''}</span><span class="m-sub">${b.state === 'Stopped' ? 'Stopped' : `${b.cap ? `${b.sent} of ${b.cap} sent` : 'Not sending yet'}${b.postsToday ? `, ${b.postsToday} posts` : ''}${s.comments ? `, ${s.comments} comments` : ''}, ${money(b.cents)} today`}</span>`;
+  if (b.state === 'Stopped') {
+    return { cells: [head, dash, dash, dash, dash, dash, dash, dash, dash, dash] };
+  }
+  const topLine = b.postsToday
+    ? `${b.postsToday} ${b.postsToday === 1 ? 'post' : 'posts'}`
+    : s.comments
+      ? `${s.comments} ${s.comments === 1 ? 'comment' : 'comments'}`
+      : '';
+  const subParts = [];
+  if (b.postsToday && s.comments) subParts.push(`${s.comments} ${s.comments === 1 ? 'comment' : 'comments'}`);
+  if (s.connects) subParts.push(`${s.connects} ${s.connects === 1 ? 'req' : 'reqs'}`);
+  if (s.messages) subParts.push(`${s.messages} ${s.messages === 1 ? 'msg' : 'msgs'}`);
+  const socialSub = subParts.length ? subParts.join(', ') : (b.socialNote || '');
+  const socialCell = topLine || socialTotal
+    ? `${topLine || `${socialTotal} social`}${socialSub ? `<span class="two" style="white-space:normal;max-width:108px">${esc(socialSub)}</span>` : ''}`
+    : `<span class="muted">0</span>${b.socialNote ? `<span class="two">${esc(b.socialNote)}</span>` : ''}`;
+  const env = b.envSlot ? ENVIRONMENTS.find((e) => e.slot === b.envSlot) : null;
+  const ownEnv = env && !env.shared && env.running ? env : null;
+  const rowCpu = ownEnv ? b.cpu + ownEnv.cpu : b.cpu;
+  const rowMem = ownEnv ? b.mem + ownEnv.mem : b.mem;
+  const memSub = ownEnv
+    ? `<span class="two">${b.mem} + ${ownEnv.mem} MB</span>`
+    : env && env.shared
+      ? '<span class="two">+ shared</span>'
+      : '';
+  return {
+    cells: [
+      head,
+      b.cap ? `${b.sent} <span class="muted">of ${b.cap}</span>${miniTrack(b.sent, b.cap)}` : dash,
+      socialCell,
+      b.ready === null ? dash : `${b.ready}${b.ready < b.capTomorrow ? ` ${pill('Short', 'warn')}` : ''}<span class="two">${b.capTomorrow} can go tomorrow</span>`,
+      b.replies,
+      b.needs ? `<b style="font-weight:500">${b.needs}</b>` : '<span class="muted">0</span>',
+      b.tokIn ? `${kTok(b.tokIn + b.tokOut)}<span class="two">${kTok(b.tokIn)} in, ${kTok(b.tokOut)} out</span>` : '<span class="muted">0</span>',
+      `<span class="money">${money(b.cents)}</span> <span class="muted">of ${money(b.budget)}</span>${miniTrack(b.cents, b.budget)}`,
+      `${rowCpu.toFixed(1)}%`,
+      `${rowMem} MB${memSub}`,
+    ],
+  };
+}
+
 function fleetBody() {
-  const bots = FLEET_BOTS_R5;
-  const fNeeds = sum(bots, 'needs');
+  const bots = FLEET_BOTS_R6;
+  const sharedEnv = ENVIRONMENTS[0];
+  const stoppedEnv = ENVIRONMENTS[1];
+  const fNeeds = fleetTotalNeedsR6(bots);
   const fSent = sum(bots, 'sent');
   const fCap = sum(bots, 'cap');
   const fPosts = sum(bots, 'postsToday');
+  const fComments = bots.reduce((a, b) => a + b.socialToday.comments, 0);
+  const fConnects = bots.reduce((a, b) => a + b.socialToday.connects, 0);
+  const fMessages = bots.reduce((a, b) => a + b.socialToday.messages, 0);
   const fCents = sum(bots, 'cents');
   const fBudget = sum(bots, 'budget');
   const fTokIn = sum(bots, 'tokIn');
   const fTokOut = sum(bots, 'tokOut');
-  const fMem = sum(bots, 'mem') + FLEET_SVC.mem;
-  const fCpu = Math.round((sum(bots, 'cpu') + FLEET_SVC.cpu) * 10) / 10;
+  const runningEnvs = ENVIRONMENTS.filter((e) => e.running);
+  const fMem = sum(bots, 'mem') + FLEET_SVC.mem + sum(runningEnvs, 'mem');
+  const fCpu = Math.round((sum(bots, 'cpu') + FLEET_SVC.cpu + sum(runningEnvs, 'cpu')) * 10) / 10;
+  const fRx = sum(bots, 'netIn') + 1 + sum(runningEnvs, 'netIn');
+  const fTx = sum(bots, 'netOut') + 1 + sum(runningEnvs, 'netOut');
   const short = bots.find((b) => b.ready !== null && b.ready < b.capTomorrow);
-  const rows = bots.map(fleetRowR5);
+  const sharedRow = {
+    cells: [
+      `<a href="environment.html">${esc(sharedEnv.name)}</a> ${pill('Shared')}<span class="two">Bots 1 and 2 · counted once</span>`,
+      '<span class="muted">–</span>',
+      `<span class="muted">${sharedEnv.accounts[0].today.comment} comments</span><span class="two" style="white-space:normal;max-width:108px">${sharedEnv.accounts[0].today.connect} reqs, ${sharedEnv.accounts[0].today.message} msgs</span>`,
+      '<span class="muted">–</span>',
+      '<span class="muted">–</span>',
+      '<span class="muted">–</span>',
+      '<span class="muted">–</span>',
+      '<span class="muted">–</span>',
+      `${sharedEnv.cpu.toFixed(1)}%`,
+      `${sharedEnv.mem} MB`,
+    ],
+  };
+  const rows = [fleetRowR6(bots[0]), fleetRowR6(bots[1]), sharedRow, fleetRowR6(bots[2]), fleetRowR6(bots[3])];
   const needs = [
+    ['LinkedIn stopped: asked to sign in again', `${stoppedEnv.name} · ${bots[2].name}`, 'Stopped at 10:48; sign in through the browser view, then press "I\'ve signed in"', 'Sign in', 'environment.html'],
     ['Strategy to approve', 'Clients for the pet clinic', 'Version 1 is waiting; nothing runs until you approve it', 'Review', 'strategy.html'],
-    ['2 replies to answer', BOT_NAME, '1 asks for a call, 1 asks about price', 'Open', '#'],
+    ['2 replies to answer', BOT_NAME, '1 asks for a call, 1 asks about price', 'Open', 'inbox.html'],
+    [`${SOCIAL_APPROVALS.length} LinkedIn drafts to approve`, BOT_NAME, '1 comment, 1 connection request and 2 messages, each with its signal', 'Review', 'approvals-social.html'],
     ['12 sequences to approve', 'Accounting firm leads', 'Oldest has waited 2 h 5 m', 'Review', '#'],
-    [`${approvals.sequences} sequences to approve`, BOT_NAME, 'Oldest has waited 3 h 10 m', 'Review', '#'],
+    [`${approvals.sequences} sequences to approve`, BOT_NAME, 'Oldest has waited 3 h 10 m', 'Review', 'approvals.html'],
     [`${POSTS_PER_WEEK} posts to approve`, BOT_NAME, 'Week of Mon 7 Dec; posts always wait for you', 'Review', 'posts.html'],
-    ['3 spot checks', 'Invoicing app launch', 'Sent without waiting; 1 in 10 shown to you', 'Check', '#'],
+    ['3 spot checks', 'Invoicing app launch', 'Sent without waiting; 1 in 10 shown to you', 'Check', 'approvals-spot-check.html'],
   ];
-  assert.equal(fNeeds, 1 + 2 + 12 + approvals.sequences + POSTS_PER_WEEK + 3);
-  const containers = [['fleet', 'Main screen and shared lists', FLEET_SVC.cpu, FLEET_SVC.mem, 1, 1], ...bots.map((b, i) => [`bot-${i + 1}`, b.name, b.cpu, b.mem, b.netIn, b.netOut])];
+  assert.equal(fNeeds, 1 + 1 + 2 + SOCIAL_APPROVALS.length + 12 + approvals.sequences + POSTS_PER_WEEK + 3);
+  const containerRows = [
+    { cells: ['Fleet service', '<span class="muted">Main screen, shared lists and browser turns</span>', `${FLEET_SVC.cpu.toFixed(1)}%`, `${FLEET_SVC.mem} MB`, '1 MB', '1 MB', '08:02'] },
+    ...bots.map((b, i) => ({
+      cells: [esc(b.name), `<span class="muted">Bot ${i + 1}</span>`, `${b.cpu.toFixed(1)}%`, `${b.mem} MB`, `${b.netIn} MB`, `${b.netOut} MB`, '08:02'],
+    })),
+    ...ENVIRONMENTS.map((e) => {
+      const usedBy = e.bots.length ? e.bots.map((sl) => bots[sl - 1].name).join(' and ') : 'Not used by a bot';
+      const badge = !e.running ? ` ${pill('Stopped')}` : e.shared ? ` ${pill('Shared')}` : '';
+      const dash = '<span class="muted">–</span>';
+      return {
+        cells: [
+          `<a href="environment.html">${esc(e.name)}</a>${badge}`,
+          `<span class="muted">Browser environment · ${esc(usedBy)}</span>`,
+          e.running ? `${e.cpu.toFixed(1)}%` : dash,
+          e.running ? `${e.mem} MB` : dash,
+          e.running ? `${e.netIn} MB` : dash,
+          e.running ? `${e.netOut} MB` : dash,
+          e.running ? esc(e.upSince) : dash,
+        ],
+      };
+    }),
+  ];
   return `
-${titleRow('Fleet', `<b>${fNeeds} items are waiting on you across ${bots.filter((b) => b.needs).length} bots.</b> ${short.name} has ${short.ready} leads ready and room to send ${short.capTomorrow} tomorrow.`, `<a class="btn secondary" href="#">Pause all sending</a><a class="btn primary" href="#">Review ${fNeeds} items</a>`)}
+${titleRow('Fleet', `<b>${fNeeds} items are waiting on you across ${bots.filter((b) => b.needs).length} bots and 1 browser.</b> ${short.name} has ${short.ready} leads ready and room to send ${short.capTomorrow} tomorrow.`, `<a class="btn secondary" href="#">Pause all sending</a><a class="btn primary" href="#">Review ${fNeeds} items</a>`)}
 <div class="scope-row">${seg(['Today', '7 days', '30 days'], 'Today')}<span class="stamp">Updated ${NOW}</span></div>
 <div class="stack">
   ${kpis([
-    { lead: true, k: 'Waiting on you', v: fNeeds, c: `across ${bots.filter((b) => b.needs).length} bots` },
-    { k: 'Emails sent today', v: `${fSent}<small>of ${fCap}</small>`, c: `${bots.filter((b) => b.cap).length} bots sending · ${fPosts} posts today` },
+    { lead: true, k: 'Waiting on you', v: fNeeds, c: `across ${bots.filter((b) => b.needs).length} bots and 1 stopped account` },
+    { k: 'Today\'s work', v: `${fSent}<small>of ${fCap} emails</small>`, c: `${fPosts} posts, ${fComments} comments, ${fConnects} requests, ${fMessages} messages` },
     { k: 'Replies today', v: sum(bots, 'replies'), c: '1 asks for a call' },
     { money: true, k: 'Model spend today', v: `${money(fCents)}<small>of ${money(fBudget)}</small>`, c: 'all budgets together' },
     { k: 'Tokens today', v: kTok(fTokIn + fTokOut), c: `${kTok(fTokIn)} in, ${kTok(fTokOut)} out` },
   ])}
-  <section class="card"><div class="card-h"><h2>Bots</h2><span class="small muted">${bots.length} of ${MAX_BOTS} in use · stopped bots show –</span></div><div class="card-b flush tight">${table(
-    [{ t: 'Bot' }, { t: 'Sent today' }, { t: 'Posts', cls: 'num opt' }, { t: 'Leads ready', cls: 'opt' }, { t: 'Replies', cls: 'num' }, { t: 'Needs you', cls: 'num' }, { t: 'Tokens today', cls: 'num opt' }, { t: 'Cost today', cls: 'opt' }, { t: 'CPU', cls: 'num opt' }, { t: 'Memory', cls: 'num opt' }],
+  <section class="card"><div class="card-h"><h2>Bots</h2><span class="small muted">${bots.length} of ${MAX_BOTS} in use · shared browsers shown once</span></div><div class="card-b flush tight" style="overflow-x:auto">${table(
+    [{ t: 'Bot' }, { t: 'Sent today' }, { t: 'Social', cls: 'opt' }, { t: 'Leads ready', cls: 'opt' }, { t: 'Replies', cls: 'num' }, { t: 'Needs you', cls: 'num' }, { t: 'Tokens', cls: 'num opt' }, { t: 'Cost today', cls: 'opt' }, { t: 'CPU', cls: 'num opt' }, { t: 'Memory', cls: 'num opt' }],
     rows,
     { foot: `<tr><td colspan="10"><a href="fleet-new-bot.html" class="muted" style="display:inline-flex;align-items:center;gap:8px">${icon('plus')}Add a bot. 1 place is free.</a></td></tr>` },
   )}</div></section>
   <!-- 1136 = 562 + 12 + 562 -->
   <div class="cols" style="grid-template-columns:1fr 1fr">
     <section class="card"><div class="card-h"><h2>Needs you</h2><span class="small muted">Most urgent first</span></div><div class="card-b flush"><div class="rows">${needs.map(([what, bot, note, act, href]) => `<a href="${href}"><span><b style="font-weight:500">${what}</b> <span class="muted">${esc(bot)}</span><br><span class="small muted">${note}</span></span><span class="end btn outline sm">${act}</span></a>`).join('')}</div></div></section>
-    ${card('Memory used by the whole stack', memChart(fMem), { right: `<span class="small muted">${fMem} MB now, ${fCpu}% CPU</span>` })}
+    ${card('Memory used by the whole stack', memChart(fMem), { right: `<span class="small muted">${n(fMem)} MB now, ${fCpu.toFixed(1)}% CPU</span>` })}
   </div>
-  ${card('Containers', table(
-    [{ t: 'Container' }, { t: 'Runs', cls: 'opt' }, { t: 'CPU', cls: 'num' }, { t: 'Memory', cls: 'num' }, { t: 'Received today', cls: 'num opt' }, { t: 'Sent today', cls: 'num opt' }, { t: 'Up since', cls: 'num opt' }],
-    containers.map(([n, runs, cpu, mem, i, o]) => ({ cells: [`<span class="mono">${n}</span>`, `<span class="muted">${esc(runs)}</span>`, `${cpu.toFixed(1)}%`, `${mem} MB`, `${i} MB`, `${o} MB`, '08:02'] })),
-    { foot: `<tr><td class="muted">Whole stack</td><td class="opt"></td><td class="num">${fCpu.toFixed(1)}%</td><td class="num">${fMem} MB</td><td class="num opt">${sum(bots, 'netIn') + 1} MB</td><td class="num opt">${sum(bots, 'netOut') + 1} MB</td><td class="opt"></td></tr>` },
-  ), { flush: true, right: '<span class="small muted">Measured every 15 seconds</span>' })}
+  <section class="card"><div class="card-h"><h2>Containers</h2><span class="small muted">Measured every 15 seconds · shared browsers counted once</span></div><div class="card-b flush tight" style="overflow-x:auto">${table(
+    [{ t: 'Service or browser' }, { t: 'Runs', cls: 'opt' }, { t: 'CPU', cls: 'num' }, { t: 'Memory', cls: 'num' }, { t: 'Received today', cls: 'num opt' }, { t: 'Sent today', cls: 'num opt' }, { t: 'Up since', cls: 'num opt' }],
+    containerRows,
+    { foot: `<tr><td class="muted">Whole stack</td><td class="opt"></td><td class="num">${fCpu.toFixed(1)}%</td><td class="num">${n(fMem)} MB</td><td class="num opt">${fRx} MB</td><td class="num opt">${fTx} MB</td><td class="opt"></td></tr>` },
+  )}</div></section>
 </div>`;
 }
 
 function fleetBotBody() {
-  const b = BOTS[1];
+  const b = FLEET_BOTS_R6[1];
+  const env = ENVIRONMENTS[0];
   const senders = [['ana@ledgerline.example', 'Healthy', 30, 14, 1, 0], ['ben@ledgerline.example', 'Ramping, day 6 of 21', 12, 6, 0, 0], ['cara@ledgerline.example', 'Ramping, day 2 of 21', 6, 2, 0, 0]];
   assert.equal(senders.reduce((a, r) => a + r[3], 0), b.sent);
+  const totalCpu = (b.cpu + env.cpu).toFixed(1);
+  const totalMem = b.mem + env.mem;
+  const browserChoices = [
+    ['Its own', `Creates a separate browser named after ${b.name}, with its own sign-ins and daily caps.`, false],
+    [`Bot 1's (${env.name})`, `Shares ${env.name} with ${BOT_NAME}. They take turns one action at a time and share its daily caps.`, true],
+    [`Bot 3's (${ENVIRONMENTS[1].name})`, `Shares ${ENVIRONMENTS[1].name} with ${FLEET_BOTS_R6[2].name}.`, false],
+    ['None', 'No browser channel. Email and social publishing keep working.', false],
+  ];
+  const resourceRows = [
+    {
+      cells: [
+        `This bot<span class="two">${esc(b.name)}</span>`,
+        `${b.cpu.toFixed(1)}%`,
+        `${b.mem} MB`,
+        `${b.netIn} MB in, ${b.netOut} MB out`,
+      ],
+    },
+    {
+      cells: [
+        `<a href="environment.html">${esc(env.name)}</a> ${pill('Shared')}<span class="two">Shared with ${esc(BOT_NAME)}</span>`,
+        `${env.cpu.toFixed(1)}%`,
+        `${env.mem} MB`,
+        `${env.netIn} MB in, ${env.netOut} MB out`,
+      ],
+    },
+  ];
   return `
 <p class="small muted" style="margin-bottom:8px"><a href="fleet.html">Fleet</a> / ${esc(b.name)}</p>
 ${titleRow(esc(b.name), `<b>Running since 08:02.</b> ${b.ready} leads are ready and ${b.capTomorrow} emails can go tomorrow, so it will run short.`, `<button class="btn secondary">Pause bot</button><a class="btn primary" href="#">Open its dashboard</a>`)}
 <div style="margin-top:20px" class="stack">
   ${kpis([
     { lead: true, k: 'Needs you', v: b.needs, c: '12 sequences to approve' },
-    { k: 'Emails sent today', v: `${b.sent}<small>of ${b.cap}</small>`, c: 'across 3 mailboxes' },
+    { k: 'Today\'s work', v: `${b.sent}<small>of ${b.cap} emails</small>`, c: `${b.socialToday.comments} comments, ${b.socialToday.connects} request, ${b.socialToday.messages} messages on LinkedIn` },
     { money: true, k: 'Cost today', v: `${money(b.cents)}<small>of ${money(b.budget)}</small>`, c: `${kTok(b.tokIn)} tokens in, ${kTok(b.tokOut)} out` },
-    { k: 'CPU and memory', v: `${b.cpu.toFixed(1)}%<small>${b.mem} MB</small>`, c: 'its own container' },
+    { k: 'CPU and memory', v: `${totalCpu}%<small>${totalMem} MB</small>`, c: `${b.mem} MB bot + ${env.mem} MB shared browser` },
   ])}
   <div class="cols" style="grid-template-columns:minmax(0,1fr) 384px">
     <div class="stack">
-      ${card('Mailboxes', table(
+      <section class="card"><div class="card-h"><h2>Mailboxes</h2><span class="small muted">ledgerline.example, DNS checked today</span></div><div class="card-b flush tight" style="overflow-x:auto">${table(
         [{ t: 'Mailbox' }, { t: 'State' }, { t: 'Sent today', cls: 'num' }, { t: 'Bounces, 7 days', cls: 'num opt' }, { t: 'Stop requests, 7 days', cls: 'num opt' }],
         senders.map(([a, st, cap, sent, bo, stp]) => ({ cells: [a, pill(st, st === 'Healthy' ? 'pos' : ''), `${sent} <span class="muted">of ${cap}</span>`, bo || '<span class="muted">0</span>', stp || '<span class="muted">0</span>'] })),
-      ), { flush: true, right: '<span class="small muted">ledgerline.example, DNS checked today</span>' })}
+      )}</div></section>
       ${card('The job', `<dl class="kv"><dt>Goal</dt><dd>${b.goal}</dd><dt>Brief</dt><dd>Find owner-run businesses in Texas with 5 to 30 staff that do their own bookkeeping, and offer a fixed-price monthly accounting service.</dd><dt>Speaks as</dt><dd>Ana Ortiz, Ledgerline Accounting</dd><dt>Strategy</dt><dd>Version 2, approved Mon 30 Nov <a class="btn text sm" href="#">Open</a></dd></dl>`)}
+      ${card(
+        'Resources',
+        table(
+          [{ t: 'Part' }, { t: 'CPU', cls: 'num' }, { t: 'Memory', cls: 'num' }, { t: 'Network today', cls: 'num opt' }],
+          resourceRows,
+          { foot: `<tr><td class="muted">Together</td><td class="num">${totalCpu}%</td><td class="num">${totalMem} MB</td><td class="num opt muted">Database 14 MB, backed up 03:00</td></tr>` },
+        ),
+        { flush: true, right: '<span class="small muted">Shared browser counted once on Fleet</span>' },
+      )}
     </div>
     <div class="stack">
       ${card('Limits', `<dl class="kv" style="grid-template-columns:132px minmax(0,1fr)"><dt>Daily budget</dt><dd class="num">${money(b.budget)}</dd><dt>Countries</dt><dd>United States</dd><dt>Approval</dt><dd>Review all <span class="small muted">14 of 20 approved unedited</span></dd><dt>Working hours</dt><dd class="num">09:00 to 17:00</dd></dl>`)}
-      ${card('Environment', `<p class="empty">No browser yet. Social channels arrive in a later release.</p>`)}
-      ${card('Container', `<dl class="kv" style="grid-template-columns:132px minmax(0,1fr)"><dt>Name</dt><dd class="mono">bot-2</dd><dt>CPU</dt><dd class="num">${b.cpu.toFixed(1)}%</dd><dt>Memory</dt><dd class="num">${b.mem} MB</dd><dt>Network today</dt><dd class="num">${b.netIn} MB in, ${b.netOut} MB out</dd><dt>Database</dt><dd class="num">14 MB, backed up 03:00</dd></dl>`)}
+      ${card(
+        'Browser',
+        `<div style="display:flex;flex-direction:column;gap:8px">
+          ${browserChoices.map(([label, desc, on]) => `<div class="input" style="display:flex;flex-direction:column;gap:2px;${on ? 'border-color:var(--text)' : ''}"><div style="display:flex;align-items:center;justify-content:space-between;gap:8px"><b style="font-weight:500">${esc(label)}</b>${on ? pill('Selected', 'pos') : ''}</div><span class="small muted">${esc(desc)}</span></div>`).join('')}
+        </div>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:12px;padding-top:12px;border-top:1px solid var(--rule);flex-wrap:wrap">
+          <span class="small muted">LinkedIn is ${pill('Live', 'pos')} · <a href="environment.html" style="text-decoration:underline;color:var(--text)">Open ${esc(env.name)}</a></span>
+          <button class="btn secondary sm">Save</button>
+        </div>
+        <p class="small muted" style="margin-top:8px">Changes take effect at this bot's next turn.</p>`,
+      )}
     </div>
   </div>
 </div>`;
@@ -2093,31 +2245,922 @@ ${titleRow('Publishing', `<b>Publishing is on.</b> The publisher (Postiz) is run
 </div>`;
 }
 
+// ------------------------------------------------------------------ R6: Browser environments, remote sign-in and social work
+const MAX_ENVIRONMENTS = 5;
+const BROWSER_BOT_CAPS = { comment: 10, connect: 10, message: 15 };
+const ACCOUNT_FULL_CAPS = { comment: 10, connect: 10, message: 15 };
+const ACCOUNT_READ_LIMITS = { search: 10, inbox: 48 };
+// Account ramp (architecture-fleet §16.5): starts at 2 of each a day on dayIdx 0, rising in a straight line over 14 days.
+const accountRampCap = (action, dayIdx) => {
+  const full = ACCOUNT_FULL_CAPS[action];
+  return dayIdx >= 14 ? full : Math.round(2 + ((full - 2) * dayIdx) / 14);
+};
+assert.equal(accountRampCap('comment', 7), 6);
+assert.equal(accountRampCap('connect', 7), 6);
+assert.equal(accountRampCap('message', 7), 9);
+
+const ACCOUNT_STATE_UI = {
+  signed_out: ['Signed out', ''],
+  read_only: ['Reading only', 'data'],
+  live: ['Live', 'pos'],
+  stopped: ['Stopped', 'neg'],
+};
+
+const ACCOUNT_STOP_REASONS = {
+  login: {
+    short: 'asked to sign in again',
+    title: 'Asked to sign in again',
+    what: 'LinkedIn showed a sign-in page instead of the signed-in feed because the session expired or was signed out elsewhere.',
+  },
+  verification: {
+    short: 'asked for a verification step',
+    title: 'Asked for a verification step',
+    what: 'LinkedIn asked for a verification code, puzzle or security check. Outreach never tries to solve or bypass one; it stops at once.',
+  },
+  warning: {
+    short: 'showed an unusual-activity warning',
+    title: 'Showed an unusual-activity warning',
+    what: 'LinkedIn showed a notice warning about automated or unusual activity on the account.',
+  },
+  page_changed: {
+    short: 'page layout was not recognised',
+    title: 'Page layout was not recognised',
+    what: 'LinkedIn changed a page so Outreach could not recognise where to read or click safely.',
+  },
+};
+
+const accountStateLabel = (acc) =>
+  acc.state === 'stopped'
+    ? `Stopped: ${ACCOUNT_STOP_REASONS[acc.stopReason].short}`
+    : ACCOUNT_STATE_UI[acc.state][0];
+
+const accountStatePill = (acc) => pill(accountStateLabel(acc), ACCOUNT_STATE_UI[acc.state][1]);
+
+const SIGNAL_KIND_UI = {
+  intent_post: ['Matching post', 'data', 'Allows a comment on that post, or a connection request'],
+  comment_reply: ['Replied to your comment', 'data', 'Allows a connection request whose note names the reply'],
+  connection_accepted: ['Accepted your connection request', 'pos', 'Allows a LinkedIn message'],
+  message: ['Sent you a message', 'pos', 'Allows an answer message'],
+};
+
+const BOT1_SOCIAL_TODAY = { comments: 3, connects: 1, messages: 2 };
+const BOT2_SOCIAL_TODAY = { comments: 2, connects: 1, messages: 2 };
+const BOT3_SOCIAL_TODAY = { comments: 1, connects: 0, messages: 0 };
+const BOT4_SOCIAL_TODAY = { comments: 0, connects: 0, messages: 0 };
+
+const ENVIRONMENTS = [
+  {
+    slot: 1,
+    name: 'Studio browser',
+    running: true,
+    cpu: 0.9,
+    mem: 310,
+    netIn: 24,
+    netOut: 7,
+    upSince: '08:02',
+    bots: [1, 2],
+    shared: true,
+    turn: "Bot 2's turn",
+    turnKind: 'bot',
+    turnNote: 'Accounting firm leads · lease ends at 11:44 (up to 2 min per turn)',
+    accounts: [
+      {
+        network: 'linkedin',
+        label: 'LinkedIn',
+        state: 'live',
+        stopReason: '',
+        termsAcceptedAt: 'Wed 25 Nov, 16:10',
+        signedInAt: 'Wed 25 Nov, 16:18',
+        liveAt: 'Thu 26 Nov, 09:05',
+        rampDayIdx: 7,
+        today: {
+          comment: BOT1_SOCIAL_TODAY.comments + BOT2_SOCIAL_TODAY.comments,
+          connect: BOT1_SOCIAL_TODAY.connects + BOT2_SOCIAL_TODAY.connects,
+          message: BOT1_SOCIAL_TODAY.messages + BOT2_SOCIAL_TODAY.messages,
+        },
+        readsToday: { search: 4, inbox: 14 },
+      },
+    ],
+  },
+  {
+    slot: 2,
+    name: 'Founder browser',
+    running: true,
+    cpu: 0.2,
+    mem: 285,
+    netIn: 8,
+    netOut: 2,
+    upSince: '08:02',
+    bots: [3],
+    shared: false,
+    turn: 'Free',
+    turnKind: 'free',
+    turnNote: 'No bot holds a turn; LinkedIn is paused until you sign in again',
+    accounts: [
+      {
+        network: 'linkedin',
+        label: 'LinkedIn',
+        state: 'stopped',
+        stopReason: 'login',
+        stoppedAt: 'Today, 10:48',
+        termsAcceptedAt: 'Fri 27 Nov, 11:00',
+        signedInAt: 'Fri 27 Nov, 11:06',
+        liveAt: 'Sat 28 Nov, 09:30',
+        rampDayIdx: 5,
+        today: {
+          comment: BOT3_SOCIAL_TODAY.comments,
+          connect: BOT3_SOCIAL_TODAY.connects,
+          message: BOT3_SOCIAL_TODAY.messages,
+        },
+        readsToday: { search: 2, inbox: 6 },
+      },
+    ],
+  },
+  {
+    slot: 3,
+    name: 'Clinic browser',
+    running: true,
+    cpu: 0.4,
+    mem: 290,
+    netIn: 5,
+    netOut: 1,
+    upSince: '09:15',
+    bots: [4],
+    shared: false,
+    turn: "You're in the view",
+    turnKind: 'owner',
+    turnNote: 'Bots wait while you have the browser view open',
+    accounts: [
+      {
+        network: 'linkedin',
+        label: 'LinkedIn',
+        state: 'read_only',
+        stopReason: '',
+        termsAcceptedAt: 'Today, 09:16',
+        signedInAt: 'Today, 09:22',
+        liveAt: '',
+        rampDayIdx: null,
+        today: { comment: 0, connect: 0, message: 0 },
+        readsToday: { search: 1, inbox: 2 },
+      },
+    ],
+  },
+  {
+    slot: 4,
+    name: 'Agency browser',
+    running: false,
+    cpu: 0,
+    mem: 0,
+    netIn: 0,
+    netOut: 0,
+    upSince: '',
+    bots: [],
+    shared: false,
+    turn: 'Free',
+    turnKind: 'free',
+    turnNote: 'Browser is stopped',
+    accounts: [
+      {
+        network: 'linkedin',
+        label: 'LinkedIn',
+        state: 'signed_out',
+        stopReason: '',
+        termsAcceptedAt: 'Wed 2 Dec, 17:20',
+        signedInAt: '',
+        liveAt: '',
+        rampDayIdx: null,
+        today: { comment: 0, connect: 0, message: 0 },
+        readsToday: { search: 0, inbox: 0 },
+      },
+    ],
+  },
+];
+
+const SOCIAL_APPROVALS = [
+  {
+    id: 401,
+    person: 'Maya Lin',
+    role: 'Owner, Creekside Family Dental · Austin, US',
+    action: 'comment',
+    actionLabel: 'Comment on post',
+    queuedAt: '11:18',
+    campaign: 'Austin clinic owners on LinkedIn',
+    phrase: 'patients calling to book because online form',
+    signal: {
+      kind: 'intent_post',
+      at: 'Today, 11:02',
+      url: 'https://linkedin.example/posts/maya-lin-booking-7269',
+      quote: 'Three patients told our front desk this week that they tried to book a hygiene visit from their phone and gave up when the calendar stopped scrolling. Has any other small practice fixed mobile booking without changing practice software?',
+    },
+    draft: 'Keeping the existing practice scheduler and rebuilding only the mobile screen in front of it is usually enough. When we rebuilt the booking step for Bluebird Dental, cutting the first screen down to appointment type and open times stopped mobile visitors having to pinch or scroll sideways.',
+  },
+  {
+    id: 402,
+    person: 'Devon Brooks',
+    role: 'Practice Manager, Southpark Physical Therapy · Austin, US',
+    action: 'connect',
+    actionLabel: 'Connection request',
+    queuedAt: '10:54',
+    campaign: 'Austin clinic owners on LinkedIn',
+    signal: {
+      kind: 'comment_reply',
+      at: 'Today, 10:40',
+      url: 'https://linkedin.example/posts/devon-brooks-intake-7264',
+      context: 'Answered the comment you approved yesterday on his post about mobile intake forms:',
+      quote: 'Good point on keeping the first screen to visit type and time slot. Our intake page asks 14 questions before showing open times. Did Bluebird Dental keep their existing scheduler behind the new page?',
+    },
+    draft: 'Hi Devon, following up on your question on my comment: yes, Bluebird Dental kept their existing scheduler and we rebuilt only the mobile booking screen in front of it. Glad to connect here.',
+  },
+  {
+    id: 403,
+    person: 'Priya Nair',
+    role: 'Co-owner, Barton Springs Optometry · Austin, US',
+    action: 'message',
+    actionLabel: 'Message',
+    queuedAt: '10:12',
+    campaign: 'Austin clinic owners on LinkedIn',
+    signal: {
+      kind: 'connection_accepted',
+      at: 'Today, 09:58',
+      url: '',
+      quote: 'Accepted the connection request you approved on Wed 2 Dec after her post about phone exam requests.',
+    },
+    draft: `Thanks for connecting, Priya. Since you mentioned patients abandoning the exam request page on phones, I can record a short two-minute walkthrough of what happens on a narrow screen, or if you would rather talk live my calendar is at ${OWNER.booking}.`,
+  },
+  {
+    id: 404,
+    person: 'Carlos Mendez',
+    role: 'Owner, Redbud Veterinary Care · Round Rock, US',
+    action: 'message',
+    actionLabel: 'Message (answer)',
+    queuedAt: '09:46',
+    campaign: 'Austin clinic owners on LinkedIn',
+    replyClass: 'Question',
+    signal: {
+      kind: 'message',
+      at: 'Today, 09:41',
+      url: '',
+      quote: 'Hi Sam, thanks for the note. Rough ballpark, what does fixing just the phone appointment page cost if the rest of our WordPress site stays as it is?',
+    },
+    draft: `Hi Carlos, a standalone phone-layout and booking-page fix on an existing WordPress site runs $400 to $900 and usually takes under two weeks. Happy to look at the appointment page first if you want to pick a time at ${OWNER.booking}.`,
+  },
+];
+
+// Every account state, stop reason and signal kind in architecture-fleet §16 is covered.
+assert.deepEqual(
+  new Set(ENVIRONMENTS.flatMap((e) => e.accounts.map((a) => a.state))),
+  new Set(Object.keys(ACCOUNT_STATE_UI)),
+);
+assert.deepEqual(
+  new Set(SOCIAL_APPROVALS.map((it) => it.signal.kind)),
+  new Set(Object.keys(SIGNAL_KIND_UI)),
+);
+assert.deepEqual(
+  new Set(ENVIRONMENTS.map((e) => e.turn)),
+  new Set(["Bot 2's turn", 'Free', "You're in the view"]),
+);
+// Comments and connection notes carry no links; messages may carry only the identity's booking link (§16.7).
+for (const it of SOCIAL_APPROVALS) {
+  const urls = it.draft.match(/[a-z0-9.-]+\.example(?:\/[^\s.,;)]*)?/gi) ?? [];
+  if (it.action === 'comment' || it.action === 'connect') {
+    assert.deepEqual(urls, [], `${it.action} draft must carry no links`);
+  } else {
+    for (const u of urls) assert.equal(u, OWNER.booking);
+  }
+}
+
+const FLEET_BOTS_R6 = [
+  {
+    ...FLEET_BOTS_R5[0],
+    envSlot: 1,
+    socialToday: BOT1_SOCIAL_TODAY,
+    socialNote: 'Ready to turn on',
+    needs: waiting + SOCIAL_APPROVALS.length + POSTS_PER_WEEK,
+  },
+  {
+    ...FLEET_BOTS_R5[1],
+    envSlot: 1,
+    socialToday: BOT2_SOCIAL_TODAY,
+    socialNote: 'Live, shared',
+  },
+  {
+    ...FLEET_BOTS_R5[2],
+    envSlot: 2,
+    socialToday: BOT3_SOCIAL_TODAY,
+    socialNote: 'Stopped 10:48',
+  },
+  {
+    ...FLEET_BOTS_R5[3],
+    envSlot: 3,
+    socialToday: BOT4_SOCIAL_TODAY,
+    socialNote: 'Reading only',
+  },
+];
+
+const stoppedAccountsInUse = ENVIRONMENTS.filter((e) => e.bots.length > 0)
+  .flatMap((e) => e.accounts)
+  .filter((a) => a.state === 'stopped').length;
+assert.equal(stoppedAccountsInUse, 1);
+const fleetTotalNeedsR6 = (bots) => sum(bots, 'needs') + stoppedAccountsInUse;
+assert.equal(fleetTotalNeedsR6(FLEET_BOTS_R6), 34);
+
+const NAV_R6 = [
+  ['overview', 'Overview', 'overview.html'],
+  ['approvals', 'Approvals', 'approvals.html', waiting + SOCIAL_APPROVALS.length],
+  ['posts', 'Posts', 'posts.html', POSTS_PER_WEEK],
+  ['inbox', 'Inbox', 'inbox.html', approvals.replies],
+  ['leads', 'Leads', 'leads.html'],
+  ['campaigns', 'Campaigns', 'campaign.html'],
+];
+
+const botSideR6 = (current) => `
+    <a class="brand" href="fleet.html">${mark()}<b>Outreach</b></a>
+    <p class="scope small muted">${esc(BOT_NAME)}</p>
+    <nav class="nav" aria-label="Fleet" style="margin-bottom:12px">${navLink(current)(['fleet', 'All bots', 'fleet.html'])}</nav>
+    <nav class="nav" aria-label="Main">${NAV_R6.map(navLink(current)).join('')}</nav>
+    <p class="nav-label">The bot</p>
+    <nav class="nav" aria-label="The bot">${NAV_BOT_R4.map(navLink(current)).join('')}</nav>
+    <div class="side-foot">
+      <nav class="nav" aria-label="Settings">${navLink(current)(['settings', 'Settings', 'settings.html'])}</nav>
+      <p class="status-row small muted"><span class="dot"></span>Running since 08:02</p>
+    </div>`;
+
+const fleetSideR6 = (current, bots = FLEET_BOTS_R6) => {
+  const needsTotal = bots.length ? fleetTotalNeedsR6(bots) : 0;
+  return `
+    <a class="brand" href="fleet.html">${mark()}<b>Outreach</b></a>
+    <p class="scope small muted">${esc(OWNER.name)}'s bots</p>
+    <nav class="nav" aria-label="Fleet">${[
+      ['fleet', 'Fleet', 'fleet.html'],
+      ['approvals', 'Needs you', '#', needsTotal],
+      ['environments', 'Environments', 'environments.html'],
+      ['publishing', 'Publishing', 'fleet-publishing.html'],
+      ['resources', 'Resources', '#'],
+    ].map(navLink(current)).join('')}</nav>
+    <p class="nav-label">Bots, ${bots.length} of ${MAX_BOTS}</p>
+    <nav class="nav" aria-label="Bots">${bots.map((b) => `<a href="${b.href}" ${current === b.slug ? 'aria-current="page"' : ''}><span class="dot ${b.state === 'Running' ? '' : 'idle'}" style="margin:0 5px"></span><span class="clip">${esc(b.name)}</span>${b.needs ? `<span class="count">${b.needs}</span>` : ''}</a>`).join('')}<a href="fleet-new-bot.html" ${current === 'new' ? 'aria-current="page"' : ''}>${icon('plus')}<span>Add a bot</span></a></nav>
+    <div class="side-foot">
+      <nav class="nav" aria-label="Settings">${navLink(current)(['settings', 'Fleet settings', '#'])}</nav>
+      <p class="status-row small muted"><span class="dot ${bots.length ? '' : 'idle'}"></span>${bots.length ? `${bots.filter((b) => b.state === 'Running').length} of ${bots.length} bots running` : 'No bots yet'}</p>
+    </div>`;
+};
+
+// LinkedIn browser panel on a bot's Channels screen (architecture-fleet §16.7, §16.9; CO-127).
+// Note: invariant 11 — a bot never learns which other bot shares its environment.
+function linkedinBrowserChannelCard() {
+  const s = BOT1_SOCIAL_TODAY;
+  const actionRows = [
+    ['Comments', s.comments, BROWSER_BOT_CAPS.comment, 'On matching posts after your approval'],
+    ['Connection requests', s.connects, BROWSER_BOT_CAPS.connect, 'With a plain-text note naming the post or reply'],
+    ['Messages', s.messages, BROWSER_BOT_CAPS.message, 'Only after an accepted request or a message to you'],
+  ].map(([label, used, lim, note]) => ({
+    cells: [
+      `<div style="white-space:normal;padding-block:6px">${label}<span class="two" style="white-space:normal">${note}</span></div>`,
+      `${used} <span class="muted">of ${lim}</span>${miniTrack(used, lim)}`,
+      `<span class="muted">${lim} a day on this bot</span>`,
+    ],
+  }));
+  const otherStates = [
+    ['Channel is Working (account Live)', pill('Working', 'pos'), 'Sends approved drafts within the caps; no Turn on button is needed.'],
+    ['Account is Reading only', pill('Reading only', 'data'), 'Searches posts and reads replies only; Turn on is hidden until you press Go live on the fleet screen.'],
+    ['Account is Signed out', pill('Signed out'), 'Turn on is hidden until you sign in and run the check on the fleet screen.'],
+    ['Account is Stopped', pill('Stopped: asked to sign in again', 'neg'), 'Turn on is hidden until you sign in again through the browser view on the fleet screen.'],
+    ['No browser chosen', pill('No browser'), 'Turn on is hidden until this bot is given a browser on the fleet screen.'],
+  ];
+  return `<section class="card">
+    <div class="card-h" style="align-items:center;flex-wrap:wrap">
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+        <h2>LinkedIn</h2>
+        ${pill('Account: Live', 'pos')}
+        ${pill('Paused on this bot')}
+        ${pill('Shared with another bot')}
+      </div>
+      <button class="btn outline sm">Turn on</button>
+    </div>
+    <div class="card-b" style="padding-bottom:12px">
+      <p class="muted">The LinkedIn account in this bot's browser is live, so you can turn this channel on. Because the browser is shared with another bot, they take turns one action at a time and share the account's daily ramp on the fleet, on top of this bot's own caps below.</p>
+      <dl class="kv" style="margin-top:12px">
+        <dt>Account state</dt><dd>${pill('Live', 'pos')} <span class="small muted">reported by the fleet · last inbox check today at 11:30</span></dd>
+        <dt>Sharing</dt><dd>Shared with another bot <span class="small muted">each bot sees only people it contacted</span></dd>
+        <dt>Waiting for you</dt><dd><a href="approvals-social.html" style="text-decoration:underline">${SOCIAL_APPROVALS.length} LinkedIn drafts on Approvals</a></dd>
+      </dl>
+    </div>
+    ${table([{ t: 'Action' }, { t: 'Today' }, { t: 'Bot cap', cls: 'opt' }], actionRows)}
+    <div class="rows" style="border-top:1px solid var(--rule);background:var(--raised)">
+      <div style="padding-block:8px"><span class="small muted"><b style="color:var(--text);font-weight:500">Other states of this panel:</b> "Turn on" is offered only while the fleet reports the account is Live.</span></div>
+      ${otherStates.map(([title, badge, desc]) => `<div style="padding-block:8px;flex-direction:column;align-items:flex-start;gap:4px"><span style="display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap">${badge}<span class="small" style="font-weight:500">${esc(title)}</span></span><span class="small muted">${esc(desc)}</span></div>`).join('')}
+    </div>
+  </section>`;
+}
+
+// Person found on LinkedIn, with all four signal kinds from architecture-fleet §16.7 (lead.html, CO-127).
+const LINKEDIN_LEAD_SIGNALS = [
+  {
+    kind: 'intent_post',
+    at: 'Tue 1 Dec, 09:12',
+    url: 'https://linkedin.example/posts/priya-nair-exams-7251',
+    note: 'Matched phrase "patients abandoning exam request on phone" in Austin clinic owners on LinkedIn',
+    quote: 'We added evening eye-exam slots last month, and patients still call the desk because our online exam request page cuts off on iPhones.',
+  },
+  {
+    kind: 'comment_reply',
+    at: 'Tue 1 Dec, 15:40',
+    url: 'https://linkedin.example/posts/priya-nair-exams-7251',
+    note: 'Answered your approved comment on her post',
+    quote: 'Thanks Sam, that makes sense. Keeping our optical system and fixing just the phone request form would be much easier for staff.',
+  },
+  {
+    kind: 'connection_accepted',
+    at: 'Today, 09:58',
+    url: '',
+    note: 'Accepted the connection request you approved on Wed 2 Dec',
+    quote: '',
+  },
+  {
+    kind: 'message',
+    at: 'Today, 10:34',
+    url: '',
+    replyClass: 'Interested',
+    note: 'Read from LinkedIn inbox; message answer is waiting on Approvals',
+    quote: 'Hi Sam, I grabbed the link from your message. Could we look at our exam form on Tuesday morning before clinic opens?',
+  },
+];
+assert.deepEqual(
+  new Set(LINKEDIN_LEAD_SIGNALS.map((s) => s.kind)),
+  new Set(Object.keys(SIGNAL_KIND_UI)),
+);
+
+function linkedinLeadSection(dot) {
+  const tl = [
+    ['Today 10:36', 'sent', '<b>LinkedIn answer drafted</b>', 'Waiting for your approval on Approvals.'],
+    ['Today 10:34', 'reply', '<b>Signal recorded: sent you a message</b>', 'Classified as interested; asks to talk Tuesday morning.'],
+    ['Today 10:15', 'sent', '<b>LinkedIn message sent</b>', 'Approved by you after her connection acceptance.'],
+    ['Today 09:58', 'reply', '<b>Signal recorded: accepted your connection request</b>', 'Allows a LinkedIn message.'],
+    ['Wed 2 Dec 11:05', 'sent', '<b>Connection request sent</b>', 'Approved by you, with a note naming her comment reply.'],
+    ['Tue 1 Dec 15:40', 'reply', '<b>Signal recorded: replied to your comment</b>', 'Allows a connection request.'],
+    ['Tue 1 Dec 11:20', 'sent', '<b>Comment posted on LinkedIn</b>', 'Approved by you on her exam-slots post.'],
+    ['Tue 1 Dec 09:12', 'sent', '<b>Person found on LinkedIn · signal recorded</b>', 'Post matched campaign phrase in Austin clinic owners on LinkedIn.'],
+  ];
+  const sigRows = LINKEDIN_LEAD_SIGNALS.map((s) => {
+    const [label, cls, allows] = SIGNAL_KIND_UI[s.kind];
+    const shortUrl = s.url ? s.url.replace(/^https:\/\//, '') : '';
+    return `<div style="flex-direction:column;align-items:stretch;gap:6px;padding-block:12px">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
+        <span style="display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap">${pill(label, cls)}${s.replyClass ? pill(s.replyClass, CLASS_PILL[s.replyClass]) : ''}</span>
+        <span class="small muted num">${esc(s.at)}</span>
+      </div>
+      <p class="small muted">${esc(s.note)} · ${esc(allows)}</p>
+      ${s.quote ? `<p>"${esc(s.quote)}"</p>` : ''}
+      ${shortUrl ? `<a class="small muted" href="${esc(s.url)}" target="_blank" rel="noopener noreferrer" style="text-decoration:underline">${esc(shortUrl)}</a>` : ''}
+    </div>`;
+  }).join('');
+  return `
+<div style="margin-top:28px;padding-top:24px;border-top:1px solid var(--border)">
+  <p class="rail-h small muted">A person found on LinkedIn (same route, lead kind: person)</p>
+  ${titleRow('Priya Nair', '<b>Asked to talk on LinkedIn 68 minutes ago.</b> Co-owner, Barton Springs Optometry · Austin, US.', `<span style="width:170px">${select('Stage: Positive')}</span><a class="btn secondary" href="approvals-social.html">Review drafted answer</a>`)}
+  <div class="cols" style="grid-template-columns:minmax(0,1fr) 384px;margin-top:20px">
+    <div class="stack">
+      ${card('Signals', `<div class="rows">${sigRows}</div><p class="small muted" style="padding:10px var(--card-pad) 12px;border-top:1px solid var(--rule)">Quoted word for word from LinkedIn. Every browser action checks that a recorded signal allows it.</p>`, { flush: true, right: `<span class="small muted">${LINKEDIN_LEAD_SIGNALS.length} signals on LinkedIn</span>` })}
+      ${card('Everything that happened', `<div class="tl">${tl.map(([when, kind, what, note]) => `<span class="when">${when}</span><span class="mk">${dot(kind)}</span><span class="what">${what} <span class="muted">${note}</span></span>`).join('')}</div>`)}
+    </div>
+    <div class="stack">
+      ${card('LinkedIn profile', `<dl class="kv" style="grid-template-columns:132px minmax(0,1fr)"><dt>Kind</dt><dd>Person</dd><dt>Network</dt><dd>LinkedIn <span class="small muted">published profile</span></dd><dt>Campaign</dt><dd>Austin clinic owners on LinkedIn</dd><dt>Contacted</dt><dd>Comment, connection request, then 1 message</dd><dt>Shared register</dt><dd>Held by this bot across your fleet</dd></dl>`)}
+      ${card('What signals allow', `<div class="rows">${Object.values(SIGNAL_KIND_UI).map(([label, cls, allows]) => `<div style="flex-direction:column;align-items:flex-start;gap:4px;padding-block:10px">${pill(label, cls)}<span class="small muted">${esc(allows)}</span></div>`).join('')}</div>`, { flush: true, right: '<span class="small muted">Always checked</span>' })}
+    </div>
+  </div>
+</div>`;
+}
+
+// Social drafts on Approvals (approvals-social.html; architecture-fleet §16.7, §16.9; CO-127).
+// R6-5: approved one at a time, with Approve, Edit, Reject and Snooze, and zero trust wording.
+function renderSocialApprovalCard(it, primary) {
+  const [sigLabel, sigCls, sigAllows] = SIGNAL_KIND_UI[it.signal.kind];
+  const shortUrl = it.signal.url ? it.signal.url.replace(/^https:\/\//, '') : '';
+  const draftHeading = it.action === 'connect'
+    ? 'Connection request · Note'
+    : it.action === 'comment'
+      ? 'Drafted comment'
+      : 'Drafted message';
+  const draftRule = it.action === 'connect'
+    ? `${it.draft.length} of 300 characters · plain text, no links`
+    : it.action === 'comment'
+      ? `${words(it.draft)} words (${it.draft.length} characters) · plain text, no links`
+      : `${words(it.draft)} words · plain text; may include your booking link`;
+  return `<section class="card">
+    <div class="card-h" style="align-items:flex-start;flex-wrap:wrap">
+      <div>
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+          <h2>${esc(it.person)}</h2>
+          ${pill(`LinkedIn · ${it.actionLabel}`)}
+          ${it.replyClass ? pill(it.replyClass, CLASS_PILL[it.replyClass]) : ''}
+        </div>
+        <p class="muted">${esc(it.role)}</p>
+      </div>
+      <div class="actions">
+        <button class="btn text danger">Reject</button>
+        <button class="btn outline">Snooze</button>
+        <button class="btn outline">Edit</button>
+        <button class="btn ${primary ? 'primary' : 'secondary'}">Approve</button>
+      </div>
+    </div>
+    <div class="card-b" style="display:flex;flex-direction:column;gap:14px">
+      <div style="background:var(--raised);border:1px solid var(--border);border-radius:var(--radius-control);padding:12px 14px;display:flex;flex-direction:column;gap:8px">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
+          <span style="display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap"><span class="small muted">Signal that allows this action</span>${pill(sigLabel, sigCls)}</span>
+          <span class="small muted num">${esc(it.signal.at)}</span>
+        </div>
+        ${it.phrase ? `<p class="small muted">Matched campaign phrase "${esc(it.phrase)}" in ${esc(it.campaign)}</p>` : ''}
+        ${it.signal.context ? `<p class="small muted">${esc(it.signal.context)}</p>` : ''}
+        <p>"${esc(it.signal.quote)}"</p>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
+          <span class="small muted">${esc(sigAllows)}</span>
+          ${shortUrl ? `<a class="small" href="${esc(it.signal.url)}" target="_blank" rel="noopener noreferrer" style="text-decoration:underline">${esc(shortUrl)}</a>` : ''}
+        </div>
+      </div>
+      <div>
+        <div class="msg-h" style="margin-bottom:6px"><h3>${draftHeading}</h3><span class="small muted num">${draftRule}</span></div>
+        <div class="msg-body">${paras(it.draft)}</div>
+      </div>
+    </div>
+  </section>`;
+}
+
+function approvalsSocialBody() {
+  const totalWaiting = waiting + SOCIAL_APPROVALS.length;
+  const queue = [
+    ...SOCIAL_APPROVALS.map((it, idx) => [
+      it.person,
+      `LinkedIn ${it.actionLabel.toLowerCase()}: ${SIGNAL_KIND_UI[it.signal.kind][0].toLowerCase()}`,
+      it.queuedAt,
+      pill('Social'),
+      'approvals-social.html',
+      idx === 0,
+    ]),
+    ['Harbour Dental Studio', 'Reply: proposes a call on Friday morning', '11:06', pill('Urgent', 'warn'), 'approvals.html', false],
+    ['Mesa Verde Landscaping', 'Reply: answers a question about price', '10:41', pill('Urgent', 'warn'), 'approvals.html', false],
+    ['Brightside Physio', '3 emails, first one goes today', '08:32', '', 'approvals.html', false],
+    ['Kestrel Accounting', '3 emails, first one goes today', '08:32', '', 'approvals.html', false],
+  ];
+  return `
+${titleRow('Approvals', `<b>${SOCIAL_APPROVALS.length} LinkedIn actions are waiting for your decision,</b> alongside ${approvals.sequences} email sequences and ${approvals.replies} replies.`)}
+<div class="scope-row">${seg([`All ${totalWaiting}`, `Social ${SOCIAL_APPROVALS.length}`, `Sequences ${approvals.sequences}`, `Replies ${approvals.replies}`], `Social ${SOCIAL_APPROVALS.length}`)}<span class="stamp">Every comment, connection request and message waits for you one at a time, beside the signal that allows it.</span></div>
+<div class="panes">
+  <nav class="card queue" aria-label="Waiting for a decision">${queue
+    .map(([name, line, at, tag, href, on]) => `<a href="${href}" ${on ? 'aria-current="true"' : ''}><span class="l1"><b>${esc(name)}</b>${tag}<span class="when num">${at}</span></span><span class="l2">${esc(line)}</span></a>`)
+    .join('')}<a href="approvals.html" class="muted">Show 4 more email sequences</a></nav>
+  <div class="stack">
+    ${renderSocialApprovalCard(SOCIAL_APPROVALS[0], true)}
+    <p class="rail-h small muted">Other LinkedIn items in this queue (connection request with note, message after accepted request, and message answer)</p>
+    ${SOCIAL_APPROVALS.slice(1).map((it) => renderSocialApprovalCard(it, false)).join('')}
+  </div>
+</div>`;
+}
+
+// Fleet: all environments (environments.html; architecture-fleet §16.3, §16.4, §16.9; CO-125).
+function environmentsBody() {
+  const running = ENVIRONMENTS.filter((e) => e.running);
+  const totalMem = sum(running, 'mem');
+  const totalCpu = Math.round(sum(running, 'cpu') * 10) / 10;
+  const freePlaces = MAX_ENVIRONMENTS - ENVIRONMENTS.length;
+  const turnBadge = (e) => {
+    if (e.turnKind === 'owner') return pill(e.turn, 'warn');
+    if (e.turnKind === 'bot') return pill(e.turn, 'data');
+    return pill(e.turn);
+  };
+  const lowerLead = (s) => s.replace(/^Today/, 'today');
+  const envRows = ENVIRONMENTS.map((e) => {
+    const acc = e.accounts[0];
+    const usedBy = e.bots.length
+      ? e.bots.map((sl) => FLEET_BOTS_R6[sl - 1].name).join(' and ')
+      : 'Not used by a bot yet';
+    const accDetail = acc.state === 'live'
+      ? `${acc.today.comment} of ${accountRampCap('comment', acc.rampDayIdx)} comments, ${acc.today.connect} of ${accountRampCap('connect', acc.rampDayIdx)} requests, ${acc.today.message} of ${accountRampCap('message', acc.rampDayIdx)} messages today · ramp day ${acc.rampDayIdx + 1} of 14`
+      : acc.state === 'stopped'
+        ? `Stopped ${lowerLead(acc.stoppedAt)} · sign in through the browser view, then press "I've signed in"`
+        : acc.state === 'read_only'
+          ? `Sign-in checked ${lowerLead(acc.signedInAt)} · reading posts and inbox only`
+          : `Terms accepted ${acc.termsAcceptedAt} · sign in to begin`;
+    const actHref = acc.state === 'stopped' || acc.state === 'signed_out' ? 'environment-view.html' : 'environment.html';
+    const actLabel = acc.state === 'stopped' || acc.state === 'signed_out' ? 'Sign in' : 'Open';
+    return {
+      cells: [
+        `<a href="environment.html">${esc(e.name)}</a>${e.shared ? ` ${pill('Shared')}` : ''}<span class="two">${e.bots.length ? `${e.bots.length} ${e.bots.length === 1 ? 'bot' : 'bots'}` : 'Unused'}</span><span class="m-sub">${e.running ? `Running · ${e.mem} MB` : 'Stopped · 0 MB'} · ${esc(usedBy)} · ${esc(e.turn)}</span>`,
+        `${e.running ? pill('Running', 'pos') : pill('Stopped')}<span class="two">${e.running ? `${e.mem} MB · ${e.cpu.toFixed(1)}% CPU` : '0 MB · stopped'}</span>`,
+        `<div style="white-space:normal;padding-block:8px">${esc(usedBy)}</div>`,
+        `<div style="white-space:normal;padding-block:8px"><span style="display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap"><span style="font-weight:500">${esc(acc.label)}</span>${accountStatePill(acc)}</span><span class="two" style="white-space:normal;margin-top:2px">${esc(accDetail)}</span></div>`,
+        `<div>${turnBadge(e)}<span class="two" style="white-space:normal;margin-top:2px">${esc(e.turnNote)}</span></div>`,
+        `<a class="btn outline sm" href="${actHref}">${actLabel}</a>`,
+      ],
+    };
+  });
+  return `
+${titleRow('Environments', `<b>${ENVIRONMENTS.length} of ${MAX_ENVIRONMENTS} browsers set up; ${running.length} are running and using ${totalMem} MB of memory.</b> LinkedIn is stopped on ${ENVIRONMENTS[1].name} and waiting for you to sign in again.`, '<a class="btn primary" href="#new-environment">New environment</a>')}
+<div style="margin-top:20px" class="stack">
+  ${kpis([
+    { lead: true, k: 'Browsers running', v: `${running.length}<small>of ${ENVIRONMENTS.length}</small>`, c: `${freePlaces} place free of ${MAX_ENVIRONMENTS}` },
+    { k: 'Memory used now', v: `${totalMem} MB`, c: `${totalCpu.toFixed(1)}% CPU across running browsers` },
+    { k: 'Accounts', v: '1 live', c: '1 reading only, 1 signed out, 1 stopped' },
+    { k: 'Who is in a browser', v: '2 active', c: "Bot 2's turn · you're in Clinic browser" },
+  ])}
+  <section class="card"><div class="card-h"><h2>All environments</h2><span class="small muted">One operation at a time per browser · shared caps counted together</span></div><div class="card-b flush tight" style="overflow-x:auto">${table(
+    [
+      { t: 'Environment' },
+      { t: 'Running & memory', cls: 'opt' },
+      { t: 'Bots that use it', cls: 'opt' },
+      { t: 'Accounts' },
+      { t: 'Using it now', cls: 'opt' },
+      { t: '', cls: 'num' },
+    ],
+    envRows,
+  )}</div></section>
+  <section class="set" id="new-environment">
+    <div>
+      <h2>New environment</h2>
+      <p class="desc">An environment is one isolated browser running in the background on this machine, with its own saved sign-ins and daily caps. Nothing opens on your desktop.</p>
+      <p class="desc">Give a bot its own environment to keep its accounts separate, or share one across bots so they take turns one action at a time. Each running browser uses about 280 to 320 MB of memory.</p>
+    </div>
+    <div class="panel">
+      <div class="grid2">
+        ${field('Environment name', 'Texas clinics browser')}
+        <div class="field"><label>Place</label><span class="input muted" style="background:var(--raised)">Place ${ENVIRONMENTS.length + 1} of ${MAX_ENVIRONMENTS} free</span></div>
+      </div>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
+        <span class="small muted">Starts with no accounts; accept a network's terms and sign in next.</span>
+        <button class="btn secondary">New environment</button>
+      </div>
+    </div>
+  </section>
+</div>`;
+}
+
+// Fleet: one environment (environment.html; architecture-fleet §16.3, §16.5, §16.9, §16.10; CO-125).
+// Terms statement verified against LinkedIn's User Agreement (effective 3 November 2025, sections 3.4 and 8.2), read 2026-12-01.
+function environmentBody() {
+  const env = ENVIRONMENTS[0];
+  const acc = env.accounts[0];
+  const stoppedEnv = ENVIRONMENTS[1];
+  const stoppedAcc = stoppedEnv.accounts[0];
+  const readOnlyEnv = ENVIRONMENTS[2];
+  const readOnlyAcc = readOnlyEnv.accounts[0];
+  const signedOutEnv = ENVIRONMENTS[3];
+  const signedOutAcc = signedOutEnv.accounts[0];
+
+  const capRows = [
+    ['Comments', 'comment', acc.today.comment, `${BOT_NAME}: ${BOT1_SOCIAL_TODAY.comments}, ${FLEET_BOTS_R6[1].name}: ${BOT2_SOCIAL_TODAY.comments}`],
+    ['Connection requests', 'connect', acc.today.connect, `${BOT_NAME}: ${BOT1_SOCIAL_TODAY.connects}, ${FLEET_BOTS_R6[1].name}: ${BOT2_SOCIAL_TODAY.connects}`],
+    ['Messages', 'message', acc.today.message, `${BOT_NAME}: ${BOT1_SOCIAL_TODAY.messages}, ${FLEET_BOTS_R6[1].name}: ${BOT2_SOCIAL_TODAY.messages}`],
+  ].map(([label, action, used, split]) => {
+    const todayCap = accountRampCap(action, acc.rampDayIdx);
+    const fullCap = ACCOUNT_FULL_CAPS[action];
+    return {
+      cells: [
+        `<div style="white-space:normal;padding-block:6px">${label}<span class="two" style="white-space:normal">${split}</span></div>`,
+        `${used} <span class="muted">of ${todayCap}</span>${miniTrack(used, todayCap)}`,
+        `<span class="muted">Ramp day ${acc.rampDayIdx + 1} of 14 · starts at 2, reaches ${fullCap} a day on 10 Dec</span>`,
+      ],
+    };
+  });
+
+  const stopReasonRows = Object.values(ACCOUNT_STOP_REASONS)
+    .map((r) => `<div style="padding-block:8px;flex-direction:column;align-items:flex-start;gap:2px"><span class="small" style="font-weight:500">${esc(r.title)}</span><span class="small muted">${esc(r.what)}</span></div>`)
+    .join('');
+
+  return `
+<p class="small muted" style="margin-bottom:8px"><a href="environments.html">Environments</a> / ${esc(env.name)}</p>
+${titleRow(esc(env.name), `<b>Running since ${env.upSince} and shared by 2 bots.</b> LinkedIn is live on ramp day ${acc.rampDayIdx + 1} of 14; right now it is ${env.turn}.`, '<a class="btn outline" href="environment-view.html">Open browser view</a>')}
+<div style="margin-top:20px" class="stack">
+  ${kpis([
+    { lead: true, k: 'Browser', v: 'Running', c: `up since ${env.upSince} · ${env.turn}` },
+    { k: 'Memory and CPU', v: `${env.mem} MB<small>${env.cpu.toFixed(1)}%</small>`, c: `${env.netIn} MB in, ${env.netOut} MB out today` },
+    { k: 'Bots sharing it', v: env.bots.length, c: `${BOT_NAME} and ${FLEET_BOTS_R6[1].name}` },
+    { k: 'LinkedIn today', v: `${acc.today.comment + acc.today.connect + acc.today.message}<small>actions</small>`, c: `${acc.readsToday.search} of ${ACCOUNT_READ_LIMITS.search} searches, ${acc.readsToday.inbox} of ${ACCOUNT_READ_LIMITS.inbox} inbox checks` },
+  ])}
+
+  <section class="card">
+    <div class="card-h" style="align-items:center;flex-wrap:wrap">
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+        <h2>${esc(acc.label)}</h2>
+        ${accountStatePill(acc)}
+        ${pill('Shared by 2 bots')}
+      </div>
+      <div class="actions">
+        <a class="btn outline sm" href="environment-view.html">Sign in</a>
+        <button class="btn outline sm">I've signed in</button>
+      </div>
+    </div>
+    <div class="card-b" style="padding-bottom:12px">
+      <dl class="kv">
+        <dt>State</dt><dd>Live since ${esc(acc.liveAt)} <span class="small muted">("Go live" appears only while an account is in Reading only)</span></dd>
+        <dt>Sign-in checked</dt><dd>${esc(acc.signedInAt)} <span class="small muted">checked in a fresh tab; Outreach reads only whether LinkedIn is signed in</span></dd>
+        <dt>Terms accepted</dt><dd>${esc(acc.termsAcceptedAt)} <span class="small muted">recorded for this account</span></dd>
+        <dt>Turn right now</dt><dd>${pill(env.turn, 'data')} <span class="small muted">${esc(env.turnNote)}</span></dd>
+      </dl>
+    </div>
+    ${table([{ t: 'Today\'s actions' }, { t: 'Used today' }, { t: '14-day account ramp', cls: 'opt' }], capRows)}
+    <div class="bar-actions"><span class="small muted">Reads today: ${acc.readsToday.search} of ${ACCOUNT_READ_LIMITS.search} post searches and ${acc.readsToday.inbox} of ${ACCOUNT_READ_LIMITS.inbox} inbox checks. From the inbox, each bot receives only people it holds in the contact register; your personal conversations stay unread by bots.</span></div>
+  </section>
+
+  <div>
+    <section class="set">
+      <div>
+        <h2>Add a network</h2>
+        <p class="desc">Adding a network creates an account in <b style="color:var(--text);font-weight:500">Signed out</b> state. You then sign in yourself through the browser view, run the sign-in check to start in <b style="color:var(--text);font-weight:500">Reading only</b>, and press <b style="color:var(--text);font-weight:500">Go live</b> only after you have seen what the bot reads.</p>
+        <p class="desc">Outreach refuses to add the account unless you tick the acceptance box.</p>
+      </div>
+      <div class="panel">
+        <div class="field" style="max-width:280px"><label>Network</label>${select('LinkedIn')}</div>
+        <div style="background:var(--raised);border:1px solid var(--border);border-radius:var(--radius-control);padding:14px 16px;display:flex;flex-direction:column;gap:10px">
+          <b style="font-weight:500">Platform terms and account risk</b>
+          <p class="muted">LinkedIn's User Agreement (effective 3 November 2025, sections 3.4 and 8.2) forbids using bots, scripts or other automated software to access LinkedIn, scrape or copy posts and profiles, add contacts, comment on posts, or send messages. Using a LinkedIn account through Outreach breaks those terms, and LinkedIn may restrict, suspend or close the account.</p>
+          <p class="muted">Outreach keeps daily limits low, sends nothing until you approve each item one by one, and stops the account at once on any sign-in prompt, verification check, warning or unrecognised page. That lowers the chance of restriction without removing it. Whether to use an account here is your decision. This is not legal advice.</p>
+        </div>
+        <label style="display:flex;align-items:flex-start;gap:10px;cursor:pointer">
+          <span style="width:18px;height:18px;border:1.5px solid var(--control);border-radius:4px;background:var(--surface);flex:none;margin-top:1px"></span>
+          <span><b style="font-weight:500">I accept this risk:</b> LinkedIn's terms forbid automated use, and this account may be restricted, suspended or closed.</span>
+        </label>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;padding-top:8px;border-top:1px solid var(--rule);flex-wrap:wrap">
+          <span class="small muted">The time you accept is recorded with this account. Adding is refused if the box is unticked.</span>
+          <button class="btn secondary">Add network</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="set">
+      <div>
+        <h2>Archive environment</h2>
+        <p class="desc">Archiving stops this browser and frees its place for a new environment. An environment cannot be archived while any active bot uses it.</p>
+      </div>
+      <div class="panel" style="flex-direction:row;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap">
+        <div style="flex:1;min-width:240px">
+          <b style="font-weight:500">${esc(env.name)} is in use by 2 active bots</b>
+          <p class="small muted" style="margin-top:2px">Switch ${esc(BOT_NAME)} and ${esc(FLEET_BOTS_R6[1].name)} to another browser or None on their bot screens before archiving.</p>
+        </div>
+        <button class="btn outline" disabled style="opacity:0.45;cursor:not-allowed">Archive</button>
+      </div>
+    </section>
+  </div>
+
+  <div class="stack" style="margin-top:8px">
+    <div class="rail-h">
+      <h2 style="font-size:16px">Other account states and stop reasons on this screen</h2>
+      <p class="small muted">Every move follows one order: Signed out, then Reading only (when "I've signed in" passes), then Live (when you press "Go live"), and Stopped on any check or warning, returning through Reading only.</p>
+    </div>
+    <div class="grid2">
+      <section class="card">
+        <div class="card-h" style="align-items:center;flex-wrap:wrap">
+          <div style="display:flex;align-items:center;gap:8px"><h2>LinkedIn</h2>${accountStatePill(signedOutAcc)}</div>
+          <div class="actions"><a class="btn outline sm" href="environment-view.html">Sign in</a><button class="btn outline sm">I've signed in</button></div>
+        </div>
+        <div class="card-b">
+          <p class="muted">Terms accepted ${esc(signedOutAcc.termsAcceptedAt)} on ${esc(signedOutEnv.name)}. Neither reading nor sending runs yet. Open <b style="font-weight:500">Sign in</b>, sign in to LinkedIn yourself in the browser view, then press <b style="font-weight:500">I've signed in</b>.</p>
+        </div>
+      </section>
+      <section class="card">
+        <div class="card-h" style="align-items:center;flex-wrap:wrap">
+          <div style="display:flex;align-items:center;gap:8px"><h2>LinkedIn</h2>${accountStatePill(readOnlyAcc)}</div>
+          <div class="actions"><a class="btn outline sm" href="environment-view.html">Sign in</a><button class="btn outline sm">I've signed in</button><button class="btn primary sm">Go live</button></div>
+        </div>
+        <div class="card-b">
+          <p class="muted">Sign-in checked ${esc(readOnlyAcc.signedInAt.toLowerCase())} on ${esc(readOnlyEnv.name)}. Bots may search posts and read the inbox so you can inspect what they find first, while comments, connection requests and messages stay off until you press <b style="font-weight:500">Go live</b>.</p>
+        </div>
+      </section>
+    </div>
+
+    <section class="card">
+      <div class="card-h" style="align-items:center;flex-wrap:wrap">
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+          <h2>LinkedIn</h2>
+          ${accountStatePill(stoppedAcc)}
+          <span class="small muted">on ${esc(stoppedEnv.name)} · stopped ${esc(stoppedAcc.stoppedAt.toLowerCase())}</span>
+        </div>
+        <div class="actions">
+          <a class="btn outline sm" href="environment-view.html">Sign in</a>
+          <button class="btn outline sm">I've signed in</button>
+        </div>
+      </div>
+      <div class="card-b" style="display:flex;flex-direction:column;gap:12px">
+        <div class="notice" style="background:var(--pill-negative-bg);color:var(--pill-negative-ink);border-color:transparent;flex-direction:column;align-items:flex-start;gap:6px">
+          <b style="font-weight:500">What happened: LinkedIn asked to sign in again at 10:48.</b>
+          <span>When ${esc(FLEET_BOTS_R6[2].name)} opened LinkedIn to check for replies, LinkedIn showed a sign-in page instead of the feed. Outreach stopped this account at once for every bot using it, without retrying.</span>
+        </div>
+        <div>
+          <p class="lbl" style="margin-bottom:6px">Two steps to bring this account back</p>
+          <ol class="muted" style="padding-left:18px;display:flex;flex-direction:column;gap:4px">
+            <li>Press <b style="color:var(--text);font-weight:500">Sign in</b> to open the browser view, and sign in to LinkedIn yourself (or complete any check LinkedIn asks for).</li>
+            <li>Come back here and press <b style="color:var(--text);font-weight:500">I've signed in</b>. Outreach checks the session in a fresh tab and returns the account to <b style="color:var(--text);font-weight:500">Reading only</b>; pressing <b style="color:var(--text);font-weight:500">Go live</b> again is then a separate choice.</li>
+          </ol>
+        </div>
+      </div>
+      <div class="rows" style="border-top:1px solid var(--rule);background:var(--raised)">
+        <div style="padding-block:8px"><span class="small muted"><b style="color:var(--text);font-weight:500">All stop reasons Outreach watches for:</b> any of these stops the account immediately.</span></div>
+        ${stopReasonRows}
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-h" style="align-items:center;flex-wrap:wrap">
+        <div style="display:flex;align-items:center;gap:8px"><h2>Archive when no bot uses the environment</h2>${pill('Other state')}</div>
+        <button class="btn outline sm danger">Archive</button>
+      </div>
+      <div class="card-b"><p class="muted">${esc(signedOutEnv.name)} is not used by any active bot, so <b style="font-weight:500">Archive</b> is enabled.</p></div>
+    </section>
+  </div>
+</div>`;
+}
+
+// Fleet: remote browser view for signing in by hand (environment-view.html; architecture-fleet §16.6, §16.9; CO-128).
+function environmentViewBody() {
+  const env = ENVIRONMENTS[1];
+  return `
+<p class="small muted" style="margin-bottom:8px"><a href="environments.html">Environments</a> / <a href="environment.html">${esc(env.name)}</a> / Sign in to LinkedIn</p>
+${titleRow(
+  `Sign in to LinkedIn · ${esc(env.name)}`,
+  '<b>Bots wait while this view is open, and your password goes only to the site.</b> Outreach passes this browser screen straight through and never sees, logs or stores what you type.',
+  '<a class="btn primary" href="environment.html">Done</a>',
+)}
+<div style="margin-top:20px" class="stack">
+  <section class="card">
+    <div class="card-h" style="padding-bottom:12px;align-items:center;flex-wrap:wrap">
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+        ${pill("You're in the view", 'warn')}
+        <span>Account: <b style="font-weight:500">LinkedIn</b> on <b style="font-weight:500">${esc(env.name)}</b></span>
+        <span class="small muted">· ${esc(FLEET_BOTS_R6[2].name)} waits until you press Done</span>
+      </div>
+      <span class="small muted">After signing in on LinkedIn below, press Done, then press "I've signed in"</span>
+    </div>
+    <div style="border-top:1px solid var(--border);background:var(--raised);padding:16px">
+      <div style="border:1px solid var(--control);border-radius:var(--radius-card);overflow:hidden;background:var(--surface);max-width:980px;margin:0 auto">
+        <div style="display:flex;align-items:center;gap:10px;padding:8px 14px;background:var(--raised);border-bottom:1px solid var(--border);flex-wrap:wrap">
+          <span style="display:inline-flex;gap:6px" aria-hidden="true"><span class="dot idle"></span><span class="dot idle"></span><span class="dot idle"></span></span>
+          <span style="background:var(--surface);border:1px solid var(--border);border-radius:4px;padding:3px 10px" class="small">LinkedIn · Sign in</span>
+          <span style="flex:1;min-width:200px;background:var(--surface);border:1px solid var(--border);border-radius:4px;padding:3px 10px" class="small muted">https://www.linkedin.com/login</span>
+          <span class="small muted">Live browser screen</span>
+        </div>
+        <div style="padding:44px 20px 52px;background:var(--ground)">
+          <div style="max-width:360px;margin:0 auto;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-card);padding:24px;display:flex;flex-direction:column;gap:14px">
+            <div>
+              <p style="font-size:18px;font-weight:500;letter-spacing:-0.01em">Sign in</p>
+              <p class="small muted" style="margin-top:2px">Sign in to your LinkedIn account inside ${esc(env.name)}</p>
+            </div>
+            <div class="field">
+              <label class="small">Email or phone</label>
+              <span class="input">sam.rivera@example.com</span>
+            </div>
+            <div class="field">
+              <label class="small">Password</label>
+              <span class="input" style="display:flex;justify-content:space-between;align-items:center"><span>••••••••••••••</span><span class="small muted">Typed straight into LinkedIn</span></span>
+            </div>
+            <span style="display:flex;align-items:center;justify-content:center;height:38px;border-radius:999px;background:var(--data);color:#ffffff;font-weight:500">Sign in</span>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="bar-actions">
+      <span class="small muted">Closing this page or pressing Done releases your hold on ${esc(env.name)} so bots can take turns again.</span>
+      <span class="spacer"></span>
+      <a class="btn outline" href="environment.html">Done, back to ${esc(env.name)}</a>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="card-h" style="align-items:center;flex-wrap:wrap">
+      <div style="display:flex;align-items:center;gap:8px"><h2>When the browser is not running</h2>${pill('Other state')}</div>
+      <a class="btn outline sm" href="environments.html">Back to Environments</a>
+    </div>
+    <div class="card-b"><p class="empty">This browser is stopped.</p></div>
+  </section>
+</div>`;
+}
+
 // ------------------------------------------------------------------ write
 page('overview.html', { nav: 'overview', title: 'Overview', body: overviewBody() });
 page('overview-dark.html', { nav: 'overview', title: 'Overview', body: overviewBody(), theme: 'dark' });
 page('approvals.html', { nav: 'approvals', title: 'Approvals', body: approvalsBody('approvals.html'), side: botSideR5('approvals') });
 page('approvals-spot-check.html', { nav: 'approvals', title: 'Approvals', body: approvalsBody('approvals-spot-check.html') });
+page('approvals-social.html', { nav: 'approvals', title: 'Approvals', body: approvalsSocialBody(), side: botSideR6('approvals') });
 page('posts.html', { nav: 'posts', title: 'Posts', body: postsBody(), side: botSideR5('posts') });
 page('inbox.html', { nav: 'inbox', title: 'Inbox', body: inboxBody() });
 page('leads.html', { nav: 'leads', title: 'Leads', body: leadsBody() });
-page('lead.html', { nav: 'leads', title: 'Harbour Dental Studio', body: leadBody(), side: botSide('leads') });
+page('lead.html', { nav: 'leads', title: 'Harbour Dental Studio', body: leadBody(), side: botSideR6('leads') });
 page('brief.html', { nav: 'brief', title: 'Brief', body: briefBody(), side: botSide('brief') });
 page('strategy.html', { nav: 'strategy', title: 'Strategy', body: strategyBody(), side: botSide('strategy') });
 page('strategy-edit.html', { nav: 'strategy', title: 'Edit version 5', body: strategyEditBody(), side: botSide('strategy') });
 page('campaign.html', { nav: 'campaigns', title: campaigns[0].name, body: campaignBody(false) });
 page('campaign-trusted.html', { nav: 'campaigns', title: campaigns[1].name, body: campaignBody(true) });
-page('channels.html', { nav: 'channels', title: 'Channels', body: channelsBody(), side: botSideR5('channels') });
+page('channels.html', { nav: 'channels', title: 'Channels', body: channelsBody(), side: botSideR6('channels') });
 page('costs.html', { nav: 'costs', title: 'Costs', body: costsBody() });
 page('system.html', { nav: 'system', title: 'System', body: systemBody() });
 page('settings.html', { nav: 'settings', title: 'Sending', body: settingsBody() });
 page('settings-profile.html', { nav: 'settings', title: 'Your profile', body: profileBody() });
 page('settings-countries.html', { nav: 'settings', title: 'Countries', body: countriesBody() });
 page('foundations.html', { nav: '', title: 'Foundations', body: foundationsBody() });
-page('fleet.html', { nav: 'fleet', title: 'Fleet', body: fleetBody(), side: fleetSideR5('fleet', FLEET_BOTS_R5) });
+page('fleet.html', { nav: 'fleet', title: 'Fleet', body: fleetBody(), side: fleetSideR6('fleet', FLEET_BOTS_R6) });
+page('environments.html', { nav: 'environments', title: 'Environments', body: environmentsBody(), side: fleetSideR6('environments', FLEET_BOTS_R6) });
+page('environment.html', { nav: 'environments', title: ENVIRONMENTS[0].name, body: environmentBody(), side: fleetSideR6('environments', FLEET_BOTS_R6) });
+page('environment-view.html', { nav: 'environments', title: `Sign in to LinkedIn · ${ENVIRONMENTS[1].name}`, body: environmentViewBody(), side: fleetSideR6('environments', FLEET_BOTS_R6) });
 page('fleet-publishing.html', { nav: 'publishing', title: 'Publishing', body: fleetPublishingBody(), side: fleetSideR5('publishing', FLEET_BOTS_R5) });
-page('fleet-bot.html', { nav: 'acct', title: 'Accounting firm leads', body: fleetBotBody(), side: fleetSide('acct') });
+page('fleet-bot.html', { nav: 'acct', title: 'Accounting firm leads', body: fleetBotBody(), side: fleetSideR6('acct', FLEET_BOTS_R6) });
 page('fleet-new-bot.html', { nav: 'new', title: 'New bot', body: newBotBody(), side: fleetSide('new') });
 page('fleet-welcome.html', { nav: 'new', title: 'Set up your first bot', body: welcomeBody(), side: fleetSide('fleet', []) });
 page('connections.html', { nav: 'settings', title: 'Connections', body: connectionsBody(), side: botSideR5('settings') });
-console.log(`Built 26 screens into ${OUT}`);
+console.log(`Built 30 screens into ${OUT}`);

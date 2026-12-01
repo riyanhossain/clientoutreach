@@ -2,7 +2,7 @@
 
 The approved look of the Outreach dashboard. Build the screens to match these files.
 
-- **Figma:** https://www.figma.com/design/9tp1jfeKsQY41C5uaG44DC (page "Screens", 19 frames at 1440 px, the fleet, first-run and connections screens in the top row; variable collection "Outreach tokens" with Light and Dark modes; eight Geist text styles). The R3 screens (CO-053: Connections' sending pool, Approvals' spot check, Campaign trust), R4 screens (CO-072: Brief, Strategy, Strategy edit, Lead evidence, Fleet strategy states) and R5 screens (CO-093: Posts, Publishing on Connections, Social networks and unresolved posts on Channels, Posts waiting on Approvals, Fleet Publishing, Fleet posts) are in the HTML and not yet re-imported into Figma.
+- **Figma:** https://www.figma.com/design/9tp1jfeKsQY41C5uaG44DC (page "Screens", 19 frames at 1440 px, the fleet, first-run and connections screens in the top row; variable collection "Outreach tokens" with Light and Dark modes; eight Geist text styles). The R3 screens (CO-053: Connections' sending pool, Approvals' spot check, Campaign trust), R4 screens (CO-072: Brief, Strategy, Strategy edit, Lead evidence, Fleet strategy states), R5 screens (CO-093: Posts, Publishing on Connections, Social networks and unresolved posts on Channels, Posts waiting on Approvals, Fleet Publishing, Fleet posts) and R6 screens (CO-113: Environments, One environment, Remote browser view, Social approvals, LinkedIn browser channel, LinkedIn person signals, Fleet and Bot browser resources and turns) are in the HTML and not yet re-imported into Figma.
 - **HTML:** `design/out/<screen>.html`, one self-contained file per screen. Open any of them in a browser.
 - **Tokens and components:** `design/styles.css`. Start the product's stylesheet from this file.
 
@@ -30,23 +30,27 @@ A line for ten days with one mark per email step: a filled dot for sent, a hollo
 | `overview.html`, `overview-dark.html` | `GET /` | CO-022 |
 | `approvals.html` | `GET /approvals` | CO-023, the spot check in the queue by CO-062, waiting posts card by CO-103 |
 | `approvals-spot-check.html` | `GET /approvals`, a spot check selected (architecture-fleet §13.3) | CO-062 |
+| `approvals-social.html` | `GET /approvals`, social items selected (architecture-fleet §16.7, §16.9) | CO-127 |
 | `posts.html` | `GET /posts` (architecture-fleet §15) | CO-103 |
 | `inbox.html` | `GET /inbox` | CO-023 |
 | `leads.html` | `GET /leads` | CO-022 |
-| `lead.html` | `GET /leads/{id}` | CO-022, evidence quotes by CO-080 |
+| `lead.html` | `GET /leads/{id}` | CO-022, evidence quotes by CO-080, LinkedIn person signals by CO-127 |
 | `brief.html` | `GET /brief` (architecture-fleet §14.4) | CO-080 |
 | `strategy.html` | `GET /strategy` (architecture-fleet §14.4) | CO-080 |
 | `strategy-edit.html` | `GET /strategy/{id}?edit=1`, editing a version (architecture-fleet §14.4) | CO-080 |
 | `campaign.html` | `GET /campaigns/{id}`, trust at review all | CO-024, the trust panel by CO-062 |
 | `campaign-trusted.html` | `GET /campaigns/{id}`, a trusted campaign | CO-062 |
-| `channels.html` | `GET /channels` | CO-024, social networks and unresolved posts by CO-103 |
+| `channels.html` | `GET /channels` | CO-024, social networks and unresolved posts by CO-103, LinkedIn browser channel by CO-127 |
 | `costs.html` | `GET /costs` | CO-008 |
 | `system.html` | `GET /system` | CO-008 |
 | `settings.html`, `settings-profile.html`, `settings-countries.html` | `GET /settings…` | CO-009 |
 | `foundations.html` | none (colour, type, controls) | reference only |
-| `fleet.html` | `GET /` on the fleet service (architecture-fleet §11, §14.4, §15) | CO-037, strategy states by CO-081, posts by CO-105 |
+| `fleet.html` | `GET /` on the fleet service (architecture-fleet §11, §14.4, §15, §16) | CO-037, strategy states by CO-081, posts by CO-105, browser environments and social work by CO-125 |
+| `environments.html` | `GET /environments` on the fleet service (architecture-fleet §16.9) | CO-125 |
+| `environment.html` | `GET /environments/{slot}` on the fleet service (architecture-fleet §16.9) | CO-125 |
+| `environment-view.html` | `GET /environments/{slot}/view` on the fleet service (architecture-fleet §16.6, §16.9) | CO-128 |
 | `fleet-publishing.html` | `GET /publishing` on the fleet service (architecture-fleet §15.6) | CO-104 |
-| `fleet-bot.html` | `GET /bots/{slot}` on the fleet service | CO-037 |
+| `fleet-bot.html` | `GET /bots/{slot}` on the fleet service | CO-037, browser choice and shared resources by CO-125 |
 | `fleet-new-bot.html` | `GET /bots/new` on the fleet service | CO-037, starting points by CO-041 |
 | `fleet-welcome.html` | `GET /welcome` on the fleet service: the first run | CO-041, planning model and strategy landing by CO-081 |
 | `connections.html` | `GET /settings/connections` in a bot: mailboxes, the mail server, domain checks and publishing | CO-040, the sending pool by CO-061, publishing by CO-098 |
