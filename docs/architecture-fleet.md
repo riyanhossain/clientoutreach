@@ -928,7 +928,7 @@ func (s *Service) UIURL() string
 - **Screens** (fleet): `GET /publishing`, `POST /publishing/on`, `POST /publishing/off`, `POST /publishing/networks/{network}` (design file `fleet-publishing.html`).
 - **On and off.** `On` starts the publishing containers through the Docker proxy, in order; `Off` stops them. Their state, memory and CPU appear with the other shared services on the Containers card.
 - **Network setup.** Bluesky needs nothing here: the owner signs in to it inside Postiz with an app password.
-  - **Mastodon:** the owner types the server address (https, a public host). The fleet registers an app there with Postiz's callback on `http://127.0.0.1:7809` and the scopes CO-094 confirms, then writes the three `MASTODON_*` values.
+  - **Mastodon:** the owner types the server address (https, a public host). The fleet registers an app there with Postiz's callback on `http://localhost:7809` (CO-108) and the scopes CO-094 confirms, then writes the three `MASTODON_*` values.
   - **LinkedIn:** the owner pastes the client ID and secret of their own LinkedIn developer app.
   - `postiz.env` is written atomically, keeps the other network's lines, and is readable only by Postiz. The fleet then restarts Postiz when it is on.
   - Client IDs and secrets are write-only: never in `fleet.db`, an event, a page, a log or an error.
