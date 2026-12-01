@@ -451,7 +451,11 @@ func (c *Checker) Blocklists(ctx, ipv4 string) ([]Listing, error)
   - at least 5 bounces that are over 5% of its confirmed sends; or
   - at least 5 stop requests that are over 3% of the people it contacted; or
   - any refusal as spam or blocklisted.
-- **Refusals that name the server.** A refusal that names `mail_server.IPv4`, or a blocklist listing of it, pauses every own_server mailbox (`PauseServer`) and is reported to the fleet. An unknown or refused lookup answer pauses nothing; it is shown.
+- **Refusals that name the server** (owner, 2026-12-01, #213). A refusal that names `mail_server.IPv4` pauses only the mailbox it came to (`refused`), because one lead could forge it.
+  - **When every own_server mailbox pauses** (`PauseServer`, `server_refused`, reported to the fleet): refusals naming the server come from two different receiving domains within the window, or the daily blocklist check lists the server.
+  - **The window** runs from the later of 7 days ago and the most recent resume of an own_server mailbox.
+  - **A receiving domain** is the domain of the refused message's `to_addr`.
+  - **An unknown or refused lookup answer** pauses nothing; it is shown.
 - **Resume.** Only `pool.Resume`, from the owner's button. **A paused mailbox sends nothing, replies included**; waiting replies stay visible.
 - **Trust after a pause.** A pause for stop requests returns that bot's campaigns to review all. A pause for bounces does not.
 - **Preflight.** An own_server mailbox is not Ready until its domain has `dns_ok` (MX, SPF, DKIM, DMARC, and a PTR that resolves back to the server) and `test_passed_at`.
@@ -1283,6 +1287,7 @@ func (s *Source) HandleSearch(ctx, payload json.RawMessage) error // a RetryAt o
 func NewSocial(db *sql.DB, m llm.Client, st *settings.Store, sg *signals.Store, ld *leads.Service, cs *campaign.Service,
     ms *message.Store, a *approval.Service, l *actionlog.Log, c clock.Clock) *Social
 func (s *Social) HandleSocial(ctx, payload json.RawMessage) error
+func ValidateSocial(body, action string, p settings.OwnerProfile) []string // the one copy of CO-123's rules; the approval screen calls it too (CO-146)
 // approval (CO-123): Item.Kind "social"
 
 // sequence (CO-126): type Option; func WithSender(s channel.Sender) Option; New gains opts ...Option

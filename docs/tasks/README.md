@@ -218,6 +218,9 @@ Five failure modes the PRD implies but does not spell out. Each is pinned by a t
 | CO-141 | Model-written suggestions, a new brief for a step or a new angle to try | R7 | 45 | D3 | 132, 133, 134, 138 |
 | CO-142 | The Suggestions screen with the weekly review, evidence and Apply | R7 | 45 | D2 | 131, 132, 134, 137, 138 |
 | CO-145 | Main builds again, one resultsService in web (micro-task, from CO-135 and CO-136) | R7 | 44 | D1 | 135, 136 |
+| CO-146 | One social-draft validator for drafting and the approval screen (follow-up #395) | R7 | 47 | D2 | 123, 127 |
+| CO-147 | The pool e2e no longer flakes (follow-up #351) | R7 | 47 | D3 | 064 |
+| CO-148 | One forged report no longer pauses the whole mail server (follow-up #213) | R7 | 48 | D4 | 057, 063, 147 |
 | CO-149 | R7 end to end | R7 | 46 | D3 | 130, 131, 132, 133, 134, 135, 136, 137, 138, 139, 140, 141, 142 |
 | CO-026 | Integration pass and go-live runbook | R1 | 8 | D3 | 010, 014, 015, 018, 020, 021, 022, 023, 024, 025 |
 

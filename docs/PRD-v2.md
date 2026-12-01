@@ -240,7 +240,7 @@ A mailbox pauses itself, and the owner is told, when over the last 7 days **(pro
 
 The minimum counts stop a new mailbox, which contacts only a few dozen people a week, from pausing on one bounce. A pause for stop requests also returns that bot's campaigns to "review all", because it points at the message; a pause for bounces does not, because it points at the addresses.
 
-A refusal that names the server's address pauses every mailbox on the server. Paused mailboxes resume only by the owner's action.
+A refusal that names the server's address pauses the mailbox it came to. When refusals naming the server come from two different receiving domains within a week, or the daily blocklist check finds the server listed, every mailbox on the server pauses: one lead's forged report can't stall the whole server (owner, 2026-12-01). Paused mailboxes resume only by the owner's action.
 
 What the bots can see of delivery is limited to what arrives by IMAP: replies and bounce messages. Two more checks cover the gap **(proposal)**: once a day each bot's instance looks the server's address up on the public blocklists, and, if the chosen mail server offers a read-only status interface, the fleet screen shows its queue length and deferred mail. No agent logs in to the server.
 

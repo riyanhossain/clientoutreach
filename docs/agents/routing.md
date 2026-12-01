@@ -149,6 +149,11 @@ Why each D4 is D4:
 | **D3 → `agy-neon-high`** (4) | CO-133 Experiments · CO-138 Weekly review · CO-141 Model-written suggestions · CO-149 R7 end to end |
 | **D2 → `agy-carbon-high`** (6) | CO-131 Designs · CO-135 Campaigns compared · CO-136 Quality screen · CO-139 Experiments screen · CO-140 Suggestions waiting · CO-142 Suggestions screen |
 
+**Follow-ups after R7** (owner, 2026-12-01: "work on the follow up tasks as well"):
+- **CO-146** (#395, one social validator) is on `agy-carbon-high`.
+- **CO-147** (#351, the flaky pool e2e) is on `agy-neon-high`.
+- **CO-148** (#213, the server-wide pause) is on `claude-xhigh`. It is D4 because it changes when a guardrail pauses every mailbox on the owner's server.
+
 CO-130 is D4 because it is R7's only migration, and a merged migration can never be edited. CO-137 is D4 because it is the only R7 code that changes what new leads receive, and it must act only on the owner's click, never twice, never on a stale change and never on a guardrail.
 
 CO-033 and CO-034 are D4 because they decide whether someone who opted out, or who another bot is already talking to, gets contacted. CO-040 is D4 because it handles keys and passwords. CO-043 and CO-044 are D4 because they are what keeps one bot from reaching another (invariant 11).
