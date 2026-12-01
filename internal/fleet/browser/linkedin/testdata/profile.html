@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head><title>Ana Example | LinkedIn</title></head>
+<body>
+<header class="global-nav">
+  <nav class="global-nav__nav"><ul><li class="global-nav__me"><button type="button">Me</button></li></ul></nav>
+</header>
+<main class="scaffold-layout__main">
+  <section class="pv-top-card">
+    <h1 class="text-heading-xlarge">Ana Example</h1>
+    <div class="text-body-medium">Founder at Example Studio</div>
+    <div class="pvs-profile-actions">
+      <button class="artdeco-button artdeco-button--primary" data-control-name="connect" aria-label="Invite Ana Example to connect" type="button">Connect</button>
+      <button class="artdeco-button message-anywhere-button" aria-label="Message Ana Example" type="button">Message</button>
+    </div>
+  </section>
+</main>
+<div class="artdeco-modal send-invite" role="dialog">
+  <h2>Add a note to your invitation?</h2>
+  <button aria-label="Add a note" type="button">Add a note</button>
+  <button aria-label="Send without a note" type="button">Send without a note</button>
+  <textarea id="custom-message" name="message" maxlength="200"></textarea>
+  <button aria-label="Send invitation" type="button">Send</button>
+</div>
+<aside class="msg-overlay-container">
+  <div class="msg-overlay-conversation-bubble">
+    <header class="msg-overlay-bubble-header">
+      <h2 class="msg-overlay-bubble-header__title"><a href="/in/ana-example/">Ana Example</a></h2>
+    </header>
+    <ul class="msg-s-message-list-content">
+      <li>
+        <div class="msg-s-event-listitem" data-event-urn="urn:li:msg_message:(urn:li:fsd_profile:ACoAA0001,2-MTAw)">
+          <time datetime="2026-11-29T11:00:00Z">Nov 29</time>
+          <p class="msg-s-event-listitem__body">Thanks for connecting, Ana.</p>
+        </div>
+      </li>
+      <li>
+        <div class="msg-s-event-listitem msg-s-event-listitem--other" data-event-urn="urn:li:msg_message:(urn:li:fsd_profile:ACoAA0001,2-MTAy)">
+          <time datetime="2026-11-30T09:30:00Z">9:30 AM</time>
+          <p class="msg-s-event-listitem__body">Could you share a few examples of your work?</p>
+        </div>
+      </li>
+    </ul>
+    <form class="msg-form">
+      <div class="msg-form__contenteditable" contenteditable="true" role="textbox" aria-label="Write a message…"></div>
+      <button class="msg-form__send-button artdeco-button" type="submit">Send</button>
+    </form>
+  </div>
+</aside>
+</body>
+</html>
