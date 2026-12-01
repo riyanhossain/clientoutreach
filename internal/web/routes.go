@@ -16,6 +16,7 @@ import (
 	"github.com/riyanhossain/clientoutreach/internal/channel/email"
 	"github.com/riyanhossain/clientoutreach/internal/clock"
 	"github.com/riyanhossain/clientoutreach/internal/config"
+	"github.com/riyanhossain/clientoutreach/internal/improve"
 	"github.com/riyanhossain/clientoutreach/internal/jobs"
 	"github.com/riyanhossain/clientoutreach/internal/leads"
 	"github.com/riyanhossain/clientoutreach/internal/llm"
@@ -88,6 +89,7 @@ type Deps struct {
 	Browsers   []*browser.Channel
 	Fleet      BrowserFleet
 	Results    *results.Service // counts, rates and how sure they are (R7)
+	Improve    *improve.Service // the suggestions register (R7)
 }
 
 func (s *Server) routes(mux *http.ServeMux) {

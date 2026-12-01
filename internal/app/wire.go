@@ -26,6 +26,7 @@ import (
 	"github.com/riyanhossain/clientoutreach/internal/config"
 	"github.com/riyanhossain/clientoutreach/internal/drafting"
 	"github.com/riyanhossain/clientoutreach/internal/evidence"
+	"github.com/riyanhossain/clientoutreach/internal/improve"
 	"github.com/riyanhossain/clientoutreach/internal/inbox"
 	"github.com/riyanhossain/clientoutreach/internal/jobs"
 	"github.com/riyanhossain/clientoutreach/internal/leads"
@@ -242,6 +243,7 @@ func build(ctx context.Context, cfg config.Config, o Options) (a *App, err error
 		browserChannels = []*browser.Channel{linkedinChannel}
 		browserFleet = fleet
 	}
+	improvements := improve.New(db, campaigns, results.New(db, a.settings, c), strategies, a.llm, a.settings, a.log, c)
 	a.web = web.New(web.Deps{DB: db, Settings: a.settings, Log: a.log, Jobs: a.jobs, Clock: c,
 		Leads: a.leads, Guard: guard, Approvals: approvals, Notifier: a.notify, Messages: messages,
 		Campaigns: campaigns, OSM: osmSource, Email: emailChannel,
@@ -256,6 +258,6 @@ func build(ctx context.Context, cfg config.Config, o Options) (a *App, err error
 		Posts:     postStore,
 		PostizAPI: cfg.PostizAPI, Publishers: publishers,
 		Signals: signalStore, Browsers: browserChannels, Fleet: browserFleet,
-		Results: results.New(db, a.settings, c)})
+		Results: results.New(db, a.settings, c), Improve: improvements})
 	return a, nil
 }
