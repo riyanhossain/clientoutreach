@@ -23,6 +23,7 @@ import (
 	"github.com/riyanhossain/clientoutreach/internal/notify"
 	"github.com/riyanhossain/clientoutreach/internal/pool"
 	"github.com/riyanhossain/clientoutreach/internal/posts"
+	"github.com/riyanhossain/clientoutreach/internal/results"
 	"github.com/riyanhossain/clientoutreach/internal/safety"
 	"github.com/riyanhossain/clientoutreach/internal/secrets"
 	"github.com/riyanhossain/clientoutreach/internal/sequence"
@@ -86,6 +87,7 @@ type Deps struct {
 	Signals    *signals.Store
 	Browsers   []*browser.Channel
 	Fleet      BrowserFleet
+	Results    *results.Service // counts, rates and how sure they are (R7)
 }
 
 func (s *Server) routes(mux *http.ServeMux) {
