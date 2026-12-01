@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/riyanhossain/clientoutreach/internal/channel"
+	"github.com/riyanhossain/clientoutreach/internal/message"
 	"github.com/riyanhossain/clientoutreach/internal/signals"
 )
 
@@ -63,7 +64,8 @@ func (s *Service) readBrowser(ctx context.Context, f channel.Fetcher) error {
 // processBrowser handles one item read on network, matched to its lead by
 // the person's handle there; an item without an id, one already stored, and
 // one from someone who is no lead are left alone. A comment reply or an
-// accepted request is recorded as a signal. A message from the account that
+// accepted request is recorded as a signal, unless its text asks to stop,
+// which is honoured as a message's would be. A message from the account that
 // the bot did not send leaves the lead to the owner: the bot's own messages
 // waiting to go to it are cancelled. A message from the person is a reply.
 func (s *Service) processBrowser(ctx context.Context, network string, in channel.Inbound) error {
@@ -78,6 +80,8 @@ func (s *Service) processBrowser(ctx context.Context, network string, in channel
 		return err
 	}
 	switch {
+	case in.Signal != "" && isStopRequest(ownText(in.Body)):
+		return s.honourStop(ctx, message.Message{LeadID: lead.ID, Channel: network, From: in.From}, lead)
 	case in.Signal != "":
 		_, _, err := s.signals.Record(ctx, signals.Signal{LeadID: lead.ID, Channel: network, Kind: in.Signal,
 			Text: in.Body, ExternalID: in.ExternalID, At: in.ReceivedAt})

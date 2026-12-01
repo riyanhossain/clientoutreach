@@ -80,6 +80,26 @@ func TestBrowserPollSkipsADisabledChannel(t *testing.T) {
 	}
 }
 
+func TestStopInACommentReplyIsHonoured(t *testing.T) {
+	fl := &sharedList{}
+	b := &fakeBrowser{items: []channel.Inbound{{ExternalID: "urn:li:comment:1", From: alexHandle,
+		Body: "Please do not contact me.", InReplyTo: alexPostURN, ReceivedAt: t0.Add(-time.Hour), Signal: "comment_reply"}}}
+	e, alex := browserEnv(t, b, fl)
+
+	e.browserPoll(t)
+
+	if got := e.signalsOf(t, alex); len(got) != 0 {
+		t.Errorf("signals = %+v, want none: a stop is never a reason to connect", got)
+	}
+	if s := e.stage(t, alex); s != leads.StageDoNotContact {
+		t.Errorf("lead stage = %q, want do_not_contact", s)
+	}
+	want := fleetclient.Suppression{Kind: "handle", Value: alexHandle, Reason: "stop"}
+	if !slices.Contains(fl.suppressions, want) {
+		t.Errorf("shared with the fleet: %+v, want %+v", fl.suppressions, want)
+	}
+}
+
 // linkedInMessage is a message from Alex on LinkedIn.
 func linkedInMessage(body string) channel.Inbound {
 	return channel.Inbound{ExternalID: "urn:li:msg:1", From: alexHandle, Body: body, ReceivedAt: t0.Add(-time.Hour)}
