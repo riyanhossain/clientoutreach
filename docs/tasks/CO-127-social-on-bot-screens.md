@@ -7,7 +7,7 @@ priority: P1
 size: M
 area: web
 difficulty: D2
-profile: claude-high
+profile: agy-carbon-high
 reviewers: []
 depends_on: [CO-113, CO-119, CO-122, CO-123]
 owns: [internal/web/approvals*.go, internal/web/channels*.go, internal/web/leads_detail*.go, internal/web/campaigns*.go, internal/web/templates/**, internal/summary/**]

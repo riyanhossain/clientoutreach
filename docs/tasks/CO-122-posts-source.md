@@ -7,7 +7,7 @@ priority: P0
 size: M
 area: leads
 difficulty: D3
-profile: claude-high
+profile: agy-neon-high
 reviewers: []
 depends_on: [CO-112, CO-119]
 owns: [internal/sources/posts/**, internal/campaign/jobs*.go, internal/campaign/campaign*.go, internal/app/fleet.go]

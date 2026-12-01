@@ -7,7 +7,7 @@ priority: P0
 size: M
 area: drafting
 difficulty: D4
-profile: claude-xhigh
+profile: agy-neon-xhigh
 reviewers: []
 depends_on: [CO-112, CO-118]
 owns: [internal/drafting/social*.go, internal/approval/approval*.go, internal/approval/social*.go]

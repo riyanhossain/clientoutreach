@@ -7,7 +7,7 @@ priority: P0
 size: L
 area: web
 difficulty: D3
-profile: claude-high
+profile: agy-neon-high
 reviewers: []
 depends_on: [CO-113, CO-120, CO-121]
 owns: [internal/fleet/web/**, cmd/outreach/fleet.go, cmd/outreach/fleet_test.go, internal/fleet/app/poller.go, internal/fleet/app/poller_test.go]
