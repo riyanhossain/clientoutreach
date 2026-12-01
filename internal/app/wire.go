@@ -35,6 +35,7 @@ import (
 	"github.com/riyanhossain/clientoutreach/internal/notify"
 	"github.com/riyanhossain/clientoutreach/internal/pool"
 	"github.com/riyanhossain/clientoutreach/internal/posts"
+	"github.com/riyanhossain/clientoutreach/internal/results"
 	"github.com/riyanhossain/clientoutreach/internal/safety"
 	"github.com/riyanhossain/clientoutreach/internal/scoring"
 	"github.com/riyanhossain/clientoutreach/internal/secrets"
@@ -254,6 +255,7 @@ func build(ctx context.Context, cfg config.Config, o Options) (a *App, err error
 		Strategy:  strategies,
 		Posts:     postStore,
 		PostizAPI: cfg.PostizAPI, Publishers: publishers,
-		Signals: signalStore, Browsers: browserChannels, Fleet: browserFleet})
+		Signals: signalStore, Browsers: browserChannels, Fleet: browserFleet,
+		Results: results.New(db, a.settings, c)})
 	return a, nil
 }
