@@ -369,3 +369,24 @@ func TestDashboardNeedsTheOwnerKeyWhenOneIsSet(t *testing.T) {
 		t.Errorf("GET /healthz without the key: status %d, want %d", resp.StatusCode, http.StatusOK)
 	}
 }
+
+// A websocket is a change (architecture-fleet §16.6): any page open in the
+// owner's browser can open one, and a same-site page sends the owner's cookie.
+func TestCrossOriginWebsocketIsRefused(t *testing.T) {
+	srv := httptest.NewServer(web.New(web.Deps{OwnerKey: ownerKey, Version: "test"}).Handler())
+	t.Cleanup(srv.Close)
+	for _, origin := range []string{"http://evil.example", "http://127.0.0.1:1", ""} {
+		req := newRequest(t, srv, http.MethodGet, "/no-such-screen")
+		req.AddCookie(&http.Cookie{Name: web.OwnerCookie, Value: ownerKey})
+		req.Header.Set("Connection", "Upgrade")
+		req.Header.Set("Upgrade", "websocket")
+		req.Header.Set("Origin", origin)
+		if resp, _ := do(t, srv, req); resp.StatusCode != http.StatusForbidden {
+			t.Errorf("a websocket from Origin %q: status %d, want %d", origin, resp.StatusCode, http.StatusForbidden)
+		}
+		req.Header.Set("Origin", srv.URL)
+		if resp, _ := do(t, srv, req); resp.StatusCode != http.StatusNotFound {
+			t.Errorf("a websocket from the dashboard: status %d, want the screen's own %d", resp.StatusCode, http.StatusNotFound)
+		}
+	}
+}
