@@ -14,7 +14,7 @@ owns: [deploy/browser/**, internal/fleet/browser/*.go]
 ---
 
 ## Context
-CO-115 (#377) found this in a live check on OrbStack. OrbStack doesn't isolate Docker's bridge networks from each other (orbstack/orbstack#1944). A bot can't resolve `browser-N` by name, but it can reach it by IP. The view on 6080 refuses it, because it needs the browser's key. But `deploy/browser/start.sh` relays the automation endpoint on 9222 with plain `socat`, so a bot gets Chrome DevTools Protocol 200 by IP. With it, a compromised bot could drive a signed-in browser directly, bypassing the fleet's turns, caps, guard and challenge stops. That breaks invariant 11 (bots are strangers) and R6-1.
+CO-115 found this in a live check on OrbStack. OrbStack doesn't isolate Docker's bridge networks from each other (orbstack/orbstack#1944). A bot can't resolve `browser-N` by name, but it can reach it by IP. The view on 6080 refuses it, because it needs the browser's key. But `deploy/browser/start.sh` relays the automation endpoint on 9222 with plain `socat`, so a bot gets Chrome DevTools Protocol 200 by IP. With it, a compromised bot could drive a signed-in browser directly, bypassing the fleet's turns, caps, guard and challenge stops. That breaks invariant 11 (bots are strangers) and R6-1.
 
 The fix gives 9222 the same key 6080 already needs. It runs on Claude because it's a security boundary. It merges before CO-121, which builds the fleet's runner on the dialer. Names: architecture-fleet §16.2 and §16.8.
 
