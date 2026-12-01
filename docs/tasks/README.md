@@ -170,13 +170,14 @@ Five failure modes the PRD implies but does not spell out. Each is pinned by a t
 | CO-099 | The weekly batch: planning and drafting posts | R5 | 32 | D3 | 095 |
 | CO-106 | The unresolved-send alert handles posts (micro-task, from CO-096) | R5 | 31 | D3 | 096 |
 | CO-107 | A hand-off is recorded even when the owner edited the post mid-flight (micro-task, from CO-100) | R5 | 33 | D3 | 100 |
+| CO-108 | The publisher on its own host name, so bot pages can't read its cookies (from CO-104) | R5 | 33 | D4 | 104 |
 | CO-100 | Posts go out through the guard | R5 | 32 | D4 | 092, 095, 096, 098, 106 |
 | CO-101 | Postiz reports back: outcomes and stopped networks | R5 | 32 | D3 | 092, 095, 098 |
 | CO-102 | The fleet turns publishing on and off and sets up networks | R5 | 32 | D3 | 094, 097 |
 | CO-103 | Posts on screen: the week's batch, published posts and networks on Channels | R5 | 32 | D3 | 093, 095, 096, 098 |
 | CO-104 | The fleet's Publishing screen and the publisher's port | R5 | 33 | D4 | 093, 102 |
 | CO-105 | Posts on the fleet screen: summary counts and Needs you | R5 | 33 | D2 | 091, 095 |
-| CO-109 | R5 end to end | R5 | 34 | D3 | 090, 091, 092, 093, 094, 095, 096, 097, 098, 099, 100, 101, 102, 103, 104, 105 |
+| CO-109 | R5 end to end | R5 | 34 | D3 | 090, 091, 092, 093, 094, 095, 096, 097, 098, 099, 100, 101, 102, 103, 104, 105, 108 |
 | ID | Title | Release | Wave | Difficulty | Depends on |
 |---|---|---|---|---|---|
 | CO-110 | The browser environment image | R6 | 36 | D3 | 109 |

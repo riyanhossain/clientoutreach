@@ -99,7 +99,7 @@ CO-070 is D4 because it is R4's only migration, and every other R4 task builds o
 
 | Difficulty → profile | Tasks |
 |---|---|
-| **D4 → `claude-xhigh`** (6) | CO-090 Social publishing schema · CO-091 Publishing names · CO-096 The guard publishes posts · CO-098 Postiz key and networks on Connections · CO-100 Posts go out through the guard · CO-104 Fleet Publishing screen and the publisher's port |
+| **D4 → `claude-xhigh`** (7) | CO-108 The publisher on its own host name (from CO-104's review) · CO-090 Social publishing schema · CO-091 Publishing names · CO-096 The guard publishes posts · CO-098 Postiz key and networks on Connections · CO-100 Posts go out through the guard · CO-104 Fleet Publishing screen and the publisher's port |
 | **D3 → `claude-high`** (1) | CO-092 Publisher interface, Postiz channel and fake |
 | **D3 → `agy-neon-high`** (7) | CO-095 Posts store, rules and decisions · CO-097 Postiz in the Compose stack · CO-099 The weekly batch · CO-101 Outcomes and stopped networks · CO-102 Fleet turns publishing on and sets up networks · CO-103 Posts on screen · CO-109 R5 end to end |
 | **D2 → `agy-carbon-high`** (3) | CO-093 Designs · CO-094 Social publishing runbook · CO-105 Posts on the fleet screen |

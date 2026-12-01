@@ -758,7 +758,7 @@ Facts about Postiz below were read from its documentation and repository on 2026
 | `OUTREACH_PUBLISHING_DIR` | fleet | Where the fleet writes `postiz.env` | `/publishing` |
 | `POSTIZ_JWT_SECRET`, `POSTIZ_DB_PASSWORD`, `TEMPORAL_DB_PASSWORD` | Compose, from `.env` | Postiz's own secrets, 32 random bytes in hex, written by `install.sh` when missing | none |
 
-Postiz's own environment in Compose: `FRONTEND_URL` and `MAIN_URL` `http://127.0.0.1:7809`, `NEXT_PUBLIC_BACKEND_URL` `http://127.0.0.1:7809/api`, `DISABLE_REGISTRATION` `false` (one sign-up per bot workspace; see below), `NOT_SECURED` `true` (so sign-in cookies work over plain http on 127.0.0.1), `BACKEND_INTERNAL_URL` `http://localhost:3000`, `TEMPORAL_ADDRESS` `temporal:7233`, `IS_GENERAL` `true`, local storage for uploads. Postiz publishes no port, and 7809 sits behind the owner key (§15.6), so open registration reaches only the owner. The network settings (`MASTODON_URL`, `MASTODON_CLIENT_ID`, `MASTODON_CLIENT_SECRET`, `LINKEDIN_CLIENT_ID`, `LINKEDIN_CLIENT_SECRET`) come only from `/config/postiz.env`.
+Postiz's own environment in Compose: `FRONTEND_URL` and `MAIN_URL` `http://localhost:7809`, `NEXT_PUBLIC_BACKEND_URL` `http://localhost:7809/api` (its own host name, CO-108: see R5-7), `DISABLE_REGISTRATION` `false` (one sign-up per bot workspace; see below), `NOT_SECURED` `true` (so sign-in cookies work over plain http on 127.0.0.1), `BACKEND_INTERNAL_URL` `http://localhost:3000`, `TEMPORAL_ADDRESS` `temporal:7233`, `IS_GENERAL` `true`, local storage for uploads. Postiz publishes no port, and 7809 sits behind the owner key (§15.6), so open registration reaches only the owner. The network settings (`MASTODON_URL`, `MASTODON_CLIENT_ID`, `MASTODON_CLIENT_SECRET`, `LINKEDIN_CLIENT_ID`, `LINKEDIN_CLIENT_SECRET`) come only from `/config/postiz.env`.
 
 **One Postiz sign-up, one workspace per bot** (CO-094 against Postiz v2.26.0, 2026-12-01). Postiz creates a workspace only at sign-up, so the owner registers once per bot (for example `you+bot1@example.com`; no email is sent while `RESEND_API_KEY` is unset), and may invite their first login to each workspace (Settings → Teams) to switch between them. One workspace with several "customers" shares one key and would break R5-6. Each bot gets its own Postiz workspace (an "organization" in Postiz's data model, which holds the connected accounts and the public API key). The owner connects that bot's network accounts in its workspace, then gives the workspace's API key to that bot's Connections screen. A bot's key opens only its own workspace.
 
@@ -966,6 +966,9 @@ R5-5. **Stop on trouble.** A network whose account needs signing in again, or wh
 R5-6. **Each bot holds only its own Postiz key,** for its own workspace. It is write-only (§8.1) and goes only to `OUTREACH_POSTIZ_API`. The network app secrets the fleet writes for Postiz are write-only too.
 
 R5-7. **Only the owner's browser opens the publisher.** Port 7809 is the fleet's, behind `web.Gate`, and the owner cookie never reaches Postiz.
+  - **On its own host name** (CO-108, after CO-104's review): the publisher answers only on `localhost:7809`, and the bots' ports refuse `localhost`.
+  - **Why:** Postiz's sign-in cookies are readable by script (`NOT_SECURED`), and cookies ignore ports. With its own host, a bot's page on `127.0.0.1:780N` can never read or set them.
+  - **How the owner gets in:** a one-time token from `POST /publishing/open` (60 seconds, used once) sets the owner cookie for `localhost`. The key itself never appears in a URL.
 
 R5-8. **Publishing is optional and off by default.** Install creates its containers without starting them; no bot needs them; with publishing off, every other feature works as before.
 
