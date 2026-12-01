@@ -25,11 +25,13 @@ type Event struct {
 
 // Record adds e to its mailbox's history and, in the same transaction,
 // applies the health rules (architecture-fleet §13.3) to the window from the
-// later of 7 days ago and the mailbox's last resume. A refusal that names the
-// server pauses every own_server mailbox. It returns the pause reason when e
-// paused a mailbox, after telling the owner, and "" when it did not. The
-// same event recorded again is ignored, and so is a stop from a lead whose
-// stop the mailbox already holds: PRD-v2 §9.3 counts people, not messages.
+// later of 7 days ago and the mailbox's last resume. Refusals that name the
+// server from two receiving domains pause every own_server mailbox; until
+// then such a refusal pauses its mailbox like any other. It returns the
+// pause reason when e paused a mailbox, after telling the owner, and "" when
+// it did not. The same event recorded again is ignored, and so is a stop
+// from a lead whose stop the mailbox already holds: PRD-v2 §9.3 counts
+// people, not messages.
 func (s *Service) Record(ctx context.Context, e Event) (pausedFor string, err error) {
 	var paused []Mailbox
 	err = store.InTx(ctx, s.db, func(tx *sql.Tx) error {
@@ -48,9 +50,15 @@ func (s *Service) Record(ctx context.Context, e Event) (pausedFor string, err er
 			return err
 		}
 		if e.Kind == "refusal" && e.NamesServer {
-			pausedFor = "server_refused"
-			paused, err = s.pauseTx(ctx, tx, pausedFor, `way = 'own_server' OR id = ?`, e.MailboxID)
-			return err
+			domains, err := s.serverRefusalDomains(ctx, tx)
+			if err != nil {
+				return err
+			}
+			if domains >= 2 {
+				pausedFor = "server_refused"
+				paused, err = s.pauseTx(ctx, tx, pausedFor, `way = 'own_server' OR id = ?`, e.MailboxID)
+				return err
+			}
 		}
 		if pausedFor, err = s.verdict(ctx, tx, e.MailboxID); err != nil || pausedFor == "" {
 			return err
@@ -78,6 +86,27 @@ func stopCounted(ctx context.Context, tx *sql.Tx, e Event) (bool, error) {
 			e.MailboxID, e.MessageID, err)
 	}
 	return counted, nil
+}
+
+// serverRefusalDomains counts the receiving domains, by the lower-cased
+// domain of each refused message's to_addr, whose refusals of own_server
+// mail named the server in the server's window: from the later of 7 days ago
+// and the last resume of any own_server mailbox. One lead can forge a
+// refusal, so only a second domain pauses the server (architecture-fleet
+// §13.3).
+func (s *Service) serverRefusalDomains(ctx context.Context, tx *sql.Tx) (int, error) {
+	var n int
+	err := tx.QueryRowContext(ctx, `SELECT COUNT(DISTINCT lower(substr(m.to_addr, instr(m.to_addr, '@') + 1)))
+		FROM mailbox_events ev
+		JOIN mailboxes mb ON mb.id = ev.mailbox_id AND mb.way = 'own_server'
+		JOIN messages m ON m.id = ev.message_id
+		WHERE ev.kind = 'refusal' AND ev.names_server
+			AND ev.at >= max(?, (SELECT COALESCE(MAX(resumed_at), 0) FROM mailboxes WHERE way = 'own_server'))`,
+		store.Ms(s.clock.Now().Add(-healthWindow))).Scan(&n)
+	if err != nil {
+		return 0, fmt.Errorf("counting the domains that refused mail naming the server: %w", err)
+	}
+	return n, nil
 }
 
 // verdict returns the pause reason mailbox id's health window calls for, or

@@ -214,35 +214,131 @@ func TestAnyRefusalPauses(t *testing.T) {
 	f.wantStatus(t, id, "paused", "refused")
 }
 
-func TestRefusalNamingServerPausesAllOwnServer(t *testing.T) {
+// refuseNamingServer stores a message from mailbox id to address to, records
+// a refusal of it that names the owner's mail server, and returns what the
+// refusal paused for.
+func (f fixture) refuseNamingServer(t *testing.T, mailboxID int64, to string) string {
+	t.Helper()
+	msg := f.send(t, mailboxID, []string{to})[0]
+	pausedFor, err := f.pool.Record(t.Context(),
+		pool.Event{MailboxID: mailboxID, Kind: "refusal", MessageID: msg, NamesServer: true})
+	if err != nil {
+		t.Fatalf("Record(refusal of message %d naming the server): %v", msg, err)
+	}
+	return pausedFor
+}
+
+func TestOneDomainRefusalNamingServerPausesOnlyItsMailbox(t *testing.T) {
 	f := newFixture(t)
-	ctx := t.Context()
 	f.setMailServer(t)
 	refused := f.add(t, ownServer("send@one.example.com"))
 	other := f.add(t, ownServer("send@two.example.com"))
-	alreadyPaused := f.add(t, ownServer("other@two.example.com"))
+	elsewhere := f.add(t, gmail("outreach@example.com"))
+
+	if got := f.refuseNamingServer(t, refused, "info@dentist.example.net"); got != "refused" {
+		t.Errorf("Record paused for %q, want refused", got)
+	}
+
+	f.wantStatus(t, refused, "paused", "refused")
+	f.wantStatus(t, other, "ok", "")
+	f.wantStatus(t, elsewhere, "ok", "")
+	// The guard reports a server pause to the fleet only from this action.
+	if got := f.actions(t); slices.Contains(got, "mailbox.paused server_refused") {
+		t.Errorf("actions = %q; one domain's refusal must not pause the server", got)
+	}
+}
+
+func TestTwoDomainsRefusingNamingServerPauseAll(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	f.setMailServer(t)
+	first := f.add(t, ownServer("send@one.example.com"))
+	second := f.add(t, ownServer("send@two.example.com"))
+	other := f.add(t, ownServer("other@two.example.com"))
+	alreadyPaused := f.add(t, ownServer("paused@two.example.com"))
 	elsewhere := f.add(t, gmail("outreach@example.com"))
 	if err := f.pool.Pause(ctx, alreadyPaused, "bounces"); err != nil {
 		t.Fatalf("Pause: %v", err)
 	}
-	sent := f.send(t, refused, people(1))
 
-	pausedFor, err := f.pool.Record(ctx, pool.Event{MailboxID: refused, Kind: "refusal", MessageID: sent[0], NamesServer: true})
-	if err != nil {
-		t.Fatalf("Record: %v", err)
-	}
+	f.refuseNamingServer(t, first, "info@dentist.example.net")
+	got := f.refuseNamingServer(t, second, "info@clinic.example.org")
 
-	if pausedFor != "server_refused" {
-		t.Errorf("Record paused for %q, want server_refused", pausedFor)
+	if got != "server_refused" {
+		t.Errorf("the second domain's refusal paused for %q, want server_refused", got)
 	}
-	f.wantStatus(t, refused, "paused", "server_refused")
+	f.wantStatus(t, first, "paused", "refused") // a paused mailbox keeps its first reason
+	f.wantStatus(t, second, "paused", "server_refused")
 	f.wantStatus(t, other, "paused", "server_refused")
 	f.wantStatus(t, alreadyPaused, "paused", "bounces")
 	f.wantStatus(t, elsewhere, "ok", "")
 	alerts, err := f.notify.List(ctx, true)
-	if err != nil || len(alerts) != 3 {
-		t.Errorf("alerts = %+v, %v; want the earlier pause and one for each mailbox the refusal paused", alerts, err)
+	if err != nil || len(alerts) != 4 {
+		t.Errorf("alerts = %+v, %v; want the earlier pause and one for each mailbox the refusals paused", alerts, err)
 	}
+}
+
+func TestServerWindowIsTheLastSevenDays(t *testing.T) {
+	for _, c := range []struct {
+		name  string
+		later time.Duration
+		want  string
+	}{
+		{"exactly seven days later the first refusal still counts", 7 * 24 * time.Hour, "server_refused"},
+		{"just over seven days later it does not", 7*24*time.Hour + time.Millisecond, "refused"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f := newFixture(t)
+			f.setMailServer(t)
+			first := f.add(t, ownServer("send@one.example.com"))
+			second := f.add(t, ownServer("send@two.example.com"))
+			f.refuseNamingServer(t, first, "info@dentist.example.net")
+			f.clock.Advance(c.later)
+
+			if got := f.refuseNamingServer(t, second, "info@clinic.example.org"); got != c.want {
+				t.Errorf("the second domain's refusal paused for %q, want %q", got, c.want)
+			}
+		})
+	}
+}
+
+func TestRefusalsFromOneDomainCountOnce(t *testing.T) {
+	f := newFixture(t)
+	f.setMailServer(t)
+	first := f.add(t, ownServer("send@one.example.com"))
+	second := f.add(t, ownServer("send@two.example.com"))
+	other := f.add(t, ownServer("other@two.example.com"))
+
+	f.refuseNamingServer(t, first, "info@dentist.example.net")
+	got := f.refuseNamingServer(t, second, "Owner@Dentist.Example.NET") // another person at the same domain
+
+	if got != "refused" {
+		t.Errorf("a second refusal from one domain paused for %q, want refused", got)
+	}
+	f.wantStatus(t, second, "paused", "refused")
+	f.wantStatus(t, other, "ok", "")
+}
+
+func TestResumeStartsTheServerWindowAgain(t *testing.T) {
+	f := newFixture(t)
+	f.setMailServer(t)
+	first := f.add(t, ownServer("send@one.example.com"))
+	second := f.add(t, ownServer("send@two.example.com"))
+	other := f.add(t, ownServer("other@two.example.com"))
+	f.refuseNamingServer(t, first, "info@dentist.example.net")
+	f.clock.Advance(time.Hour)
+	if err := f.pool.Resume(t.Context(), first); err != nil {
+		t.Fatalf("Resume: %v", err)
+	}
+
+	got := f.refuseNamingServer(t, second, "info@clinic.example.org") // the second domain in 7 days, the first since the resume
+
+	if got != "refused" {
+		t.Errorf("a refusal after the resume paused for %q; refusals before the resume must not count", got)
+	}
+	f.wantStatus(t, first, "ok", "")
+	f.wantStatus(t, second, "paused", "refused")
+	f.wantStatus(t, other, "ok", "")
 }
 
 func TestWindowStartsAtResume(t *testing.T) {
