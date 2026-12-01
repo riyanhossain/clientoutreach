@@ -196,6 +196,16 @@ func (s *Server) needsYou(ctx context.Context, pending, urgent int, chans []chan
 		out = append(out, needRow{Href: "/channels", Title: countOf(n, "send", "sends") + " to check",
 			Note: "It may or may not have gone out", Button: "Check"})
 	}
+	if s.d.Improve != nil {
+		open, err := s.d.Improve.CountOpen(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if open > 0 {
+			out = append(out, needRow{Href: "/suggestions", Title: countOf(open, "suggestion", "suggestions"),
+				Note: "From the weekly review", Button: "Review"})
+		}
+	}
 	return out, nil
 }
 
