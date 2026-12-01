@@ -1024,7 +1024,7 @@ PRD-v2 §11.2, §11.3 and §16. R6 is done when two bots share one environment w
   | State | Reads | Actions | Moves to |
   |---|---|---|---|
   | `signed_out` | no | no | `read_only` when the sign-in check passes |
-  | `read_only` | yes | no | `live` when the owner presses "Go live" |
+  | `read_only` | yes | no | `live` when the owner presses "Go live"; `stopped` on a stop (a challenge during a read: reading stops too, CO-121) |
   | `live` | yes | yes, within the caps | `stopped` on a stop |
   | `stopped` | no | no | `read_only` when the sign-in check passes |
 
