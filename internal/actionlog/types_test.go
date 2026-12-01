@@ -99,3 +99,22 @@ func TestEveryR6TypeHasAConstant(t *testing.T) {
 		t.Errorf("actions has %d rows, want 1", n)
 	}
 }
+
+// The R7 names, copied from architecture-fleet §17.5 as literals for the same
+// reason.
+func TestR7ActionTypesAreKnown(t *testing.T) {
+	l, db, _ := newLog(t)
+	names := []string{
+		"experiment.started", "experiment.ended", "review.written",
+		"suggestion.made", "suggestion.applied", "suggestion.dismissed", "suggestion.stale",
+	}
+
+	for _, name := range names {
+		if _, err := l.Record(t.Context(), actionlog.Entry{Type: name}); err != nil {
+			t.Errorf("Record(Type %q): %v", name, err)
+		}
+	}
+	if n := countRows(t, db); n != len(names) {
+		t.Errorf("actions has %d rows, want %d", n, len(names))
+	}
+}
