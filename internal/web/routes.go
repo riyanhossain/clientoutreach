@@ -163,4 +163,7 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /posts/{id}/cancel", s.cancelPost)
 	mux.HandleFunc("GET /quality", s.qualityPage)
 	mux.HandleFunc("GET /experiments", s.experimentsPage)
+	mux.HandleFunc("GET /suggestions", s.suggestionsPage)
+	mux.HandleFunc("POST /suggestions/{id}/apply", s.applySuggestion)
+	mux.HandleFunc("POST /suggestions/{id}/dismiss", s.dismissSuggestion)
 }

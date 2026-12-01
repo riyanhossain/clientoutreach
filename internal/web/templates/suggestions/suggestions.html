@@ -1,0 +1,228 @@
+{{define "title"}}Suggestions{{end}}
+
+{{define "qualityRateCell"}}<div style="padding-block:6px">{{if .TooFew}}<span class="muted">{{.Head}}</span><span class="two">{{.Tail}}</span>{{else}}<span>{{.Head}}</span><span class="two">{{.Tail}}</span><span class="two">{{.Counts}}</span>{{end}}</div>{{end}}
+
+{{define "content"}}
+<div class="title-row">
+  <div><h1>Suggestions</h1><p class="sub"><b>{{.SubBold}}</b> {{.SubRest}}</p></div>
+  <div class="actions"><a class="btn outline" href="/strategy">Open Strategy</a></div>
+</div>
+<div class="scope-row">
+  <span class="small muted">Limits, daily caps, country rules, do-not-contact lists and trust are never changed by a suggestion (an applied change can only return a campaign to review all).</span>
+  {{- if .Review}}
+  <span class="stamp">Review written {{.Review.WrittenAt}}</span>
+  {{- else}}
+  <span class="stamp">Next review {{.NextReviewDate}}</span>
+  {{- end}}
+</div>
+
+{{- with .Notice}}
+<div class="notice" role="status" style="margin-bottom:12px{{if .Positive}};background:var(--pill-positive-bg);color:var(--pill-positive-ink);border-color:transparent{{end}}">
+  <span><b style="font-weight:500">{{.Lead}}</b> {{.Body}}</span>
+</div>
+{{- end}}
+
+<div class="stack">
+  {{- with .Review}}
+  <section class="card">
+    <div class="card-h" style="padding-bottom:8px">
+      <div style="flex:1;min-width:260px">
+        <h2>Latest weekly review · {{.WeekLabel}}</h2>
+        <p class="muted" style="margin-top:2px">Compares each campaign's recent 28 days of settled contacts with the 28 days before, checks every running experiment, and summarizes your draft decisions for the week.</p>
+      </div>
+      <span class="small muted" style="white-space:nowrap;flex:none">One review per full Mon–Sun week</span>
+    </div>
+    {{- if .Campaigns}}
+    <div class="card-b flush tight" style="overflow-x:auto">
+      <table>
+        <thead><tr><th>Campaign</th><th class="opt">{{.ShortWeekCol}}</th><th>28-day trend (settled contacts)</th></tr></thead>
+        <tbody>
+        {{- range .Campaigns}}
+        <tr>
+          <td class="id">{{.Name}}<span class="m-sub">{{.MobileSummary}}</span></td>
+          <td class="opt"><div style="white-space:normal;padding-block:6px">{{if .ActivityMuted}}<span class="muted">{{.Activity}}</span>{{else}}{{.Activity}}{{end}}</div></td>
+          <td><div style="white-space:normal;padding-block:8px"><span style="display:inline-flex;align-items:center;gap:8px;margin-bottom:2px"><span class="pill{{with .TrendClass}} {{.}}{{end}}">{{.TrendBadge}}</span></span><span class="two" style="white-space:normal">{{.TrendWords}}</span></div></td>
+        </tr>
+        {{- end}}
+        </tbody>
+      </table>
+    </div>
+    {{- else}}
+    <div class="card-b"><p class="empty">No campaigns had settled contacts to compare in this review.</p></div>
+    {{- end}}
+    <div style="border-top:1px solid var(--border);padding:16px var(--card-pad)">
+      <div class="cols" style="grid-template-columns:1fr 1fr">
+        <div style="display:flex;flex-direction:column;gap:8px">
+          <div style="display:flex;align-items:baseline;justify-content:space-between;gap:8px">
+            <h3>Experiments checked in this review</h3>
+            <a class="small muted" href="/experiments" style="text-decoration:underline">Open Experiments</a>
+          </div>
+          {{- if .Experiments}}
+          <div class="rows" style="border:1px solid var(--border);border-radius:var(--radius-control)">
+            {{- range .Experiments}}
+            <div style="padding:8px 12px;min-height:38px">
+              <div style="min-width:0"><span>{{.CampaignName}}</span>{{with .Words}}<span class="small muted" style="display:block;margin-top:2px">{{.}}</span>{{end}}</div>
+              <span class="end"><span class="pill{{with .PillClass}} {{.}}{{end}}">{{.PillLabel}}</span></span>
+            </div>
+            {{- end}}
+          </div>
+          {{- else}}
+          <p class="empty">No angle experiments were running when this review was written.</p>
+          {{- end}}
+        </div>
+        <div style="display:flex;flex-direction:column;gap:8px">
+          <div style="display:flex;align-items:baseline;justify-content:space-between;gap:8px">
+            <h3>Draft quality that week ({{.QualityDecided}} decided)</h3>
+            <a class="small muted" href="/quality" style="text-decoration:underline">Open Quality</a>
+          </div>
+          {{- if .QualityRows}}
+          <p class="small muted">{{.QualitySummary}}</p>
+          <div style="border:1px solid var(--border);border-radius:var(--radius-control);overflow-x:auto" class="tight">
+            <table>
+              <thead><tr><th>Kind</th><th class="num">Decided</th><th>Approved as written</th><th class="num opt">Trusted</th></tr></thead>
+              <tbody>
+              {{- range .QualityRows}}
+              <tr>
+                <td class="id">{{.KindLabel}}<span class="two">{{.PromptLabel}}</span></td>
+                <td class="num">{{.Decided}}</td>
+                <td>{{template "qualityRateCell" .Approved}}</td>
+                <td class="num opt">{{if .HasTrusted}}{{.Trusted}}{{else}}<span class="muted">0</span>{{end}}</td>
+              </tr>
+              {{- end}}
+              </tbody>
+            </table>
+          </div>
+          {{- else}}
+          <p class="empty">No draft decisions were recorded during this week.</p>
+          {{- end}}
+        </div>
+      </div>
+      {{- if .Notes}}
+      <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--rule)">
+        <p class="small" style="font-weight:500;margin-bottom:6px">Notes from this review</p>
+        <ul class="small muted" style="padding-left:18px;display:flex;flex-direction:column;gap:4px">
+          {{- range .Notes}}<li>{{.}}</li>{{end}}
+        </ul>
+      </div>
+      {{- end}}
+    </div>
+  </section>
+  {{- else}}
+  <section class="card">
+    <div class="card-h"><h2>Before the first weekly review</h2></div>
+    <div class="card-b"><p class="empty">No weekly review yet. Outreach writes the first review after this bot finishes its first full Monday-to-Sunday week (next review: {{.NextReviewDate}}). Suggestions appear once leads have had {{.SettleDays}} days for replies to arrive.</p></div>
+  </section>
+  {{- end}}
+
+  <div class="rail-h">
+    <h2 style="font-size:16px">Open suggestions ({{.OpenCount}})</h2>
+    <p class="small muted">Dismissing a suggestion holds back the same suggestion on that campaign or step for {{.QuietDays}} days.</p>
+  </div>
+  {{- if .Open}}
+  {{- range .Open}}
+  <section class="card">
+    <div class="card-h" style="align-items:center;flex-wrap:wrap">
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+        <h2>{{.KindLabel}} · {{if .HasCampaign}}<a href="/campaigns/{{.CampaignID}}">{{.CampaignName}}</a>{{else}}{{.CampaignName}}{{end}}</h2>
+        <span class="pill data">Open</span>
+      </div>
+      <span class="small muted num">Suggested {{.CreatedAt}}</span>
+    </div>
+    <div class="card-b" style="display:flex;flex-direction:column;gap:14px">
+      {{- if eq .Kind "retire_variant"}}
+      <div class="grid2">
+        <div class="input" style="background:var(--raised);display:flex;flex-direction:column;gap:4px">
+          <span class="small muted">Stop using for new leads</span>
+          <b style="font-weight:500">{{.RetireAngle.Name}}</b>
+          {{- with .RetireAngle.Brief}}<span class="small muted">{{.}}</span>{{end}}
+        </div>
+        <div class="input" style="border-color:var(--text);display:flex;flex-direction:column;gap:4px">
+          <span class="small muted">Keep active</span>
+          {{- range .KeepAngles}}
+          <b style="font-weight:500">{{.Name}}</b>
+          {{- with .Brief}}<span class="small muted">{{.}}</span>{{end}}
+          {{- end}}
+        </div>
+      </div>
+      {{- else if eq .Kind "rewrite_step"}}
+      <div class="grid2">
+        <div class="field">
+          <label class="small muted">Current brief · Step {{.StepNo}} (Day {{.StepDay}})</label>
+          <span class="area" style="background:var(--raised)">{{.BeforeBrief}}</span>
+        </div>
+        <div class="field">
+          <label class="small">Proposed new brief · Step {{.StepNo}} (Day {{.StepDay}})</label>
+          <span class="area" style="border-color:var(--text)">{{.NewBrief}}</span>
+        </div>
+      </div>
+      {{- else}}
+      <div class="grid2">
+        <div class="input" style="background:var(--raised);display:flex;flex-direction:column;gap:4px">
+          <span class="small muted">Current single angle (stays active)</span>
+          <b style="font-weight:500">{{.CurrentAngle.Name}}</b>
+          {{- with .CurrentAngle.Brief}}<span class="small muted">{{.}}</span>{{end}}
+        </div>
+        <div class="input" style="border-color:var(--text);display:flex;flex-direction:column;gap:4px">
+          <span class="small">Proposed second angle to test alongside it</span>
+          <b style="font-weight:500">{{.ProposedName}}</b>
+          <span class="small muted">{{.NewBrief}}</span>
+        </div>
+      </div>
+      {{- end}}
+
+      <div style="padding:12px 14px;background:var(--raised);border:1px solid var(--border);border-radius:var(--radius-control)">
+        <p class="small" style="font-weight:500;margin-bottom:8px">Evidence behind this suggestion</p>
+        <dl class="kv">
+          {{- range .Evidence}}
+          <dt>{{.Term}}</dt>
+          <dd{{if .Muted}} class="muted"{{end}}>
+            {{- if .StepDecided}}Edited in <b style="font-weight:500">{{.StepEdited}} of {{.StepDecided}}</b> sequences decided by you — {{.StepRange}}
+            {{- else if .VerdictPill}}<span class="pill{{with .VerdictCls}} {{.}}{{end}}">{{.VerdictPill}}</span> <span class="muted">{{.Text}}</span>
+            {{- else if .Reasons}}<span class="chips">{{range .Reasons}}<span class="pill">{{.Label}}</span>{{end}}</span>
+            {{- else}}{{.Text}}{{end -}}
+          </dd>
+          {{- end}}
+        </dl>
+      </div>
+    </div>
+    <div class="bar-actions" style="flex-wrap:wrap">
+      <span class="small muted">Applying sends <b style="color:var(--text);font-weight:500">{{.CampaignName}}</b> back to review all so every new sequence waits for you again; sequences already approved finish as they were approved.</span>
+      <span class="spacer"></span>
+      <form method="post" action="/suggestions/{{.ID}}/dismiss"><button class="btn outline">Dismiss</button></form>
+      <form method="post" action="/suggestions/{{.ID}}/apply"><button class="btn {{if .Primary}}primary{{else}}secondary{{end}}">Apply</button></form>
+    </div>
+  </section>
+  {{- end}}
+  {{- else}}
+  <section class="card">
+    <div class="card-b"><p class="empty">No open suggestions right now.</p></div>
+  </section>
+  {{- end}}
+
+  <section class="card">
+    <div class="card-h">
+      <h2>Past decisions</h2>
+      <span class="small muted">Applied, dismissed and stale suggestions are kept permanently</span>
+    </div>
+    {{- if .Past}}
+    <div class="card-b flush tight" style="overflow-x:auto">
+      <table>
+        <thead><tr><th>Campaign &amp; kind</th><th>Status</th><th>Suggestion &amp; outcome</th><th class="num opt">Decided</th></tr></thead>
+        <tbody>
+        {{- range .Past}}
+        <tr>
+          <td class="id">{{if .HasCampaign}}<a href="/campaigns/{{.CampaignID}}">{{.CampaignName}}</a>{{else}}{{.CampaignName}}{{end}}<span class="two">{{.KindLabel}} · suggested {{.SuggestedDate}}</span><span class="m-sub">{{.MobileSummary}}</span></td>
+          <td><span class="pill{{with .StatusClass}} {{.}}{{end}}">{{.StatusLabel}}</span></td>
+          <td><div style="white-space:normal;padding-block:8px"><span>{{.What}}</span><span class="two" style="white-space:normal">{{.Outcome}}</span></div></td>
+          <td class="num opt"><span class="muted">{{.DecidedAt}}</span></td>
+        </tr>
+        {{- end}}
+        </tbody>
+      </table>
+    </div>
+    {{- else}}
+    <div class="card-b"><p class="empty">No past decisions yet.</p></div>
+    {{- end}}
+  </section>
+</div>
+{{end}}
