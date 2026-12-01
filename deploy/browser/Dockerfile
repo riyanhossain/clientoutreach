@@ -1,7 +1,7 @@
 # Browser environment image (architecture-fleet §16.2):
 # Ordinary Chromium on a virtual display (Xtigervnc), noVNC served by
-# websockify on 6080 (gated by OUTREACH_VIEW_KEY), and Chromium's DevTools
-# endpoint on 9222. Non-root, hardened for read-only root and dropped caps.
+# websockify on 6080, and Chromium's DevTools endpoint on 9222, both gated by
+# OUTREACH_VIEW_KEY. Non-root, hardened for read-only root and dropped caps.
 
 FROM debian:trixie-slim
 
@@ -11,7 +11,6 @@ RUN apt-get update \
       chromium \
       fonts-liberation \
       novnc \
-      socat \
       tigervnc-standalone-server \
       tzdata \
       websockify \
@@ -24,7 +23,7 @@ RUN groupadd -g 65532 outreach \
  && chown 65532:65532 /data \
  && chmod 700 /data
 
-COPY --chmod=644 view_auth.py /opt/outreach/view_auth.py
+COPY --chmod=644 view_auth.py automation_auth.py /opt/outreach/
 COPY --chmod=755 start.sh /opt/outreach/start.sh
 
 USER 65532:65532

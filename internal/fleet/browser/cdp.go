@@ -20,6 +20,9 @@ const (
 	// cdpHost is the Host every request names: Chromium's automation
 	// endpoint serves only an IP address or localhost (deploy/browser).
 	cdpHost = "127.0.0.1:9222"
+	// keyHeader carries the browser's view key; the container refuses its
+	// automation endpoint to any connection without it (deploy/browser).
+	keyHeader = "X-Outreach-View-Key"
 	// maxAnswerBytes bounds an HTTP answer from the endpoint; a tab's is
 	// well under a kilobyte.
 	maxAnswerBytes = 64 << 10
@@ -27,30 +30,32 @@ const (
 
 // NewDialer returns the Dialer that drives browser-<env> on port 9222 over
 // browser-<env>-net with the Chrome DevTools Protocol. hc makes the
-// endpoint's HTTP calls.
-func NewDialer(hc *http.Client) Dialer {
-	return newCDPDialer(hc, func(env int) string { return fmt.Sprintf("browser-%d:9222", env) })
+// endpoint's HTTP calls; key(env) is browser-<env>'s view key, which every
+// request and websocket handshake carries.
+func NewDialer(hc *http.Client, key func(env int) string) Dialer {
+	return newCDPDialer(hc, func(env int) string { return fmt.Sprintf("browser-%d:9222", env) }, key)
 }
 
 // newCDPDialer never follows a redirect: a browser container loads any page,
 // so its answers must not send the fleet anywhere else.
-func newCDPDialer(hc *http.Client, addr func(env int) string) *cdpDialer {
+func newCDPDialer(hc *http.Client, addr, key func(env int) string) *cdpDialer {
 	c := *hc
 	c.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-	return &cdpDialer{hc: &c, addr: addr}
+	return &cdpDialer{hc: &c, addr: addr, key: key}
 }
 
 type cdpDialer struct {
 	hc   *http.Client
 	addr func(env int) string
+	key  func(env int) string
 }
 
 func (d *cdpDialer) Open(ctx context.Context, env int, hosts []string) (Page, func(), error) {
 	ctx, cancel := context.WithTimeout(ctx, callTimeout)
 	defer cancel()
-	addr := d.addr(env)
+	addr, key := d.addr(env), d.key(env)
 	var tab struct{ ID string }
-	if err := d.endpoint(ctx, http.MethodPut, addr, "/json/new?about:blank", &tab); err != nil {
+	if err := d.endpoint(ctx, http.MethodPut, addr, key, "/json/new?about:blank", &tab); err != nil {
 		return nil, nil, fmt.Errorf("browser: opening a tab: %w", err)
 	}
 	closeTab := func() {
@@ -58,9 +63,9 @@ func (d *cdpDialer) Open(ctx context.Context, env int, hosts []string) (Page, fu
 		defer cancel()
 		// Nothing a caller could do about a tab that won't close, and the
 		// next operation gets a fresh tab whatever this one left open.
-		_ = d.endpoint(ctx, http.MethodGet, addr, "/json/close/"+url.PathEscape(tab.ID), nil)
+		_ = d.endpoint(ctx, http.MethodGet, addr, key, "/json/close/"+url.PathEscape(tab.ID), nil)
 	}
-	ws, err := dial(ctx, addr, tab.ID)
+	ws, err := dial(ctx, addr, key, tab.ID)
 	if err != nil {
 		closeTab()
 		return nil, nil, fmt.Errorf("browser: connecting to a tab: %w", err)
@@ -88,12 +93,13 @@ func (d *cdpDialer) Open(ctx context.Context, env int, hosts []string) (Page, fu
 
 // endpoint makes one call to the automation endpoint's HTTP interface and
 // decodes its JSON answer into out, when out is not nil.
-func (d *cdpDialer) endpoint(ctx context.Context, method, addr, path string, out any) error {
+func (d *cdpDialer) endpoint(ctx context.Context, method, addr, key, path string, out any) error {
 	req, err := http.NewRequestWithContext(ctx, method, "http://"+addr+path, nil)
 	if err != nil {
 		return err
 	}
 	req.Host = cdpHost
+	req.Header.Set(keyHeader, key)
 	resp, err := d.hc.Do(req)
 	if err != nil {
 		return err
@@ -109,11 +115,12 @@ func (d *cdpDialer) endpoint(ctx context.Context, method, addr, path string, out
 }
 
 // dial opens the protocol's websocket to the tab id at addr.
-func dial(ctx context.Context, addr, id string) (*websocket.Conn, error) {
+func dial(ctx context.Context, addr, key, id string) (*websocket.Conn, error) {
 	cfg, err := websocket.NewConfig("ws://"+cdpHost+"/devtools/page/"+url.PathEscape(id), "http://"+cdpHost)
 	if err != nil {
 		return nil, err
 	}
+	cfg.Header.Set(keyHeader, key)
 	nc, err := (&net.Dialer{}).DialContext(ctx, "tcp", addr)
 	if err != nil {
 		return nil, err

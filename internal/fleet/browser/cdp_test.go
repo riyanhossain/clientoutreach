@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 
@@ -24,6 +25,7 @@ type fakeChrome struct {
 	open    map[string]bool
 	created []string
 	hosts   []string // every request's Host header
+	keys    []string // every request's path and view keys, as "path: key, key"
 	fetched []string // addresses the browser was let fetch
 }
 
@@ -52,11 +54,13 @@ func newFakeChrome(t *testing.T, redirects map[string]string) (*fakeChrome, Dial
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		f.mu.Lock()
 		f.hosts = append(f.hosts, r.Host)
+		f.keys = append(f.keys, r.URL.Path+": "+strings.Join(r.Header.Values("X-Outreach-View-Key"), ", "))
 		f.mu.Unlock()
 		mux.ServeHTTP(w, r)
 	}))
 	t.Cleanup(srv.Close)
-	return f, newCDPDialer(srv.Client(), func(int) string { return srv.Listener.Addr().String() })
+	addr := func(int) string { return srv.Listener.Addr().String() }
+	return f, newCDPDialer(srv.Client(), addr, func(env int) string { return fmt.Sprintf("view-key-%d", env) })
 }
 
 func (f *fakeChrome) serve(ws *websocket.Conn) {
@@ -209,12 +213,52 @@ func TestOpenFollowsNoRedirectFromTheBrowser(t *testing.T) {
 	}))
 	defer endpoint.Close()
 
-	d := NewDialer(endpoint.Client()).(*cdpDialer)
+	d := NewDialer(endpoint.Client(), func(int) string { return "view-key" }).(*cdpDialer)
 	d.addr = func(int) string { return endpoint.Listener.Addr().String() }
 	if _, _, err := d.Open(context.Background(), 1, []string{"www.example.com"}); err == nil {
 		t.Fatal("Open succeeded on a redirect")
 	}
 	if followed {
 		t.Error("the dialer followed the browser's redirect")
+	}
+}
+
+func TestDialerSendsTheBrowserKey(t *testing.T) {
+	f, d := newFakeChrome(t, nil)
+	p, closeTab, err := d.Open(context.Background(), 2, []string{"www.example.com"})
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	if err := p.Go(context.Background(), "https://www.example.com/"); err != nil {
+		t.Fatalf("Go: %v", err)
+	}
+	closeTab()
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	want := []string{"/json/new: view-key-2", "/devtools/page/TAB1: view-key-2", "/json/close/TAB1: view-key-2"}
+	if !slices.Equal(f.keys, want) {
+		t.Errorf("requests and their keys = %q, want %q", f.keys, want)
+	}
+}
+
+func TestDialerErrorsNeverCarryTheKey(t *testing.T) {
+	const key = "view-key-secret"
+	for name, refuse := range map[string]string{"http": "/json/new", "websocket": "/devtools/page/"} {
+		endpoint := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if strings.HasPrefix(r.URL.Path, refuse) {
+				http.Error(w, "refused "+r.Header.Get("X-Outreach-View-Key"), http.StatusForbidden)
+				return
+			}
+			fmt.Fprint(w, `{"id":"TAB1"}`)
+		}))
+		addr := func(int) string { return endpoint.Listener.Addr().String() }
+		_, _, err := newCDPDialer(endpoint.Client(), addr, func(int) string { return key }).Open(context.Background(), 1, nil)
+		endpoint.Close()
+		if err == nil {
+			t.Fatalf("%s: Open succeeded against a refusing endpoint", name)
+		}
+		if strings.Contains(err.Error(), key) {
+			t.Errorf("%s: the error %q carries the key", name, err)
+		}
 	}
 }
