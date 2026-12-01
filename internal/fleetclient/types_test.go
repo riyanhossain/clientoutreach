@@ -41,6 +41,32 @@ func TestSummaryPostCountsRoundTrip(t *testing.T) {
 	}
 }
 
+func TestSummaryCarriesOpenSuggestions(t *testing.T) {
+	var sent fleetclient.Summary
+	sent.NeedsYou.Suggestions = 3
+	raw, err := json.Marshal(sent)
+	if err != nil {
+		t.Fatalf("Marshal: %v", err)
+	}
+	var got fleetclient.Summary
+	if err := json.Unmarshal(raw, &got); err != nil {
+		t.Fatalf("Unmarshal: %v", err)
+	}
+	if got.NeedsYou.Suggestions != 3 {
+		t.Errorf("round trip gave NeedsYou.Suggestions %d, want 3", got.NeedsYou.Suggestions)
+	}
+
+	// A summary from an instance built before R7 has no Suggestions field.
+	old := `{"Slot":1,"NeedsYou":{"Approvals":1,"Posts":2}}`
+	var fromOld fleetclient.Summary
+	if err := json.Unmarshal([]byte(old), &fromOld); err != nil {
+		t.Fatalf("Unmarshal old summary: %v", err)
+	}
+	if fromOld.NeedsYou.Suggestions != 0 || fromOld.NeedsYou.Approvals != 1 || fromOld.NeedsYou.Posts != 2 {
+		t.Errorf("old summary gave NeedsYou %+v, want 1 approval, 2 posts and no suggestions", fromOld.NeedsYou)
+	}
+}
+
 func TestRefusalIsAnError(t *testing.T) {
 	retryAt := time.Date(2026, 12, 1, 9, 35, 0, 0, time.UTC)
 	err := fmt.Errorf("leasing: %w", &fleetclient.Refusal{Reason: "lease_held", HolderSlot: 3, RetryAt: retryAt})

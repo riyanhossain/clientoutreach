@@ -14,7 +14,7 @@ import (
 )
 
 // architectureColumns is architecture §4 and architecture-fleet §13.1,
-// §14.1, §15.2 and §16.8, column for column and in order. A " NULL" suffix marks a nullable column, as §4
+// §14.1, §15.2, §16.8 and §17.3, column for column and in order. A " NULL" suffix marks a nullable column, as §4
 // does; every other column is NOT NULL.
 var architectureColumns = map[string][]string{
 	"settings":          {"key", "value_json", "updated_at"},
@@ -55,6 +55,11 @@ var architectureColumns = map[string][]string{
 
 	// architecture-fleet §16.8, migration 0005, which also gives messages its action.
 	"signals": {"id", "lead_id", "campaign_id NULL", "channel", "kind", "url", "text", "external_id", "at", "drafted_at NULL", "created_at"},
+
+	// architecture-fleet §17.3, migration 0006.
+	"experiments": {"id", "campaign_id", "variant_ids_json", "started_at", "ended_at NULL", "end_reason"},
+	"reviews":     {"id", "week_at", "body_json", "created_at"},
+	"suggestions": {"id", "review_id NULL", "kind", "campaign_id", "variant_id NULL", "step_no NULL", "new_name", "new_brief", "before_json", "evidence_json", "status", "created_at", "decided_at NULL"},
 
 	// Not in §4: the migration runner's own table, from the CO-002 task spec.
 	"schema_migrations": {"version", "applied_at"},
@@ -168,6 +173,8 @@ func TestForeignKeysMatchArchitecture(t *testing.T) {
 		"evidence":          {"lead_id -> leads.id"},
 		"post_targets":      {"post_id -> posts.id"},
 		"signals":           {"lead_id -> leads.id"},
+		"experiments":       {"campaign_id -> campaigns.id"},
+		"suggestions":       {"campaign_id -> campaigns.id", "review_id -> reviews.id", "variant_id -> variants.id"},
 	}
 	got := schemaList(t, storetest.New(t), `
 		SELECT m.name, f."from" || ' -> ' || f."table" || '.' || f."to"
@@ -201,6 +208,9 @@ func TestIndexesMatchArchitecture(t *testing.T) {
 		"posts":           {"status,scheduled_at", "week_of"},
 		"post_targets":    {"UNIQUE post_id,network"},
 		"signals":         {"UNIQUE channel,kind,external_id", "drafted_at", "lead_id,channel"},
+		"experiments":     {"UNIQUE campaign_id"}, // partial, running rows only
+		"reviews":         {"UNIQUE week_at"},
+		"suggestions":     {"UNIQUE kind,campaign_id"}, // partial, open rows only; the COALESCE parts are unnamed
 	}
 	// Primary keys are left out: their indexes come with the PRIMARY KEY.
 	got := schemaList(t, storetest.New(t), `

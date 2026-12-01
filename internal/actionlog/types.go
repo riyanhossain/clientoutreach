@@ -76,6 +76,18 @@ const (
 // signal_id and kind, never its text, address or handle.
 const SignalRecorded = "signal.recorded"
 
+// R7 action types, from architecture-fleet §17.5. Detail holds counts and ids
+// only, never a brief, a message or a reason.
+const (
+	ExperimentStarted   = "experiment.started"
+	ExperimentEnded     = "experiment.ended"
+	ReviewWritten       = "review.written"
+	SuggestionMade      = "suggestion.made"
+	SuggestionApplied   = "suggestion.applied"
+	SuggestionDismissed = "suggestion.dismissed"
+	SuggestionStale     = "suggestion.stale"
+)
+
 // Results an action can have.
 const (
 	ResultSuccess Result = "success"
@@ -98,7 +110,9 @@ func knownType(t string) bool {
 		StrategyProposed, StrategyEdited, StrategyApproved, StrategyDiscarded, StrategyFailed, StrategyApplied,
 		EvidenceGathered, SourceSearched, SourcePageRead,
 		PostDrafted, PostApproved, PostEdited, PostRejected, PostCancelled, PostPublished, PostFailed,
-		SignalRecorded:
+		SignalRecorded,
+		ExperimentStarted, ExperimentEnded, ReviewWritten,
+		SuggestionMade, SuggestionApplied, SuggestionDismissed, SuggestionStale:
 		return true
 	}
 	return false
