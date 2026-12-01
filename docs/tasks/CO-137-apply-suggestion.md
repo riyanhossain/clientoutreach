@@ -10,7 +10,7 @@ difficulty: D4
 profile: claude-xhigh
 reviewers: []
 depends_on: [CO-130, CO-134]
-owns: [internal/improve/apply*.go]
+owns: [internal/improve/apply*.go, internal/improve/improve.go]
 ---
 
 ## Context
