@@ -116,9 +116,14 @@ func (a *App) listContainers(ctx context.Context) error {
 	defer a.mu.Unlock()
 	a.containers = states
 	for _, ct := range cts {
-		if ct.Labels["outreach.role"] == "bot" {
+		switch ct.Labels["outreach.role"] {
+		case "bot":
 			for _, ip := range ct.IPs {
-				a.botAddrs[ip] = true
+				a.botAddrs[ip.Unmap()] = true
+			}
+		case "env":
+			for _, ip := range ct.IPs {
+				a.browserAddrs[ip.Unmap()] = true
 			}
 		}
 	}
@@ -135,7 +140,20 @@ func (a *App) listContainers(ctx context.Context) error {
 func (a *App) IsBotAddr(ip netip.Addr) bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	return a.botAddrs[ip]
+	return a.botAddrs[ip.Unmap()]
+}
+
+// IsBrowserAddr reports whether ip has belonged to a browser environment
+// container (outreach.role=env) in any listing since the fleet started. Both
+// the main screen and the internal API refuse such requests: browsers load
+// untrusted pages and share a network with the fleet, so they must never
+// reach the fleet's screens or internal API (architecture-fleet §16.2).
+// Addresses are never forgotten, so a browser restarted between listings is
+// refused at once.
+func (a *App) IsBrowserAddr(ip netip.Addr) bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.browserAddrs[ip.Unmap()]
 }
 
 func (a *App) containerState(name string) string {

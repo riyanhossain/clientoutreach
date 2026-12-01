@@ -17,8 +17,8 @@ func TestFleetRequiresEveryBotToken(t *testing.T) {
 	t.Setenv("OUTREACH_FLEET_TOKEN", "old-shared-token")
 	for missing := 1; missing <= 5; missing++ {
 		t.Run(fmt.Sprintf("bot %d", missing), func(t *testing.T) {
-			setOwnerKeys(t)
-			values := []string{"old-shared-token"}
+			values := append([]string{"old-shared-token"}, setOwnerKeys(t)...)
+			values = append(values, setBrowserKeys(t)...)
 			for slot := 1; slot <= 5; slot++ {
 				v := ""
 				if slot != missing {
@@ -74,6 +74,10 @@ func TestFleetConfigReadsPublishingEnv(t *testing.T) {
 var ownerKeyNames = []string{"OUTREACH_OWNER_KEY", "OUTREACH_BOT_1_OWNER_KEY", "OUTREACH_BOT_2_OWNER_KEY",
 	"OUTREACH_BOT_3_OWNER_KEY", "OUTREACH_BOT_4_OWNER_KEY", "OUTREACH_BOT_5_OWNER_KEY"}
 
+// browserKeyNames are the browser view keys the fleet reads.
+var browserKeyNames = []string{"OUTREACH_BROWSER_1_KEY", "OUTREACH_BROWSER_2_KEY", "OUTREACH_BROWSER_3_KEY",
+	"OUTREACH_BROWSER_4_KEY", "OUTREACH_BROWSER_5_KEY"}
+
 // setOwnerKeys gives the fleet every owner key and returns their values.
 func setOwnerKeys(t *testing.T) []string {
 	t.Helper()
@@ -86,12 +90,49 @@ func setOwnerKeys(t *testing.T) []string {
 	return values
 }
 
+// setBrowserKeys gives the fleet every browser view key and returns their values.
+func setBrowserKeys(t *testing.T) []string {
+	t.Helper()
+	var values []string
+	for i, name := range browserKeyNames {
+		v := fmt.Sprintf("browser-key-value-%d", i+1)
+		t.Setenv(name, v)
+		values = append(values, v)
+	}
+	return values
+}
+
 // Without its own key the fleet's screens would open for a bot reaching the
 // published ports; without a bot's, that bot's dashboard would not open.
 func TestFleetRequiresEveryOwnerKey(t *testing.T) {
 	for _, missing := range ownerKeyNames {
 		t.Run(missing, func(t *testing.T) {
-			values := setOwnerKeys(t)
+			values := append(setOwnerKeys(t), setBrowserKeys(t)...)
+			t.Setenv(missing, "")
+
+			err := runFleet()
+
+			if err == nil || !strings.Contains(err.Error(), missing) {
+				t.Fatalf("runFleet = %v, want an error naming %s", err, missing)
+			}
+			for _, v := range values {
+				if strings.Contains(err.Error(), v) {
+					t.Errorf("the error shows a key's value: %v", err)
+				}
+			}
+		})
+	}
+}
+
+func TestFleetRefusesToStartWithoutBrowserKeys(t *testing.T) {
+	for _, missing := range browserKeyNames {
+		t.Run(missing, func(t *testing.T) {
+			values := append(setOwnerKeys(t), setBrowserKeys(t)...)
+			for slot := 1; slot <= 5; slot++ {
+				v := fmt.Sprintf("bot-%d-token-value", slot)
+				t.Setenv(fmt.Sprintf("OUTREACH_BOT_%d_TOKEN", slot), v)
+				values = append(values, v)
+			}
 			t.Setenv(missing, "")
 
 			err := runFleet()
@@ -110,12 +151,13 @@ func TestFleetRequiresEveryOwnerKey(t *testing.T) {
 
 func TestOwnerKeysGiveTheScreensEachServicesKey(t *testing.T) {
 	values := setOwnerKeys(t)
+	browsers := setBrowserKeys(t)
 
 	keys, err := ownerKeys()
 	if err != nil {
 		t.Fatalf("ownerKeys: %v", err)
 	}
-	want := fleetweb.Keys{Fleet: values[0], Bots: [5]string(values[1:])}
+	want := fleetweb.Keys{Fleet: values[0], Bots: [5]string(values[1:]), Browsers: [5]string(browsers)}
 	if keys != want {
 		t.Errorf("ownerKeys = %+v, want %+v", keys, want)
 	}

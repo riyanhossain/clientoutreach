@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/netip"
 	"sync"
 	"time"
 
@@ -44,8 +45,20 @@ func (a *App) Run(ctx context.Context, screen http.Handler) error {
 }
 
 // API returns the internal API that instances call (architecture-fleet §6),
-// which Run serves on the internal API's address.
-func (a *App) API() http.Handler { return api.New(a.store, a.cfg.Tokens) }
+// which Run serves on the internal API's address. Requests from a browser
+// container's address are refused with 403 (architecture-fleet §16.2).
+func (a *App) API() http.Handler { return a.refuseBrowsers(api.New(a.store, a.cfg.Tokens)) }
+
+func (a *App) refuseBrowsers(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		src, err := netip.ParseAddrPort(r.RemoteAddr)
+		if err != nil || a.IsBrowserAddr(src.Addr().Unmap()) {
+			http.Error(w, "Forbidden: browsers cannot use the fleet's internal API.", http.StatusForbidden)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
 
 // Prepare takes the start steps Run takes before it serves: it lists the
 // containers, which also lets the Docker client control them; registers

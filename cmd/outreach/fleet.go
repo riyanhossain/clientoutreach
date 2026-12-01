@@ -34,10 +34,10 @@ func runFleet() error {
 	return a.Run(ctx, fleetweb.New(a, clock.Real{}, keys, http.DefaultTransport))
 }
 
-// ownerKeys reads the fleet's own owner key and each bot's
-// (architecture-fleet §2). The fleet refuses to start without any of them:
-// without its own, its screens would open for a bot that reaches the
-// published ports.
+// ownerKeys reads the fleet's own owner key, each bot's owner key, and each
+// browser environment's view key (architecture-fleet §2, §16.2). The fleet
+// refuses to start without any of them: without its own, its screens would
+// open for a container that reaches the published ports.
 func ownerKeys() (fleetweb.Keys, error) {
 	keys := fleetweb.Keys{Fleet: os.Getenv("OUTREACH_OWNER_KEY")}
 	if keys.Fleet == "" {
@@ -47,6 +47,12 @@ func ownerKeys() (fleetweb.Keys, error) {
 		name := fmt.Sprintf("OUTREACH_BOT_%d_OWNER_KEY", i+1)
 		if keys.Bots[i] = os.Getenv(name); keys.Bots[i] == "" {
 			return keys, fmt.Errorf("%s is not set; the fleet needs each bot's owner key", name)
+		}
+	}
+	for i := range keys.Browsers {
+		name := fmt.Sprintf("OUTREACH_BROWSER_%d_KEY", i+1)
+		if keys.Browsers[i] = os.Getenv(name); keys.Browsers[i] == "" {
+			return keys, fmt.Errorf("%s is not set; the fleet needs each browser's view key", name)
 		}
 	}
 	return keys, nil
