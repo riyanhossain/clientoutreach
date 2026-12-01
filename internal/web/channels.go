@@ -28,15 +28,16 @@ type channelsView struct {
 	Test           *healthResult // set after Test connection or a refused resume
 	// TurnOn offers Turn on email: the channel is disabled and Test
 	// connection just passed. The page itself never logs in to the mailbox.
-	TurnOn         bool
-	Unresolved     []unresolvedRow
-	ShowSocial     bool
-	Networks       []socialNetworkRow
-	PostsToday     int
-	Days           []int // day of the month of each column, oldest first
-	Bounces, Stops []int
-	BounceTotal    int
-	StopTotal      int
+	TurnOn          bool
+	Unresolved      []unresolvedRow
+	BrowserChannels []browserChannelView
+	ShowSocial      bool
+	Networks        []socialNetworkRow
+	PostsToday      int
+	Days            []int // day of the month of each column, oldest first
+	Bounces, Stops  []int
+	BounceTotal     int
+	StopTotal       int
 }
 
 type todaySends struct {
@@ -52,7 +53,9 @@ type healthResult struct {
 type unresolvedRow struct {
 	ID            int64
 	IsPost        bool
+	IsBrowser     bool
 	Network       string
+	Action        string
 	Excerpt       string
 	Lead, Subject string
 	StepNo        int
@@ -84,6 +87,10 @@ func (s *Server) resumeChannel(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("name")
 	if name == "email" {
 		s.resumeEmail(w, r)
+		return
+	}
+	if bc := s.browserChannel(name); bc != nil {
+		s.resumeBrowserChannel(w, r, bc)
 		return
 	}
 	if !slices.Contains(settings.SocialNetworks(), name) {
@@ -228,6 +235,9 @@ func (s *Server) channelsView(ctx context.Context) (channelsView, error) {
 	if err := s.addTodaysSends(ctx, &v, now); err != nil {
 		return channelsView{}, err
 	}
+	if err := s.addBrowserChannels(ctx, &v, now); err != nil {
+		return channelsView{}, err
+	}
 	if err := s.addSocialNetworks(ctx, &v, now); err != nil {
 		return channelsView{}, err
 	}
@@ -322,9 +332,30 @@ func (s *Server) unresolvedRows(ctx context.Context, now time.Time) ([]unresolve
 		if err := s.d.DB.QueryRowContext(ctx, `SELECT name FROM leads WHERE id = ?`, m.LeadID).Scan(&lead); err != nil {
 			return nil, fmt.Errorf("reading the name of lead %d: %w", m.LeadID, err)
 		}
+		if e.Channel != "" && e.Channel != "email" {
+			out = append(out, unresolvedRow{
+				ID: e.ID, IsBrowser: true, Network: networkName(e.Channel),
+				Action: toLowerAction(e.Action), Lead: lead,
+				Excerpt: postExcerpt(m.Body, 90), At: when(e.IntentAt, now),
+			})
+			continue
+		}
 		out = append(out, unresolvedRow{ID: e.ID, Lead: lead, Subject: m.Subject, StepNo: m.StepNo, At: when(e.IntentAt, now)})
 	}
 	return out, nil
+}
+
+func toLowerAction(action string) string {
+	switch action {
+	case "comment":
+		return "comment"
+	case "connect":
+		return "connection request"
+	case "message":
+		return "message"
+	default:
+		return "action"
+	}
 }
 
 // addProblemDays counts the replies classified bounce and stop on each of

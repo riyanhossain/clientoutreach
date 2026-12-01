@@ -1,6 +1,7 @@
 package web
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -21,15 +22,17 @@ import (
 // campaignForm is the campaign form as entered, so a refused save comes
 // back with every value kept, plus what the page shows around it.
 type campaignForm struct {
-	ID                                        int64
-	Name, Segment, Status, DailyCap, MinScore string
-	Areas                                     []osm.Area
-	FindPlace, FindCountry                    string
-	Categories                                []string
-	Steps                                     []stepRow
-	Variants                                  []variantRow
-	Countries                                 []countryChoice
-	chosen                                    []string // country codes
+	ID                             int64
+	Name, Segment, Channel, Status string
+	DailyCap, MinScore             string
+	Areas                          []osm.Area
+	FindPlace, FindCountry         string
+	Categories                     []string
+	Phrases                        []string
+	Steps                          []stepRow
+	Variants                       []variantRow
+	Countries                      []countryChoice
+	chosen                         []string // country codes
 
 	Errors     map[string]string
 	Warnings   []string
@@ -56,7 +59,10 @@ type countryChoice struct {
 }
 
 // maxSteps is campaign.Save's limit; the form always offers this many rows.
-const maxSteps = 3
+const (
+	maxSteps        = 3
+	maxPhraseInputs = 10
+)
 
 // osmCategory is the rule sources/osm applies to a category before it
 // queries, checked here so a mistyped one is caught on the form.
@@ -79,24 +85,40 @@ var categoryExamples = []string{
 	"leisure=fitness_centre", "tourism=hotel",
 }
 
-func newCampaignForm() campaignForm {
-	return campaignForm{Segment: "A", Status: "draft", DailyCap: "5", MinScore: "50", FindCountry: "US",
+func newCampaignForm(channel string) campaignForm {
+	if channel == "linkedin" {
+		return campaignForm{
+			Segment: "B", Channel: "linkedin", Status: "draft",
+			DailyCap: "10", MinScore: "0", FindCountry: "US",
+			Errors: map[string]string{},
+		}
+	}
+	return campaignForm{Segment: "A", Channel: "email", Status: "draft", DailyCap: "5", MinScore: "50", FindCountry: "US",
 		Errors: map[string]string{}}
 }
 
 func campaignFormOf(c campaign.Campaign, steps []campaign.Step, variants []campaign.Variant) (campaignForm, error) {
-	form := campaignForm{ID: c.ID, Name: c.Name, Segment: c.Segment, Status: c.Status,
+	form := campaignForm{ID: c.ID, Name: c.Name, Segment: c.Segment, Channel: cmp.Or(c.Channel, "email"), Status: c.Status,
 		DailyCap: strconv.Itoa(c.DailyCap), MinScore: strconv.Itoa(c.MinScore), FindCountry: "US",
 		chosen: c.Countries, Errors: map[string]string{}}
 	if len(c.Countries) > 0 {
 		form.FindCountry = c.Countries[0]
 	}
-	if c.Source == "osm" {
+	switch c.Source {
+	case "osm":
 		var cfg campaign.SourceConfig
 		if err := json.Unmarshal(c.SourceConfig, &cfg); err != nil {
 			return campaignForm{}, fmt.Errorf("decoding source config of campaign %d: %w", c.ID, err)
 		}
 		form.Areas, form.Categories = cfg.Areas, cfg.Categories
+	case "posts":
+		var cfg struct {
+			Phrases []string `json:"phrases"`
+		}
+		if err := json.Unmarshal(c.SourceConfig, &cfg); err != nil {
+			return campaignForm{}, fmt.Errorf("decoding source config of campaign %d: %w", c.ID, err)
+		}
+		form.Phrases = cfg.Phrases
 	}
 	for _, st := range steps {
 		form.Steps = append(form.Steps, stepRow{Offset: strconv.Itoa(st.OffsetDays), Brief: st.Brief})
@@ -111,10 +133,11 @@ func campaignFormOf(c campaign.Campaign, steps []campaign.Step, variants []campa
 // whose Remove button was pressed. What cannot be read is in Errors.
 func parseCampaignForm(f url.Values) campaignForm {
 	form := campaignForm{
-		Name: strings.TrimSpace(f.Get("name")), Segment: f.Get("segment"), Status: f.Get("status"),
+		Name: strings.TrimSpace(f.Get("name")), Segment: f.Get("segment"),
+		Channel: cmp.Or(strings.TrimSpace(f.Get("channel")), "email"), Status: f.Get("status"),
 		DailyCap: strings.TrimSpace(f.Get("daily_cap")), MinScore: strings.TrimSpace(f.Get("min_score")),
 		FindPlace: strings.TrimSpace(f.Get("find_place")), FindCountry: f.Get("find_country"),
-		chosen: f["country"], Errors: map[string]string{},
+		Phrases: nonBlank(f["phrase"]), chosen: f["country"], Errors: map[string]string{},
 	}
 	for field, value := range map[string]string{"daily_cap": form.DailyCap, "min_score": form.MinScore} {
 		if _, err := strconv.Atoi(value); err != nil {
@@ -169,12 +192,20 @@ func (f campaignForm) campaign(stored campaign.Campaign) (campaign.Campaign, []c
 	dailyCap, _ := strconv.Atoi(f.DailyCap)
 	minScore, _ := strconv.Atoi(f.MinScore)
 	c := campaign.Campaign{
-		ID: f.ID, Name: f.Name, Segment: f.Segment, Source: "manual", Channel: "email",
+		ID: f.ID, Name: f.Name, Segment: f.Segment, Source: "manual", Channel: cmp.Or(f.Channel, "email"),
 		Countries: f.chosen, DailyCap: dailyCap, MinScore: minScore, Status: f.Status,
 		StrategyID: stored.StrategyID,
 	}
 	switch {
-	case stored.ID != 0 && stored.Source != "osm" && stored.Source != "manual":
+	case c.Channel == "linkedin":
+		raw, err := json.Marshal(struct {
+			Phrases []string `json:"phrases"`
+		}{Phrases: append([]string{}, f.Phrases...)})
+		if err != nil {
+			return campaign.Campaign{}, nil, nil, fmt.Errorf("encoding posts source config: %w", err)
+		}
+		c.Source, c.SourceConfig = "posts", raw
+	case stored.ID != 0 && stored.Source != "osm" && stored.Source != "manual" && stored.Source != "posts":
 		c.Source, c.SourceConfig = stored.Source, stored.SourceConfig
 	case len(f.Areas) > 0 || len(f.Categories) > 0:
 		var cfg campaign.SourceConfig
@@ -224,6 +255,9 @@ func keepBoxes(areas, stored []osm.Area) []osm.Area {
 var campaignErrorFields = []struct{ prefix, field string }{
 	{"campaign name", "name"},
 	{"segment", "segment"},
+	{"channel", "channel"},
+	{"source", "channel"},
+	{"posts source config", "phrases"},
 	{"status", "status"},
 	{"daily cap", "daily_cap"},
 	{"min score", "min_score"},
@@ -307,6 +341,22 @@ func (f campaignForm) VariantRows() []variantRow {
 func (f campaignForm) CategoryRows() []string {
 	return append(append([]string{}, f.Categories...), "")
 }
+
+// PhraseRows are the entered search phrases followed by blank rows (up to 10)
+// so the owner can add several phrases in one save.
+func (f campaignForm) PhraseRows() []string {
+	rows := append([]string{}, f.Phrases...)
+	if len(rows) < maxPhraseInputs {
+		rows = append(rows, "")
+	}
+	for len(rows) < 3 {
+		rows = append(rows, "")
+	}
+	return rows
+}
+
+func (f campaignForm) ShowEmailSections() bool   { return f.Channel != "linkedin" }
+func (f campaignForm) ShowLinkedInPhrases() bool { return f.ID == 0 || f.Channel == "linkedin" }
 
 // Segments are the choices of the segment select.
 func (f campaignForm) Segments() []segmentOption { return segments }

@@ -1,8 +1,10 @@
 package web
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -48,10 +50,25 @@ func (s *Server) campaignsPage(w http.ResponseWriter, r *http.Request) {
 			s.fail(w, r, err)
 			return
 		}
+		summary := enrolmentSummary(counts)
+		if c.Source == "posts" && len(summary) == 0 {
+			summary = postsCampaignSummary(c)
+		}
 		v.Campaigns = append(v.Campaigns, campaignRow{ID: c.ID, Name: c.Name, Status: statusLabel(c.Status),
-			Enrolments: enrolmentSummary(counts)})
+			Enrolments: summary})
 	}
 	s.render(w, r, "campaigns/list", v)
+}
+
+func postsCampaignSummary(c campaign.Campaign) []string {
+	var cfg struct {
+		Phrases []string `json:"phrases"`
+	}
+	_ = json.Unmarshal(c.SourceConfig, &cfg)
+	if len(cfg.Phrases) == 0 {
+		return []string{networkName(c.Channel)}
+	}
+	return []string{fmt.Sprintf("%s · %s", networkName(c.Channel), count(len(cfg.Phrases), "phrase", "phrases"))}
 }
 
 func enrolmentSummary(counts map[string]int) []string {
@@ -77,7 +94,7 @@ func statusLabel(status string) string {
 // campaignPage shows the form for campaign {id}, or an empty one for "new".
 func (s *Server) campaignPage(w http.ResponseWriter, r *http.Request) {
 	if r.PathValue("id") == "new" {
-		s.renderCampaign(w, r, newCampaignForm())
+		s.renderCampaign(w, r, newCampaignForm(r.URL.Query().Get("channel")))
 		return
 	}
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
@@ -139,6 +156,9 @@ func (s *Server) saveCampaign(w http.ResponseWriter, r *http.Request, id int64) 
 		if err != nil {
 			s.fail(w, r, err)
 			return
+		}
+		if !r.PostForm.Has("channel") {
+			form.Channel = cmp.Or(stored.Channel, "email")
 		}
 		if r.PostForm.Get("review_all") != "" {
 			if err := s.d.Approvals.SetTrust(ctx, id, "review_all", "owner"); err != nil {
@@ -220,13 +240,15 @@ func (s *Server) renderCampaign(w http.ResponseWriter, r *http.Request, form cam
 			s.fail(w, r, err)
 			return
 		}
-		if form.Trust, err = s.campaignTrust(ctx, form.ID); err != nil {
-			s.fail(w, r, err)
-			return
+		if form.Channel == "email" {
+			if form.Trust, err = s.campaignTrust(ctx, form.ID); err != nil {
+				s.fail(w, r, err)
+				return
+			}
 		}
 	}
 	if form.Status == "active" {
-		if form.Warnings, err = s.activationWarnings(ctx, form.chosenCountries(countries)); err != nil {
+		if form.Warnings, err = s.activationWarnings(ctx, form.Channel, form.chosenCountries(countries)); err != nil {
 			s.fail(w, r, err)
 			return
 		}
@@ -236,7 +258,7 @@ func (s *Server) renderCampaign(w http.ResponseWriter, r *http.Request, form cam
 
 // activationWarnings lists what will keep an active campaign from sending.
 // They are advice: the campaign is saved either way.
-func (s *Server) activationWarnings(ctx context.Context, countries []settings.Country) ([]string, error) {
+func (s *Server) activationWarnings(ctx context.Context, channel string, countries []settings.Country) ([]string, error) {
 	var warnings []string
 	profile, err := s.d.Settings.Profile(ctx)
 	if err != nil {
@@ -244,6 +266,21 @@ func (s *Server) activationWarnings(ctx context.Context, countries []settings.Co
 	}
 	if len(profile.Missing()) > 0 {
 		warnings = append(warnings, "Your profile is missing details drafting needs.")
+	}
+	if channel == "linkedin" {
+		if _, err := s.d.Settings.ModelFor(ctx, "draft"); errors.Is(err, settings.ErrNoModel) {
+			warnings = append(warnings, "No model is set for drafting.")
+		} else if err != nil {
+			return nil, err
+		}
+		state, err := s.d.Guard.ChannelState(ctx, "linkedin")
+		if err != nil {
+			return nil, err
+		}
+		if state.Status != "ok" {
+			warnings = append(warnings, "The LinkedIn channel is not turned on.")
+		}
+		return warnings, nil
 	}
 	for _, task := range []string{"score", "draft"} {
 		_, err := s.d.Settings.ModelFor(ctx, task)

@@ -41,12 +41,19 @@ func (s *Server) approveItem(w http.ResponseWriter, r *http.Request) {
 	}
 	if v.Pending && v.Blocked {
 		v.Problem = "Fix the problems in the emails before approving."
+		if v.Social != nil {
+			v.Problem = "Fix the problems in the draft before approving."
+		}
 		s.renderPart(w, r, "item", v)
 		return
 	}
 	err = s.d.Approvals.Approve(r.Context(), id)
 	if v.SpotCheck {
 		s.decided(w, r, id, err, "Marked as looking right. Nothing about the campaign's trust changed.")
+		return
+	}
+	if v.Social != nil {
+		s.decided(w, r, id, err, "Approved. Nothing is sent now: the bot sends it in its next turn within your caps and working hours.")
 		return
 	}
 	s.decided(w, r, id, err, "Approved. Nothing is sent now: the bot sends each email on its planned day.")
@@ -133,6 +140,9 @@ func (s *Server) editMessage(w http.ResponseWriter, r *http.Request) {
 	if _, editable := editableBody(m, p); editable {
 		// Browsers send a textarea's line breaks as CRLF.
 		body := strings.ReplaceAll(r.FormValue("body"), "\r\n", "\n")
+		if m.Channel != "" && m.Channel != "email" {
+			body = strings.TrimSpace(body)
+		}
 		if m.EnrollmentID != 0 {
 			body += message.Footer(p)
 		}

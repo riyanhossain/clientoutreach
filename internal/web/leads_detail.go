@@ -31,12 +31,16 @@ type leadView struct {
 	Stages            []option
 	StageError        string
 	Identities        []leads.Identity
+	Contacts          []contactRow
 	Scored            bool
 	Checked           bool
 	Findings          []findingRow
 	Quotes            []quoteRow
 	EvidenceFrom      string
 	EvidenceDate      string
+	Signals           []leadSignalRow
+	SignalNetwork     string
+	SignalRules       []signalRuleRow
 	Timeline          []timelineRow
 	Legend            []legendItem
 	Strip             template.HTML
@@ -57,7 +61,7 @@ type timelineRow struct {
 	When                string
 	Mark                template.HTML
 	Title, Note, Result string
-	Body                string // a message's full body, shown collapsed
+	Body, ShowLabel     string // a message's full body, shown collapsed
 }
 
 func (s *Server) leadPage(w http.ResponseWriter, r *http.Request) {
@@ -119,6 +123,7 @@ func (s *Server) renderLead(w http.ResponseWriter, r *http.Request, id int64, st
 		s.fail(w, r, err)
 		return
 	}
+	v.Contacts = buildContactRows(v.Identities)
 	check, ok, err := sitecheck.Latest(ctx, s.d.DB, id)
 	if err != nil {
 		s.fail(w, r, err)
@@ -142,6 +147,10 @@ func (s *Server) renderLead(w http.ResponseWriter, r *http.Request, id int64, st
 		v.Strip, v.StripStart = strip, start.In(now.Location()).Format("Mon 2 Jan")
 	}
 	if err := s.loadLeadQuotes(ctx, l, now, &v); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if err := s.loadLeadSignals(ctx, l, now, &v); err != nil {
 		s.fail(w, r, err)
 		return
 	}
@@ -188,8 +197,15 @@ func timeline(actions []actionlog.Entry, msgs []message.Message, now time.Time, 
 		if at.IsZero() {
 			at = m.CreatedAt
 		}
-		row := timelineRow{at: at, Result: m.Status, Body: m.Body}
-		if m.Direction == "in" {
+		row := timelineRow{at: at, Result: m.Status, Body: m.Body, ShowLabel: "Show the email"}
+		if m.Channel != "" && m.Channel != "email" {
+			row.Title, row.Note, row.ShowLabel = socialTimelineMessage(m)
+			if m.Direction == "in" {
+				row.Mark = markIcon(markReply)
+			} else {
+				row.Mark = markIcon(cmp.Or(stripKind(m), markSent))
+			}
+		} else if m.Direction == "in" {
 			row.Title, row.Note, row.Mark = "Reply received", messageNote("From", m.From, m.Subject), markIcon(markReply)
 		} else {
 			row.Title, row.Note = outboundTitle(m), messageNote("To", m.To, m.Subject)
@@ -233,6 +249,20 @@ func describeAction(e actionlog.Entry, goal string) (title, note, kind string) {
 		title, kind = "Sequence stopped", markCancelled
 	case actionlog.DraftCreated:
 		title = "Sequence drafted"
+		if e.Channel != "" && e.Channel != "email" {
+			title = socialDraftActionTitle(e.Channel, e.Detail)
+		}
+	case actionlog.DraftEscalated:
+		title = "Draft skipped"
+	case actionlog.ApprovalSubmitted:
+		title = "Queued for your approval"
+	case actionlog.SignalRecorded:
+		sigKind, _ := e.Detail["kind"].(string)
+		lbl, _, _ := signalMeta(sigKind, e.Channel)
+		title = "Signal recorded: " + strings.ToLower(lbl)
+		if sigKind != "" && sigKind != "intent_post" {
+			kind = markReply
+		}
 	case actionlog.ApprovalApproved, actionlog.ApprovalEdited, actionlog.ApprovalRejected, actionlog.ApprovalSnoozed:
 		title, kind = "You "+strings.TrimPrefix(e.Type, "approval."), markYou
 	case actionlog.SendBlocked:

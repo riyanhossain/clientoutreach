@@ -7,7 +7,7 @@
 <form method="post" action="{{if .ID}}/campaigns/{{.ID}}{{else}}/campaigns{{end}}">
 <p class="small muted" style="margin-bottom:8px"><a href="/campaigns">Campaigns</a> / {{if .ID}}{{.Name}}{{else}}New campaign{{end}}</p>
 <div class="title-row"><div><h1>{{if .ID}}{{.Name}}{{else}}New campaign{{end}}</h1>
-  <p class="sub">{{if .ID}}<b>{{if eq .Status "active"}}Active{{if .Trust.Trusted}} and trusted{{end}}.{{else if eq .Status "paused"}}Paused.{{else}}Draft.{{end}}</b> {{.Enrolled}} enrolled{{range .Enrolments}}, {{.}}{{end}}.{{else}}<b>Not saved yet.</b> A draft campaign enrols nobody until you make it active.{{end}}</p></div>
+  <p class="sub">{{if .ID}}<b>{{if eq .Status "active"}}Active{{if and .Trust .Trust.Trusted}} and trusted{{end}}.{{else if eq .Status "paused"}}Paused.{{else}}Draft.{{end}}</b> {{if eq .Channel "linkedin"}}{{len .Phrases}} {{if eq (len .Phrases) 1}}search phrase{{else}}search phrases{{end}} on LinkedIn.{{else}}{{.Enrolled}} enrolled{{range .Enrolments}}, {{.}}{{end}}.{{end}}{{else}}<b>Not saved yet.</b> A draft campaign runs nothing until you make it active.{{end}}</p></div>
   <div class="actions"><button class="btn primary">Save changes</button></div></div>
 {{- with .Warnings}}
 <div class="notice" role="status" style="justify-content:flex-start;align-items:flex-start;margin-top:16px"><div><b style="font-weight:500">The campaign is active, but it will not send until these are fixed:</b>
@@ -34,14 +34,17 @@
       {{- end}}
     </div></section>
   {{- end}}
-  <section class="set"><div><h2>Who to contact</h2><p class="desc">Small businesses whose website has a problem the bot can point to. Only leads scoring at or above the minimum are enrolled.</p></div>
+  <section class="set"><div><h2>Who to contact</h2><p class="desc">{{if eq .Channel "linkedin"}}People posting publicly on LinkedIn about what you help with. Every comment, connection request and message waits for you on Approvals.{{else}}Small businesses whose website has a problem the bot can point to. Only leads scoring at or above the minimum are enrolled.{{end}}</p></div>
     <div class="panel">
       <div class="grid3">
         <div class="field"><label for="name">Name</label><input class="input" id="name" name="name" value="{{.Name}}">{{template "error" index .Errors "name"}}</div>
         <div class="field"><label for="segment">Segment</label><select class="select" id="segment" name="segment">
           {{- range .Segments}}<option value="{{.Value}}"{{if eq .Value $.Segment}} selected{{end}}>{{.Label}}</option>{{end -}}
         </select>{{template "error" index .Errors "segment"}}</div>
-        <div class="field"><span class="lbl">Channel</span><span class="input">Email</span></div>
+        <div class="field"><label for="channel">Channel</label><select class="select" id="channel" name="channel">
+          <option value="email"{{if eq .Channel "email"}} selected{{end}}>Email</option>
+          <option value="linkedin"{{if eq .Channel "linkedin"}} selected{{end}}>LinkedIn</option>
+        </select>{{template "error" index .Errors "channel"}}</div>
       </div>
       <div class="grid3">
         <div class="field"><label for="daily_cap">New leads a day</label><input class="input" id="daily_cap" name="daily_cap" value="{{.DailyCap}}" inputmode="numeric">{{template "error" index .Errors "daily_cap"}}</div>
@@ -53,6 +56,16 @@
         </select>{{template "error" index .Errors "status"}}</div>
       </div>
     </div></section>
+  {{- if .ShowLinkedInPhrases}}
+  <section class="set"><div><h2>Search phrases on LinkedIn</h2><p class="desc">Once a day, the bot searches public LinkedIn posts for each phrase (1 to 10 phrases, up to 100 characters each) and records matching posts as signals.</p></div>
+    <div class="panel">
+      {{- if .Phrases}}<div class="field"><span class="lbl">Saved phrases</span><span class="chips">{{range .Phrases}}<span class="chip">{{.}}</span>{{end}}</span></div>{{end}}
+      <div class="field"><span class="lbl">Phrases</span>
+        {{- range .PhraseRows}}<input class="input" name="phrase" value="{{.}}" maxlength="100" placeholder="e.g. patients calling to book" aria-label="Search phrase">{{end}}
+        {{template "error" index .Errors "phrases"}}</div>
+    </div></section>
+  {{- end}}
+  {{- if .ShowEmailSections}}
   <section class="set"><div><h2>Where to hunt</h2><p class="desc">The bot looks in open map data for businesses in these places and categories that list a website. It hunts once a day.</p></div>
     <div class="panel">
       <div class="field"><span class="lbl">Places</span><span class="chips">
@@ -96,7 +109,8 @@
       {{- end}}
       {{template "error" index .Errors "steps"}}
     </div></section>
-  <section class="set"><div><h2>Angles</h2><p class="desc">Each lead gets one active angle at random, so you can see which opening gets more replies. These are counts of leads; the experiment screen will compare them.</p></div>
+  {{- end}}
+  <section class="set"><div><h2>Angles</h2><p class="desc">{{if eq .Channel "linkedin"}}What a comment, connection note or message leads with when drafting from a signal.{{else}}Each lead gets one active angle at random, so you can see which opening gets more replies. These are counts of leads; the experiment screen will compare them.{{end}}</p></div>
     <div class="panel" style="padding:0;gap:0"><table>
       <thead><tr><th>Angle</th><th class="num">Enrolled</th><th class="num">Sent</th><th class="num">Replied</th><th class="num">Positive</th><th class="num">In use</th></tr></thead>
       <tbody>
