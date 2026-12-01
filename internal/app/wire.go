@@ -19,6 +19,7 @@ import (
 	"github.com/riyanhossain/clientoutreach/internal/approval"
 	"github.com/riyanhossain/clientoutreach/internal/campaign"
 	"github.com/riyanhossain/clientoutreach/internal/channel"
+	"github.com/riyanhossain/clientoutreach/internal/channel/browser"
 	"github.com/riyanhossain/clientoutreach/internal/channel/email"
 	"github.com/riyanhossain/clientoutreach/internal/channel/postiz"
 	"github.com/riyanhossain/clientoutreach/internal/clock"
@@ -39,9 +40,11 @@ import (
 	"github.com/riyanhossain/clientoutreach/internal/secrets"
 	"github.com/riyanhossain/clientoutreach/internal/sequence"
 	"github.com/riyanhossain/clientoutreach/internal/settings"
+	"github.com/riyanhossain/clientoutreach/internal/signals"
 	"github.com/riyanhossain/clientoutreach/internal/sitecheck"
 	"github.com/riyanhossain/clientoutreach/internal/sources/osm"
 	"github.com/riyanhossain/clientoutreach/internal/sources/overture"
+	postssource "github.com/riyanhossain/clientoutreach/internal/sources/posts"
 	websource "github.com/riyanhossain/clientoutreach/internal/sources/web"
 	"github.com/riyanhossain/clientoutreach/internal/store"
 	"github.com/riyanhossain/clientoutreach/internal/strategy"
@@ -66,6 +69,7 @@ type App struct {
 	// approvals and guard are kept for Build's callers.
 	approvals *approval.Service
 	guard     *safety.Guard
+	linkedin  *browser.Channel
 }
 
 // build opens the database and constructs every package. On error the
@@ -117,7 +121,7 @@ func build(ctx context.Context, cfg config.Config, o Options) (a *App, err error
 	}
 	osmSource := osm.New(leads.New(db, a.log, c), a.jobs, c, o.osmOptions()...)
 	a.leads = leads.New(db, a.log, c)
-	fleetOpts, err := fleetOptions()
+	fleet, fleetOpts, err := fleetOptions()
 	if err != nil {
 		return nil, err
 	}
@@ -216,6 +220,13 @@ func build(ctx context.Context, cfg config.Config, o Options) (a *App, err error
 		postChecker := posts.NewChecker(postStore, guard, publishers, a.settings, a.notify, c)
 		a.jobs.Register("posts.check", func(ctx context.Context, _ json.RawMessage) error { return postChecker.Check(ctx) })
 		a.jobs.Schedule("posts.check", "posts.check", 15*time.Minute)
+	}
+	var linkedinChannel *browser.Channel
+	if fleet != nil {
+		linkedinChannel = browser.New("linkedin", fleet)
+		a.linkedin = linkedinChannel
+		postsSource := postssource.New(a.leads, signals.New(db, a.log, c), campaigns, a.jobs, a.log, c, linkedinChannel)
+		a.jobs.Register("source.posts.search", postsSource.HandleSearch)
 	}
 	a.web = web.New(web.Deps{DB: db, Settings: a.settings, Log: a.log, Jobs: a.jobs, Clock: c,
 		Leads: a.leads, Guard: guard, Approvals: approvals, Notifier: a.notify, Messages: messages,

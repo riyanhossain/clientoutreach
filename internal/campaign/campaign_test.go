@@ -253,3 +253,74 @@ func TestSaveRefusesAnUnusableSourceConfig(t *testing.T) {
 		t.Errorf("campaigns stored = %d, want 0", n)
 	}
 }
+
+func TestPostsCampaignNeedsABrowserChannelAndPhrases(t *testing.T) {
+	e := newEnv(t)
+	phrase100 := strings.Repeat("a", 100)
+	phrase101 := strings.Repeat("é", 101)
+	tenPhrases := make([]string, 10)
+	for i := range tenPhrases {
+		tenPhrases[i] = "looking for help " + string(rune('a'+i))
+	}
+	elevenPhrases := append(append([]string{}, tenPhrases...), "one too many")
+	marshalPhrases := func(ps []string) json.RawMessage {
+		b, err := json.Marshal(map[string][]string{"phrases": ps})
+		if err != nil {
+			t.Fatalf("marshalling phrases: %v", err)
+		}
+		return b
+	}
+
+	postsCampaign := func(name, ch string, cfg json.RawMessage) campaign.Campaign {
+		return campaign.Campaign{
+			Name: name, Segment: "A", Source: "posts", Channel: ch,
+			SourceConfig: cfg, DailyCap: 10, MinScore: 0, Status: "active",
+		}
+	}
+
+	invalid := []struct {
+		name    string
+		c       campaign.Campaign
+		wantErr string
+	}{
+		{"email channel with posts source", postsCampaign("BadEmail", "email", marshalPhrases([]string{"need a site"})), "channel"},
+		{"unknown browser channel", postsCampaign("BadChan", "mastodon", marshalPhrases([]string{"need a site"})), "channel"},
+		{"linkedin channel with manual source", campaign.Campaign{
+			Name: "BadManual", Segment: "A", Source: "manual", Channel: "linkedin",
+			DailyCap: 10, Status: "active",
+		}, "channel"},
+		{"malformed json config", postsCampaign("BadJSON", "linkedin", json.RawMessage(`{"phrases":`)), "source config"},
+		{"no phrases", postsCampaign("NoPhrases", "linkedin", json.RawMessage(`{}`)), "phrases"},
+		{"empty phrases list", postsCampaign("EmptyList", "linkedin", marshalPhrases([]string{})), "phrases"},
+		{"eleven phrases", postsCampaign("TooMany", "linkedin", marshalPhrases(elevenPhrases)), "phrases"},
+		{"blank phrase", postsCampaign("Blank", "linkedin", marshalPhrases([]string{"valid", "   "})), "phrase"},
+		{"phrase over 100 runes", postsCampaign("TooLong", "linkedin", marshalPhrases([]string{phrase101})), "100"},
+	}
+	for _, tt := range invalid {
+		t.Run(tt.name, func(t *testing.T) {
+			if _, err := e.svc.Save(t.Context(), tt.c, nil, nil); err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+				t.Errorf("Save error = %v, want one mentioning %q", err, tt.wantErr)
+			}
+		})
+	}
+	if n := e.count(t, `SELECT COUNT(*) FROM campaigns`); n != 0 {
+		t.Fatalf("invalid campaigns stored = %d, want 0", n)
+	}
+
+	one := postsCampaign("OnePhrase", "linkedin", marshalPhrases([]string{phrase100}))
+	savedOne, err := e.svc.Save(t.Context(), one, nil, nil)
+	if err != nil {
+		t.Fatalf("Save valid 1-phrase posts campaign: %v", err)
+	}
+	ten := postsCampaign("TenPhrases", "linkedin", marshalPhrases(tenPhrases))
+	if _, err := e.svc.Save(t.Context(), ten, nil, nil); err != nil {
+		t.Fatalf("Save valid 10-phrase posts campaign: %v", err)
+	}
+	got, _, _, err := e.svc.Get(t.Context(), savedOne.ID)
+	if err != nil {
+		t.Fatalf("Get: %v", err)
+	}
+	if got.Source != "posts" || got.Channel != "linkedin" {
+		t.Errorf("Get = source %q channel %q, want posts linkedin", got.Source, got.Channel)
+	}
+}
