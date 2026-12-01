@@ -4,8 +4,9 @@
 # Every published port is on 127.0.0.1 only (invariant 13), and every one is
 # the fleet's: the main screen on 7878, bot n's dashboard on 7800+n, and the
 # optional publisher (Postiz) on 7809, which the fleet passes on without the
-# owner cookie. A browser sends its cookies to every port of a host, so neither
-# bots nor publishing services publish a port (architecture-fleet §3, §15.1).
+# owner cookie and answers only as localhost:7809. A browser sends its cookies
+# to every port of a host, so neither bots nor publishing services publish a
+# port (architecture-fleet §3, §15.1).
 # Each bot has its own network shared only with the fleet and Postiz, so bots
 # never reach each other, the Docker proxy, or Postiz's backing services
 # (invariants 11 and 12). Networks are not the boundary: on some runtimes a
@@ -300,9 +301,11 @@ services:
       - 'set -a; if [ -f /config/postiz.env ]; then . /config/postiz.env; fi; set +a; exec sh -c "nginx && pnpm run pm2"'
     environment:
       <<: *env
-      MAIN_URL: http://127.0.0.1:7809
-      FRONTEND_URL: http://127.0.0.1:7809
-      NEXT_PUBLIC_BACKEND_URL: http://127.0.0.1:7809/api
+      # Its own host name: its sign-in cookies are readable by script, and
+      # cookies ignore ports, so pages on 127.0.0.1 must never see them (R5-7).
+      MAIN_URL: http://localhost:7809
+      FRONTEND_URL: http://localhost:7809
+      NEXT_PUBLIC_BACKEND_URL: http://localhost:7809/api
       BACKEND_INTERNAL_URL: http://localhost:3000
       JWT_SECRET: ${POSTIZ_JWT_SECRET:?run install.sh; .env has no POSTIZ_JWT_SECRET}
       DATABASE_URL: postgresql://postiz-user:${POSTIZ_DB_PASSWORD}@postiz-postgres:5432/postiz-db-local

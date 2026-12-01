@@ -12,7 +12,7 @@
   {{- if .On}}<b>Publishing is on.</b> The publisher (Postiz) is running on this machine and using {{.Total.Mem}} of memory across its background services.
   {{- else}}<b>Publishing is off.</b> It starts turned off so it uses no memory until you want social posts. Saved Mastodon and LinkedIn settings stay ready for the next time you turn it on.{{end}}</p></div>
   <div class="actions">
-    {{- if .On}}<form method="post" action="/publishing/off"><button class="btn secondary">Turn off</button></form><a class="btn primary" href="http://127.0.0.1:7809/">Open the publisher</a>
+    {{- if .On}}<form method="post" action="/publishing/off"><button class="btn secondary">Turn off</button></form><form method="post" action="/publishing/open"><button class="btn primary">Open the publisher</button></form>
     {{- else}}<form method="post" action="/publishing/on"><button class="btn primary">Turn on</button></form>{{end}}
   </div></div>
 <div style="margin-top:20px" class="stack">
@@ -31,11 +31,11 @@
     <section class="set"><div><h2>The publisher (Postiz)</h2><p class="desc">Create your one login inside the publisher, then make one workspace for each bot that will post. Connect that bot's social accounts inside its workspace and copy the workspace's API key into that bot's Connections screen.</p><p class="desc">The publisher holds nothing for later: a bot hands a post over only when its scheduled time arrives.</p></div>
       <div class="panel">
         <dl class="kv">
-          <dt>Address</dt><dd class="mono">http://127.0.0.1:7809/</dd>
+          <dt>Address</dt><dd class="mono">http://localhost:7809/</dd>
           <dt>Access</dt><dd>This machine only, protected by your Outreach owner key</dd>
           <dt>Workspaces</dt><dd>One workspace per bot, so one bot's key never sees another bot's accounts</dd>
         </dl>
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;padding-top:8px;border-top:1px solid var(--rule);flex-wrap:wrap"><span class="small muted">{{if .On}}Sign in to Bluesky, Mastodon or LinkedIn accounts inside each bot's workspace.{{else}}Turn publishing on to open the publisher.{{end}}</span><a class="btn outline" href="http://127.0.0.1:7809/">Open the publisher</a></div>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;padding-top:8px;border-top:1px solid var(--rule);flex-wrap:wrap"><span class="small muted">{{if .On}}Sign in to Bluesky, Mastodon or LinkedIn accounts inside each bot's workspace.{{else}}Turn publishing on to open the publisher.{{end}}</span><form method="post" action="/publishing/open"><button class="btn outline">Open the publisher</button></form></div>
       </div></section>
     <section class="set"><div><h2>Mastodon</h2><p class="desc">Enter the address of your Mastodon server. Outreach registers an app on that server for the publisher automatically and restarts the publisher when publishing is on.</p><p class="desc"><b style="color:var(--text);font-weight:500">One server for every bot.</b> The publisher supports one Mastodon server per installation, so every bot's Mastodon account must be on this server.</p></div>
       <form class="panel" method="post" action="/publishing/networks/mastodon">

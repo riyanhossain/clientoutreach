@@ -20,9 +20,9 @@ import (
 // Mastodon app registration parameters confirmed in docs/runbooks/social-publishing.md F5.
 const (
 	mastodonClientName  = "Outreach"
-	mastodonRedirectURI = "http://127.0.0.1:7809/integrations/social/mastodon"
+	mastodonRedirectURI = "http://localhost:7809/integrations/social/mastodon"
 	mastodonScopes      = "write:statuses profile write:media"
-	mastodonWebsite     = "http://127.0.0.1:7809"
+	mastodonWebsite     = "http://localhost:7809"
 	registerTimeout     = 15 * time.Second
 	maxAppResponseBytes = 64 << 10
 )

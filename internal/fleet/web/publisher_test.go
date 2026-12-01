@@ -16,7 +16,7 @@ import (
 	dashboard "github.com/riyanhossain/clientoutreach/internal/web"
 )
 
-const publisherURL = "http://127.0.0.1:7809"
+const publisherURL = "http://localhost:7809"
 
 func TestPublisherPortNeedsTheOwnerKey(t *testing.T) {
 	p := newPublishing(t, true)
@@ -70,16 +70,23 @@ func TestOwnerCookieNeverReachesPostiz(t *testing.T) {
 	if !slices.Equal(cookies, want) {
 		t.Errorf("Postiz received Cookie headers %q, want %q", cookies, want)
 	}
-	if !slices.Equal(hosts, []string{"127.0.0.1:7809", "127.0.0.1:7809", "127.0.0.1:7809"}) || origins[1] != publisherURL {
+	if !slices.Equal(hosts, []string{"localhost:7809", "localhost:7809", "localhost:7809"}) || origins[1] != publisherURL {
 		t.Errorf("Postiz saw Host %v and Origin %v, want the browser's own", hosts, origins)
 	}
 
-	held := map[string]string{}
-	for _, c := range b.Jar.Cookies(&url.URL{Scheme: "http", Host: "127.0.0.1"}) {
-		held[c.Name] = c.Value
+	// Postiz's session lives on its own host, where no bot's page is served.
+	held := func(host string) map[string]string {
+		m := map[string]string{}
+		for _, c := range b.Jar.Cookies(&url.URL{Scheme: "http", Host: host}) {
+			m[c.Name] = c.Value
+		}
+		return m
 	}
-	if len(held) != 2 || held[dashboard.OwnerCookie] != fleetKey || held["auth"] != "postiz-session" {
-		t.Errorf("the browser holds %v, want the fleet's key and Postiz's own session", held)
+	if got := held("localhost"); len(got) != 2 || got[dashboard.OwnerCookie] != fleetKey || got["auth"] != "postiz-session" {
+		t.Errorf("the browser holds %v on localhost, want the fleet's key and Postiz's own session", got)
+	}
+	if got := held("127.0.0.1"); len(got) != 1 || got[dashboard.OwnerCookie] != fleetKey {
+		t.Errorf("the browser holds %v on 127.0.0.1, want only the fleet's key", got)
 	}
 }
 
@@ -137,7 +144,9 @@ func continueTarget(t *testing.T, page string) string {
 	return html.UnescapeString(m[1])
 }
 
-func TestNetworkSignInCallbackReachesPostizForTheOwner(t *testing.T) {
+// The network sends the owner back to the publisher's own host, where the
+// bounce works as it did on 127.0.0.1:7809.
+func TestOAuthReturnBounceOnLocalhost(t *testing.T) {
 	for _, network := range []string{"mastodon", "linkedin"} {
 		t.Run(network, func(t *testing.T) {
 			p := newPublishing(t, true)
@@ -151,7 +160,7 @@ func TestNetworkSignInCallbackReachesPostizForTheOwner(t *testing.T) {
 				t.Fatalf("the bounce reached Postiz: %v", reqs)
 			}
 
-			// The page continues from 127.0.0.1:7809 itself, so the browser sends the owner cookie.
+			// The page continues from localhost:7809 itself, so the browser sends the owner cookie.
 			code, body := open(t, p.owner(t), http.MethodGet, publisherURL+continueTarget(t, page), "", http.Header{"Sec-Fetch-Site": {"same-origin"}})
 			cookies, _, _, reqs := p.postiz.seen()
 			if code != http.StatusOK || body != "postiz screen" || !slices.Equal(reqs, []string{"GET " + back}) || cookies[0] != "" {
@@ -192,6 +201,7 @@ func TestBounceOnlyForTheTwoReturnPaths(t *testing.T) {
 		{"no header", http.MethodGet, publisherURL + "/integrations/social/linkedin?code=c&state=s", ""},
 		{"the main screen's port", http.MethodGet, "http://127.0.0.1:7878/integrations/social/mastodon?code=c&state=s", "cross-site"},
 		{"a host that is not this machine", http.MethodGet, "http://outreach.example:7809/integrations/social/mastodon?code=c&state=s", "cross-site"},
+		{"the publisher's old address", http.MethodGet, "http://127.0.0.1:7809/integrations/social/mastodon?code=c&state=s", "cross-site"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

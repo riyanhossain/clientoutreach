@@ -59,9 +59,10 @@ Not every social network is free or open to personal accounts in practice. These
 
 Each bot that publishes must have **its own workspace** (which Postiz calls an **organisation**) with **its own API key**, so one bot can never see or post to another bot's social accounts [S2, S7].
 
-Postiz creates a new workspace each time you register on its sign-up form [S2, S7]. Because the publisher runs privately behind your Outreach owner key on `http://127.0.0.1:7809` with no email service attached, accounts become active immediately without sending any confirmation email [S2, S5, S12].
+Postiz creates a new workspace each time you register on its sign-up form [S2, S7]. Because the publisher runs privately behind your Outreach owner key on `http://localhost:7809` with no email service attached, accounts become active immediately without sending any confirmation email [S2, S5, S12].
 
-1. On Outreach's **Publishing** screen (`http://127.0.0.1:7878/publishing`), click **Open the publisher** (`http://127.0.0.1:7809/`).
+1. On Outreach's **Publishing** screen (`http://127.0.0.1:7878/publishing`), click **Open the publisher**. The publisher opens at its own address, `http://localhost:7809/`, already unlocked with your owner key.
+   - **Always start from that button.** The publisher answers only at `localhost:7809`: the old address `127.0.0.1:7809` is refused, and so is a fresh browser that has never clicked the button. The fleet's other screens and the bots' dashboards answer only at `127.0.0.1`, never at `localhost`.
 2. On the publisher's **Sign Up** screen, create the workspace for **Bot 1** [S2, S7]:
    - **Email:** a label address for this bot, such as `you+bot1@example.com` (nothing is emailed to it [S5, S12]).
    - **Password:** a strong password saved in your password manager.
@@ -86,7 +87,7 @@ Bluesky is **free**, needs **no developer app, no Page, no business account, and
 1. In a browser tab, sign in to the Bluesky account this bot should use at `https://bsky.app`, and open **Settings → Privacy and Security → App Passwords** (`https://bsky.app/settings/app-passwords`) [S16].
 2. Create a new app password (for example named `Outreach Bot 1`). Leave **Allow access to your direct messages** unticked — Outreach only publishes public posts here [S16]. Copy the generated `xxxx-xxxx-xxxx-xxxx` password right away; Bluesky shows it only once [S16].
    - *Note on two-factor sign-in:* Postiz's Bluesky connector does not prompt for email two-factor login codes [S2]; if Bluesky refuses the login with an authentication challenge, turn off email two-factor verification on that Bluesky account before connecting the app password.
-3. Return to **the publisher** (`http://127.0.0.1:7809/`) and check the top bar to confirm you are inside **the right bot's workspace** [S7].
+3. Return to **the publisher** (`http://localhost:7809/`) and check the top bar to confirm you are inside **the right bot's workspace** [S7].
 4. Click the **Calendar** icon in the left rail, click **Add Channel** in the left sidebar, and choose **Bluesky** [S7, S10].
 5. Fill in the three fields [S2, S10]:
    - **Service:** keep `https://bsky.social` (unless your account lives on your own Bluesky Personal Data Server).
@@ -120,10 +121,10 @@ You do this once for the whole fleet (unless you later move all of your bots to 
 
 ### 5.3 Sign in from the bot's workspace
 
-1. On Outreach's **Publishing** screen, click **Open the publisher** (`http://127.0.0.1:7809/`) and switch to **the bot's workspace** [S7].
+1. On Outreach's **Publishing** screen, click **Open the publisher** (it opens `http://localhost:7809/`) and switch to **the bot's workspace** [S7].
 2. On the **Calendar** screen, click **Add Channel** in the left sidebar and choose **Mastodon** (choose **Mastodon**, not *M. Instance*, so Outreach recognises the network) [S2, S7].
 3. Your browser goes to your Mastodon server. Sign in to **that bot's** Mastodon account (such as `@example@mastodon.example.com`) and click **Authorize** [S11].
-4. Mastodon redirects your browser back to `http://127.0.0.1:7809/integrations/social/mastodon`, Outreach passes the return redirect to the publisher, and the Mastodon account appears under **Channels** in that workspace [S2, S11]. Keep **only one** Mastodon account in each bot's workspace.
+4. Mastodon redirects your browser back to `http://localhost:7809/integrations/social/mastodon`, Outreach passes the return redirect to the publisher, and the Mastodon account appears under **Channels** in that workspace [S2, S11]. Keep **only one** Mastodon account in each bot's workspace.
 
 ---
 
@@ -145,11 +146,11 @@ If you prefer not to set up LinkedIn, skip this section — Bluesky and Mastodon
    - **Advertising API** — complete LinkedIn's access request form and wait until LinkedIn approves it before continuing [S13].
 4. Once all three products show as active, open the **Auth** tab and check two items [S13, S20]:
    - Under **OAuth 2.0 scopes**, confirm all seven scopes are listed: `openid`, `profile`, `w_member_social`, `r_basicprofile`, `rw_organization_admin`, `w_organization_social`, and `r_organization_social` [S2, S13].
-   - Under **Authorized redirect URLs for your app**, add this exact address (character for character, with `http://`, `127.0.0.1:7809`, and no `/` at the end — LinkedIn allows plain `http://` on `127.0.0.1` for local apps [S20]):
-     `http://127.0.0.1:7809/integrations/social/linkedin`
+   - Under **Authorized redirect URLs for your app**, add this exact address (character for character, with `http://`, `localhost:7809`, and no `/` at the end — LinkedIn allows plain `http://` on `localhost` for local apps [S20]):
+     `http://localhost:7809/integrations/social/linkedin`
 5. Still on the **Auth** tab, copy the **Client ID** and **Primary Client Secret** [S13].
 6. Open Outreach's fleet **Publishing** screen (`http://127.0.0.1:7878/publishing`), paste them into **Client ID** and **Client secret** under **LinkedIn**, and click **Save LinkedIn app**. Both values are stored write-only (never shown again), your Mastodon setup is kept untouched, and Outreach restarts the publisher.
-7. Click **Open the publisher** (`http://127.0.0.1:7809/`), switch to **the bot's workspace**, click **Add Channel** on the **Calendar** sidebar, choose **LinkedIn** (not *LinkedIn Page*), sign in to LinkedIn, and approve access [S7, S13]. Keep **only one** LinkedIn account in each bot's workspace.
+7. Click **Open the publisher** (it opens `http://localhost:7809/`), switch to **the bot's workspace**, click **Add Channel** on the **Calendar** sidebar, choose **LinkedIn** (not *LinkedIn Page*), sign in to LinkedIn, and approve access [S7, S13]. Keep **only one** LinkedIn account in each bot's workspace.
 
 ---
 
@@ -157,7 +158,7 @@ If you prefer not to set up LinkedIn, skip this section — Bluesky and Mastodon
 
 Once a bot's workspace has its social accounts connected in the publisher, link that workspace to its bot in Outreach:
 
-1. In **the publisher** (`http://127.0.0.1:7809/`), check the top bar to confirm you are viewing **Bot 1's workspace** [S7].
+1. In **the publisher** (`http://localhost:7809/`), check the top bar to confirm you are viewing **Bot 1's workspace** [S7].
 2. Click **Settings** (the gear icon in the left rail), open the **Developers** tab, click the reveal icon beside **Public API**, and copy the workspace's API key [S6].
 3. Open **Bot 1's dashboard** (`http://127.0.0.1:7801`, or click **Open its dashboard** next to Bot 1 on the fleet screen), click **Settings** in the left sidebar, and open the **Connections** tab (`http://127.0.0.1:7801/settings/connections`).
 4. Scroll to the **Publishing** section:
@@ -200,7 +201,7 @@ If something goes wrong with a social account or a post, Outreach stops **only t
 
 | Reason shown on Channels | Why the network stopped | How to fix and resume |
 |---|---|---|
-| **Account needs signing in again** | The channel was disabled in the publisher, so it cannot publish until reconnected. *(Note: when a social login token expires silently between posts, the publisher's public channel list does not flag it ahead of time [S2], so it surfaces as **A post failed on the network** on the next post instead.)* | Open the publisher (`http://127.0.0.1:7809/`) from **Publishing**, switch to that bot's workspace, sign in to or re-enable the channel in the **Calendar** sidebar, then click **Resume** next to that network on the bot's **Channels** screen. |
+| **Account needs signing in again** | The channel was disabled in the publisher, so it cannot publish until reconnected. *(Note: when a social login token expires silently between posts, the publisher's public channel list does not flag it ahead of time [S2], so it surfaces as **A post failed on the network** on the next post instead.)* | Click **Open the publisher** on **Publishing**, switch to that bot's workspace, sign in to or re-enable the channel in the **Calendar** sidebar, then click **Resume** next to that network on the bot's **Channels** screen. |
 | **The publisher refused a post** | The publisher rejected the hand-off before sending it (for example, the account was removed in the publisher, a second account for the same network was added to the workspace, or the request failed validation). | Open **Settings → Connections** on the bot and click **Test** under **Publishing** to confirm the workspace has one active account for that network, fix the channel in the publisher if needed, then click **Resume** on **Channels**. |
 | **A post failed on the network** | The publisher accepted the hand-off, but the social network rejected the post (including when an access token expired and needs signing in again) or left it pending for more than 24 hours. | Check the failure message on **Posts** (`http://127.0.0.1:7801/posts`) or **Channels**, reconnect the account in the publisher if its login expired, then click **Resume** on **Channels**. |
 
@@ -217,7 +218,7 @@ If the connection between a bot and the publisher drops at the exact moment a po
 
 1. Open Outreach's fleet **Publishing** screen (`http://127.0.0.1:7878/publishing`) and click **Turn off**.
 2. Outreach stops the publisher first, then its workflow engine, and finally its databases and cache.
-3. All **~1.6 GiB** of memory used by the five publishing services is freed right away [S12]. Your workspaces, connected social accounts, saved Mastodon and LinkedIn settings, and workspace keys remain safely stored on disk for the next time you click **Turn on**. While publishing is off, visiting `http://127.0.0.1:7809/` shows: *"Publishing is off. Turn it on from the fleet."*
+3. All **~1.6 GiB** of memory used by the five publishing services is freed right away [S12]. Your workspaces, connected social accounts, saved Mastodon and LinkedIn settings, and workspace keys remain safely stored on disk for the next time you click **Turn on**. While publishing is off, visiting `http://localhost:7809/` shows: *"Publishing is off. Turn it on from the fleet."*
 
 ---
 
@@ -265,16 +266,18 @@ All engineering facts below were verified on **1 December 2026** (`2026-12-01`) 
 - **One sign-up per bot workspace, `DISABLE_REGISTRATION=false` (architecture-fleet §15.1, #335):**
   - Every `Organization` row in Postiz has its own unique `apiKey` (`OrganizationRepository.createOrgAndUser` in `libraries/nestjs-libraries/src/database/prisma/organizations/organization.repository.ts`), and `PublicAuthMiddleware` (`apps/backend/src/services/auth/public.auth.middleware.ts`) scopes every Public API request strictly to `getOrgByApiKey(auth)` [S2, S12].
   - Postiz `v2.26.0` provides **no** UI or API endpoint for an existing user to create additional `Organization` rows after registration; organizations are created only in `POST /api/auth/register`, and `DISABLE_REGISTRATION=true` (`AuthService.canRegister` in `apps/backend/src/services/auth/auth.service.ts:325-334`) blocks registration once `organizationService.getCount() > 0` [S2, S5]. Customer groups (`Customer`) inside a single organization share that organization's single `apiKey` [S2, S7].
-  - Therefore `DISABLE_REGISTRATION` is `"false"` in Compose (protected from outside access because `postiz` publishes no port and `127.0.0.1:7809` sits behind `web.Gate` and `IsBotAddr` 403 refusal), `RESEND_API_KEY` and `DISALLOW_PLUS` stay unset (so `LOCAL` sign-ups activate immediately without email and accept `+` labels like `you+bot1@example.com`), and the owner registers one workspace per publishing bot — optionally inviting their first login via **Settings → Teams → Add another member → Copy Link** to switch workspaces in the top bar [S2, S5, S7, S12].
-- **Plain HTTP on `http://127.0.0.1:7809` and `NOT_SECURED=true`:**
-  - Without `NOT_SECURED`, `AuthController` (`apps/backend/src/api/routes/auth.controller.ts:301-333`) sets `Secure; HttpOnly; SameSite=None` on `auth` and `showorg`, which browsers enforcing HTTPS on `Secure` cookies drop over `http://127.0.0.1:7809` [S2, S5].
-  - With `NOT_SECURED: "true"` (Postiz tests `!process.env.NOT_SECURED`, so any non-empty string enables it; omit the variable to turn it off [S2, S5]), Postiz works over plain `http://127.0.0.1:7809` in every browser [S5, S12].
-  - **Exact cookies observed in live measurement [S2, S12]:**
+  - Therefore `DISABLE_REGISTRATION` is `"false"` in Compose (protected from outside access because `postiz` publishes no port and `localhost:7809` sits behind `web.Gate` and `IsBotAddr` 403 refusal), `RESEND_API_KEY` and `DISALLOW_PLUS` stay unset (so `LOCAL` sign-ups activate immediately without email and accept `+` labels like `you+bot1@example.com`), and the owner registers one workspace per publishing bot — optionally inviting their first login via **Settings → Teams → Add another member → Copy Link** to switch workspaces in the top bar [S2, S5, S7, S12].
+- **Plain HTTP on `http://localhost:7809` and `NOT_SECURED=true`:**
+  - Without `NOT_SECURED`, `AuthController` (`apps/backend/src/api/routes/auth.controller.ts:301-333`) sets `Secure; HttpOnly; SameSite=None` on `auth` and `showorg`, which browsers enforcing HTTPS on `Secure` cookies drop over plain `http://` [S2, S5].
+  - With `NOT_SECURED: "true"` (Postiz tests `!process.env.NOT_SECURED`, so any non-empty string enables it; omit the variable to turn it off [S2, S5]), Postiz works over plain `http://` in every browser [S5, S12].
+  - **Exact cookies observed in live measurement [S2, S12]** (measured on `127.0.0.1:7809`, before the publisher moved to `localhost:7809`):
     - `auth`: session JWT; `Set-Cookie: auth=<jwt>; Domain=127.0.0.1; Path=/; Expires=<+365d>` (`Secure` absent, `HttpOnly` absent, `SameSite` absent → browser default `SameSite=Lax`).
     - `showorg`: active organization UUID when switching/joining an organization; same attributes (`Domain=127.0.0.1; Path=/; Expires=<+365d>`, no `Secure`, no `HttpOnly`, no `SameSite`).
     - Auxiliary cookies when triggered: `org` (2-day team-invite token on `/?org=...`), `impersonate` (super-admin only), and `i18next` (UI locale) [S2].
     - With `NOT_SECURED=true`, the backend also exposes `auth` and `showorg` response headers, which `LayoutContext` mirrors to `document.cookie` (`Path=/`, host-only `127.0.0.1`) and `customFetch` sends back as `auth` and `showorg` HTTP headers (`nginx.conf` forwards `Auth` and `Showorg` headers to `:3000` and `:4200`) [S2, S12].
-  - **Host cookie isolation on `127.0.0.1`:** `fleet` owns every published port (`7878`, `7801`–`7805`, `7809`), strips `Cookie` before forwarding to `bot-1` … `bot-5` (so bots never see Postiz's `auth` cookie), and strips `outreach_owner` before forwarding port `7809` to `postiz` (so Postiz never sees the fleet owner key).
+  - **The publisher's own host name (CO-108, invariant R5-7):** script can read `auth` and `showorg`, and browsers share a host's cookies across all its ports, so a bot's dashboard on `127.0.0.1:780N` could read or replace a session kept on `127.0.0.1`. Postiz therefore runs at `localhost:7809`. A browser stores the cookies a `localhost` page sets for `localhost` only, never for `127.0.0.1`. The fleet answers port `7809` only for `Host: localhost:7809`, and refuses `localhost` on `7878` and `7801`–`7805`, so no bot page is ever served on `localhost`.
+  - **How the owner key reaches `localhost`:** **Open the publisher** is `POST /publishing/open` on the fleet (behind `web.Gate` and the origin check). It answers `303` to `http://localhost:7809/owner-handoff?t=<token>`, a random token kept only in the fleet's memory, good for 60 seconds and one use. `GET /owner-handoff` sets `outreach_owner` for `localhost` (`HttpOnly`, `SameSite=Strict`, `Path=/`, 400 days) and answers with a fixed page that loads `/` from `localhost:7809` itself, with `Referrer-Policy: no-referrer`. A redirect would keep the navigation cross-site, so the browser would not send the new `Strict` cookie. The key itself never appears in a URL, and the token never reaches Postiz.
+  - **Host cookie isolation:** `fleet` owns every published port (`7878`, `7801`–`7805`, `7809`), strips `Cookie` before forwarding to `bot-1` … `bot-5` (so bots never see Postiz's `auth` cookie), and strips `outreach_owner` before forwarding port `7809` to `postiz` (so Postiz never sees the fleet owner key).
 
 ### F4. Environment variables (for CO-097 and CO-102)
 
@@ -284,9 +287,9 @@ All engineering facts below were verified on **1 December 2026** (`2026-12-01`) 
 | `fleet` | `OUTREACH_POSTIZ_UI` | `http://postiz:5000` |
 | `fleet` | `OUTREACH_PUBLISHING_DIR` | `/publishing` (volume `publishing-config` mounted read-write) |
 | `bot-1` … `bot-5` | `OUTREACH_POSTIZ_API` | `http://postiz:5000/api/public/v1` |
-| `postiz` (Compose `environment`) | `MAIN_URL` | `http://127.0.0.1:7809` [S3, S5] |
-| `postiz` (Compose `environment`) | `FRONTEND_URL` | `http://127.0.0.1:7809` [S3, S5] |
-| `postiz` (Compose `environment`) | `NEXT_PUBLIC_BACKEND_URL` | `http://127.0.0.1:7809/api` [S3, S5] |
+| `postiz` (Compose `environment`) | `MAIN_URL` | `http://localhost:7809` [S3, S5] |
+| `postiz` (Compose `environment`) | `FRONTEND_URL` | `http://localhost:7809` [S3, S5] |
+| `postiz` (Compose `environment`) | `NEXT_PUBLIC_BACKEND_URL` | `http://localhost:7809/api` [S3, S5] |
 | `postiz` (Compose `environment`) | `BACKEND_INTERNAL_URL` | `http://localhost:3000` [S3, S5] |
 | `postiz` (Compose `environment`) | `JWT_SECRET` | `${POSTIZ_JWT_SECRET}` [S3, S5] |
 | `postiz` (Compose `environment`) | `DATABASE_URL` | `postgresql://postiz-user:${POSTIZ_DB_PASSWORD}@postiz-postgres:5432/postiz-db-local` [S3, S5] |
@@ -307,10 +310,10 @@ All engineering facts below were verified on **1 December 2026** (`2026-12-01`) 
 
 ### F5. Sign-in callback paths, OAuth `state`, Mastodon registration, and LinkedIn scopes (for CO-102 and CO-104)
 
-- **Callback paths on `http://127.0.0.1:7809`:**
+- **Callback paths on `http://localhost:7809`:**
   - **Bluesky (`bluesky`):** **none** (no OAuth redirect). `BlueskyProvider` (`libraries/nestjs-libraries/src/integrations/social/bluesky.provider.ts`) uses `customFields` (`service`, `identifier`, `password`) submitted directly from Postiz's UI via `POST /api/integrations/social-connect/bluesky` (`com.atproto.server.createSession`) [S2, S10, S16].
-  - **Mastodon (`mastodon`):** `http://127.0.0.1:7809/integrations/social/mastodon` (`?code=<code>&state=<state>`) [S2, S11].
-  - **LinkedIn (`linkedin`, personal profile):** `http://127.0.0.1:7809/integrations/social/linkedin` (`?code=<code>&state=<state>`) [S2, S13]. LinkedIn's Developer Portal accepts plain `http://127.0.0.1:7809/integrations/social/linkedin` in **Authorized redirect URLs** for local apps when matched character-for-character [S20].
+  - **Mastodon (`mastodon`):** `http://localhost:7809/integrations/social/mastodon` (`?code=<code>&state=<state>`) [S2, S11].
+  - **LinkedIn (`linkedin`, personal profile):** `http://localhost:7809/integrations/social/linkedin` (`?code=<code>&state=<state>`) [S2, S13]. LinkedIn's Developer Portal accepts plain `http://localhost:7809/integrations/social/linkedin` in **Authorized redirect URLs** for local apps when matched character-for-character [S20].
 - **OAuth `state` handling (for CO-104):**
   - Postiz enforces one-time OAuth `state` verification in Redis [S2, S22]. Initiating **Add Channel** calls `GET /api/integrations/social/:integration` (`apps/backend/src/api/routes/integrations.controller.ts:1157-1226`), storing `login:${state}` and `organization:${state}` in Redis with `EX 3600` (not in a browser cookie) [S2].
   - On the cross-site `GET /integrations/social/:provider?code=...&state=...` redirect, Next.js `proxy.ts` (`apps/frontend/src/proxy.ts:65-70`) serves the page without requiring Postiz's `auth` cookie, and **the `GET` itself does not consume `state` in Redis** [S2].
@@ -319,9 +322,9 @@ All engineering facts below were verified on **1 December 2026** (`2026-12-01`) 
   - Endpoint: `POST https://<server>/api/v1/apps` (unauthenticated; `application/json` or `application/x-www-form-urlencoded`) [S11, S17].
   - Request fields:
     - `client_name`: `"Outreach"`
-    - `redirect_uris`: `"http://127.0.0.1:7809/integrations/social/mastodon"`
+    - `redirect_uris`: `"http://localhost:7809/integrations/social/mastodon"`
     - `scopes`: `"write:statuses profile write:media"` (space-separated; matches `MastodonProvider.scopes = ['write:statuses', 'profile', 'write:media']` in `mastodon.provider.ts:1060` [S2, S11])
-    - `website`: `"http://127.0.0.1:7809"` (optional) [S17]
+    - `website`: `"http://localhost:7809"` (optional) [S17]
   - Response (`200 OK`): JSON containing `"client_id"` and `"client_secret"` [S11, S17].
   - Single-server rule: `MastodonProvider` (`identifier = "mastodon"`) reads `process.env.MASTODON_URL` for authorize, token exchange, and status creation (`mastodon.provider.ts:1123,1186,1551`), limiting one Postiz installation to one Mastodon server [S2, S11].
 - **LinkedIn developer app products and scopes:**

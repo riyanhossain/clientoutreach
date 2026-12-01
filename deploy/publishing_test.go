@@ -147,9 +147,9 @@ func checkPublishingEnvAndVolumes(t *testing.T, cfg composeConfig) {
 		t.Errorf("postiz command %q does not load /config/postiz.env", strings.Join(postiz.Command, " "))
 	}
 	for key, want := range map[string]string{
-		"MAIN_URL":                     "http://127.0.0.1:7809",
-		"FRONTEND_URL":                 "http://127.0.0.1:7809",
-		"NEXT_PUBLIC_BACKEND_URL":      "http://127.0.0.1:7809/api",
+		"MAIN_URL":                     "http://localhost:7809",
+		"FRONTEND_URL":                 "http://localhost:7809",
+		"NEXT_PUBLIC_BACKEND_URL":      "http://localhost:7809/api",
 		"BACKEND_INTERNAL_URL":         "http://localhost:3000",
 		"JWT_SECRET":                   postizJWTSecret,
 		"DATABASE_URL":                 "postgresql://postiz-user:" + postizDBPassword + "@postiz-postgres:5432/postiz-db-local",

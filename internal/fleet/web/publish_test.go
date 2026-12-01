@@ -131,13 +131,14 @@ type publishing struct {
 	postiz *fakePostiz
 	fleet  *httptest.Server
 	dir    string // where the fleet writes postiz.env
+	clock  *clock.Fake
 }
 
 // newPublishing builds the machine; with installed false, the fleet has no
 // address for Postiz, as an installation without publishing.
 func newPublishing(t *testing.T, installed bool) publishing {
 	t.Helper()
-	p := publishing{docker: newFakeDocker(), postiz: newFakePostiz(t), dir: t.TempDir()}
+	p := publishing{docker: newFakeDocker(), postiz: newFakePostiz(t), dir: t.TempDir(), clock: clock.NewFake(now)}
 	ui := ""
 	if installed {
 		ui = "http://postiz:5000"
@@ -157,17 +158,21 @@ func newPublishing(t *testing.T, installed bool) publishing {
 	for slot := 1; slot <= 5; slot++ {
 		keys.Bots[slot-1] = botKey(slot)
 	}
-	p.fleet = httptest.NewServer(web.New(p.app, clock.NewFake(now), keys, networks))
+	p.fleet = httptest.NewServer(web.New(p.app, p.clock, keys, networks))
 	t.Cleanup(p.fleet.Close)
 	return p
 }
 
-// owner is the owner's browser after opening their link once.
+// owner is the owner's browser after opening their link once, and the
+// publisher once from the Publishing screen.
 func (p publishing) owner(t *testing.T) *http.Client {
 	t.Helper()
 	b := machine{fleet: p.fleet}.browser(t)
 	if code, body := open(t, b, http.MethodGet, "http://127.0.0.1:7878/?key="+fleetKey, "", nil); code != http.StatusOK {
 		t.Fatalf("the owner's link: status %d, body %q", code, body)
+	}
+	if code, body := submit(t, b, "/publishing/open", nil); code != http.StatusOK {
+		t.Fatalf("opening the publisher: status %d, body %q", code, body)
 	}
 	return b
 }
