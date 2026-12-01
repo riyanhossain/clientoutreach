@@ -33,7 +33,7 @@ An outreach product anyone can run for their own work: a designer, a marketer, a
 ## Commands
 
 ```bash
-make verify          # everything CI runs: gofmt check, go vet, go test -race ./..., go build ./...  (CI runs it on Linux for every PR; don't run it locally)
+make verify          # everything CI runs: gofmt check, go vet, go test -race -timeout 20m ./..., go build ./...  (CI runs it on Linux for every PR; don't run it locally)
 gofmt -l . && go vet ./... && go build ./...   # local: quick checks across the module
 go test -race ./internal/<pkg>/...              # local: only the packages you changed, and their direct importers
 make build           # builds bin/outreach

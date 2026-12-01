@@ -221,6 +221,7 @@ Five failure modes the PRD implies but does not spell out. Each is pinned by a t
 | CO-146 | One social-draft validator for drafting and the approval screen (follow-up #395) | R7 | 47 | D2 | 123, 127 |
 | CO-147 | The pool e2e no longer flakes (follow-up #351) | R7 | 47 | D3 | 064 |
 | CO-148 | One forged report no longer pauses the whole mail server (follow-up #213) | R7 | 48 | D4 | 057, 063, 147 |
+| CO-150 | CI's e2e package fits its time limit (micro-task) | R7 | 47 | D1 | 149 |
 | CO-149 | R7 end to end | R7 | 46 | D3 | 130, 131, 132, 133, 134, 135, 136, 137, 138, 139, 140, 141, 142 |
 | CO-026 | Integration pass and go-live runbook | R1 | 8 | D3 | 010, 014, 015, 018, 020, 021, 022, 023, 024, 025 |
 
