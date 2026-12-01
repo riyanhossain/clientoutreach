@@ -26,6 +26,7 @@ import (
 	"github.com/riyanhossain/clientoutreach/internal/config"
 	"github.com/riyanhossain/clientoutreach/internal/drafting"
 	"github.com/riyanhossain/clientoutreach/internal/evidence"
+	"github.com/riyanhossain/clientoutreach/internal/experiment"
 	"github.com/riyanhossain/clientoutreach/internal/improve"
 	"github.com/riyanhossain/clientoutreach/internal/inbox"
 	"github.com/riyanhossain/clientoutreach/internal/jobs"
@@ -244,6 +245,9 @@ func build(ctx context.Context, cfg config.Config, o Options) (a *App, err error
 		browserFleet = fleet
 	}
 	improvements := improve.New(db, campaigns, results.New(db, a.settings, c), strategies, a.llm, a.settings, a.log, c)
+	experiments := experiment.New(db, results.New(db, a.settings, c), a.log, c)
+	a.jobs.Register("experiment.watch", experiments.HandleWatch)
+	a.jobs.Schedule("experiment.watch", "experiment.watch", time.Hour)
 	a.web = web.New(web.Deps{DB: db, Settings: a.settings, Log: a.log, Jobs: a.jobs, Clock: c,
 		Leads: a.leads, Guard: guard, Approvals: approvals, Notifier: a.notify, Messages: messages,
 		Campaigns: campaigns, OSM: osmSource, Email: emailChannel,
@@ -258,6 +262,7 @@ func build(ctx context.Context, cfg config.Config, o Options) (a *App, err error
 		Posts:     postStore,
 		PostizAPI: cfg.PostizAPI, Publishers: publishers,
 		Signals: signalStore, Browsers: browserChannels, Fleet: browserFleet,
-		Results: results.New(db, a.settings, c), Improve: improvements})
+		Results: results.New(db, a.settings, c), Improve: improvements,
+		Experiments: experiments})
 	return a, nil
 }

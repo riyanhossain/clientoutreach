@@ -16,6 +16,7 @@ import (
 	"github.com/riyanhossain/clientoutreach/internal/channel/email"
 	"github.com/riyanhossain/clientoutreach/internal/clock"
 	"github.com/riyanhossain/clientoutreach/internal/config"
+	"github.com/riyanhossain/clientoutreach/internal/experiment"
 	"github.com/riyanhossain/clientoutreach/internal/improve"
 	"github.com/riyanhossain/clientoutreach/internal/jobs"
 	"github.com/riyanhossain/clientoutreach/internal/leads"
@@ -83,13 +84,14 @@ type Deps struct {
 	// PostizAPI is OUTREACH_POSTIZ_API, the only address this bot's Postiz key
 	// goes to; without it the bot does not publish. Publishers are the bot's
 	// networks, one postiz channel each, built only when PostizAPI is set.
-	PostizAPI  string
-	Publishers map[string]channel.Publisher
-	Signals    *signals.Store
-	Browsers   []*browser.Channel
-	Fleet      BrowserFleet
-	Results    *results.Service // counts, rates and how sure they are (R7)
-	Improve    *improve.Service // the suggestions register (R7)
+	PostizAPI   string
+	Publishers  map[string]channel.Publisher
+	Signals     *signals.Store
+	Browsers    []*browser.Channel
+	Fleet       BrowserFleet
+	Results     *results.Service    // counts, rates and how sure they are (R7)
+	Improve     *improve.Service    // the suggestions register (R7)
+	Experiments *experiment.Service // angle experiments (R7)
 }
 
 func (s *Server) routes(mux *http.ServeMux) {
