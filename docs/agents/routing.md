@@ -80,7 +80,7 @@ The D4s decide who is contacted, from which address and how often, whether a dra
 
 ### Release R4: any niche, with a strategy
 
-**Workers for R4 are Antigravity agents** (owner, 2026-11-30); the PM stays Claude. Profiles by difficulty: D4 `agy-neon-xhigh` (`gemini-4-neon-xhigh`), D3 `agy-neon-high` (`gemini-4-neon-high`), D2 `agy-carbon-high` (`gemini-4-carbon-high`), D1 `agy-carbon-medium` (`gemini-4-carbon-medium`). The effort is part of each model id, so no separate `--effort` is passed. Escalation: Carbon medium → Carbon high → Neon high → Neon xhigh, then the PM asks the owner. R5 follows the same routing (owner, 2026-11-30); R6 and R7 stay on Claude profiles until the owner says otherwise.
+**Workers for R4 are Antigravity agents** (owner, 2026-11-30); the PM stays Claude. Profiles by difficulty: D4 `agy-neon-xhigh` (`gemini-4-neon-xhigh`), D3 `agy-neon-high` (`gemini-4-neon-high`), D2 `agy-carbon-high` (`gemini-4-carbon-high`), D1 `agy-carbon-medium` (`gemini-4-carbon-medium`). The effort is part of each model id, so no separate `--effort` is passed. Escalation: Carbon medium → Carbon high → Neon high → Neon xhigh, then the PM asks the owner. R5 (owner, 2026-11-30) and R6 (owner, 2026-12-01) follow the same routing; R7 stays on Claude profiles until the owner says otherwise.
 
 **Foundational and most complex R4 tasks stay on Claude Opus** (owner, 2026-11-30): CO-070 (schema and the shared names every R4 task builds on) and CO-074 (the strategist) and CO-077 (drafting and the fact check) on `claude-xhigh`; CO-071 (the brief reaching the bot, and the shared fleet names) and CO-084 (Overture in the strategist's prompts and what an approved strategy starts) on `claude-high`. CO-083, the Overture reader, is on `agy-neon-high`. CO-078 was dropped after CO-069 (no web search in R4).
 
@@ -113,11 +113,14 @@ CO-070 is D4 because it is R4's only migration, and every other R4 task builds o
 
 ### Release R6: browser channels
 
+**Workers for R6 are Antigravity agents, as in R4 and R5** (owner, 2026-12-01), with the same profiles and escalation. As before, the foundational and most complex tasks stay on Claude Opus: every D4 on `claude-xhigh`, and CO-116 (the fleet drives a browser, which LinkedIn's pages and the fleet's runner build on) on `claude-high`. The other D3s (CO-110 the browser image, CO-122, CO-125, and CO-129 end to end) are on `agy-neon-high`, and the D2s (CO-113, CO-124, CO-127) on `agy-carbon-high`.
+
 | Difficulty → profile | Tasks |
 |---|---|
 | **D4 → `claude-xhigh`** (12) | CO-111 Fleet schema for environments, accounts and shared caps · CO-112 Signals, message actions and the shared shapes · CO-114 Turn-taking: one lease per environment · CO-115 Browser containers on their own networks · CO-117 The shared lists take handles, and the fleet's check knows accounts · CO-118 The guard for browser channels · CO-119 A bot's browser channel · CO-120 LinkedIn's pages · CO-121 The fleet runs environments and serves the browser API · CO-123 Drafts for comments, connection requests and messages · CO-126 A bot sends and reads on LinkedIn · CO-128 The remote view, behind the owner key |
-| **D3 → `claude-high`** (5) | CO-110 The browser environment image · CO-116 The fleet drives a browser · CO-122 Finding people by their posts · CO-125 Environments on the fleet's screens · CO-129 R6 end to end |
-| **D2 → `claude-high`** (3) | CO-113 Designs for environments, remote sign-in and social approvals · CO-124 The remote sign-in runbook · CO-127 Social work on a bot's screens |
+| **D3 → `claude-high`** (1) | CO-116 The fleet drives a browser |
+| **D3 → `agy-neon-high`** (4) | CO-110 The browser environment image · CO-122 Finding people by their posts · CO-125 Environments on the fleet's screens · CO-129 R6 end to end |
+| **D2 → `agy-carbon-high`** (3) | CO-113 Designs for environments, remote sign-in and social approvals · CO-124 The remote sign-in runbook · CO-127 Social work on a bot's screens |
 
 Why each D4 is D4:
 

@@ -7,7 +7,7 @@ priority: P0
 size: M
 area: browser
 difficulty: D3
-profile: claude-high
+profile: agy-neon-high
 reviewers: []
 depends_on: [CO-109]
 owns: [deploy/browser/**]

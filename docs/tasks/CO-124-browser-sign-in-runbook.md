@@ -7,7 +7,7 @@ priority: P1
 size: M
 area: docs
 difficulty: D2
-profile: claude-high
+profile: agy-carbon-high
 reviewers: []
 depends_on: [CO-110, CO-113, CO-115]
 owns: [docs/runbooks/browser-sign-in.md]
