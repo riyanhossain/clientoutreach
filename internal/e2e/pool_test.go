@@ -26,7 +26,7 @@ func TestThreeMailboxesShareTheWork(t *testing.T) {
 	}
 
 	// The first contacts spread evenly: each mailbox takes two.
-	h.runUntilSent(1 + len(bs))
+	h.runUntilOutreach(len(bs))
 	want := map[string]int{poolAddresses[0]: 2, poolAddresses[1]: 2, poolAddresses[2]: 2}
 	if got := h.sentFrom(); !maps.Equal(got, want) {
 		t.Fatalf("first contacts by mailbox = %v, want %v", got, want)
@@ -37,7 +37,7 @@ func TestThreeMailboxesShareTheWork(t *testing.T) {
 	}
 
 	// Every follow-up goes from the mailbox that sent its step 1.
-	h.runUntilSent(1 + 2*len(bs))
+	h.runUntilOutreach(2 * len(bs))
 	for _, m := range h.outreach() {
 		if from := firsts[m.To[0]].From; m.From != from {
 			t.Errorf("a message to %s went from %s, want %s, which sent step 1", m.To[0], m.From, from)
@@ -61,9 +61,8 @@ func TestThreeMailboxesShareTheWork(t *testing.T) {
 	if n := h.approveAll(); n != 1 {
 		t.Fatalf("%d approval items were pending after the reply, want the answer to it", n)
 	}
-	sent := len(h.mail.Sent())
-	h.runUntilSent(sent + 1)
-	last := h.mail.Sent()[sent]
+	sent := len(h.outreach())
+	last := h.runUntilOutreach(sent + 1)[sent]
 	if last.To[0] != b.address() || last.From != first.From {
 		t.Errorf("the answer went from %s to %v, want from %s to %s", last.From, last.To, first.From, b.address())
 	}
@@ -78,7 +77,7 @@ func TestBouncesPauseOnlyThatMailbox(t *testing.T) {
 	if n := h.approveAll(); n != len(bs) {
 		t.Fatalf("%d approval items were pending, want %d", n, len(bs))
 	}
-	h.runUntilSent(1 + 15)
+	h.runUntilOutreach(15)
 	anna, ben, cara := poolAddresses[0], poolAddresses[1], poolAddresses[2]
 	if got, want := h.sentFrom(), map[string]int{anna: 5, ben: 5, cara: 5}; !maps.Equal(got, want) {
 		t.Fatalf("first-day sends by mailbox = %v, want %v", got, want)
@@ -104,7 +103,7 @@ func TestBouncesPauseOnlyThatMailbox(t *testing.T) {
 	}
 
 	// The next day the other two send the three that waited; anna sends nothing.
-	h.advanceDays(1)
+	h.runUntilOutreach(len(bs))
 	got := h.sentFrom()
 	if got[anna] != 5 {
 		t.Errorf("anna sent %d messages, want her 5 before the pause", got[anna])
@@ -124,7 +123,7 @@ func TestRefusalNamingServerPausesAll(t *testing.T) {
 	if n := h.approveAll(); n != len(bs) {
 		t.Fatalf("%d approval items were pending, want %d", n, len(bs))
 	}
-	h.runUntilSent(1 + 3)
+	h.runUntilOutreach(3)
 
 	// A receiver refuses ben's message, naming the owner's server as listed.
 	ben := poolAddresses[1]
@@ -158,7 +157,7 @@ func TestRefusalNamingServerPausesAll(t *testing.T) {
 			t.Errorf("%s after Resume = %s, want ok", address, m.Status)
 		}
 	}
-	h.runUntilSent(1 + len(bs))
+	h.runUntilOutreach(len(bs))
 	if n := h.firstContacts(); n != len(bs) {
 		t.Errorf("%d first contacts went out after Resume, want all %d", n, len(bs))
 	}
@@ -191,7 +190,7 @@ func TestVersionOneBecomesPoolOfOne(t *testing.T) {
 	if n := h.approveAll(); n != len(bs) {
 		t.Fatalf("%d approval items were pending, want %d", n, len(bs))
 	}
-	h.runUntilSent(len(bs))
+	h.runUntilOutreach(len(bs))
 	if got := h.sentFrom(); !maps.Equal(got, map[string]int{address: len(bs)}) {
 		t.Errorf("sends by mailbox = %v, want all %d from %s", got, len(bs), address)
 	}
@@ -219,9 +218,8 @@ func TestVersionOneBecomesPoolOfOne(t *testing.T) {
 	if n := h.approveAll(); n != 1 {
 		t.Fatalf("%d approval items were pending after the reply, want the answer to it", n)
 	}
-	sent := len(h.mail.Sent())
-	h.runUntilSent(sent + 1)
-	if last := h.mail.Sent()[sent]; last.From != address || last.To[0] != oldClient.address() {
+	sent := len(h.outreach())
+	if last := h.runUntilOutreach(sent + 1)[sent]; last.From != address || last.To[0] != oldClient.address() {
 		t.Errorf("the answer went from %s to %v, want from %s to %s", last.From, last.To, address, oldClient.address())
 	}
 }
