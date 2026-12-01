@@ -935,7 +935,11 @@ func (s *Service) UIURL() string
 - **Port 7809.** The fleet answers it like every other port, behind `web.Gate` with the fleet's key and the bot-address refusal, and passes requests to `OUTREACH_POSTIZ_UI`.
   - It removes the `outreach_owner` cookie from every request it passes on, and keeps Postiz's own cookies.
   - With publishing off, or Postiz not answering, it shows "Publishing is off. Turn it on from the fleet."
-  - A network's sign-in callback arrives as a cross-site redirect, which the `SameSite=Strict` owner cookie does not follow. CO-104 makes it reach Postiz for the owner without opening the port to anyone without the key, and asks before exempting any path from `web.Gate`.
+  - A network's sign-in callback arrives as a cross-site redirect, which the `SameSite=Strict` owner cookie does not follow. **The one exemption from `web.Gate`** (PM, 2026-12-01, CO-104's `ask`):
+    - **When it applies:** only a `GET` to exactly `/integrations/social/mastodon` or `/integrations/social/linkedin`, only on port 7809, and only with `Sec-Fetch-Site: cross-site`. It still sits behind the bot-address refusal and the loopback Host check.
+    - **What it serves:** a fixed fleet page with no Postiz content and no cookie. The page reloads the same path and query, as a relative URL escaped by `html/template` (a meta refresh plus a Continue link). Headers: `X-Frame-Options: DENY`, `Cache-Control: no-store`, `Referrer-Policy: no-referrer`, `Content-Security-Policy: default-src 'none'`.
+    - **What happens next:** the reload starts on 7809 itself, so the browser sends the owner cookie, and `web.Gate` judges it as usual. Without the key it is refused, and it never bounces twice.
+    - **What reaches Postiz:** nothing without the key. A forged `code` or `state` fails Postiz's one-time state check (CO-094 F5). In effect those two return paths get `Lax`-like treatment, and every other path stays `Strict`.
 
 ### 15.7 Networks in R5
 
