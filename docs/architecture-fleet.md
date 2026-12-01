@@ -279,6 +279,7 @@ A bot whose container is not running has state `stopped` on the fleet screen; th
 | `bot_name` | string | empty |
 | `bot_goal` | string, one of the `fleetclient.Goal` values | `book_calls` |
 | `fleet_suppression_cursor` | id of the last local suppression sent to the fleet | `0` |
+| `fleet_handle_cursor` | id of the last local **handle** suppression sent to the fleet; walked only when the guard is built `WithSignals` (CO-118), so handle entries made before then still go once | `0` |
 | `fleet_claim_cursor` | id of the last `send.succeeded` or `reply.received` action whose claim got a definite answer (allowed or held) from the fleet | `0` |
 | `llm_base_url` | string: the model provider's address, any service that speaks the OpenAI chat-completions interface | `https://openrouter.ai/api/v1` |
 | `mailbox` | `settings.Mailbox{Way, Address, Login, IMAPAddr, SMTPAddr}`: the mailbox's details, never its password. `Way` is `gmail` or `other`; `own_server` is refused until R3. | empty: use version 1's secrets file |
@@ -1264,7 +1265,8 @@ func (s *Store) SetDrafted(ctx, tx *sql.Tx, id int64) error  // in the caller's 
 func (s *Store) Allows(ctx, leadID int64, channel, action, target string) (bool, error) // R6-6
 
 // safety (CO-118)
-func WithSignals(s *signals.Store) Option
+func WithSignals(s *signals.Store) Option // with it, a channel other than email is a browser channel. Handle and signal checks,
+                                          // handle claims and handle sharing apply only then; the app passes it in a fleet (CO-126)
 
 // channel/browser (CO-119)
 type Fleet interface { /* *fleetclient.Client's Lease, Release, Act, Read and Accounts */ }
