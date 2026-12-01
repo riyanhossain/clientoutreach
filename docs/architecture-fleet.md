@@ -1275,8 +1275,8 @@ var ErrBusy error // the environment is in another holder's turn; wraps channel.
 
 // sources/posts (CO-122)
 type Searcher interface{ Name() string; Search(ctx context.Context, phrase string) ([]fleetclient.ReadItem, error) }
-func New(ld *leads.Service, sg *signals.Store, cs *campaign.Service, l *actionlog.Log, c clock.Clock, s ...Searcher) *Source
-func (s *Source) HandleSearch(ctx, payload json.RawMessage) error
+func New(ld *leads.Service, sg *signals.Store, cs *campaign.Service, q *jobs.Queue, l *actionlog.Log, c clock.Clock, s ...Searcher) *Source
+func (s *Source) HandleSearch(ctx, payload json.RawMessage) error // a RetryAt or next-day wait re-enqueues itself with jobs.RunAt and returns nil (CO-122)
 
 // drafting (CO-123)
 func NewSocial(db *sql.DB, m llm.Client, st *settings.Store, sg *signals.Store, ld *leads.Service, cs *campaign.Service,
