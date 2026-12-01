@@ -191,7 +191,8 @@ Five failure modes the PRD implies but does not spell out. Each is pinned by a t
 | CO-118 | The guard for browser channels | R6 | 37 | D4 | 112 |
 | CO-119 | A bot's browser channel | R6 | 37 | D4 | 112 |
 | CO-120 | LinkedIn's pages | R6 | 38 | D4 | 116 |
-| CO-121 | The fleet runs environments and serves the browser API | R6 | 38 | D4 | 111, 114, 115, 116, 117 |
+| CO-143 | The browser's automation port needs its key (micro-task, from CO-115) | R6 | 38 | D4 | 110, 115, 116 |
+| CO-121 | The fleet runs environments and serves the browser API | R6 | 38 | D4 | 111, 114, 115, 116, 117, 143 |
 | CO-122 | Finding people by their posts | R6 | 38 | D3 | 112, 119 |
 | CO-123 | Drafts for comments, connection requests and messages | R6 | 38 | D4 | 112, 118 |
 | CO-124 | The remote sign-in runbook | R6 | 38 | D2 | 110, 113, 115 |
@@ -199,7 +200,7 @@ Five failure modes the PRD implies but does not spell out. Each is pinned by a t
 | CO-126 | A bot sends and reads on LinkedIn | R6 | 39 | D4 | 118, 119, 122, 123 |
 | CO-127 | Social work on a bot's screens | R6 | 39 | D2 | 113, 119, 122, 123 |
 | CO-128 | The remote view, behind the owner key | R6 | 40 | D4 | 113, 115, 121, 125 |
-| CO-129 | R6 end to end | R6 | 41 | D3 | 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127, 128 |
+| CO-129 | R6 end to end | R6 | 41 | D3 | 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127, 128, 143 |
 | ID | Title | Release | Wave | Difficulty | Depends on |
 |---|---|---|---|---|---|
 | CO-130 | Improvement tables, action types and the suggestions count | R7 | 42 | D4 | 129 |

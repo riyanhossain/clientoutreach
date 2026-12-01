@@ -117,7 +117,7 @@ CO-070 is D4 because it is R4's only migration, and every other R4 task builds o
 
 | Difficulty → profile | Tasks |
 |---|---|
-| **D4 → `claude-xhigh`** (9) | CO-111 Fleet schema for environments, accounts and shared caps · CO-112 Signals, message actions and the shared shapes · CO-114 Turn-taking: one lease per environment · CO-117 The shared lists take handles, and the fleet's check knows accounts · CO-118 The guard for browser channels · CO-120 LinkedIn's pages · CO-121 The fleet runs environments and serves the browser API · CO-126 A bot sends and reads on LinkedIn · CO-128 The remote view, behind the owner key |
+| **D4 → `claude-xhigh`** (10) | CO-143 The automation port needs its key (micro-task, from CO-115) · CO-111 Fleet schema for environments, accounts and shared caps · CO-112 Signals, message actions and the shared shapes · CO-114 Turn-taking: one lease per environment · CO-117 The shared lists take handles, and the fleet's check knows accounts · CO-118 The guard for browser channels · CO-120 LinkedIn's pages · CO-121 The fleet runs environments and serves the browser API · CO-126 A bot sends and reads on LinkedIn · CO-128 The remote view, behind the owner key |
 | **D4 → `agy-neon-xhigh`** (3) | CO-115 Browser containers on their own networks · CO-119 A bot's browser channel · CO-123 Drafts for comments, connection requests and messages |
 | **D3 → `claude-high`** (1) | CO-116 The fleet drives a browser |
 | **D3 → `agy-neon-high`** (4) | CO-110 The browser environment image · CO-122 Finding people by their posts · CO-125 Environments on the fleet's screens · CO-129 R6 end to end |

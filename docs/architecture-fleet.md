@@ -1003,6 +1003,7 @@ PRD-v2 §11.2, §11.3 and §16. R6 is done when two bots share one environment w
 - **The ordinary browser, not headless mode (proposal; the owner confirms).** PRD-v2 §11.3 says "headless Chromium". Chromium's headless mode announces itself to every site, and hiding that would be fingerprint spoofing, which PRD-v2 §3 rules out. So the environment runs the ordinary browser on a virtual display inside its container. Nothing is drawn on the owner's screen, which is what §11.3 asks.
 - **Ports, inside the container only:** the automation endpoint on `9222`, the view on `6080`, both reachable on `browser-N-net`. Nothing is published (invariant 13).
 - **Who can reach it:** `browser-N-net` joins `browser-N` and `fleet` only. No bot joins a browser network, and neither does the Docker proxy. The fleet answers 403 on both of its listeners to a request from a browser container's address (`fleet/app.IsBrowserAddr`), as it does for bots.
+- **The automation endpoint needs the browser's key too** (CO-143, from CO-115's live check). Some runtimes (OrbStack) don't isolate Docker bridge networks, so a bot can reach `browser-N` by IP. 9222 therefore refuses any connection whose first request lacks the browser's `X-Outreach-View-Key`, as 6080 does, and the fleet's dialer sends it.
 - **A page loaded in the browser cannot drive the browser.** The automation endpoint keeps Chromium's own Host and Origin checks (never `--remote-allow-origins=*`). The view refuses any request without the browser's view key. CO-110 proves both.
 - **View keys:** `OUTREACH_BROWSER_1_KEY` … `OUTREACH_BROWSER_5_KEY` in `.env`, each 32 random bytes in hex, written by `install.sh` like the other keys and kept on a re-run. Compose gives `browser-N` its own key as `OUTREACH_VIEW_KEY`, and the fleet all five (`fleetweb.Keys.Browsers`). The fleet refuses to start without them. The fleet adds the key to every request it passes to that browser's view, in the header CO-110 chooses. The owner's browser never holds it.
 - **Hardening:** a non-root user, `no-new-privileges`, all capabilities dropped and a read-only root file system wherever Chromium allows, and a memory limit from CO-110's measurement. **Chromium runs with `--no-sandbox`** (PM, 2026-12-01, CO-110's `ask`).
@@ -1212,7 +1213,7 @@ type Page interface {
 type Dialer interface {
     Open(ctx context.Context, env int, hosts []string) (p Page, closeTab func(), err error) // a fresh tab in browser-<env>
 }
-func NewDialer(hc *http.Client) Dialer // browser-<env>:9222 over browser-<env>-net
+func NewDialer(hc *http.Client, key func(env int) string) Dialer // browser-<env>:9222 over browser-<env>-net; every request carries the browser's key (CO-143)
 type Network interface {
     Name() string
     Hosts() []string
