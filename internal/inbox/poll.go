@@ -1,7 +1,7 @@
 // Package inbox reads replies to the bot's own email from every mailbox in
 // the pool, matches each to a lead, stops the lead's sequence, classifies
 // the reply and acts on it, and tells the pool what came back about each
-// mailbox's sends.
+// mailbox's sends. In a fleet it reads each browser network too.
 package inbox
 
 import (
@@ -26,6 +26,7 @@ import (
 	"github.com/riyanhossain/clientoutreach/internal/pool"
 	"github.com/riyanhossain/clientoutreach/internal/safety"
 	"github.com/riyanhossain/clientoutreach/internal/settings"
+	"github.com/riyanhossain/clientoutreach/internal/signals"
 	"github.com/riyanhossain/clientoutreach/internal/store"
 )
 
@@ -59,6 +60,8 @@ type Service struct {
 	jobs      *jobs.Queue
 	log       *actionlog.Log
 	clock     clock.Clock
+	signals   *signals.Store
+	browsers  []channel.Fetcher // the browser networks inbox.browser reads
 
 	// refreshMu serialises Refresh and RefreshMailbox: inbox.poll and
 	// message.send both call them, and two at once could store the same
@@ -66,12 +69,24 @@ type Service struct {
 	refreshMu sync.Mutex
 }
 
+// Option changes how a Service is built.
+type Option func(*Service)
+
+// WithFetcher makes inbox.browser read f, a browser network.
+func WithFetcher(f channel.Fetcher) Option {
+	return func(s *Service) { s.browsers = append(s.browsers, f) }
+}
+
 // New returns the inbox, reading the mailboxes of p through f.
 func New(db *sql.DB, f Fetcher, p *pool.Service, ms *message.Store, ld *leads.Service, cs *campaign.Service,
 	g *safety.Guard, ap *approval.Service, model llm.Client, st *settings.Store, n *notify.Notifier, q *jobs.Queue,
-	l *actionlog.Log, c clock.Clock) *Service {
-	return &Service{db: db, fetcher: f, pool: p, messages: ms, leads: ld, campaigns: cs, guard: g, approvals: ap,
-		model: model, settings: st, notify: n, jobs: q, log: l, clock: c}
+	l *actionlog.Log, c clock.Clock, opts ...Option) *Service {
+	s := &Service{db: db, fetcher: f, pool: p, messages: ms, leads: ld, campaigns: cs, guard: g, approvals: ap,
+		model: model, settings: st, notify: n, jobs: q, log: l, clock: c, signals: signals.New(db, l, c)}
+	for _, opt := range opts {
+		opt(s)
+	}
+	return s
 }
 
 // Refresh reads every mailbox in the pool, paused ones included, as
@@ -81,7 +96,7 @@ func (s *Service) Refresh(ctx context.Context) error {
 	s.refreshMu.Lock()
 	defer s.refreshMu.Unlock()
 
-	if on, err := s.channelOn(ctx); err != nil || !on {
+	if on, err := s.channelOn(ctx, s.fetcher.Name()); err != nil || !on {
 		return err
 	}
 	mailboxes, err := s.pool.List(ctx)
@@ -97,10 +112,10 @@ func (s *Service) Refresh(ctx context.Context) error {
 	return errors.Join(errs...)
 }
 
-// channelOn reports whether the email channel is not disabled; the inbox
-// reads nothing while it is.
-func (s *Service) channelOn(ctx context.Context) (bool, error) {
-	state, err := s.guard.ChannelState(ctx, s.fetcher.Name())
+// channelOn reports whether channel name is not disabled; the inbox reads
+// nothing from it while it is.
+func (s *Service) channelOn(ctx context.Context, name string) (bool, error) {
+	state, err := s.guard.ChannelState(ctx, name)
 	if err != nil {
 		return false, err
 	}
@@ -157,23 +172,23 @@ func (s *Service) process(ctx context.Context, in channel.Inbound) error {
 	}
 	switch {
 	case in.FromOwner:
-		return s.ownerReply(ctx, in, m)
+		return s.ownerReply(ctx, s.fetcher.Name(), in, m.leadID)
 	case in.Bounce:
 		return s.bounce(ctx, in, m)
 	case in.AutoReply:
 		return s.autoReply(ctx, in, m)
 	}
-	return s.reply(ctx, in, m)
+	return s.reply(ctx, s.fetcher.Name(), in, m.leadID)
 }
 
-// ownerReply records a message the owner sent by hand in the lead's thread,
-// without its text, and leaves the lead to the owner.
-func (s *Service) ownerReply(ctx context.Context, in channel.Inbound, m match) error {
-	if err := s.campaigns.StopForLead(ctx, m.leadID, "owner_handled"); err != nil {
+// ownerReply records a message the owner sent by hand on channel name in the
+// lead's thread, without its text, and leaves the lead to the owner.
+func (s *Service) ownerReply(ctx context.Context, name string, in channel.Inbound, leadID int64) error {
+	if err := s.campaigns.StopForLead(ctx, leadID, "owner_handled"); err != nil {
 		return err
 	}
-	_, err := s.messages.Insert(ctx, message.Message{LeadID: m.leadID, MailboxID: in.MailboxID,
-		Channel: s.fetcher.Name(), Direction: message.DirectionOut, To: in.To, From: in.From, Subject: in.Subject,
+	_, err := s.messages.Insert(ctx, message.Message{LeadID: leadID, MailboxID: in.MailboxID,
+		Channel: name, Direction: message.DirectionOut, To: in.To, From: in.From, Subject: in.Subject,
 		Status: message.StatusSent, SentAt: in.ReceivedAt, ExternalID: in.ExternalID, InReplyTo: in.InReplyTo,
 		Classification: "owner"})
 	return err
@@ -246,22 +261,22 @@ func (s *Service) autoReply(ctx context.Context, in channel.Inbound, m match) er
 }
 
 // reply stops the lead's sequence before anything else, so a slow or
-// failing model can never let a follow-up go out, then stores the reply and
-// queues its classification.
-func (s *Service) reply(ctx context.Context, in channel.Inbound, m match) error {
-	if err := s.campaigns.StopForLead(ctx, m.leadID, "replied"); err != nil {
+// failing model can never let a follow-up go out, then stores the reply,
+// received on channel name, and queues its classification.
+func (s *Service) reply(ctx context.Context, name string, in channel.Inbound, leadID int64) error {
+	if err := s.campaigns.StopForLead(ctx, leadID, "replied"); err != nil {
 		return err
 	}
-	if err := s.setStage(ctx, m.leadID, leads.StageReplied, "reply"); err != nil {
+	if err := s.setStage(ctx, leadID, leads.StageReplied, "reply"); err != nil {
 		return err
 	}
 	return store.InTx(ctx, s.db, func(tx *sql.Tx) error {
-		id, err := s.messages.InsertTx(ctx, tx, inbound(in, m.leadID, s.fetcher.Name(), ""))
+		id, err := s.messages.InsertTx(ctx, tx, inbound(in, leadID, name, ""))
 		if err != nil {
 			return err
 		}
-		_, err = s.log.RecordTx(ctx, tx, actionlog.Entry{Type: actionlog.ReplyReceived, Channel: s.fetcher.Name(),
-			LeadID: m.leadID, Result: actionlog.ResultSuccess, Detail: map[string]any{"message_id": id}})
+		_, err = s.log.RecordTx(ctx, tx, actionlog.Entry{Type: actionlog.ReplyReceived, Channel: name,
+			LeadID: leadID, Result: actionlog.ResultSuccess, Detail: map[string]any{"message_id": id}})
 		if err != nil {
 			return err
 		}

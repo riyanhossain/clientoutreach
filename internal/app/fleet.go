@@ -9,20 +9,36 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/riyanhossain/clientoutreach/internal/channel/browser"
 	"github.com/riyanhossain/clientoutreach/internal/fleetclient"
+	"github.com/riyanhossain/clientoutreach/internal/inbox"
 	"github.com/riyanhossain/clientoutreach/internal/jobs"
 	"github.com/riyanhossain/clientoutreach/internal/safety"
+	"github.com/riyanhossain/clientoutreach/internal/sequence"
+	"github.com/riyanhossain/clientoutreach/internal/signals"
 )
 
 // fleetOptions returns the one fleet client (shared by the guard and browser
-// channels) and the guard's options for the fleet this bot belongs to. A bot
-// that runs alone gets nil and no options.
-func fleetOptions() (*fleetclient.Client, []safety.Option, error) {
+// channels) and the guard's options for the fleet this bot belongs to: it
+// asks the fleet, and checks the signals in sg for its browser channels. A
+// bot that runs alone gets nil and no options.
+func fleetOptions(sg *signals.Store) (*fleetclient.Client, []safety.Option, error) {
 	c, err := fleetClient()
 	if c == nil || err != nil {
 		return nil, nil, err
 	}
-	return c, []safety.Option{safety.WithFleet(c)}, nil
+	return c, []safety.Option{safety.WithFleet(c), safety.WithSignals(sg)}, nil
+}
+
+// linkedIn returns the bot's LinkedIn channel through the fleet f, with the
+// options that make the inbox read it and the runner send through it. A bot
+// that runs alone (f nil) has none.
+func linkedIn(f *fleetclient.Client) (*browser.Channel, []inbox.Option, []sequence.Option) {
+	if f == nil {
+		return nil, nil, nil
+	}
+	c := browser.New("linkedin", f)
+	return c, []inbox.Option{inbox.WithFetcher(c)}, []sequence.Option{sequence.WithSender(c)}
 }
 
 // fleetClient returns the client for the fleet this bot belongs to, named by
