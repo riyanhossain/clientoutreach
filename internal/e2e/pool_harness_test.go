@@ -229,6 +229,53 @@ func (h *harness) outreach() []emailtest.RawMessage {
 	return slices.DeleteFunc(h.mail.Sent(), func(m emailtest.RawMessage) bool { return slices.Contains(m.To, testTo) })
 }
 
+// runUntilOutreach advances the fake clock and runs the queue until the fake
+// SMTP server holds n outreach messages, failing after a week of fake time.
+// Unlike advanceDays, it waits for paced sends regardless of where NextSlot's
+// random gap places them, and jumps straight to the next scheduled send.
+func (h *harness) runUntilOutreach(n int) []emailtest.RawMessage {
+	h.t.Helper()
+	deadline := h.clock.Now().Add(7 * 24 * time.Hour)
+	for !h.clock.Now().After(deadline) {
+		if sent := h.outreach(); len(sent) >= n {
+			return sent
+		}
+		step := h.nextOutreachStep()
+		if h.clock.Now().Add(step).After(deadline) {
+			break
+		}
+		h.advance(step)
+	}
+	h.t.Fatalf("the SMTP server received %d outreach messages in a week, want %d", len(h.outreach()), n)
+	return nil
+}
+
+// nextOutreachStep returns how far to advance before the next sequence.tick:
+// one tick when an approved message is ready to schedule, else straight to the
+// earliest scheduled send (at least one tick).
+func (h *harness) nextOutreachStep() time.Duration {
+	h.t.Helper()
+	var ready int
+	err := h.db().QueryRowContext(h.ctx, `SELECT COUNT(*) FROM messages m
+		LEFT JOIN enrollments e ON e.id = m.enrollment_id
+		LEFT JOIN messages p ON p.enrollment_id = m.enrollment_id AND p.direction = 'out' AND p.step_no = m.step_no - 1
+		WHERE m.direction = 'out' AND m.status = 'approved'
+			AND (m.enrollment_id IS NULL OR (e.status = 'active' AND (m.step_no = 1 OR p.status = 'sent')))`).Scan(&ready)
+	h.check(err, "checking approved messages")
+	if ready > 0 {
+		return tick
+	}
+	var next sql.NullInt64
+	err = h.db().QueryRowContext(h.ctx, `SELECT MIN(m.scheduled_at) FROM messages m
+		LEFT JOIN enrollments e ON e.id = m.enrollment_id
+		WHERE m.direction = 'out' AND m.status = 'scheduled' AND (m.enrollment_id IS NULL OR e.status = 'active')`).Scan(&next)
+	h.check(err, "checking next scheduled send")
+	if next.Valid {
+		return max(tick, store.FromMs(next.Int64).Sub(h.clock.Now()))
+	}
+	return tick
+}
+
 // sentFrom counts the messages to leads that each sender sent.
 func (h *harness) sentFrom() map[string]int {
 	counts := map[string]int{}
