@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/riyanhossain/clientoutreach/internal/campaign"
 	"github.com/riyanhossain/clientoutreach/internal/leads"
@@ -44,10 +45,11 @@ func TestCampaignsListShowsStatusAndEnrolmentCounts(t *testing.T) {
 	for i, status := range []string{"active", "active", "stopped"} {
 		f.enroll(t, f.addLead(t, i), c.ID, v, status)
 	}
+	f.clk.Advance(time.Second)
 
 	row := element(t, f.get(t, "/campaigns"), "tr", "Example clinics")
 
-	for _, want := range []string{"Active", "2 active", "1 stopped"} {
+	for _, want := range []string{"Email", "Active", "3", "0 waiting", "0 of 0: too few to say"} {
 		if !strings.Contains(row, want) {
 			t.Errorf("campaign row %q lacks %q", row, want)
 		}
