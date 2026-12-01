@@ -43,7 +43,7 @@ func lookupKey(key string) (keySpec, bool) {
 		return keySpec{func() any { return new(string) }, `""`}, true
 	case "bot_goal":
 		return keySpec{func() any { return new(string) }, `"book_calls"`}, true
-	case "fleet_suppression_cursor", "fleet_claim_cursor":
+	case "fleet_suppression_cursor", "fleet_claim_cursor", "fleet_handle_cursor":
 		return keySpec{func() any { return new(int64) }, `0`}, true
 	case "llm_base_url":
 		return keySpec{func() any { return new(string) }, `"https://openrouter.ai/api/v1"`}, true

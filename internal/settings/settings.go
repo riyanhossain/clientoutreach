@@ -146,7 +146,9 @@ func (s *Store) WorkingHours(ctx context.Context) (WorkingHours, error) {
 
 // CapFor returns the daily cap for a channel and action. A pair with no cap
 // entry gets 0, so nothing new can be sent until the owner sets one, except
-// that a social network's post reads as that network's default post cap.
+// that a social network's post reads as that network's default post cap,
+// and a browser network's action as its default (defaultBrowserCap), so caps
+// saved before LinkedIn's existed still cover it.
 func (s *Store) CapFor(ctx context.Context, channel, action string) (int, error) {
 	var caps []Cap
 	if err := s.Get(ctx, "caps", &caps); err != nil {
@@ -160,7 +162,22 @@ func (s *Store) CapFor(ctx context.Context, channel, action string) (int, error)
 	if action == "post" {
 		return defaultPostCap(channel), nil
 	}
-	return 0, nil
+	return defaultBrowserCap(channel, action), nil
+}
+
+// defaultBrowserCap is a browser network's default daily cap for action
+// (architecture-fleet §16.9), and 0 for any other pair.
+func defaultBrowserCap(channel, action string) int {
+	if channel != "linkedin" {
+		return 0
+	}
+	switch action {
+	case "comment", "connect":
+		return 10
+	case "message":
+		return 15
+	}
+	return 0
 }
 
 // AutoMode reports whether a channel and action may run without the owner's
