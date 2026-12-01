@@ -87,3 +87,15 @@ func TestEveryR5TypeHasAConstant(t *testing.T) {
 		t.Errorf("actions has %d rows, want %d", n, len(names))
 	}
 }
+
+// The R6 name, copied from architecture-fleet §16.9 as a literal for the same
+// reason.
+func TestEveryR6TypeHasAConstant(t *testing.T) {
+	l, db, _ := newLog(t)
+	if _, err := l.Record(t.Context(), actionlog.Entry{Type: "signal.recorded"}); err != nil {
+		t.Errorf("Record(Type %q): %v", "signal.recorded", err)
+	}
+	if n := countRows(t, db); n != 1 {
+		t.Errorf("actions has %d rows, want 1", n)
+	}
+}

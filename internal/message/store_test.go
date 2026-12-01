@@ -344,3 +344,46 @@ func (f fixture) wantMailboxID(t *testing.T, id, want int64) {
 		t.Errorf("mailbox_id = %+v, want %d with 0 as NULL", stored, want)
 	}
 }
+
+func TestMessageActionRoundTrips(t *testing.T) {
+	tests := []struct {
+		name              string
+		inserted, updated string
+	}{
+		{"an email keeps its empty action", "", ""},
+		{"inserted as a connect, updated to a message", "connect", "message"},
+		{"inserted as a comment, updated to empty", "comment", ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newFixture(t)
+			m := f.draft()
+			m.Action = tt.inserted
+			m.ID = f.insert(t, m)
+			f.wantAction(t, m.ID, tt.inserted)
+
+			m.Action = tt.updated
+			if err := f.store.Update(t.Context(), m); err != nil {
+				t.Fatalf("Update: %v", err)
+			}
+			f.wantAction(t, m.ID, tt.updated)
+		})
+	}
+}
+
+// wantAction checks that message id reads back with want as its Action and
+// holds it in messages.action.
+func (f fixture) wantAction(t *testing.T, id int64, want string) {
+	t.Helper()
+	if got := f.get(t, id).Action; got != want {
+		t.Errorf("Action = %q, want %q", got, want)
+	}
+	var stored string
+	err := f.db.QueryRowContext(t.Context(), `SELECT action FROM messages WHERE id = ?`, id).Scan(&stored)
+	if err != nil {
+		t.Fatalf("reading action: %v", err)
+	}
+	if stored != want {
+		t.Errorf("messages.action = %q, want %q", stored, want)
+	}
+}

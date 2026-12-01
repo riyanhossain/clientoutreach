@@ -18,10 +18,15 @@ type Health struct {
 // Outbound is one message to send. FromName is the owner's name as the
 // profile has it at send time; when it is empty the channel uses its own.
 // MailboxID is the mailbox it goes out from.
+//
+// On a browser network, Action is "comment", "connect" or "message", Handle
+// is the person's handle there, and To is the action's target: the post's
+// address for a comment, the handle otherwise. Both are empty for email.
 type Outbound struct {
 	MessageID, MailboxID                   int64
 	To, Subject, Body, InReplyTo, FromName string
 	References                             []string
+	Action, Handle                         string
 }
 
 // Inbound is one message read from a channel. FromOwner marks a message the
@@ -29,12 +34,16 @@ type Outbound struct {
 // MailboxID is the mailbox it arrived at. Refused marks a bounce whose report
 // says the receiving server turned the message away as spam, by policy or for
 // a blocklist; RefusedIPs are the IPv4 addresses that refusal names.
+//
+// On a browser network, Signal is "" for a message, or what else was read:
+// "comment_reply" or "connection_accepted". It is always "" for email.
 type Inbound struct {
 	MailboxID                                      int64
 	ExternalID, From, To, Subject, Body, InReplyTo string
 	References, RefusedIPs                         []string
 	ReceivedAt                                     time.Time
 	Bounce, AutoReply, FromOwner, Refused          bool
+	Signal                                         string
 }
 
 // ErrNotSent is wrapped by Send when the server definitely did not accept the

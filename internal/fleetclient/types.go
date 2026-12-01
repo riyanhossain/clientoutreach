@@ -29,14 +29,19 @@ type Suppression struct {
 // "reply") and the bot's local Day ("2006-01-02"), so the fleet can hold
 // every bot to the one server's pause and ramp. ServerIPv4 is empty for any
 // other send, and the server rules are then skipped.
+//
+// Channel names a browser network ("linkedin"), and To is then the person's
+// handle there. "" or "email" is an email, as before.
 type CheckRequest struct {
 	Slot                      int
 	To, Domain, Name, Country string
 	ServerIPv4, Action, Day   string
+	Channel                   string
 }
 
 // CheckResult is the fleet's answer to a check or a claim. Reason is "" when
-// Allowed, else "suppressed", "held", "server_paused" or "server_cap". When
+// Allowed, else "suppressed", "held", "server_paused" or "server_cap", or, for
+// a browser network, "account_stopped", "account_not_live" or "account_cap". When
 // Reason is "held", HolderSlot names the holding bot and HeldUntil is when
 // the hold lapses; HeldUntil is zero when the holder's lead replied, since
 // that hold never lapses, and for every other answer.
@@ -54,6 +59,9 @@ type CheckResult struct {
 // by ServerIPv4, the bot's local Day of the send, and its MessageID, so the
 // fleet counts the send toward the server-wide ramp once, however often the
 // claim repeats. ServerIPv4 is empty for every other claim.
+//
+// A claim on a browser network names it by Channel and the person by Handle;
+// Email may then be empty.
 type Claim struct {
 	Slot            int
 	Email, Domain   string
@@ -61,6 +69,7 @@ type Claim struct {
 	Replied         bool
 	ServerIPv4, Day string
 	MessageID       int64
+	Channel, Handle string
 }
 
 // ServerPause reports, from the bot in Slot, that the owner's mail server at
@@ -100,7 +109,7 @@ type SearchResult struct{ Hits []SearchHit }
 // Summary is an instance's counts and money for the fleet's screens. It never
 // carries a lead's name, an address or message text. Today.Posts counts the
 // post targets handed over today and NeedsYou.Posts the post drafts waiting
-// for the owner.
+// for the owner. SocialToday counts the browser actions sent today.
 type Summary struct {
 	Slot            int
 	Name, Goal      string
@@ -109,6 +118,7 @@ type Summary struct {
 	StartedAt       time.Time
 	LastError       *SummaryError // nil when none in 24 hours
 	Today           struct{ LeadsFound, EmailsSent, EmailCapacity, Replies, Positive, Posts int }
+	SocialToday     struct{ Comments, Connects, Messages int }
 	NeedsYou        struct{ Approvals, Urgent, Replies, Alerts, UnresolvedSends, SpotChecks, Posts int }
 	TokensToday     struct{ In, Out int64 }
 	CostTodayMicros int64
@@ -129,3 +139,64 @@ type SummaryError struct {
 	At   time.Time
 	Text string
 }
+
+// Lease is a bot's turn in its browser environment (architecture-fleet
+// §16.4). A request carries Slot, the answer adds ID and ExpiresAt, and a
+// release carries Slot and ID.
+type Lease struct {
+	Slot      int
+	ID        string
+	ExpiresAt time.Time
+}
+
+// Act asks the fleet to take one Action ("comment", "connect" or "message")
+// on Network for the bot in Slot, under its lease LeaseID, toward the person
+// Handle. Target is the post's address for a comment and the handle
+// otherwise. MessageID is the bot's message, so the fleet acts on it once.
+type Act struct {
+	Slot                                           int
+	LeaseID, Network, Action, Handle, Target, Text string
+	MessageID                                      int64
+}
+
+// ActResult is the network's id for what an Act sent.
+type ActResult struct{ ExternalID string }
+
+// Read asks the fleet to read Network for the bot in Slot, under its lease
+// LeaseID. Kind "search" finds public posts that match Query; Kind "inbox"
+// reads what came in since Since.
+type Read struct {
+	Slot                          int
+	LeaseID, Network, Kind, Query string
+	Since                         time.Time
+}
+
+// ReadItem is one thing a read found. Kind is "post", "comment_reply",
+// "connection_accepted" or "message". InReplyTo names what it answers, and
+// FromSelf marks one written by the account itself.
+type ReadItem struct {
+	Kind                                                       string
+	URL, AuthorName, AuthorHandle, Text, ExternalID, InReplyTo string
+	At                                                         time.Time
+	FromSelf                                                   bool
+}
+
+// Account is one network signed in within the bot's environment: its State
+// ("signed_out", "read_only", "live" or "stopped") and, once stopped, the
+// Reason. Shared says another bot uses the environment too, never which.
+type Account struct {
+	Network, State, Reason string
+	Shared                 bool
+}
+
+// Refusal is the body of every 409 under /api/v1/browser/. Reason says why
+// nothing was done. For "lease_held", HolderSlot is the environment's holder
+// (0: the owner) and RetryAt when to ask again.
+type Refusal struct {
+	Reason     string
+	HolderSlot int
+	RetryAt    time.Time
+}
+
+// Error names the refusal's reason.
+func (r *Refusal) Error() string { return "fleet refused: " + r.Reason }
