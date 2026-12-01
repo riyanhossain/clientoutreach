@@ -86,27 +86,20 @@ chrome_pid=$!
 pids="$pids $chrome_pid"
 
 # Ordinary Chromium binds --remote-debugging-port to loopback only (127.0.0.1:9222).
-# Relay each non-loopback container address on port 9222 to 127.0.0.1:9222 without
-# modifying Host or Origin headers so Chromium's own checks remain in force.
+# automation_auth.py listens on 9222 at each non-loopback container address and
+# relays a connection to 127.0.0.1:9222 only when its first request carries
+# OUTREACH_VIEW_KEY, because some runtimes let other containers reach this one by
+# IP. It passes Host and Origin unchanged, so Chromium's own checks remain in force.
+addrs=""
 for ip in $(hostname -I); do
     case "$ip" in
         127.*|::1|fe80:*|FE80:*) continue ;;
-        *:*)
-            env -u OUTREACH_VIEW_KEY socat \
-                "TCP6-LISTEN:9222,bind=[$ip],fork,reuseaddr" \
-                "TCP4:127.0.0.1:9222" \
-                &
-            pids="$pids $!"
-            ;;
-        *)
-            env -u OUTREACH_VIEW_KEY socat \
-                "TCP4-LISTEN:9222,bind=$ip,fork,reuseaddr" \
-                "TCP4:127.0.0.1:9222" \
-                &
-            pids="$pids $!"
-            ;;
+        *) addrs="$addrs $ip" ;;
     esac
 done
+# $addrs is unquoted on purpose: one argument per address.
+python3 /opt/outreach/automation_auth.py 9222 9222 $addrs &
+pids="$pids $!"
 
 # Remote view: noVNC served by websockify on 6080, gated by OUTREACH_VIEW_KEY.
 PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=/opt/outreach websockify \

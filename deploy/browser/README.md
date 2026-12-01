@@ -2,7 +2,7 @@
 
 Container image for R6 browser environments (`browser-1` … `browser-5`, see [docs/architecture-fleet.md](../../docs/architecture-fleet.md) §16.2 and [docs/PRD-v2.md](../../docs/PRD-v2.md) §11.3, §15).
 
-Runs ordinary Chromium (not headless mode) on a virtual X11 display inside the container, exposes the Chrome DevTools Protocol on port `9222`, and serves noVNC over websockify on port `6080` gated by `OUTREACH_VIEW_KEY`. No fingerprint-spoofing or automation-hiding flags are used.
+Runs ordinary Chromium (not headless mode) on a virtual X11 display inside the container, exposes the Chrome DevTools Protocol on port `9222`, and serves noVNC over websockify on port `6080`, both gated by `OUTREACH_VIEW_KEY`. No fingerprint-spoofing or automation-hiding flags are used.
 
 ---
 
@@ -13,9 +13,10 @@ Runs ordinary Chromium (not headless mode) on a virtual X11 display inside the c
 | Image build context | `deploy/browser/` |
 | User | Non-root `65532:65532` (`outreach`) |
 | Profile volume | Mount `browser-N-data` at `/data` (Chromium profile stored in `/data/profile`; directory mode `0700`, owned by `65532:65532`) |
-| Required env | `OUTREACH_VIEW_KEY` — container exits with status `1` if unset or empty. Passed only to `websockify`; unset from Chromium, `Xtigervnc`, and `socat` environments. |
+| Required env | `OUTREACH_VIEW_KEY` — container exits with status `1` if unset or empty. Passed only to `websockify` and `automation_auth.py`; unset from Chromium and `Xtigervnc` environments. |
 | Optional env | `TZ` — timezone inside the container (`tzdata` is installed) |
 | Automation port | `9222` (container-internal only; never published). `fleet` connects to `browser-N:9222` with `Host: 127.0.0.1:9222` (or the container's IP) and omits `Origin` (or uses `Origin: http://127.0.0.1:9222`). |
+| Automation port header | `X-Outreach-View-Key: <OUTREACH_VIEW_KEY>` — required, exactly once, on the first request of every connection to port `9222` (HTTP `/json/*` and the WebSocket upgrade alike). Missing, wrong or duplicated keys get `403 Forbidden` and the connection is closed before anything reaches Chromium. The header is removed before the request reaches Chromium (§3). |
 | Remote view port | `6080` (container-internal only; never published). Serves noVNC static assets (`/vnc.html`, `/vnc_lite.html`, `/core/rfb.js`, etc.) and the VNC WebSocket at `/websockify`. |
 | Remote view header | `X-Outreach-View-Key: <OUTREACH_VIEW_KEY>` — required on every HTTP (`GET`/`HEAD`) and WebSocket upgrade request to port `6080`. Missing or wrong key returns `403 Forbidden` with no `WWW-Authenticate` or `Set-Cookie` header. Directory listings are disabled (`--file-only`, returns `404`). |
 
@@ -50,7 +51,7 @@ All package pages, copyright files, and upstream licences below were verified on
 | Virtual X11 display + VNC server | `tigervnc-standalone-server` (`1.15.0+dfsg-2.1~deb13u1`, provides `Xtigervnc`) | `amd64`, `arm64` | GPL-2.0-or-later | None | https://packages.debian.org/trixie/tigervnc-standalone-server · https://metadata.ftp-master.debian.org/changelogs//main/t/tigervnc/tigervnc_1.15.0+dfsg-2.1~deb13u1_copyright · https://raw.githubusercontent.com/TigerVNC/tigervnc/master/LICENCE.TXT |
 | HTML5 VNC client | `novnc` (`1:1.6.0-2`) | `all` (`amd64` + `arm64`) | MPL-2.0 (core JS), BSD-2-Clause (HTML/CSS), SIL OFL-1.1 (fonts), CC-BY-SA-3.0 (images) | None | https://packages.debian.org/trixie/novnc · https://metadata.ftp-master.debian.org/changelogs//main/n/novnc/novnc_1.6.0-2_copyright · https://raw.githubusercontent.com/novnc/noVNC/master/LICENSE.txt |
 | WebSocket-to-TCP proxy & static server | `websockify` (`0.12.0+dfsg1-4+b1`) | `amd64`, `arm64` | LGPL-3.0 | None | https://packages.debian.org/trixie/websockify · https://metadata.ftp-master.debian.org/changelogs//main/w/websockify/websockify_0.12.0+dfsg1-4_copyright · https://raw.githubusercontent.com/novnc/websockify/master/COPYING |
-| TCP relay for CDP | `socat` (`1.8.0.3-1+deb13u1`) | `amd64`, `arm64` | GPL-2.0 with OpenSSL exception | None | https://packages.debian.org/trixie/socat · https://metadata.ftp-master.debian.org/changelogs//main/s/socat/socat_1.8.0.3-1+deb13u1_copyright |
+| Runtime for `view_auth.py` and the CDP relay `automation_auth.py` (standard library only) | `python3` (`3.13.5-1`), already installed as a dependency of `websockify` | `amd64`, `arm64` | PSF-2.0 | None | https://packages.debian.org/trixie/python3 · https://packages.debian.org/trixie/websockify |
 | Web fonts | `fonts-liberation` (`1:2.1.5-3`) | `all` (`amd64` + `arm64`) | SIL OFL-1.1 | None | https://packages.debian.org/trixie/fonts-liberation · https://metadata.ftp-master.debian.org/changelogs//main/f/fonts-liberation/fonts-liberation_2.1.5-3_copyright |
 | TLS roots & timezones | `ca-certificates` (`20250419+deb13u1`), `tzdata` (`2026f-0+deb13u1`) | `all` (`amd64` + `arm64`) | GPL-2.0 / MPL-2.0 (`ca-certificates`), Public Domain (`tzdata`) | None | https://packages.debian.org/trixie/ca-certificates · https://packages.debian.org/trixie/tzdata |
 
@@ -58,7 +59,7 @@ All package pages, copyright files, and upstream licences below were verified on
 
 - **`Xtigervnc` (`tigervnc-standalone-server`) vs `xvfb` + `x11vnc`:** Both sets are packaged in Debian Trixie for `amd64` and `arm64` (`xvfb` `2:21.1.16-1.3+deb13u4`, MIT; `x11vnc` `0.9.17-1`, GPL-2.0-or-later; checked 2026-12-01 at https://packages.debian.org/trixie/xvfb and https://packages.debian.org/trixie/x11vnc). `Xtigervnc` combines the virtual X11 display and VNC server in one actively maintained process under the same GPL-2.0-or-later licence family, avoids `x11vnc` framebuffer polling overhead, and supports loopback-only binding (`-localhost yes`) and RandR resize (`-AcceptSetDesktopSize=1`).
 - **Debian packages vs third-party browser images:** Maintained third-party images (`selenium/standalone-chromium`, `browserless/chromium`, `jlesage/chromium`, `linuxserver/chromium`) either pull in Selenium/Java overhead, use dual/commercial licensing, or bundle custom display/init stacks without `OUTREACH_VIEW_KEY` header gating. Building directly from `debian:trixie-slim` keeps the image small, transparent, free of third-party image trust, and portable across `amd64` and `arm64`.
-- **Copyleft note (PRD-v2 §17):** `tigervnc-standalone-server` (GPL-2.0-or-later), `socat` (GPL-2.0), `websockify` (LGPL-3.0), and `novnc` (MPL-2.0) run unmodified from Debian packages inside this separate container image. Review licence obligations before commercial distribution (not legal advice).
+- **Copyleft note (PRD-v2 §17):** `tigervnc-standalone-server` (GPL-2.0-or-later), `websockify` (LGPL-3.0), and `novnc` (MPL-2.0) run unmodified from Debian packages inside this separate container image. Review licence obligations before commercial distribution (not legal advice).
 
 ---
 
@@ -66,10 +67,20 @@ All package pages, copyright files, and upstream licences below were verified on
 
 Facts checked against Chromium upstream source and Chrome for Developers documentation on **2026-12-01**:
 
-- **Address binding (`--remote-debugging-port=9222`):** In ordinary Chromium (unlike `headless_shell`), `TCPServerSocketFactory::CreateLocalHostServerSocket` hardcodes listening on `127.0.0.1` (falling back to `::1`) and ignores `--remote-debugging-address` (source: `chrome/browser/devtools/remote_debugging_server.cc`, https://raw.githubusercontent.com/chromium/chromium/main/chrome/browser/devtools/remote_debugging_server.cc, read 2026-12-01). To reach port `9222` from `fleet` on `browser-N-net` while keeping Chromium itself on `127.0.0.1:9222`, `start.sh` runs `socat` bound to each non-loopback container IP on port `9222` relaying raw TCP to `127.0.0.1:9222`. `socat` does not alter HTTP headers, so Chromium's own `Host` and `Origin` checks stay intact.
+- **Address binding (`--remote-debugging-port=9222`):** In ordinary Chromium (unlike `headless_shell`), `TCPServerSocketFactory::CreateLocalHostServerSocket` hardcodes listening on `127.0.0.1` (falling back to `::1`) and ignores `--remote-debugging-address` (source: `chrome/browser/devtools/remote_debugging_server.cc`, https://raw.githubusercontent.com/chromium/chromium/main/chrome/browser/devtools/remote_debugging_server.cc, read 2026-12-01). To reach port `9222` from `fleet` on `browser-N-net` while keeping Chromium itself on `127.0.0.1:9222`, `start.sh` runs `automation_auth.py` on port `9222` at each non-loopback container IP (see "Automation port authentication" below).
 - **`--user-data-dir=/data/profile`:** Since Chrome 136, `--remote-debugging-port` is ignored when pointing at the default user data directory and requires a non-default `--user-data-dir` (source: Chrome for Developers, "Changes to remote debugging switches to improve security", https://developer.chrome.com/blog/remote-debugging-port, read 2026-12-01; `RemoteDebuggingServer::GetInstance` in `remote_debugging_server.cc`, read 2026-12-01). Storing the profile in `/data/profile` satisfies this requirement and persists signed-in sessions on the `browser-N-data` volume. `start.sh` clears stale `Singleton*` lock symlinks on startup so unclean container stops do not prevent restart.
 - **`Host` header check:** `RequestIsSafeToServe` in `content/browser/devtools/devtools_http_handler.cc` (https://raw.githubusercontent.com/chromium/chromium/main/content/browser/devtools/devtools_http_handler.cc, read 2026-12-01) accepts only an IP address, `localhost` (`net::IsLocalHostname`), or an empty `Host` header, and rejects any other hostname (such as `Host: browser-1:9222`) with `500 Host header is specified and is not an IP address or localhost.`. Therefore `fleet` (CO-116) must set `Host: 127.0.0.1:9222` (or dial/send the container IP) on HTTP and WebSocket CDP requests.
 - **`Origin` header check and `--remote-allow-origins`:** `DevToolsHttpHandler::OnWebSocketRequest` (same file, lines 845–870, read 2026-12-01) rejects any incoming WebSocket connection that carries an `Origin` header not same-origin with Chromium's bound address (`http://127.0.0.1:9222`) unless listed in `--remote-allow-origins`. Because this image **never** sets `--remote-allow-origins` (and never `--remote-allow-origins=*`), any web page loaded in Chromium sends its own `Origin` header and is rejected with `403 Forbidden` (`Rejected an incoming WebSocket connection from the <origin> origin`), while `fleet` (a non-browser Go client omitting `Origin`, or using `Origin: http://127.0.0.1:9222`) is accepted. Cross-origin `fetch()` calls to `/json/*` are also blocked because Chromium sends no `Access-Control-Allow-Origin` header.
+
+### Automation port authentication (CO-143)
+
+Some Docker runtimes don't isolate bridge networks from each other (OrbStack, `orbstack/orbstack#1944`), so a bot that can't resolve `browser-N` can still reach its IP. Port `9222` therefore needs the browser's key, as `6080` does.
+
+- `automation_auth.py` (Python standard library only) listens on `9222` at each non-loopback container address. For every new connection it reads the first request head (up to 64 KiB, within 10 s) and requires exactly one `X-Outreach-View-Key` header equal to `OUTREACH_VIEW_KEY`, compared with `hmac.compare_digest`. Anything else gets `403 Forbidden` and the connection is closed; the relay connects to Chromium only after the check passes, so nothing reaches Chromium.
+- On a match it removes that header, forwards the rest of the head unchanged and then splices bytes both ways. This covers the HTTP `/json/*` calls and the WebSocket upgrade to `/devtools/...` alike; later requests on the same connection pass as they are.
+- `Host` and `Origin` pass unchanged, so Chromium's own checks above still apply.
+- It never prints a header or the key. Its only output is one line naming the port it listens on.
+- `deploy/browser/automation_auth_test.go` runs the script against a fake upstream (`TestAutomationPortRefusesWithoutKey`, `TestAutomationPortRelaysWithKey`).
 
 ---
 

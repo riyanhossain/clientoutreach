@@ -17,7 +17,8 @@ import (
 //
 //	docker build -t outreach-browser deploy/browser
 //	docker run --rm -d --name co116-browser -p 127.0.0.1:9222:9222 -e OUTREACH_VIEW_KEY=test \
-//	  --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges:true \
+//	  --read-only --tmpfs /tmp --tmpfs /data:uid=65532,gid=65532,mode=0700 \
+//	  --cap-drop ALL --security-opt no-new-privileges:true \
 //	  --add-host host.docker.internal:host-gateway outreach-browser
 //	go test -tags chromium -run TestCDPPageAgainstChromium -v ./internal/fleet/browser/
 //
@@ -26,6 +27,7 @@ import (
 func TestCDPPageAgainstChromium(t *testing.T) {
 	const (
 		cdpTestAddr = "127.0.0.1:9222"
+		viewKey     = "test" // the container's OUTREACH_VIEW_KEY above
 		pageHost    = "host.docker.internal"
 	)
 	if c, err := net.DialTimeout("tcp", cdpTestAddr, time.Second); err != nil {
@@ -51,7 +53,7 @@ func TestCDPPageAgainstChromium(t *testing.T) {
 	base := "http://" + pageHost + ":" + port
 
 	ctx := context.Background()
-	d := newCDPDialer(http.DefaultClient, func(int) string { return cdpTestAddr })
+	d := newCDPDialer(http.DefaultClient, func(int) string { return cdpTestAddr }, func(int) string { return viewKey })
 	p, closeTab, err := d.Open(ctx, 1, []string{pageHost})
 	if err != nil {
 		t.Fatalf("Open: %v", err)
