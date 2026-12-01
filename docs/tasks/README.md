@@ -217,6 +217,7 @@ Five failure modes the PRD implies but does not spell out. Each is pinned by a t
 | CO-140 | Suggestions waiting, on Overview and the fleet screen | R7 | 44 | D2 | 130, 134 |
 | CO-141 | Model-written suggestions, a new brief for a step or a new angle to try | R7 | 45 | D3 | 132, 133, 134, 138 |
 | CO-142 | The Suggestions screen with the weekly review, evidence and Apply | R7 | 45 | D2 | 131, 132, 134, 137, 138 |
+| CO-145 | Main builds again, one resultsService in web (micro-task, from CO-135 and CO-136) | R7 | 44 | D1 | 135, 136 |
 | CO-149 | R7 end to end | R7 | 46 | D3 | 130, 131, 132, 133, 134, 135, 136, 137, 138, 139, 140, 141, 142 |
 | CO-026 | Integration pass and go-live runbook | R1 | 8 | D3 | 010, 014, 015, 018, 020, 021, 022, 023, 024, 025 |
 
