@@ -1,15 +1,21 @@
 package web_test
 
 import (
+	"net/http/httptest"
 	"regexp"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/riyanhossain/clientoutreach/internal/actionlog"
+	"github.com/riyanhossain/clientoutreach/internal/approval"
+	"github.com/riyanhossain/clientoutreach/internal/campaign"
+	"github.com/riyanhossain/clientoutreach/internal/improve"
 	"github.com/riyanhossain/clientoutreach/internal/leads"
 	"github.com/riyanhossain/clientoutreach/internal/message"
 	"github.com/riyanhossain/clientoutreach/internal/notify"
+	"github.com/riyanhossain/clientoutreach/internal/results"
+	"github.com/riyanhossain/clientoutreach/internal/web"
 )
 
 // found and moved record pipeline actions for a lead id; the actions table
@@ -216,5 +222,111 @@ func TestOverviewShowsModelSpendToday(t *testing.T) {
 
 	if !strings.Contains(body, "$0.14<small>of $1.00</small>") {
 		t.Errorf("model spend today missing from:\n%s", body)
+	}
+}
+
+func TestOverviewShowsSuggestionsWaiting(t *testing.T) {
+	f := newScreenFixture(t)
+	cs := campaign.New(f.db, f.settings, f.leads, f.guard, f.log, f.clk)
+	imp := improve.New(f.db, cs, results.New(f.db, f.settings, f.clk), nil, nil, f.settings, f.log, f.clk)
+	f.srv = httptest.NewServer(web.New(web.Deps{
+		DB: f.db, Settings: f.settings, Log: f.log, Jobs: f.jobs, Clock: f.clk,
+		Leads: f.leads, Guard: f.guard, Approvals: approval.New(f.db, f.settings, f.log, f.clk),
+		Notifier: f.notifier, Messages: f.messages, Campaigns: cs, Improve: imp,
+	}).Handler())
+	t.Cleanup(f.srv.Close)
+
+	needsCard := func(body string) string {
+		t.Helper()
+		at := strings.Index(body, "<h2>Needs you</h2>")
+		if at < 0 {
+			t.Fatalf("Overview has no Needs you card:\n%s", body)
+		}
+		start := strings.LastIndex(body[:at], "<section")
+		end := strings.Index(body[at:], "</section>")
+		return body[start : at+end]
+	}
+
+	if card := needsCard(f.get(t, "/")); strings.Contains(card, "suggestion") || strings.Contains(card, "/suggestions") {
+		t.Fatalf("empty Overview Needs you should not mention suggestions:\n%s", card)
+	}
+
+	var campID, varID int64
+	if err := f.db.QueryRowContext(t.Context(), `INSERT INTO campaigns (name, segment, source, source_config_json, channel,
+		countries_json, daily_cap, min_score, status, created_at)
+		VALUES ('Dentists', 'A', 'manual', '{}', 'email', '[]', 10, 0, 'active', 0) RETURNING id`).Scan(&campID); err != nil {
+		t.Fatalf("seeding campaign: %v", err)
+	}
+	f.exec(t, `INSERT INTO campaign_steps (campaign_id, step_no, offset_days, brief) VALUES (?, 1, 0, 'open'), (?, 2, 3, 'follow up')`, campID, campID)
+	if err := f.db.QueryRowContext(t.Context(), `INSERT INTO variants (campaign_id, name, brief, active)
+		VALUES (?, 'Angle A', 'current angle', 1) RETURNING id`, campID).Scan(&varID); err != nil {
+		t.Fatalf("seeding variant: %v", err)
+	}
+
+	sg1, err := imp.Save(t.Context(), improve.Suggestion{
+		Kind:       improve.KindTryVariant,
+		CampaignID: campID,
+		NewName:    "Secret second angle",
+		NewBrief:   "Secret angle brief text",
+		Evidence: improve.Evidence{
+			From: t0.Add(-28 * day), To: t0,
+			Arms: []results.Arm{{CampaignID: campID, VariantID: varID, Name: "Angle A", Contacted: 120, Counted: 120, Positive: 6}},
+		},
+	})
+	if err != nil {
+		t.Fatalf("saving first suggestion: %v", err)
+	}
+
+	body := f.get(t, "/")
+	card := needsCard(body)
+	if link := links(t, card, "/suggestions"); !strings.Contains(link, "1 suggestion") || strings.Contains(link, "1 suggestions") {
+		t.Errorf("1 open suggestion link = %q, want '1 suggestion'", link)
+	}
+	for _, secret := range []string{"Secret second angle", "Secret angle brief text"} {
+		if strings.Contains(body, secret) {
+			t.Errorf("Overview leaked suggestion text %q", secret)
+		}
+	}
+
+	l := f.addLead(t, leads.NewLead{Name: "Harbour Dental"})
+	f.exec(t, `INSERT INTO approval_items (kind, lead_id, urgent, status, reject_reason, created_at)
+		VALUES ('sequence', ?, 0, 'pending', '', ?)`, l.ID, t0.UnixMilli())
+	if err := f.notifier.Alert(t.Context(), notify.Kind("hot_lead"), "A lead replied", "", l.ID); err != nil {
+		t.Fatalf("alerting: %v", err)
+	}
+	sg2, err := imp.Save(t.Context(), improve.Suggestion{
+		Kind:       improve.KindRewriteStep,
+		CampaignID: campID,
+		StepNo:     2,
+		NewBrief:   "Secret rewritten step brief",
+		Evidence: improve.Evidence{
+			From: t0.Add(-28 * day), To: t0,
+			Steps: []results.StepEdit{{StepNo: 1, Decided: 30, Edited: 2}, {StepNo: 2, Decided: 30, Edited: 15}},
+		},
+	})
+	if err != nil {
+		t.Fatalf("saving second suggestion: %v", err)
+	}
+
+	card = needsCard(f.get(t, "/"))
+	if link := links(t, card, "/suggestions"); !strings.Contains(link, "2 suggestions") {
+		t.Errorf("2 open suggestions link = %q, want '2 suggestions'", link)
+	}
+	draftsIdx := strings.Index(card, "1 draft to approve")
+	alertsIdx := strings.Index(card, "1 unread alert")
+	suggestionsIdx := strings.Index(card, "2 suggestions")
+	if !(draftsIdx >= 0 && draftsIdx < alertsIdx && alertsIdx < suggestionsIdx) {
+		t.Errorf("Overview Needs you order wrong: drafts=%d alerts=%d suggestions=%d\n%s",
+			draftsIdx, alertsIdx, suggestionsIdx, card)
+	}
+
+	if err := imp.Dismiss(t.Context(), sg1); err != nil {
+		t.Fatalf("dismissing sg1: %v", err)
+	}
+	if err := imp.Dismiss(t.Context(), sg2); err != nil {
+		t.Fatalf("dismissing sg2: %v", err)
+	}
+	if card = needsCard(f.get(t, "/")); strings.Contains(card, "suggestion") || strings.Contains(card, "/suggestions") {
+		t.Errorf("after dismissing all suggestions, Overview Needs you still mentions them:\n%s", card)
 	}
 }

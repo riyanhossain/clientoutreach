@@ -25,8 +25,8 @@ type needsView struct {
 
 // needsOf lists every waiting item across bots and used environments, most
 // urgent first: a stopped account or bot, strategies and replies, sends to
-// check, paused mailboxes, sequences and posts to approve, spot checks, then
-// alerts.
+// check, paused mailboxes, sequences and posts to approve, spot checks,
+// alerts, then suggestions.
 func needsOf(rows []botRow, envs []fleetapp.EnvironmentState, now time.Time) []needItem {
 	var items []needItem
 	for _, e := range envs {
@@ -115,6 +115,10 @@ func botNeeds(r botRow) []needItem {
 	if n.Alerts > 0 {
 		items = append(items, needItem{What: plural(n.Alerts, "alert", "alerts") + " unread", Bot: r.Name,
 			Note: "On its dashboard", Action: "Open", Href: r.Dashboard, rank: 4})
+	}
+	if n.Suggestions > 0 {
+		items = append(items, needItem{What: plural(n.Suggestions, "suggestion", "suggestions"), Bot: r.Name,
+			Note: "From the weekly review", Action: "Review", Href: r.Dashboard + "suggestions", rank: 5})
 	}
 	return items
 }

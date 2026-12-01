@@ -154,6 +154,10 @@ func (s *Service) fillNeedsYou(ctx context.Context, sum *fleetclient.Summary, no
 		Scan(&sum.NeedsYou.Posts); err != nil {
 		return fmt.Errorf("counting post drafts: %w", err)
 	}
+	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM suggestions WHERE status = 'open'`).
+		Scan(&sum.NeedsYou.Suggestions); err != nil {
+		return fmt.Errorf("counting open suggestions: %w", err)
+	}
 	if sum.NeedsYou.Alerts, err = s.notify.UnreadCount(ctx); err != nil {
 		return err
 	}

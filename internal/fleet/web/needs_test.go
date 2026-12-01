@@ -122,3 +122,104 @@ func TestNeedsYouListsPostsToApprove(t *testing.T) {
 		t.Errorf("bot 2's page lacks '1 post to approve':\n%s", botPage)
 	}
 }
+
+func TestFleetNeedsYouListsSuggestionsLast(t *testing.T) {
+	stopped := live(4, "Stopped studio bot", func(s *fleetclient.Summary) {
+		s.Strategy.Approved = true
+		s.NeedsYou.Suggestions = 4
+	})
+	stopped.ContainerState = "exited"
+
+	h := newHarness(t,
+		live(1, "Web clients", func(s *fleetclient.Summary) {
+			s.Strategy.Approved = true
+			s.NeedsYou.Replies = 2
+			s.NeedsYou.Alerts = 1
+			s.NeedsYou.Suggestions = 2
+		}),
+		live(2, "Invoicing app launch", func(s *fleetclient.Summary) {
+			s.Strategy.Approved = true
+			s.NeedsYou.Approvals = 3
+			s.NeedsYou.SpotChecks = 1
+			s.NeedsYou.Alerts = 2
+			s.NeedsYou.Suggestions = 1
+		}),
+		live(3, "Accounting firm leads", func(s *fleetclient.Summary) {
+			s.Strategy.Approved = true
+			s.NeedsYou.Suggestions = 0
+		}),
+		stopped,
+	)
+
+	needsPage := h.get(t, "/needs-you")
+
+	for item, href := range map[string]string{
+		"2 suggestions": "http://127.0.0.1:7801/suggestions",
+		"1 suggestion":  "http://127.0.0.1:7802/suggestions",
+	} {
+		i := strings.Index(needsPage, item)
+		if i < 0 {
+			t.Fatalf("Needs you lacks %q:\n%s", item, needsPage)
+		}
+		link := needsPage[strings.LastIndex(needsPage[:i], "<a "):i]
+		if !strings.Contains(link, `href="`+href+`"`) {
+			t.Errorf("%q links as %s, want %s", item, link, href)
+		}
+	}
+	for _, unwanted := range []string{"0 suggestions", "4 suggestions"} {
+		if strings.Contains(needsPage, unwanted) {
+			t.Errorf("Needs you lists %q:\n%s", unwanted, needsPage)
+		}
+	}
+
+	firstSuggestion := strings.Index(needsPage, "2 suggestions")
+	secondSuggestion := strings.Index(needsPage, "1 suggestion")
+	for _, urgent := range []string{
+		"Stopped studio bot is stopped",
+		"2 replies to answer",
+		"3 sequences to approve",
+		"1 spot check",
+		"1 alert unread",
+		"2 alerts unread",
+	} {
+		u := strings.Index(needsPage, urgent)
+		if u < 0 || u >= firstSuggestion {
+			t.Errorf("%q (at %d) should appear before '2 suggestions' (at %d):\n%s", urgent, u, firstSuggestion, needsPage)
+		}
+	}
+	if secondSuggestion <= firstSuggestion {
+		t.Errorf("'1 suggestion' (at %d) should appear after '2 suggestions' (at %d):\n%s", secondSuggestion, firstSuggestion, needsPage)
+	}
+
+	fleetPage := h.get(t, "/")
+	stoppedRow := rowOf(t, fleetPage, "Stopped studio bot</a>")
+	if strings.Count(stoppedRow, "–") < 9 || strings.Contains(stoppedRow, ">4<") || strings.Contains(stoppedRow, "suggestions") {
+		t.Errorf("stopped bot row should show dashes, never an old count:\n%s", stoppedRow)
+	}
+
+	t.Run("shown last on the Fleet screen card too", func(t *testing.T) {
+		h := newHarness(t,
+			live(1, "Web clients", func(s *fleetclient.Summary) {
+				s.Strategy.Approved = true
+				s.NeedsYou.Suggestions = 2
+			}),
+			live(2, "Invoicing app launch", func(s *fleetclient.Summary) {
+				s.Strategy.Approved = true
+				s.NeedsYou.Approvals = 1
+				s.NeedsYou.Alerts = 1
+			}),
+		)
+		page := h.get(t, "/")
+		approvalsIdx := strings.Index(page, "1 sequence to approve")
+		alertsIdx := strings.Index(page, "1 alert unread")
+		suggestionsIdx := strings.Index(page, "2 suggestions")
+		if !(approvalsIdx >= 0 && approvalsIdx < alertsIdx && alertsIdx < suggestionsIdx) {
+			t.Fatalf("Fleet Needs you order wrong: approvals=%d alerts=%d suggestions=%d\n%s",
+				approvalsIdx, alertsIdx, suggestionsIdx, page)
+		}
+		link := page[strings.LastIndex(page[:suggestionsIdx], "<a "):suggestionsIdx]
+		if !strings.Contains(link, `href="http://127.0.0.1:7801/suggestions"`) {
+			t.Errorf("Fleet card '2 suggestions' links as %s, want http://127.0.0.1:7801/suggestions", link)
+		}
+	})
+}
