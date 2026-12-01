@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -16,16 +15,6 @@ import (
 	"github.com/riyanhossain/clientoutreach/internal/sources/osm"
 )
 
-// campaignsView is the list of campaigns.
-type campaignsView struct{ Campaigns []campaignRow }
-
-type campaignRow struct {
-	ID         int64
-	Name       string
-	Status     string
-	Enrolments []string // such as "2 active", in enrolment order
-}
-
 // enrollmentStatuses are campaign.Enrollment statuses in the order a lead
 // moves through them, with the words the owner reads.
 var enrollmentStatuses = []struct{ status, label string }{
@@ -34,41 +23,6 @@ var enrollmentStatuses = []struct{ status, label string }{
 	{"active", "active"},
 	{"stopped", "stopped"},
 	{"completed", "completed"},
-}
-
-func (s *Server) campaignsPage(w http.ResponseWriter, r *http.Request) {
-	ctx := r.Context()
-	all, err := s.d.Campaigns.List(ctx)
-	if err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	var v campaignsView
-	for _, c := range all {
-		counts, err := s.d.Campaigns.Counts(ctx, c.ID)
-		if err != nil {
-			s.fail(w, r, err)
-			return
-		}
-		summary := enrolmentSummary(counts)
-		if c.Source == "posts" && len(summary) == 0 {
-			summary = postsCampaignSummary(c)
-		}
-		v.Campaigns = append(v.Campaigns, campaignRow{ID: c.ID, Name: c.Name, Status: statusLabel(c.Status),
-			Enrolments: summary})
-	}
-	s.render(w, r, "campaigns/list", v)
-}
-
-func postsCampaignSummary(c campaign.Campaign) []string {
-	var cfg struct {
-		Phrases []string `json:"phrases"`
-	}
-	_ = json.Unmarshal(c.SourceConfig, &cfg)
-	if len(cfg.Phrases) == 0 {
-		return []string{networkName(c.Channel)}
-	}
-	return []string{fmt.Sprintf("%s · %s", networkName(c.Channel), count(len(cfg.Phrases), "phrase", "phrases"))}
 }
 
 func enrolmentSummary(counts map[string]int) []string {
