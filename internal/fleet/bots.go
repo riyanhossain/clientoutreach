@@ -15,7 +15,8 @@ import (
 var ErrNoFreeSlot = errors.New("no free bot slot")
 
 // Bot is one bot in the register. Container and Port follow from Slot and are
-// set by SaveBot; CreatedAt is set when the bot is created.
+// set by SaveBot; CreatedAt is set when the bot is created. EnvSlot is set by
+// UseEnvironment only.
 type Bot struct {
 	Slot                  int // 1..5
 	Slug, Name            string
@@ -25,11 +26,13 @@ type Bot struct {
 	Port                  int    // 7801..7805
 	BudgetMicros          int64
 	CreatedAt, ArchivedAt time.Time
+	EnvSlot               int // the environment the bot uses; 0: none
 }
 
 // activeBotColumns are the columns Bots and Bot read; ArchivedAt is always
 // zero for an active bot.
-const activeBotColumns = `slot, slug, name, goal, brief, container, port, budget_micros, created_at`
+const activeBotColumns = `slot, slug, name, goal, brief, container, port, budget_micros, created_at,
+	COALESCE(env_slot, 0)`
 
 // Bots returns the active bots, in slot order.
 func (s *Store) Bots(ctx context.Context) ([]Bot, error) {
@@ -87,7 +90,8 @@ func (s *Store) FreeSlot(ctx context.Context) (int, bool, error) {
 // SaveBot updates the active bot in b.Slot, keeping its CreatedAt, or creates
 // b there when the slot is empty or archived, and records bot.updated or
 // bot.created. Container and Port are set from the slot; the caller's values
-// are ignored. A slot outside 1 to 5 is ErrNoFreeSlot, and a slug another
+// are ignored, as is EnvSlot: an update keeps the bot's environment, and a new
+// bot uses none. A slot outside 1 to 5 is ErrNoFreeSlot, and a slug another
 // active bot uses is ErrInvalid.
 func (s *Store) SaveBot(ctx context.Context, b Bot) error {
 	if !validSlot(b.Slot) {
@@ -126,7 +130,8 @@ func (s *Store) SaveBot(ctx context.Context, b Bot) error {
 			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)
 			ON CONFLICT (slot) DO UPDATE SET slug = excluded.slug, name = excluded.name, goal = excluded.goal,
 				brief = excluded.brief, container = excluded.container, port = excluded.port,
-				budget_micros = excluded.budget_micros, created_at = excluded.created_at, archived_at = NULL`,
+				budget_micros = excluded.budget_micros, created_at = excluded.created_at, archived_at = NULL,
+				env_slot = NULL`,
 			b.Slot, b.Slug, b.Name, b.Goal, b.Brief, b.Container, b.Port, b.BudgetMicros, ms(s.clock.Now()))
 		if err != nil {
 			return err
@@ -168,7 +173,8 @@ func (s *Store) ArchiveBot(ctx context.Context, slot int) error {
 func scanBot(row interface{ Scan(...any) error }) (Bot, error) {
 	var b Bot
 	var createdAt int64
-	err := row.Scan(&b.Slot, &b.Slug, &b.Name, &b.Goal, &b.Brief, &b.Container, &b.Port, &b.BudgetMicros, &createdAt)
+	err := row.Scan(&b.Slot, &b.Slug, &b.Name, &b.Goal, &b.Brief, &b.Container, &b.Port, &b.BudgetMicros, &createdAt,
+		&b.EnvSlot)
 	b.CreatedAt = fromMs(createdAt)
 	return b, err
 }

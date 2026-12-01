@@ -183,3 +183,36 @@ func TestArchiveBotRefusesAnEmptySlot(t *testing.T) {
 		t.Errorf("%d events after a refused archive, want 0", n)
 	}
 }
+
+func TestSaveBotKeepsEnvSlot(t *testing.T) {
+	s, _ := newStore(t)
+	saveBot(t, s, botIn(1))
+	saveEnv(t, s, 2)
+	useEnv(t, s, 1, 2)
+
+	b := botIn(1)
+	b.Name = "Renamed"
+	saveBot(t, s, b)
+
+	if got := mustBot(t, s, 1); got.EnvSlot != 2 || got.Name != "Renamed" {
+		t.Errorf("Bot(1) = %+v, want the new name and EnvSlot 2 kept", got)
+	}
+	if bots, err := s.Bots(t.Context()); err != nil || len(bots) != 1 || bots[0].EnvSlot != 2 {
+		t.Errorf("Bots = %+v, %v, want bot 1 with EnvSlot 2", bots, err)
+	}
+	if env, ok, err := s.EnvironmentOf(t.Context(), 1); env != 2 || !ok || err != nil {
+		t.Errorf("EnvironmentOf(1) = %d, %v, %v, want 2", env, ok, err)
+	}
+
+	// A new bot in an archived bot's slot starts with none.
+	if err := s.ArchiveBot(t.Context(), 1); err != nil {
+		t.Fatalf("ArchiveBot(1): %v", err)
+	}
+	saveBot(t, s, botIn(1))
+	if got := mustBot(t, s, 1); got.EnvSlot != 0 {
+		t.Errorf("a new bot in slot 1 has EnvSlot %d, want 0", got.EnvSlot)
+	}
+	if env, ok, err := s.EnvironmentOf(t.Context(), 1); ok || err != nil {
+		t.Errorf("EnvironmentOf(1) = %d, %v, %v for the new bot, want none", env, ok, err)
+	}
+}
