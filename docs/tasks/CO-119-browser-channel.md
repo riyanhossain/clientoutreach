@@ -7,7 +7,7 @@ priority: P0
 size: M
 area: browser
 difficulty: D4
-profile: claude-xhigh
+profile: agy-neon-xhigh
 reviewers: []
 depends_on: [CO-112]
 owns: [internal/channel/browser/**, internal/fleetclient/client.go, internal/fleetclient/client_test.go]

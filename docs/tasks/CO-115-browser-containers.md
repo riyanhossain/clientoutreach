@@ -7,7 +7,7 @@ priority: P0
 size: M
 area: security
 difficulty: D4
-profile: claude-xhigh
+profile: agy-neon-xhigh
 reviewers: []
 depends_on: [CO-110]
 owns: [docker-compose.yml, .env.example, install.sh, deploy/compose_test.go, deploy/install_test.go, cmd/outreach/fleet.go, cmd/outreach/fleet_test.go, internal/fleet/app/instance.go, internal/fleet/app/instance_test.go, internal/fleet/app/app.go, internal/fleet/app/app_test.go, internal/fleet/web/server.go, internal/fleet/web/proxy.go, internal/fleet/web/botaddr_test.go, docs/runbooks/fleet-install.md]
