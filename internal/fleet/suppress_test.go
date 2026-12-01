@@ -86,7 +86,9 @@ func TestSuppressRefusesInvalidEntries(t *testing.T) {
 	s, _ := newStore(t)
 
 	for _, e := range []fleetclient.Suppression{
-		{Slot: 1, Kind: "handle", Value: "@example", Reason: "stop"},
+		{Slot: 1, Kind: "handle", Value: " @ ", Reason: "stop"},
+		{Slot: 1, Kind: "handle", Value: "in/jane doe", Reason: "stop"},
+		{Slot: 1, Kind: "phone", Value: "+1 555 0100", Reason: "stop"},
 		{Slot: 1, Kind: "", Value: "info@example.com", Reason: "stop"},
 		{Slot: 1, Kind: "email", Value: "not an address", Reason: "stop"},
 		{Slot: 1, Kind: "domain", Value: "localhost", Reason: "stop"},
@@ -100,4 +102,25 @@ func TestSuppressRefusesInvalidEntries(t *testing.T) {
 	if n := count(t, s, "suppressions") + count(t, s, "events"); n != 0 {
 		t.Errorf("%d rows written for refused entries, want 0", n)
 	}
+}
+
+func TestHandleSuppressionBlocksEveryBot(t *testing.T) {
+	s, _ := newStore(t)
+
+	added, err := s.Suppress(t.Context(), fleetclient.Suppression{Slot: 2, Kind: "handle", Value: " @IN/Jane-Doe ", Reason: "stop"})
+	if err != nil || !added {
+		t.Fatalf("Suppress(handle) = %v, %v, want added", added, err)
+	}
+	if got := suppressions(t, s); !slices.Equal(got, []string{"handle " + jane}) {
+		t.Errorf("suppressions = %q, want the handle in lower case without @", got)
+	}
+	for slot := 1; slot <= 5; slot++ {
+		if got := reasonFor(t, s, connect(slot)); got != "suppressed" {
+			t.Errorf("slot %d's check = %q, want suppressed", slot, got)
+		}
+	}
+	if added, err := s.Suppress(t.Context(), fleetclient.Suppression{Slot: 3, Kind: "handle", Value: jane, Reason: "stop"}); err != nil || added {
+		t.Errorf("suppressing the handle again = %v, %v, want not added", added, err)
+	}
+	wantNoHandleInEvents(t, s)
 }
