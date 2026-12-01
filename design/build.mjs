@@ -100,6 +100,9 @@ const ICONS = {
   posts: '<path d="M3 3.5h10a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H6.5L3 14V4.5a1 1 0 0 1 1-1z"/><path d="M5.5 6.3h5M5.5 8.7h3.5"/>',
   publishing: '<circle cx="4.5" cy="8" r="1.8"/><circle cx="11.5" cy="4.5" r="1.8"/><circle cx="11.5" cy="11.5" r="1.8"/><path d="M6.2 7.2l3.6-1.9M6.2 8.8l3.6 1.9"/>',
   environments: '<rect x="2" y="3" width="12" height="10" rx="1.5"/><path d="M2 6.2h12M4.5 4.6h.01M6.5 4.6h.01"/>',
+  suggestions: '<path d="M6 12.5h4M6.8 14h2.4M8 2.2a4.3 4.3 0 0 1 2.6 7.7c-.5.4-.8 1-.8 1.6H6.2c0-.6-.3-1.2-.8-1.6A4.3 4.3 0 0 1 8 2.2z"/>',
+  experiments: '<path d="M2.5 8h3.5l2.5-3.5h5M6 8l2.5 3.5h5"/><path d="M12 3l1.5 1.5L12 6M12 10l1.5 1.5L12 13"/>',
+  quality: '<path d="M8 2.2l5 2v3.6c0 3.1-2.1 5.2-5 6.2-2.9-1-5-3.1-5-6.2V4.2z"/><path d="M5.8 8.1l1.5 1.5 3-3.1"/>',
 };
 const icon = (name, size = 16) =>
   `<svg width="${size}" height="${size}" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name]}</svg>`;
@@ -3132,6 +3135,1305 @@ ${titleRow(
 </div>`;
 }
 
+// ------------------------------------------------------------------ R7: Improvement tools (architecture-fleet §17; CO-131)
+const SETTLE_DAYS = 14;
+const MIN_COUNTED = 100;
+const MIN_POSITIVE = 10;
+const SHOW_RATE_FROM = 20;
+const MIN_DECIDED = 20;
+const QUIET_DAYS = 28;
+const WILSON_Z = 1.959963984540054; // 95% two-sided normal quantile
+
+function rangeOf(count, of) {
+  assert.ok(count >= 0 && of >= 0 && count <= of, `invalid range ${count}/${of}`);
+  if (of === 0) return { count, of, low: 0, high: 1 };
+  const p = count / of;
+  const z2 = WILSON_Z * WILSON_Z;
+  const denom = 1 + z2 / of;
+  const centre = (p + z2 / (2 * of)) / denom;
+  const half = (WILSON_Z * Math.sqrt((p * (1 - p)) / of + z2 / (4 * of * of))) / denom;
+  return { count, of, low: Math.max(0, centre - half), high: Math.min(1, centre + half) };
+}
+
+function rangeWords(r) {
+  if (r.of < SHOW_RATE_FROM) return `${n(r.count)} of ${n(r.of)}: too few to say`;
+  return `${Math.round((r.count / r.of) * 100)} per 100 (likely ${Math.round(r.low * 100)} to ${Math.round(r.high * 100)})`;
+}
+
+function rateWithCount(count, of, noun = '') {
+  const r = rangeOf(count, of);
+  if (of < SHOW_RATE_FROM) return `${n(count)} of ${n(of)}${noun ? ` ${noun}` : ''}: too few to say`;
+  const per100 = Math.round((count / of) * 100);
+  const low100 = Math.round(r.low * 100);
+  const high100 = Math.round(r.high * 100);
+  return `${per100}${noun ? ` ${noun}` : ''} per 100 (likely ${low100} to ${high100}, ${n(count)} of ${n(of)})`;
+}
+
+function rateCell(count, of, { bar = false, maxPer100 = 25 } = {}) {
+  if (of < SHOW_RATE_FROM) {
+    return `<div style="padding-block:6px"><span class="muted">${n(count)} of ${n(of)}:</span><span class="two">too few to say</span></div>`;
+  }
+  const r = rangeOf(count, of);
+  const per100 = Math.round((count / of) * 100);
+  const low100 = Math.round(r.low * 100);
+  const high100 = Math.round(r.high * 100);
+  const barHtml = bar
+    ? `<span class="track" style="display:block;width:76px;height:6px;margin-top:4px"><i style="width:${Math.min((per100 / maxPer100) * 100, 100)}%"></i></span>`
+    : '';
+  return `<div style="padding-block:6px"><span>${per100} per 100</span><span class="two">likely ${low100} to ${high100}</span><span class="two">${n(count)} of ${n(of)}</span>${barHtml}</div>`;
+}
+
+// architecture-fleet §17.2: Compare judges two or more arms on positive replies per 100, first match wins.
+function compareArms(arms) {
+  const missingParts = [];
+  for (const a of arms) {
+    if (a.counted < MIN_COUNTED) {
+      missingParts.push(`"${a.name}" has ${n(a.counted)} of the ${MIN_COUNTED} counted contacts needed`);
+    }
+  }
+  const totalPos = sum(arms, 'positive');
+  if (totalPos < MIN_POSITIVE) {
+    missingParts.push(`together they have ${totalPos} of the ${MIN_POSITIVE} positive replies needed`);
+  }
+  if (missingParts.length > 0) {
+    return {
+      state: 'too_early',
+      better: -1,
+      worse: -1,
+      words: `Too early to compare: ${missingParts.join('; ')}.`,
+    };
+  }
+  let bestIdx = 0;
+  let worstIdx = 0;
+  for (let i = 1; i < arms.length; i++) {
+    if (arms[i].positive / arms[i].counted > arms[bestIdx].positive / arms[bestIdx].counted) bestIdx = i;
+    if (arms[i].positive / arms[i].counted < arms[worstIdx].positive / arms[worstIdx].counted) worstIdx = i;
+  }
+  const best = arms[bestIdx];
+  const worst = arms[worstIdx];
+  const bestPos = rangeOf(best.positive, best.counted);
+  const worstPos = rangeOf(worst.positive, worst.counted);
+  if (bestPos.low <= worstPos.high) {
+    return {
+      state: 'no_clear_difference',
+      better: -1,
+      worse: -1,
+      words: `No clear difference: "${best.name}" is at ${rateWithCount(best.positive, best.counted, 'positive replies')} and "${worst.name}" is at ${rateWithCount(worst.positive, worst.counted)}. Their likely ranges overlap, so the gap could be chance.`,
+    };
+  }
+  const bestStop = rangeOf(best.stops, best.counted);
+  const worstStop = rangeOf(worst.stops, worst.counted);
+  if (bestStop.low > worstStop.high) {
+    return {
+      state: 'mixed',
+      better: -1,
+      worse: -1,
+      words: `Mixed: "${best.name}" got more positive replies (${rateWithCount(best.positive, best.counted)}) than "${worst.name}" (${rateWithCount(worst.positive, worst.counted)}), and more people asked to stop (${rateWithCount(best.stops, best.counted, 'stop requests')} against ${rateWithCount(worst.stops, worst.counted)}).`,
+    };
+  }
+  return {
+    state: 'clear',
+    better: bestIdx,
+    worse: worstIdx,
+    words: `Clear difference: "${best.name}" outperformed "${worst.name}" — ${rateWithCount(best.positive, best.counted, 'positive replies')} against ${rateWithCount(worst.positive, worst.counted)}, with stop requests at ${rangeWords(bestStop)} and ${rangeWords(worstStop)}.`,
+  };
+}
+
+assert.equal(rangeWords(rangeOf(10, 160)), '6 per 100 (likely 3 to 11)');
+assert.equal(rangeWords(rangeOf(2, 14)), '2 of 14: too few to say');
+
+// Sample 90-day R7 dataset: six campaigns across Email and LinkedIn, internally cross-checked across all four R7 screens.
+const R7_CAMPAIGNS = [
+  {
+    id: 1,
+    name: 'Austin clinics',
+    where: 'Dentists, physios and vets · Austin, US',
+    href: 'campaign.html',
+    channel: 'Email',
+    status: 'Active',
+    trust: 'Review all',
+    activeAngles: 2,
+    enrolled: 312,
+    contacted: 288,
+    counted: 254,
+    replied: 32,
+    positive: 18,
+    stops: 4,
+    costCents: 940,
+  },
+  {
+    id: 2,
+    name: 'Austin home services',
+    where: 'Roofers, plumbers and HVAC · Austin, US',
+    href: 'campaign-trusted.html',
+    channel: 'Email',
+    status: 'Active',
+    trust: 'Trusted',
+    activeAngles: 2,
+    enrolled: 268,
+    contacted: 249,
+    counted: 220,
+    replied: 22,
+    positive: 10,
+    stops: 5,
+    costCents: 785,
+  },
+  {
+    id: 3,
+    name: 'Dallas dental & ortho',
+    where: 'Dental and orthodontic practices · Dallas, US',
+    href: 'campaign.html',
+    channel: 'Email',
+    status: 'Active',
+    trust: 'Review all',
+    activeAngles: 2,
+    enrolled: 284,
+    contacted: 271,
+    counted: 255,
+    replied: 34,
+    positive: 17,
+    stops: 15,
+    costCents: 860,
+  },
+  {
+    id: 4,
+    name: 'Round Rock clinics',
+    where: 'Family clinics and opticians · Round Rock, US',
+    href: 'campaign.html',
+    channel: 'Email',
+    status: 'Active',
+    trust: 'Review all',
+    activeAngles: 1,
+    enrolled: 142,
+    contacted: 131,
+    counted: 118,
+    replied: 14,
+    positive: 6,
+    stops: 2,
+    costCents: 410,
+  },
+  {
+    id: 5,
+    name: 'Austin clinic owners on LinkedIn',
+    where: 'Posts asking about mobile booking · US',
+    href: 'campaign.html',
+    channel: 'LinkedIn',
+    status: 'Active',
+    trust: 'Always reviewed',
+    activeAngles: 2,
+    enrolled: 52,
+    contacted: 46,
+    counted: 38,
+    replied: 9,
+    positive: 5,
+    stops: 0,
+    costCents: 215,
+  },
+  {
+    id: 6,
+    name: 'Toronto clinics',
+    where: 'Published addresses only · Toronto, Canada',
+    href: 'campaign.html',
+    channel: 'Email',
+    status: 'Paused',
+    trust: 'Review all',
+    activeAngles: 2,
+    enrolled: 19,
+    contacted: 16,
+    counted: 14,
+    replied: 2,
+    positive: 0,
+    stops: 0,
+    costCents: 64,
+  },
+];
+
+for (const c of R7_CAMPAIGNS) {
+  assert.ok(c.enrolled >= c.contacted && c.contacted >= c.counted);
+}
+assert.ok(R7_CAMPAIGNS.some((c) => c.counted < SHOW_RATE_FROM));
+assert.ok(R7_CAMPAIGNS.some((c) => c.positive === 0));
+
+const VERDICT_UI = {
+  too_early: ['Too early', ''],
+  no_clear_difference: ['No clear difference', ''],
+  mixed: ['Mixed', 'warn'],
+  clear: ['Clear difference', 'pos'],
+};
+
+const RUNNING_EXPERIMENTS = [
+  {
+    id: 11,
+    campaign: R7_CAMPAIGNS[0],
+    startedAt: 'Mon 14 Sep',
+    daysToGo: 0,
+    enrolled14d: [24, 22],
+    arms: [
+      { name: 'Lead with the phone layout', brief: 'Open with what the booking page looks like on a phone.', enrolled: 162, contacted: 151, counted: 138, replied: 24, positive: 16, stops: 2 },
+      { name: 'Lead with footer year', brief: 'Open with the outdated copyright year in the site footer.', enrolled: 150, contacted: 137, counted: 116, replied: 8, positive: 2, stops: 2 },
+    ],
+    suggestionHref: 'suggestions.html',
+  },
+  {
+    id: 12,
+    campaign: R7_CAMPAIGNS[1],
+    startedAt: 'Mon 28 Sep',
+    daysToGo: 0,
+    enrolled14d: [20, 19],
+    arms: [
+      { name: 'Lead with the broken quote form', brief: 'Open with a quote form or button on the site that fails.', enrolled: 136, contacted: 126, counted: 112, replied: 12, positive: 6, stops: 2 },
+      { name: 'Lead with page speed', brief: 'Open with how long the home page takes to load on mobile data.', enrolled: 132, contacted: 123, counted: 108, replied: 10, positive: 4, stops: 3 },
+    ],
+  },
+  {
+    id: 13,
+    campaign: R7_CAMPAIGNS[2],
+    startedAt: 'Mon 7 Sep',
+    daysToGo: 0,
+    enrolled14d: [18, 18],
+    arms: [
+      { name: 'Direct rebuild price in opener', brief: 'Quote the $1,500 to $4,000 rebuild range in the first email.', enrolled: 144, contacted: 138, counted: 130, replied: 25, positive: 15, stops: 14 },
+      { name: 'Ask before sending walkthrough', brief: 'Describe the phone problem and ask before sending a recording or price.', enrolled: 140, contacted: 133, counted: 125, replied: 9, positive: 2, stops: 1 },
+    ],
+  },
+  {
+    id: 14,
+    campaign: R7_CAMPAIGNS[4],
+    startedAt: 'Mon 26 Oct',
+    daysToGo: 21,
+    daysWords: 'About 3 more weeks at this pace (21 days, including 14 days for replies to arrive)',
+    enrolled14d: [9, 8],
+    arms: [
+      { name: 'Answer with the Bluebird case note', brief: 'Describe how keeping the existing scheduler fixed mobile booking.', enrolled: 28, contacted: 25, counted: 21, replied: 5, positive: 3, stops: 0 },
+      { name: 'Offer a two-minute phone walkthrough', brief: 'Offer to record what happens on a narrow screen.', enrolled: 24, contacted: 21, counted: 17, replied: 4, positive: 2, stops: 0 },
+    ],
+  },
+  {
+    id: 15,
+    campaign: R7_CAMPAIGNS[5],
+    startedAt: 'Mon 2 Nov',
+    daysToGo: -1,
+    daysWords: 'No new leads in the last two weeks (campaign is paused, so days to go cannot be estimated)',
+    enrolled14d: [0, 0],
+    arms: [
+      { name: 'Lead with the phone layout', brief: 'Open with what the site looks like on a phone.', enrolled: 10, contacted: 9, counted: 8, replied: 1, positive: 0, stops: 0 },
+      { name: 'Lead with page speed', brief: 'Open with how long the page takes to load.', enrolled: 9, contacted: 7, counted: 6, replied: 1, positive: 0, stops: 0 },
+    ],
+  },
+];
+
+const ENDED_EXPERIMENTS = [
+  {
+    id: 7,
+    campaignName: 'Austin clinics',
+    startedAt: 'Fri 24 Jul',
+    endedAt: 'Mon 14 Sep',
+    endReason: 'Angles changed',
+    endNote: 'Ended when "Generic studio introduction" was retired and "Lead with footer year" was added.',
+    arms: [
+      { name: 'Lead with the phone layout', enrolled: 128, contacted: 120, counted: 114, replied: 21, positive: 14, stops: 1 },
+      { name: 'Generic studio introduction', enrolled: 122, contacted: 115, counted: 109, replied: 6, positive: 1, stops: 3 },
+    ],
+  },
+  {
+    id: 8,
+    campaignName: 'Austin home services',
+    startedAt: 'Mon 10 Aug',
+    endedAt: 'Mon 28 Sep',
+    endReason: 'Angles changed',
+    endNote: 'Ended when you replaced both opening angles on the campaign page before either reached 100 counted contacts.',
+    arms: [
+      { name: 'Lead with missing HTTPS', enrolled: 71, contacted: 66, counted: 64, replied: 6, positive: 3, stops: 1 },
+      { name: 'Lead with slow mobile load', enrolled: 68, contacted: 62, counted: 59, replied: 5, positive: 2, stops: 1 },
+    ],
+  },
+];
+
+for (const ex of RUNNING_EXPERIMENTS) {
+  assert.equal(sum(ex.arms, 'enrolled'), ex.campaign.enrolled, ex.campaign.name);
+  assert.equal(sum(ex.arms, 'contacted'), ex.campaign.contacted, ex.campaign.name);
+  assert.equal(sum(ex.arms, 'counted'), ex.campaign.counted, ex.campaign.name);
+  assert.equal(sum(ex.arms, 'replied'), ex.campaign.replied, ex.campaign.name);
+  assert.equal(sum(ex.arms, 'positive'), ex.campaign.positive, ex.campaign.name);
+  assert.equal(sum(ex.arms, 'stops'), ex.campaign.stops, ex.campaign.name);
+  ex.verdict = compareArms(ex.arms);
+}
+for (const ex of ENDED_EXPERIMENTS) {
+  ex.verdict = compareArms(ex.arms);
+}
+assert.equal(RUNNING_EXPERIMENTS[0].verdict.state, 'clear');
+assert.equal(RUNNING_EXPERIMENTS[1].verdict.state, 'no_clear_difference');
+assert.equal(RUNNING_EXPERIMENTS[2].verdict.state, 'mixed');
+assert.equal(RUNNING_EXPERIMENTS[3].verdict.state, 'too_early');
+assert.equal(RUNNING_EXPERIMENTS[4].verdict.state, 'too_early');
+assert.deepEqual(
+  new Set(RUNNING_EXPERIMENTS.map((e) => e.verdict.state)),
+  new Set(Object.keys(VERDICT_UI)),
+);
+
+// Draft quality (30-day window; architecture-fleet §17.2, §17.4; CO-136).
+const QUALITY_ROWS = [
+  { kind: 'Email sequences', prompt: 'Sequence writer, version 2', unchanged: 46, edited: 14, rejected: 4, trusted: 52, trustNote: 'on Austin home services' },
+  { kind: 'Email sequences', prompt: 'Sequence writer, version 1', unchanged: 18, edited: 11, rejected: 6, trusted: 0, trustNote: 'none trusted' },
+  { kind: 'Email replies', prompt: 'Reply writer, version 1', unchanged: 16, edited: 5, rejected: 1, trusted: 0, trustNote: 'always waits for you' },
+  { kind: 'Weekly social posts', prompt: 'Weekly post writer, version 1', unchanged: 14, edited: 4, rejected: 2, trusted: 0, trustNote: 'always waits for you' },
+  { kind: 'LinkedIn actions', prompt: 'Social writer, version 1', unchanged: 11, edited: 3, rejected: 1, trusted: 0, trustNote: 'always waits for you' },
+];
+for (const q of QUALITY_ROWS) {
+  q.decided = q.unchanged + q.edited + q.rejected;
+}
+assert.ok(QUALITY_ROWS.some((q) => q.decided < SHOW_RATE_FROM));
+
+const REJECTION_REASONS = [
+  { text: 'sounded too much like a template', count: 5 },
+  { text: 'opening was too long for a cold email', count: 3 },
+  { text: 'pointed to a minor issue when booking was fine', count: 2 },
+  { text: 'mentioned speed on a site that loaded fast for me', count: 2 },
+  { text: "too close to tuesday's post", count: 1 },
+  { text: 'asked for a call before showing what was broken', count: 1 },
+];
+assert.equal(sum(REJECTION_REASONS, 'count'), sum(QUALITY_ROWS, 'rejected'));
+
+const QUALITY_CHECKS = { factChecked: 84, factPassed: 79, missingFacts: 7 };
+
+const STEP_EDITS = [
+  {
+    campaign: 'Austin clinics',
+    decided: 36,
+    steps: [
+      { stepNo: 1, day: 0, edited: 15 },
+      { stepNo: 2, day: 4, edited: 5 },
+      { stepNo: 3, day: 10, edited: 1 },
+    ],
+  },
+  {
+    campaign: 'Austin home services',
+    decided: 24,
+    steps: [
+      { stepNo: 1, day: 0, edited: 4 },
+      { stepNo: 2, day: 4, edited: 2 },
+      { stepNo: 3, day: 10, edited: 0 },
+    ],
+  },
+  {
+    campaign: 'Dallas dental & ortho',
+    decided: 30,
+    steps: [
+      { stepNo: 1, day: 0, edited: 6 },
+      { stepNo: 2, day: 4, edited: 3 },
+      { stepNo: 3, day: 10, edited: 1 },
+    ],
+  },
+  {
+    campaign: 'Toronto clinics',
+    decided: 9,
+    steps: [
+      { stepNo: 1, day: 0, edited: 2 },
+      { stepNo: 2, day: 4, edited: 1 },
+      { stepNo: 3, day: 10, edited: 0 },
+    ],
+  },
+];
+
+// Weekly review and suggestions (architecture-fleet §17.4–§17.6; CO-138, CO-141, CO-142).
+const SUGGESTION_STATUS_UI = {
+  open: ['Open', 'data'],
+  applied: ['Applied', 'pos'],
+  dismissed: ['Dismissed', ''],
+  stale: ['Stale', 'warn'],
+};
+
+const SUGGESTION_KIND_UI = {
+  retire_variant: 'Stop using an angle',
+  rewrite_step: "Rewrite a step's brief",
+  try_variant: 'Try a second angle',
+};
+
+const WEEKLY_REVIEW = {
+  weekLabel: 'Mon 23 Nov to Sun 29 Nov',
+  writtenAt: 'Mon 30 Nov, 08:05',
+  campaigns: [
+    {
+      name: 'Austin clinics',
+      activity: { firstContacts: 26, replies: 5, positive: 3, stops: 0 },
+      recent: { name: 'Recent 28 days', counted: 114, positive: 15, stops: 1 },
+      earlier: { name: 'Earlier 28 days', counted: 108, positive: 3, stops: 2 },
+    },
+    {
+      name: 'Austin home services',
+      activity: { firstContacts: 24, replies: 3, positive: 1, stops: 1 },
+      recent: { name: 'Recent 28 days', counted: 104, positive: 6, stops: 2 },
+      earlier: { name: 'Earlier 28 days', counted: 102, positive: 4, stops: 2 },
+    },
+    {
+      name: 'Dallas dental & ortho',
+      activity: { firstContacts: 21, replies: 4, positive: 1, stops: 2 },
+      recent: { name: 'Recent 28 days', counted: 105, positive: 2, stops: 6 },
+      earlier: { name: 'Earlier 28 days', counted: 108, positive: 13, stops: 5 },
+    },
+    {
+      name: 'Round Rock clinics',
+      activity: { firstContacts: 14, replies: 2, positive: 1, stops: 0 },
+      recent: { name: 'Recent 28 days', counted: 64, positive: 4, stops: 1 },
+      earlier: { name: 'Earlier 28 days', counted: 54, positive: 2, stops: 1 },
+    },
+    {
+      name: 'Austin clinic owners on LinkedIn',
+      activity: { firstContacts: 9, replies: 2, positive: 1, stops: 0 },
+      recent: { name: 'Recent 28 days', counted: 38, positive: 5, stops: 0 },
+      earlier: { name: 'Earlier 28 days', counted: 0, positive: 0, stops: 0 },
+    },
+    {
+      name: 'Toronto clinics',
+      activity: { firstContacts: 0, replies: 0, positive: 0, stops: 0 },
+      recent: { name: 'Recent 28 days', counted: 6, positive: 0, stops: 0 },
+      earlier: { name: 'Earlier 28 days', counted: 8, positive: 0, stops: 0 },
+    },
+  ],
+  quality: [
+    { kind: 'Email sequences', prompt: 'Sequence writer, version 2', unchanged: 16, edited: 7, rejected: 2, trusted: 18 },
+    { kind: 'Email replies', prompt: 'Reply writer, version 1', unchanged: 5, edited: 2, rejected: 0, trusted: 0 },
+    { kind: 'Weekly social posts', prompt: 'Weekly post writer, version 1', unchanged: 4, edited: 1, rejected: 0, trusted: 0 },
+    { kind: 'LinkedIn actions', prompt: 'Social writer, version 1', unchanged: 4, edited: 2, rejected: 1, trusted: 0 },
+  ],
+  notes: [
+    'Dallas dental & ortho had a mixed experiment result: "Direct rebuild price in opener" brought more positive replies and also clearly more stop requests, so the bot did not suggest retiring the other angle.',
+    'Skipped rewriting Step 2 on Austin home services: the writer reported a missing fact (typical turnaround time for an HTTPS-only fix) that is not on your profile or brief.',
+    'Skipped proposing a second angle for a fourth campaign after two model-written suggestions reached the $1.00 daily model budget; nothing else waited on it.',
+  ],
+};
+
+for (const cw of WEEKLY_REVIEW.campaigns) {
+  cw.trend = compareArms([cw.recent, cw.earlier]);
+}
+assert.equal(WEEKLY_REVIEW.campaigns[0].trend.state, 'clear');
+assert.equal(WEEKLY_REVIEW.campaigns[0].trend.better, 0); // Improved
+assert.equal(WEEKLY_REVIEW.campaigns[1].trend.state, 'no_clear_difference');
+assert.equal(WEEKLY_REVIEW.campaigns[2].trend.state, 'clear');
+assert.equal(WEEKLY_REVIEW.campaigns[2].trend.better, 1); // Declined
+assert.equal(WEEKLY_REVIEW.campaigns[3].trend.state, 'too_early');
+
+function trendSummary(cw) {
+  const { recent, earlier, trend } = cw;
+  if (trend.state === 'clear' && trend.better === 0) {
+    return {
+      badge: pill('Improved', 'pos'),
+      words: `${rateWithCount(recent.positive, recent.counted, 'positive replies')} in the recent 28 days, up from ${rateWithCount(earlier.positive, earlier.counted)} in the 28 days before.`,
+    };
+  }
+  if (trend.state === 'clear' && trend.better === 1) {
+    return {
+      badge: pill('Declined', 'neg'),
+      words: `${rateWithCount(recent.positive, recent.counted, 'positive replies')} in the recent 28 days, down from ${rateWithCount(earlier.positive, earlier.counted)} in the 28 days before.`,
+    };
+  }
+  if (trend.state === 'no_clear_difference') {
+    return {
+      badge: pill('No clear difference'),
+      words: `${rateWithCount(recent.positive, recent.counted)} recent against ${rateWithCount(earlier.positive, earlier.counted)} earlier; ranges overlap.`,
+    };
+  }
+  return {
+    badge: pill('Too early'),
+    words: `Recent window has ${n(recent.counted)} of ${MIN_COUNTED} counted contacts needed (${n(earlier.counted)} earlier), so it is too early to call a trend.`,
+  };
+}
+
+const OPEN_SUGGESTIONS = [
+  {
+    id: 31,
+    kind: 'retire_variant',
+    status: 'open',
+    campaign: 'Austin clinics',
+    campaignHref: 'campaign.html',
+    through: 'Updates strategy version 4 as your edit and approves version 5',
+    createdAt: 'Mon 30 Nov, 08:05',
+    window: 'Leads enrolled Mon 14 Sep to Mon 30 Nov (counted contacts at least 14 days old)',
+    retireName: 'Lead with footer year',
+    keepName: 'Lead with the phone layout',
+    arms: RUNNING_EXPERIMENTS[0].arms,
+    verdict: RUNNING_EXPERIMENTS[0].verdict,
+  },
+  {
+    id: 32,
+    kind: 'rewrite_step',
+    status: 'open',
+    campaign: 'Austin clinics',
+    campaignHref: 'campaign.html',
+    through: 'Updates strategy version 4 as your edit and approves version 5',
+    createdAt: 'Mon 30 Nov, 08:05',
+    window: '36 sequences decided by you from Mon 2 Nov to Mon 30 Nov (28 days)',
+    stepNo: 1,
+    stepDay: 0,
+    beforeBrief: 'One specific problem found on their site, why it costs them customers, and a one-line offer. Under 90 words.',
+    newBrief: 'Name the one phone-booking or intake-form problem visible on their site in the first sentence, skip general praise, and offer a two-minute screen recording before mentioning a full rebuild. Under 70 words.',
+    stepEdit: { decided: 36, edited: 15 },
+    reasons: [
+      { text: 'sounded too much like a template', count: 4 },
+      { text: 'opening was too long for a cold email', count: 3 },
+      { text: 'pointed to a minor issue when booking was fine', count: 2 },
+    ],
+  },
+  {
+    id: 33,
+    kind: 'try_variant',
+    status: 'open',
+    campaign: 'Round Rock clinics',
+    campaignHref: 'campaign.html',
+    through: 'Saves Round Rock clinics with two active angles; the next hourly check starts an experiment',
+    createdAt: 'Mon 30 Nov, 08:05',
+    window: 'Leads enrolled Wed 2 Sep to Mon 30 Nov (90 days; no experiment in the last 28 days)',
+    currentName: 'Lead with the phone layout',
+    currentBrief: 'Open with what the site looks like on a phone.',
+    newName: 'Offer a two-minute booking walkthrough',
+    newBrief: 'Point to the exact step where a phone visitor gets stuck booking an appointment, and offer a short two-minute video walkthrough with no obligation.',
+    arm: { counted: 118, replied: 14, positive: 6, stops: 2 },
+    reasons: [
+      { text: 'sounded too much like a template', count: 2 },
+      { text: 'asked for a call before showing what was broken', count: 1 },
+    ],
+  },
+];
+
+const PAST_SUGGESTIONS = [
+  {
+    id: 28,
+    kind: 'rewrite_step',
+    status: 'stale',
+    campaign: 'Austin home services',
+    what: 'Rewrite Step 1 (Day 0) brief',
+    createdAt: 'Mon 23 Nov',
+    decidedAt: 'Tue 1 Dec, 14:20',
+    outcome: 'This campaign changed after the suggestion was made, so it wasn\'t applied. You edited Step 1 on the campaign page on Mon 30 Nov.',
+  },
+  {
+    id: 24,
+    kind: 'retire_variant',
+    status: 'applied',
+    campaign: 'Austin clinics',
+    what: 'Stop using angle "Generic studio introduction" (kept "Lead with the phone layout")',
+    createdAt: 'Mon 14 Sep',
+    decidedAt: 'Tue 15 Sep, 09:12',
+    outcome: 'Applied through strategy · returned Austin clinics to review all; 14 of 114 positive (12 per 100, likely 7 to 20) vs 1 of 109 (1 per 100, likely 0 to 5).',
+  },
+  {
+    id: 25,
+    kind: 'rewrite_step',
+    status: 'dismissed',
+    campaign: 'Dallas dental & ortho',
+    what: 'Rewrite Step 2 (Day 4) brief',
+    createdAt: 'Mon 16 Nov',
+    decidedAt: 'Wed 18 Nov, 10:05',
+    outcome: `Dismissed by you · same suggestion is held back for ${QUIET_DAYS} days (until Wed 16 Dec).`,
+  },
+];
+
+assert.deepEqual(
+  new Set(OPEN_SUGGESTIONS.map((s) => s.kind)),
+  new Set(Object.keys(SUGGESTION_KIND_UI)),
+);
+assert.deepEqual(
+  new Set([...OPEN_SUGGESTIONS, ...PAST_SUGGESTIONS].map((s) => s.status)),
+  new Set(Object.keys(SUGGESTION_STATUS_UI)),
+);
+assert.ok(OPEN_SUGGESTIONS[1].stepEdit.decided >= MIN_DECIDED);
+assert.ok(OPEN_SUGGESTIONS[1].stepEdit.edited * 3 >= OPEN_SUGGESTIONS[1].stepEdit.decided);
+assert.ok(OPEN_SUGGESTIONS[2].arm.counted >= MIN_COUNTED);
+
+const NAV_R7 = [
+  ['overview', 'Overview', 'overview.html'],
+  ['approvals', 'Approvals', 'approvals.html', waiting + SOCIAL_APPROVALS.length],
+  ['posts', 'Posts', 'posts.html', POSTS_PER_WEEK],
+  ['inbox', 'Inbox', 'inbox.html', approvals.replies],
+  ['leads', 'Leads', 'leads.html'],
+  ['campaigns', 'Campaigns', 'campaigns.html'],
+  ['suggestions', 'Suggestions', 'suggestions.html', OPEN_SUGGESTIONS.length],
+  ['experiments', 'Experiments', 'experiments.html'],
+  ['quality', 'Quality', 'quality.html'],
+];
+
+const botSideR7 = (current) => `
+    <a class="brand" href="fleet.html">${mark()}<b>Outreach</b></a>
+    <p class="scope small muted">${esc(BOT_NAME)}</p>
+    <nav class="nav" aria-label="Fleet" style="margin-bottom:12px">${navLink(current)(['fleet', 'All bots', 'fleet.html'])}</nav>
+    <nav class="nav" aria-label="Main">${NAV_R7.map(navLink(current)).join('')}</nav>
+    <p class="nav-label">The bot</p>
+    <nav class="nav" aria-label="The bot">${NAV_BOT_R4.map(navLink(current)).join('')}</nav>
+    <div class="side-foot">
+      <nav class="nav" aria-label="Settings">${navLink(current)(['settings', 'Settings', 'settings.html'])}</nav>
+      <p class="status-row small muted"><span class="dot"></span>Running since 08:02</p>
+    </div>`;
+
+// 1. campaigns.html (GET /campaigns; architecture-fleet §17.2, §17.5; CO-131, CO-135)
+function campaignsCompareBody() {
+  const totalEnrolled = sum(R7_CAMPAIGNS, 'enrolled');
+  const totalContacted = sum(R7_CAMPAIGNS, 'contacted');
+  const totalCounted = sum(R7_CAMPAIGNS, 'counted');
+  const totalWaiting = totalContacted - totalCounted;
+  const totalPositive = sum(R7_CAMPAIGNS, 'positive');
+  const totalCost = sum(R7_CAMPAIGNS, 'costCents');
+
+  const rows = R7_CAMPAIGNS.map((c) => {
+    const waitingReplies = c.contacted - c.counted;
+    const statusBadge = c.status === 'Active' ? pill('Active', 'pos') : pill(c.status);
+    const perPos = c.positive > 0
+      ? `<span class="money">${money(Math.round(c.costCents / c.positive))}</span><span class="two">${c.positive} positive</span>`
+      : '<span class="muted">–</span><span class="two">0 positive yet</span>';
+    const mobileSummary = c.counted >= SHOW_RATE_FROM
+      ? `${c.channel} · ${c.status} · ${c.counted} counted (${waitingReplies} waiting) · ${rangeWords(rangeOf(c.positive, c.counted))} positive · ${money(c.costCents)}`
+      : `${c.channel} · ${c.status} · ${c.positive} of ${c.counted}: too few to say (${waitingReplies} waiting) · ${money(c.costCents)}`;
+    return {
+      cells: [
+        `<div style="white-space:normal;min-width:176px;max-width:210px;padding-block:8px"><a href="${c.href}">${esc(c.name)}</a><span class="two" style="white-space:normal">${esc(c.where)}</span><span class="m-sub">${esc(mobileSummary)}</span></div>`,
+        esc(c.channel),
+        statusBadge,
+        n(c.enrolled),
+        `${n(c.contacted)}<span class="two">${n(waitingReplies)} waiting</span>`,
+        n(c.counted),
+        rateCell(c.replied, c.counted),
+        rateCell(c.positive, c.counted, { bar: true, maxPer100: 15 }),
+        rateCell(c.stops, c.counted),
+        `<span class="money">${money(c.costCents)}</span>`,
+        perPos,
+      ],
+    };
+  });
+
+  return `
+${titleRow(
+  'Campaigns',
+  `<b>${R7_CAMPAIGNS.length} campaigns compared side by side, last 90 days.</b> ${n(totalCounted)} leads have had at least two weeks for replies to arrive; ${n(totalWaiting)} contacted more recently are still waiting.`,
+  '<a class="btn outline" href="campaign.html">New LinkedIn campaign</a><a class="btn primary" href="campaign.html">New campaign</a>',
+)}
+<div class="scope-row">${seg(['30 days', '90 days', 'All'], '90 days')}<span class="stamp">Leads enrolled in the window · Updated ${NOW}</span></div>
+<div class="stack">
+  ${kpis([
+    { lead: true, k: 'Counted leads, 90 days', v: n(totalCounted), c: `contacted at least ${SETTLE_DAYS} days ago (${n(totalWaiting)} still waiting)` },
+    { k: 'Enrolled in window', v: n(totalEnrolled), c: `${n(totalContacted)} contacted across ${R7_CAMPAIGNS.length} campaigns` },
+    { k: 'Positive replies (counted)', v: n(totalPositive), c: `across Email and LinkedIn campaigns` },
+    { money: true, k: 'Model cost, 90 days', v: money(totalCost), c: 'scoring, evidence, drafting and checks' },
+  ])}
+  <section class="card">
+    <div class="card-h">
+      <h2>Side-by-side comparison</h2>
+      <span class="small muted">Campaigns reach different audiences and channels, so none is named the winner</span>
+    </div>
+    <div class="card-b flush tight" style="overflow-x:auto">
+      ${table(
+        [
+          { t: 'Campaign' },
+          { t: 'Channel', cls: 'opt' },
+          { t: 'Status' },
+          { t: 'Enrolled', cls: 'num opt' },
+          { t: 'Contacted', cls: 'num opt' },
+          { t: 'Counted', cls: 'num' },
+          { t: 'Replies / 100', cls: 'opt' },
+          { t: 'Positive / 100' },
+          { t: 'Stop requests / 100', cls: 'opt' },
+          { t: 'Model cost', cls: 'num opt' },
+          { t: 'Cost / positive', cls: 'num' },
+        ],
+        rows,
+      )}
+    </div>
+    <div class="bar-actions" style="flex-direction:column;align-items:flex-start;gap:4px">
+      <span class="small"><b style="font-weight:500">What "counted" means:</b> a contacted lead is counted once its first message was sent at least ${SETTLE_DAYS} days ago (the 10-day sequence plus 4 days for replies to arrive). <b style="font-weight:500">${n(totalWaiting)} contacted leads</b> were first reached in the last two weeks and are still waiting for replies.</span>
+      <span class="small muted">Every rate is per 100 counted leads with its likely range; below ${SHOW_RATE_FROM} counted leads, only the two counts and "too few to say" are shown. Auto-replies, bounces and spam are not counted as replies.</span>
+    </div>
+  </section>
+  <section class="card">
+    <div class="card-h" style="align-items:center;flex-wrap:wrap">
+      <div style="display:flex;align-items:center;gap:8px"><h2>When a bot has no campaigns yet</h2>${pill('Empty state')}</div>
+      <div class="actions"><a class="btn outline sm" href="campaign.html">New LinkedIn campaign</a><a class="btn secondary sm" href="campaign.html">New campaign</a></div>
+    </div>
+    <div class="card-b"><p class="empty">No campaigns yet. Start one to tell the bot where to hunt and what to say.</p></div>
+  </section>
+</div>`;
+}
+
+// 2. experiments.html (GET /experiments; architecture-fleet §17.2, §17.5, §17.6; CO-131, CO-139)
+function renderExperimentCard(ex) {
+  const [vLabel, vCls] = VERDICT_UI[ex.verdict.state];
+  const armRows = ex.arms.map((a, idx) => {
+    const waitingReplies = a.contacted - a.counted;
+    const tag = ex.verdict.state === 'clear' && idx === ex.verdict.better
+      ? ` ${pill('Ahead', 'pos')}`
+      : ex.verdict.state === 'clear' && idx === ex.verdict.worse
+        ? ` ${pill('Behind')}`
+        : '';
+    const mobileLine = a.counted >= SHOW_RATE_FROM
+      ? `${a.counted} counted · ${rangeWords(rangeOf(a.positive, a.counted))} positive · ${rangeWords(rangeOf(a.stops, a.counted))} stops`
+      : `${a.positive} of ${a.counted}: too few to say (${waitingReplies} waiting)`;
+    return {
+      cells: [
+        `<div style="white-space:normal;max-width:280px;padding-block:8px">${esc(a.name)}${tag}<span class="two" style="white-space:normal">${esc(a.brief)}</span><span class="m-sub">${esc(mobileLine)}</span></div>`,
+        n(a.enrolled),
+        `${n(a.counted)}<span class="two">${n(waitingReplies)} waiting</span>`,
+        rateCell(a.positive, a.counted, { bar: true, maxPer100: 20 }),
+        rateCell(a.replied, a.counted),
+        rateCell(a.stops, a.counted),
+      ],
+    };
+  });
+
+  const verdictBannerStyle = ex.verdict.state === 'clear'
+    ? 'background:var(--pill-positive-bg);color:var(--pill-positive-ink);border-color:transparent'
+    : ex.verdict.state === 'mixed'
+      ? ''
+      : 'background:var(--raised);color:var(--text);border-color:var(--border)';
+
+  const paceLine = ex.verdict.state === 'too_early'
+    ? `<span class="small" style="display:block;margin-top:4px"><b style="font-weight:500">Time to go:</b> ${esc(ex.daysWords)}</span>`
+    : '';
+
+  return `<section class="card">
+    <div class="card-h" style="align-items:center;flex-wrap:wrap">
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+        <h2><a href="${ex.campaign.href}">${esc(ex.campaign.name)}</a></h2>
+        ${pill(ex.campaign.channel)}
+        ${ex.campaign.status === 'Paused' ? pill('Campaign paused') : ''}
+        ${pill(vLabel, vCls)}
+      </div>
+      <span class="small muted">Running since ${esc(ex.startedAt)} · leads enrolled while both angles were active</span>
+    </div>
+    <div class="card-b" style="padding-bottom:12px">
+      <div class="notice" style="${verdictBannerStyle};justify-content:space-between;align-items:center;flex-wrap:wrap">
+        <div style="min-width:0;flex:1">
+          <span>${esc(ex.verdict.words)}</span>
+          ${paceLine}
+        </div>
+        ${ex.suggestionHref ? `<a class="btn outline sm" href="${ex.suggestionHref}">See suggestion</a>` : ''}
+      </div>
+    </div>
+    <div class="card-b flush tight" style="padding-top:0;overflow-x:auto">
+      ${table(
+        [
+          { t: 'Angle' },
+          { t: 'Enrolled', cls: 'num opt' },
+          { t: 'Counted', cls: 'num' },
+          { t: 'Positive replies / 100' },
+          { t: 'All replies / 100', cls: 'opt' },
+          { t: 'Stop requests / 100', cls: 'opt' },
+        ],
+        armRows,
+      )}
+    </div>
+  </section>`;
+}
+
+function renderEndedExperiment(ex) {
+  const [vLabel, vCls] = VERDICT_UI[ex.verdict.state];
+  const rows = ex.arms.map((a) => ({
+    cells: [
+      esc(a.name),
+      n(a.enrolled),
+      n(a.counted),
+      rateCell(a.positive, a.counted),
+      rateCell(a.replied, a.counted),
+      rateCell(a.stops, a.counted),
+    ],
+  }));
+  return `<div style="border-top:1px solid var(--border)">
+    <div style="display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding:14px var(--card-pad) 6px;flex-wrap:wrap">
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+        <h3>${esc(ex.campaignName)}</h3>
+        ${pill(ex.endReason)}
+        ${pill(vLabel, vCls)}
+      </div>
+      <span class="small muted num">${esc(ex.startedAt)} to ${esc(ex.endedAt)}</span>
+    </div>
+    <p class="small muted" style="padding:0 var(--card-pad) 10px">${esc(ex.verdict.words)} ${esc(ex.endNote)}</p>
+    <div class="tight" style="overflow-x:auto">
+      ${table(
+        [
+          { t: 'Angle' },
+          { t: 'Enrolled', cls: 'num opt' },
+          { t: 'Counted', cls: 'num' },
+          { t: 'Positive / 100' },
+          { t: 'Replies / 100', cls: 'opt' },
+          { t: 'Stops / 100', cls: 'opt' },
+        ],
+        rows,
+      )}
+    </div>
+  </div>`;
+}
+
+function experimentsBody() {
+  return `
+${titleRow(
+  'Experiments',
+  `<b>${RUNNING_EXPERIMENTS.length} running experiments and ${ENDED_EXPERIMENTS.length} ended.</b> When a campaign uses two or more active angles, new leads are split between them at random and judged only after each angle reaches ${MIN_COUNTED} counted contacts and ${MIN_POSITIVE} positive replies between them.`,
+  '<a class="btn outline" href="campaigns.html">Open Campaigns</a>',
+)}
+<div class="scope-row">
+  <span class="small muted">An experiment never changes who is contacted, how fast, or whether drafts wait for you.</span>
+  <span class="stamp">Checked every hour · Updated ${NOW}</span>
+</div>
+<div class="stack">
+  <div class="rail-h">
+    <h2 style="font-size:16px">Running (${RUNNING_EXPERIMENTS.length})</h2>
+    <p class="small muted">Showing all four verdict states: clear difference, no clear difference, mixed (more positive replies and more stop requests), and too early (with what is missing and days to go).</p>
+  </div>
+  ${RUNNING_EXPERIMENTS.map(renderExperimentCard).join('')}
+
+  <section class="card">
+    <div class="card-h" style="padding-bottom:12px">
+      <div>
+        <h2>Ended experiments (${ENDED_EXPERIMENTS.length})</h2>
+        <p class="muted">An experiment ends automatically when you add, remove or switch off an angle on the campaign. Pausing a campaign does not end its experiment.</p>
+      </div>
+    </div>
+    ${ENDED_EXPERIMENTS.map(renderEndedExperiment).join('')}
+  </section>
+
+  <section class="card">
+    <div class="card-h" style="align-items:center;flex-wrap:wrap">
+      <div style="display:flex;align-items:center;gap:8px"><h2>When a bot has no experiments yet</h2>${pill('Empty state')}</div>
+      <a class="btn outline sm" href="campaigns.html">Open Campaigns</a>
+    </div>
+    <div class="card-b">
+      <p class="empty">No experiments yet. Give a campaign a second angle on its campaign page, and the bot will assign each new lead one angle at random and compare them here once both angles have enough counted contacts.</p>
+    </div>
+  </section>
+</div>`;
+}
+
+// 3. quality.html (GET /quality; architecture-fleet §17.2, §17.5; CO-131, CO-136)
+function qualityBody() {
+  const totalDecided = sum(QUALITY_ROWS, 'decided');
+  const totalUnchanged = sum(QUALITY_ROWS, 'unchanged');
+  const totalEdited = sum(QUALITY_ROWS, 'edited');
+  const totalRejected = sum(QUALITY_ROWS, 'rejected');
+  const totalTrusted = sum(QUALITY_ROWS, 'trusted');
+  const unchangedRange = rangeOf(totalUnchanged, totalDecided);
+  const checkRange = rangeOf(QUALITY_CHECKS.factPassed, QUALITY_CHECKS.factChecked);
+  const heldOnFactCheck = QUALITY_CHECKS.factChecked - QUALITY_CHECKS.factPassed;
+
+  const qualityTableRows = QUALITY_ROWS.map((q) => {
+    const trustedCell = q.trusted > 0
+      ? `${n(q.trusted)} sequences<span class="two">${esc(q.trustNote)}</span>`
+      : `<span class="muted">0</span><span class="two">${esc(q.trustNote)}</span>`;
+    const mobileLine = q.decided >= SHOW_RATE_FROM
+      ? `${q.decided} decided · ${rangeWords(rangeOf(q.unchanged, q.decided))} unchanged`
+      : `${q.unchanged} of ${q.decided} unchanged: too few to say`;
+    return {
+      cells: [
+        `<div>${esc(q.kind)}<span class="two">${esc(q.prompt)}</span><span class="m-sub">${esc(mobileLine)}</span></div>`,
+        n(q.decided),
+        rateCell(q.unchanged, q.decided, { bar: true, maxPer100: 100 }),
+        rateCell(q.edited, q.decided),
+        rateCell(q.rejected, q.decided),
+        trustedCell,
+      ],
+    };
+  });
+
+  const reasonRows = REJECTION_REASONS.map((r) => ({
+    cells: [
+      `<span style="white-space:normal">"${esc(r.text)}"</span>`,
+      n(r.count),
+    ],
+  }));
+
+  const stepEditRows = STEP_EDITS.flatMap((c) =>
+    c.steps.map((s, idx) => {
+      const flagged = c.decided >= MIN_DECIDED && s.edited * 3 >= c.decided;
+      return {
+        cells: [
+          idx === 0
+            ? `${esc(c.campaign)}<span class="two">${n(c.decided)} sequences decided by you</span>`
+            : `<span class="muted">${esc(c.campaign)}</span>`,
+          `Step ${s.stepNo} <span class="muted">(Day ${s.day})</span>${flagged ? ` ${pill('Often edited', 'warn')}` : ''}`,
+          `${n(s.edited)} <span class="muted">of ${n(c.decided)}</span>`,
+          rateCell(s.edited, c.decided, { bar: true, maxPer100: 60 }),
+        ],
+      };
+    }),
+  );
+
+  return `
+${titleRow(
+  'Draft quality',
+  `<b>${n(totalDecided)} drafts decided by you in the last 30 days:</b> ${n(totalUnchanged)} approved as written, ${n(totalEdited)} edited first, and ${n(totalRejected)} rejected. ${n(totalTrusted)} trusted sequences went out on their own and are counted apart.`,
+  '<a class="btn outline" href="approvals.html">Open Approvals</a>',
+)}
+<div class="scope-row">${seg(['30 days', '90 days', 'All'], '30 days')}<span class="stamp">Decisions made in the window · Updated ${NOW}</span></div>
+<div class="stack">
+  ${kpis([
+    {
+      lead: true,
+      k: 'Approved as written',
+      v: `${Math.round((totalUnchanged / totalDecided) * 100)}<small>per 100</small>`,
+      c: `likely ${Math.round(unchangedRange.low * 100)} to ${Math.round(unchangedRange.high * 100)} · ${n(totalUnchanged)} of ${n(totalDecided)} decided by you`,
+    },
+    {
+      k: 'Sent while trusted',
+      v: n(totalTrusted),
+      c: 'counted apart from your decisions',
+    },
+    {
+      k: 'Fact checks passed',
+      v: `${Math.round((QUALITY_CHECKS.factPassed / QUALITY_CHECKS.factChecked) * 100)}<small>per 100</small>`,
+      c: `likely ${Math.round(checkRange.low * 100)} to ${Math.round(checkRange.high * 100)} · ${QUALITY_CHECKS.factPassed} of ${QUALITY_CHECKS.factChecked} (${heldOnFactCheck} held for you)`,
+    },
+    {
+      k: 'Stopped for missing facts',
+      v: n(QUALITY_CHECKS.missingFacts),
+      c: 'held for you instead of guessing',
+    },
+  ])}
+
+  <section class="card">
+    <div class="card-h">
+      <h2>By kind of draft and prompt version</h2>
+      <span class="small muted">Trusted sends are kept separate so automated sends never inflate your approval rate</span>
+    </div>
+    <div class="card-b flush tight" style="overflow-x:auto">
+      ${table(
+        [
+          { t: 'Kind of draft & prompt' },
+          { t: 'Decided by you', cls: 'num' },
+          { t: 'Approved as written' },
+          { t: 'Edited, then approved', cls: 'opt' },
+          { t: 'Rejected', cls: 'opt' },
+          { t: 'Sent while trusted', cls: 'opt' },
+        ],
+        qualityTableRows,
+      )}
+    </div>
+    <div class="bar-actions">
+      <span class="small muted">A sequence becomes trusted only after ${TRUST_RUN} owner-decided sequences in a row on that campaign are approved as written. Replies, weekly social posts and LinkedIn actions always wait for you.</span>
+    </div>
+  </section>
+
+  <div class="cols" style="grid-template-columns:1fr 1fr">
+    <section class="card">
+      <div class="card-h">
+        <h2>Commonest rejection reasons</h2>
+        <span class="small muted">${n(totalRejected)} rejected in 30 days</span>
+      </div>
+      <div class="card-b flush">
+        ${table([{ t: 'Reason you gave (grouped)' }, { t: 'Drafts', cls: 'num' }], reasonRows)}
+      </div>
+      <div class="bar-actions"><span class="small muted">Trimmed and grouped from your own words when rejecting a draft.</span></div>
+    </section>
+
+    <section class="card">
+      <div class="card-h">
+        <h2>Fact checks and missing facts</h2>
+        <span class="small muted">Before any send</span>
+      </div>
+      <div class="card-b" style="display:flex;flex-direction:column;gap:14px">
+        <div style="display:flex;flex-direction:column;gap:6px">
+          <div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap">
+            <span style="font-weight:500">Fact checks passed</span>
+            <span class="num">${QUALITY_CHECKS.factPassed} of ${QUALITY_CHECKS.factChecked} · ${rangeWords(checkRange)}</span>
+          </div>
+          <div class="track"><i style="width:${Math.round((QUALITY_CHECKS.factPassed / QUALITY_CHECKS.factChecked) * 100)}%"></i></div>
+          <p class="small muted">On a trusted campaign, a separate check matches every factual claim in a draft to stored site evidence or your profile. The ${heldOnFactCheck} drafts with an unmatched statement waited on Approvals instead of sending.</p>
+        </div>
+        <div style="padding-top:12px;border-top:1px solid var(--rule);display:flex;flex-direction:column;gap:4px">
+          <div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap">
+            <span style="font-weight:500">Drafts stopped for missing facts</span>
+            <span class="num"><b style="font-weight:500">${QUALITY_CHECKS.missingFacts}</b> drafts</span>
+          </div>
+          <p class="small muted">When the writer needed a detail not found on the lead's site or your profile (such as before-and-after load times or turnaround for a partial fix), it stopped and asked you rather than inventing one.</p>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <section class="card">
+    <div class="card-h">
+      <h2>Edits per step, by campaign</h2>
+      <span class="small muted">Edited in at least a third of 20+ decided sequences triggers a weekly brief suggestion</span>
+    </div>
+    <div class="card-b flush tight" style="overflow-x:auto">
+      ${table(
+        [
+          { t: 'Campaign' },
+          { t: 'Step' },
+          { t: 'Edited', cls: 'num' },
+          { t: 'Share edited' },
+        ],
+        stepEditRows,
+      )}
+    </div>
+  </section>
+</div>`;
+}
+
+// 4. suggestions.html (GET /suggestions; architecture-fleet §17.4–§17.8; CO-131, CO-138, CO-141, CO-142)
+function renderOpenSuggestion(sg, isPrimary) {
+  const [stLabel, stCls] = SUGGESTION_STATUS_UI[sg.status];
+  const kindLabel = SUGGESTION_KIND_UI[sg.kind];
+  let changeBlock = '';
+  let evidenceBlock = '';
+
+  if (sg.kind === 'retire_variant') {
+    const keepArm = sg.arms[0];
+    const dropArm = sg.arms[1];
+    changeBlock = `<div class="grid2">
+      <div class="input" style="background:var(--raised);display:flex;flex-direction:column;gap:4px">
+        <span class="small muted">Stop using for new leads</span>
+        <b style="font-weight:500">${esc(sg.retireName)}</b>
+        <span class="small muted">${esc(dropArm.brief)}</span>
+      </div>
+      <div class="input" style="border-color:var(--text);display:flex;flex-direction:column;gap:4px">
+        <span class="small muted">Keep active</span>
+        <b style="font-weight:500">${esc(sg.keepName)}</b>
+        <span class="small muted">${esc(keepArm.brief)}</span>
+      </div>
+    </div>`;
+    evidenceBlock = `<dl class="kv">
+      <dt>Window</dt><dd>${esc(sg.window)}</dd>
+      <dt>${esc(keepArm.name)}</dt><dd>${rateWithCount(keepArm.positive, keepArm.counted, 'positive replies')} · all replies ${rangeWords(rangeOf(keepArm.replied, keepArm.counted))} (${keepArm.replied}) · stop requests ${rangeWords(rangeOf(keepArm.stops, keepArm.counted))} (${keepArm.stops})</dd>
+      <dt>${esc(dropArm.name)}</dt><dd>${rateWithCount(dropArm.positive, dropArm.counted, 'positive replies')} · all replies ${rangeWords(rangeOf(dropArm.replied, dropArm.counted))} (${dropArm.replied}) · stop requests ${rangeWords(rangeOf(dropArm.stops, dropArm.counted))} (${dropArm.stops})</dd>
+      <dt>Verdict</dt><dd>${pill('Clear difference', 'pos')} <span class="muted">${esc(sg.verdict.words)}</span></dd>
+    </dl>`;
+  } else if (sg.kind === 'rewrite_step') {
+    const editR = rangeOf(sg.stepEdit.edited, sg.stepEdit.decided);
+    changeBlock = `<div class="grid2">
+      <div class="field">
+        <label class="small muted">Current brief · Step ${sg.stepNo} (Day ${sg.stepDay})</label>
+        <span class="area" style="background:var(--raised)">${esc(sg.beforeBrief)}</span>
+      </div>
+      <div class="field">
+        <label class="small">Proposed new brief · Step ${sg.stepNo} (Day ${sg.stepDay})</label>
+        <span class="area" style="border-color:var(--text)">${esc(sg.newBrief)}</span>
+      </div>
+    </div>`;
+    evidenceBlock = `<dl class="kv">
+      <dt>Window</dt><dd>${esc(sg.window)}</dd>
+      <dt>How often you edited it</dt><dd>Edited in <b style="font-weight:500">${sg.stepEdit.edited} of ${sg.stepEdit.decided}</b> sequences decided by you — ${rangeWords(editR)}</dd>
+      <dt>Commonest rejections</dt><dd><span class="chips">${sg.reasons.map((r) => pill(`"${r.text}" · ${r.count}`)).join('')}</span></dd>
+      <dt>Written from</dt><dd class="muted">Your brief, your profile, the current sequence briefs, and 3 of your recent edits of Step ${sg.stepNo}</dd>
+    </dl>`;
+  } else {
+    const a = sg.arm;
+    changeBlock = `<div class="grid2">
+      <div class="input" style="background:var(--raised);display:flex;flex-direction:column;gap:4px">
+        <span class="small muted">Current single angle (stays active)</span>
+        <b style="font-weight:500">${esc(sg.currentName)}</b>
+        <span class="small muted">${esc(sg.currentBrief)}</span>
+      </div>
+      <div class="input" style="border-color:var(--text);display:flex;flex-direction:column;gap:4px">
+        <span class="small">Proposed second angle to test alongside it</span>
+        <b style="font-weight:500">${esc(sg.newName)}</b>
+        <span class="small muted">${esc(sg.newBrief)}</span>
+      </div>
+    </div>`;
+    evidenceBlock = `<dl class="kv">
+      <dt>Window</dt><dd>${esc(sg.window)}</dd>
+      <dt>Current angle's results</dt><dd>${rateWithCount(a.positive, a.counted, 'positive replies')} · all replies ${rangeWords(rangeOf(a.replied, a.counted))} (${a.replied}) · stop requests ${rangeWords(rangeOf(a.stops, a.counted))} (${a.stops})</dd>
+      <dt>Commonest rejections</dt><dd><span class="chips">${sg.reasons.map((r) => pill(`"${r.text}" · ${r.count}`)).join('')}</span></dd>
+      <dt>What happens next</dt><dd class="muted">${esc(sg.through)}</dd>
+    </dl>`;
+  }
+
+  return `<section class="card">
+    <div class="card-h" style="align-items:center;flex-wrap:wrap">
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+        <h2>${esc(kindLabel)} · <a href="${sg.campaignHref}">${esc(sg.campaign)}</a></h2>
+        ${pill(stLabel, stCls)}
+      </div>
+      <span class="small muted num">Suggested ${esc(sg.createdAt)}</span>
+    </div>
+    <div class="card-b" style="display:flex;flex-direction:column;gap:14px">
+      ${changeBlock}
+      <div style="padding:12px 14px;background:var(--raised);border:1px solid var(--border);border-radius:var(--radius-control)">
+        <p class="small" style="font-weight:500;margin-bottom:8px">Evidence behind this suggestion</p>
+        ${evidenceBlock}
+      </div>
+    </div>
+    <div class="bar-actions" style="flex-wrap:wrap">
+      <span class="small muted">Applying sends <b style="color:var(--text);font-weight:500">${esc(sg.campaign)}</b> back to review all so every new sequence waits for you again; sequences already approved finish as they were approved.</span>
+      <span class="spacer"></span>
+      <button class="btn outline">Dismiss</button>
+      <button class="btn ${isPrimary ? 'primary' : 'secondary'}">Apply</button>
+    </div>
+  </section>`;
+}
+
+function suggestionsBody() {
+  const rev = WEEKLY_REVIEW;
+  const reviewCampaignRows = rev.campaigns.map((cw) => {
+    const t = trendSummary(cw);
+    const a = cw.activity;
+    const actWords = a.firstContacts === 0 && a.replies === 0
+      ? '<span class="muted">Paused · 0 sent, 0 replies</span>'
+      : `${a.firstContacts} first contacts · ${a.replies} ${a.replies === 1 ? 'reply' : 'replies'} (${a.positive} positive${a.stops ? `, ${a.stops} stop` : ''})`;
+    return {
+      cells: [
+        `${esc(cw.name)}<span class="m-sub">${a.firstContacts} sent · ${t.words}</span>`,
+        `<div style="white-space:normal;padding-block:6px">${actWords}</div>`,
+        `<div style="white-space:normal;padding-block:8px"><span style="display:inline-flex;align-items:center;gap:8px;margin-bottom:2px">${t.badge}</span><span class="two" style="white-space:normal">${esc(t.words)}</span></div>`,
+      ],
+    };
+  });
+
+  const wkDecided = rev.quality.reduce((acc, q) => acc + q.unchanged + q.edited + q.rejected, 0);
+  const wkUnchanged = sum(rev.quality, 'unchanged');
+  const wkEdited = sum(rev.quality, 'edited');
+  const wkRejected = sum(rev.quality, 'rejected');
+  const wkTrusted = sum(rev.quality, 'trusted');
+
+  const wkQualityRows = rev.quality.map((q) => {
+    const dec = q.unchanged + q.edited + q.rejected;
+    return {
+      cells: [
+        `${esc(q.kind)}<span class="two">${esc(q.prompt)}</span>`,
+        n(dec),
+        rateCell(q.unchanged, dec),
+        q.trusted ? `${q.trusted} trusted` : '<span class="muted">0</span>',
+      ],
+    };
+  });
+
+  const pastRows = PAST_SUGGESTIONS.map((p) => {
+    const [stLabel, stCls] = SUGGESTION_STATUS_UI[p.status];
+    return {
+      cells: [
+        `${esc(p.campaign)}<span class="two">${esc(SUGGESTION_KIND_UI[p.kind])} · suggested ${esc(p.createdAt)}</span><span class="m-sub">${stLabel} ${esc(p.decidedAt)} · ${esc(p.outcome)}</span>`,
+        pill(stLabel, stCls),
+        `<div style="white-space:normal;padding-block:8px"><span>${esc(p.what)}</span><span class="two" style="white-space:normal">${esc(p.outcome)}</span></div>`,
+        `<span class="muted">${esc(p.decidedAt)}</span>`,
+      ],
+    };
+  });
+
+  return `
+${titleRow(
+  'Suggestions',
+  `<b>${OPEN_SUGGESTIONS.length} open suggestions from the weekly review of ${esc(rev.weekLabel)}.</b> Every suggestion shows the counts and ranges behind it, and nothing changes until you press Apply.`,
+  '<a class="btn outline" href="strategy.html">Open Strategy</a>',
+)}
+<div class="scope-row">
+  <span class="small muted">Limits, daily caps, country rules, do-not-contact lists and trust are never changed by a suggestion (an applied change can only return a campaign to review all).</span>
+  <span class="stamp">Review written ${esc(rev.writtenAt)}</span>
+</div>
+
+<div class="stack">
+  <section class="card">
+    <div class="card-h" style="padding-bottom:8px">
+      <div style="flex:1;min-width:260px">
+        <h2>Latest weekly review · ${esc(rev.weekLabel)}</h2>
+        <p class="muted" style="margin-top:2px">Compares each campaign's recent 28 days of settled contacts with the 28 days before, checks every running experiment, and summarizes your draft decisions for the week.</p>
+      </div>
+      <span class="small muted" style="white-space:nowrap;flex:none">One review per full Mon–Sun week</span>
+    </div>
+    <div class="card-b flush tight" style="overflow-x:auto">
+      ${table(
+        [
+          { t: 'Campaign' },
+          { t: 'That week (23–29 Nov)', cls: 'opt' },
+          { t: '28-day trend (settled contacts)' },
+        ],
+        reviewCampaignRows,
+      )}
+    </div>
+    <div style="border-top:1px solid var(--border);padding:16px var(--card-pad)">
+      <div class="cols" style="grid-template-columns:1fr 1fr">
+        <div style="display:flex;flex-direction:column;gap:8px">
+          <div style="display:flex;align-items:baseline;justify-content:space-between;gap:8px">
+            <h3>Experiments checked in this review</h3>
+            <a class="small muted" href="experiments.html" style="text-decoration:underline">Open Experiments</a>
+          </div>
+          <div class="rows" style="border:1px solid var(--border);border-radius:var(--radius-control)">
+            ${RUNNING_EXPERIMENTS.map((ex) => {
+              const [vl, vc] = VERDICT_UI[ex.verdict.state];
+              return `<div style="padding:8px 12px;min-height:38px"><span>${esc(ex.campaign.name)}</span><span class="end">${pill(vl, vc)}</span></div>`;
+            }).join('')}
+          </div>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:8px">
+          <div style="display:flex;align-items:baseline;justify-content:space-between;gap:8px">
+            <h3>Draft quality that week (${n(wkDecided)} decided)</h3>
+            <a class="small muted" href="quality.html" style="text-decoration:underline">Open Quality</a>
+          </div>
+          <p class="small muted">Overall: ${rateWithCount(wkUnchanged, wkDecided, 'approved as written')}, ${rateWithCount(wkEdited, wkDecided, 'edited')}, ${rateWithCount(wkRejected, wkDecided, 'rejected')}; ${wkTrusted} trusted sequences sent apart.</p>
+          <div style="border:1px solid var(--border);border-radius:var(--radius-control);overflow-x:auto" class="tight">
+            ${table(
+              [
+                { t: 'Kind' },
+                { t: 'Decided', cls: 'num' },
+                { t: 'Approved as written' },
+                { t: 'Trusted', cls: 'num opt' },
+              ],
+              wkQualityRows,
+            )}
+          </div>
+        </div>
+      </div>
+      <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--rule)">
+        <p class="small" style="font-weight:500;margin-bottom:6px">Notes from this review</p>
+        <ul class="small muted" style="padding-left:18px;display:flex;flex-direction:column;gap:4px">
+          ${rev.notes.map((note) => `<li>${esc(note)}</li>`).join('')}
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <div class="rail-h">
+    <h2 style="font-size:16px">Open suggestions (${OPEN_SUGGESTIONS.length})</h2>
+    <p class="small muted">Dismissing a suggestion holds back the same suggestion on that campaign or step for ${QUIET_DAYS} days.</p>
+  </div>
+  ${OPEN_SUGGESTIONS.map((sg, idx) => renderOpenSuggestion(sg, idx === 0)).join('')}
+
+  <div class="notice" role="status">
+    <span><b style="font-weight:500">When a campaign changed meanwhile (stale suggestion):</b> This campaign changed after the suggestion was made, so it wasn't applied. Outreach marks the suggestion <b style="font-weight:500">Stale</b> instead of overwriting edits you made since the weekly review.</span>
+  </div>
+
+  <section class="card">
+    <div class="card-h">
+      <h2>Past decisions</h2>
+      <span class="small muted">Applied, dismissed and stale suggestions are kept permanently</span>
+    </div>
+    <div class="card-b flush tight" style="overflow-x:auto">
+      ${table(
+        [
+          { t: 'Campaign & kind' },
+          { t: 'Status' },
+          { t: 'Suggestion & outcome' },
+          { t: 'Decided', cls: 'num opt' },
+        ],
+        pastRows,
+      )}
+    </div>
+  </section>
+
+  <div class="stack" style="margin-top:4px">
+    <div class="rail-h">
+      <h2 style="font-size:16px">Other states on this screen</h2>
+      <p class="small muted">How this page looks right after you apply a suggestion, and during a bot's first days before a full week has finished.</p>
+    </div>
+    <div class="grid2">
+      ${card(
+        'After pressing Apply',
+        `<div class="notice" style="background:var(--pill-positive-bg);color:var(--pill-positive-ink);border-color:transparent"><span><b style="font-weight:500">Applied to Austin clinics:</b> stopped using "Lead with footer year" for new leads. Austin clinics is back to review all, so its next sequences wait for your approval.</span></div>`,
+      )}
+      ${card(
+        'Before the first weekly review',
+        `<p class="empty">No weekly review yet. Outreach writes the first review after this bot finishes its first full Monday-to-Sunday week (next review: Mon 7 Dec). Suggestions appear once leads have had ${SETTLE_DAYS} days for replies to arrive.</p>`,
+      )}
+    </div>
+  </div>
+</div>`;
+}
+
+const R7_BODIES = [
+  ['campaigns.html', campaignsCompareBody()],
+  ['experiments.html', experimentsBody()],
+  ['quality.html', qualityBody()],
+  ['suggestions.html', suggestionsBody()],
+];
+for (const [name, html] of R7_BODIES) {
+  const plainText = html.replace(/<[^>]+>/g, ' ');
+  assert.ok(!/\bvariants?\b/i.test(plainText), `${name} must say "angle", never "variant"`);
+  assert.ok(!/\b(retire_variant|try_variant|rewrite_step|too_early|no_clear_difference|angles_changed|llm_calls|approval_items|experiment\.watch|improve\.weekly)\b/.test(plainText), `${name} leaked an internal code name`);
+}
+
 // ------------------------------------------------------------------ write
 page('overview.html', { nav: 'overview', title: 'Overview', body: overviewBody() });
 page('overview-dark.html', { nav: 'overview', title: 'Overview', body: overviewBody(), theme: 'dark' });
@@ -3163,4 +4465,8 @@ page('fleet-bot.html', { nav: 'acct', title: 'Accounting firm leads', body: flee
 page('fleet-new-bot.html', { nav: 'new', title: 'New bot', body: newBotBody(), side: fleetSide('new') });
 page('fleet-welcome.html', { nav: 'new', title: 'Set up your first bot', body: welcomeBody(), side: fleetSide('fleet', []) });
 page('connections.html', { nav: 'settings', title: 'Connections', body: connectionsBody(), side: botSideR5('settings') });
-console.log(`Built 30 screens into ${OUT}`);
+page('campaigns.html', { nav: 'campaigns', title: 'Campaigns', body: R7_BODIES[0][1], side: botSideR7('campaigns') });
+page('experiments.html', { nav: 'experiments', title: 'Experiments', body: R7_BODIES[1][1], side: botSideR7('experiments') });
+page('quality.html', { nav: 'quality', title: 'Draft quality', body: R7_BODIES[2][1], side: botSideR7('quality') });
+page('suggestions.html', { nav: 'suggestions', title: 'Suggestions', body: R7_BODIES[3][1], side: botSideR7('suggestions') });
+console.log(`Built 34 screens into ${OUT}`);

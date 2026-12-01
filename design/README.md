@@ -2,7 +2,7 @@
 
 The approved look of the Outreach dashboard. Build the screens to match these files.
 
-- **Figma:** https://www.figma.com/design/9tp1jfeKsQY41C5uaG44DC (page "Screens", 19 frames at 1440 px, the fleet, first-run and connections screens in the top row; variable collection "Outreach tokens" with Light and Dark modes; eight Geist text styles). The R3 screens (CO-053: Connections' sending pool, Approvals' spot check, Campaign trust), R4 screens (CO-072: Brief, Strategy, Strategy edit, Lead evidence, Fleet strategy states), R5 screens (CO-093: Posts, Publishing on Connections, Social networks and unresolved posts on Channels, Posts waiting on Approvals, Fleet Publishing, Fleet posts) and R6 screens (CO-113: Environments, One environment, Remote browser view, Social approvals, LinkedIn browser channel, LinkedIn person signals, Fleet and Bot browser resources and turns) are in the HTML and not yet re-imported into Figma.
+- **Figma:** https://www.figma.com/design/9tp1jfeKsQY41C5uaG44DC (page "Screens", 19 frames at 1440 px, the fleet, first-run and connections screens in the top row; variable collection "Outreach tokens" with Light and Dark modes; eight Geist text styles). The R3 screens (CO-053: Connections' sending pool, Approvals' spot check, Campaign trust), R4 screens (CO-072: Brief, Strategy, Strategy edit, Lead evidence, Fleet strategy states), R5 screens (CO-093: Posts, Publishing on Connections, Social networks and unresolved posts on Channels, Posts waiting on Approvals, Fleet Publishing, Fleet posts), R6 screens (CO-113: Environments, One environment, Remote browser view, Social approvals, LinkedIn browser channel, LinkedIn person signals, Fleet and Bot browser resources and turns) and R7 screens (CO-131: Campaigns compared, Experiments, Draft quality, Suggestions) are in the HTML and not yet re-imported into Figma.
 - **HTML:** `design/out/<screen>.html`, one self-contained file per screen. Open any of them in a browser.
 - **Tokens and components:** `design/styles.css`. Start the product's stylesheet from this file.
 
@@ -38,8 +38,12 @@ A line for ten days with one mark per email step: a filled dot for sent, a hollo
 | `brief.html` | `GET /brief` (architecture-fleet §14.4) | CO-080 |
 | `strategy.html` | `GET /strategy` (architecture-fleet §14.4) | CO-080 |
 | `strategy-edit.html` | `GET /strategy/{id}?edit=1`, editing a version (architecture-fleet §14.4) | CO-080 |
+| `campaigns.html` | `GET /campaigns` (architecture-fleet §17.2, §17.5) | CO-135 |
 | `campaign.html` | `GET /campaigns/{id}`, trust at review all | CO-024, the trust panel by CO-062 |
 | `campaign-trusted.html` | `GET /campaigns/{id}`, a trusted campaign | CO-062 |
+| `experiments.html` | `GET /experiments` (architecture-fleet §17.5, §17.6) | CO-139 |
+| `quality.html` | `GET /quality` (architecture-fleet §17.2, §17.5) | CO-136 |
+| `suggestions.html` | `GET /suggestions` (architecture-fleet §17.5, §17.6) | CO-142 |
 | `channels.html` | `GET /channels` | CO-024, social networks and unresolved posts by CO-103, LinkedIn browser channel by CO-127 |
 | `costs.html` | `GET /costs` | CO-008 |
 | `system.html` | `GET /system` | CO-008 |
