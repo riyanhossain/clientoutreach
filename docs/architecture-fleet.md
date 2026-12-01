@@ -1490,10 +1490,12 @@ type CampaignWeek struct {
     Activity        results.Activity
     Recent, Earlier results.Arm     // §17.2: the campaign's trend
     Trend           results.Verdict // Compare(Recent, Earlier): clear with Better 0 is "improved", Better 1 "declined"
+    Experiment      *experiment.Outcome // the campaign's running experiment when the review is written; nil when none (CO-138 ask)
 }
 type Review struct {
     ID        int64
     WeekAt    time.Time
+    CreatedAt time.Time // when the review was written (CO-138 ask)
     Campaigns []CampaignWeek
     Quality   []results.QualityRow // decisions made that week
     Notes     []string             // plain words, such as why a suggestion wasn't written
