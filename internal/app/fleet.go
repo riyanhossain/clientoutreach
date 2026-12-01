@@ -14,14 +14,15 @@ import (
 	"github.com/riyanhossain/clientoutreach/internal/safety"
 )
 
-// fleetOptions returns the guard's options for the fleet this bot belongs
-// to. A bot that runs alone has none.
-func fleetOptions() ([]safety.Option, error) {
+// fleetOptions returns the one fleet client (shared by the guard and browser
+// channels) and the guard's options for the fleet this bot belongs to. A bot
+// that runs alone gets nil and no options.
+func fleetOptions() (*fleetclient.Client, []safety.Option, error) {
 	c, err := fleetClient()
 	if c == nil || err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return []safety.Option{safety.WithFleet(c)}, nil
+	return c, []safety.Option{safety.WithFleet(c)}, nil
 }
 
 // fleetClient returns the client for the fleet this bot belongs to, named by

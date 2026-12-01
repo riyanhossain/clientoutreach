@@ -47,19 +47,32 @@ type readPayload struct {
 	Fit        string `json:"fit"`
 }
 
+// postsSearchPayload is the source.posts.search payload.
+type postsSearchPayload struct {
+	CampaignID int64  `json:"campaign_id"`
+	Phrase     string `json:"phrase"`
+}
+
 // HandleSource is the campaign.source job handler. For each active osm or web
 // campaign it reads its SourceConfig and enqueues one source.osm.fetch per
 // area when it has map categories, one source.overture.fetch per area with a
 // box when it has Overture categories, and one source.web.read (as listing)
 // per page; each carries a dedupe key per campaign and item. Phrases queue
-// nothing (no web search in R4). This handler is the only code that queues a
-// listing read.
+// nothing for web campaigns (no web search in R4). For each active posts
+// campaign it enqueues one source.posts.search per phrase a day. This handler
+// is the only code that queues a listing read.
 func (s *Service) HandleSource(ctx context.Context, _ json.RawMessage) error {
 	campaigns, err := s.listCampaigns(ctx, "active", 0)
 	if err != nil {
 		return err
 	}
 	for _, c := range campaigns {
+		if c.Source == "posts" {
+			if err := s.queuePosts(ctx, c); err != nil {
+				return err
+			}
+			continue
+		}
 		if c.Source != "osm" && c.Source != "web" {
 			continue
 		}
@@ -123,14 +136,42 @@ func (s *Service) queueOverture(ctx context.Context, campaignID int64, cfg Sourc
 	return nil
 }
 
+// queuePosts enqueues one source.posts.search per phrase of c for today.
+func (s *Service) queuePosts(ctx context.Context, c Campaign) error {
+	var cfg struct {
+		Phrases []string `json:"phrases"`
+	}
+	if err := json.Unmarshal(c.SourceConfig, &cfg); err != nil {
+		return fmt.Errorf("decoding source config of campaign %d: %w", c.ID, err)
+	}
+	dayStart, err := s.localDayStart(ctx)
+	if err != nil {
+		return err
+	}
+	day := dayStart.Format(time.DateOnly)
+	for _, raw := range cfg.Phrases {
+		phrase := strings.TrimSpace(raw)
+		if phrase == "" {
+			continue
+		}
+		p := postsSearchPayload{CampaignID: c.ID, Phrase: phrase}
+		key := fmt.Sprintf("posts:%d:%s:%s", c.ID, phrase, day)
+		if _, err := s.jobs.Enqueue(ctx, "source.posts.search", p, jobs.DedupeKey(key)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 type enrollPayload struct {
 	CampaignID int64 `json:"campaign_id"`
 }
 
 // HandleEnroll is the campaign.enroll job handler. It enqueues draft.sequence
 // again for enrolments drafting for more than an hour, then enrols eligible
-// leads in each active campaign, or only in the payload's campaign_id when
-// one is given.
+// leads in each active email campaign, or only in the payload's campaign_id
+// when one is given. Non-email campaigns are skipped: enrolment and sequences
+// are email's.
 func (s *Service) HandleEnroll(ctx context.Context, payload json.RawMessage) error {
 	var p enrollPayload
 	if err := json.Unmarshal(payload, &p); err != nil {
@@ -144,6 +185,9 @@ func (s *Service) HandleEnroll(ctx context.Context, payload json.RawMessage) err
 		return err
 	}
 	for _, c := range campaigns {
+		if c.Channel != "email" {
+			continue
+		}
 		if err := s.enrollFor(ctx, c); err != nil {
 			return err
 		}

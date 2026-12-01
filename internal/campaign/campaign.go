@@ -22,8 +22,8 @@ import (
 )
 
 // Campaign is a named combination of segment, lead source, channel, message
-// sequence and daily cap. Source is "osm", "web" or "manual"; Status is
-// "draft", "active" or "paused".
+// sequence and daily cap. Source is "osm", "web", "posts" or "manual"; Status
+// is "draft", "active" or "paused".
 type Campaign struct {
 	ID                             int64
 	Name, Segment, Source, Channel string
@@ -162,10 +162,12 @@ func validate(c Campaign, steps []Step, variants []Variant) error {
 		return fmt.Errorf("campaign name is empty")
 	case !slices.Contains([]string{"A", "B", "C"}, c.Segment):
 		return fmt.Errorf("segment %q is not A, B or C", c.Segment)
-	case c.Channel != "email":
+	case !slices.Contains([]string{"osm", "web", "posts", "manual"}, c.Source):
+		return fmt.Errorf("source %q is not osm, web, posts or manual", c.Source)
+	case c.Source == "posts" && !isBrowserChannel(c.Channel):
+		return fmt.Errorf("channel %q is not a browser channel for posts source", c.Channel)
+	case c.Source != "posts" && c.Channel != "email":
 		return fmt.Errorf("channel %q is not email", c.Channel)
-	case !slices.Contains([]string{"osm", "web", "manual"}, c.Source):
-		return fmt.Errorf("source %q is not osm, web or manual", c.Source)
 	case !slices.Contains([]string{"draft", "active", "paused"}, c.Status):
 		return fmt.Errorf("status %q is not draft, active or paused", c.Status)
 	case c.DailyCap < 1 || c.DailyCap > 50:
@@ -176,6 +178,9 @@ func validate(c Campaign, steps []Step, variants []Variant) error {
 		return fmt.Errorf("a campaign has one to three steps, not %d", len(steps))
 	}
 	if err := checkSourceConfig(c); err != nil {
+		return err
+	}
+	if err := checkPostsConfig(c); err != nil {
 		return err
 	}
 	for i, st := range steps {

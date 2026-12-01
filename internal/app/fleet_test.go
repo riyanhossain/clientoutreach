@@ -146,3 +146,104 @@ func TestFleetClientNilWhenStandalone(t *testing.T) {
 		t.Errorf("fleetClient() = %v, %v; want nil, nil for a bot outside a fleet", c, err)
 	}
 }
+
+func TestStandaloneBuildsNoBrowserChannel(t *testing.T) {
+	setFleetEnv(t, "", "", "")
+	a := buildApp(t)
+
+	if a.linkedin != nil {
+		t.Fatalf("standalone app built browser channel %+v, want nil", a.linkedin)
+	}
+	if _, err := a.Jobs().Enqueue(t.Context(), "source.posts.search", map[string]any{"campaign_id": 1, "phrase": "need a site"}); err != nil {
+		t.Fatalf("enqueueing source.posts.search: %v", err)
+	}
+	if _, err := a.Jobs().RunOnce(t.Context()); err != nil {
+		t.Fatalf("RunOnce: %v", err)
+	}
+	var status, lastErr string
+	if err := a.DB().QueryRowContext(t.Context(),
+		`SELECT status, last_error FROM jobs WHERE kind = 'source.posts.search'`).Scan(&status, &lastErr); err != nil {
+		t.Fatalf("reading source.posts.search job: %v", err)
+	}
+	if status != "dead" || lastErr != "no handler" {
+		t.Errorf("standalone source.posts.search job = status %q err %q, want dead with no handler", status, lastErr)
+	}
+}
+
+func TestFleetBuildsLinkedInChannelAndPostsSource(t *testing.T) {
+	var mu sync.Mutex
+	var browserCalls []string
+	var suppressions []fleetclient.Suppression
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer "+testFleetToken {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		switch r.URL.Path {
+		case "/api/v1/suppressions":
+			var s fleetclient.Suppression
+			if err := json.NewDecoder(r.Body).Decode(&s); err != nil {
+				http.Error(w, err.Error(), http.StatusBadRequest)
+				return
+			}
+			suppressions = append(suppressions, s)
+			w.WriteHeader(http.StatusNoContent)
+		case "/api/v1/browser/lease":
+			browserCalls = append(browserCalls, "lease")
+			_ = json.NewEncoder(w).Encode(fleetclient.Lease{Slot: 2, ID: "lease-1", ExpiresAt: t0.Add(2 * time.Minute)})
+		case "/api/v1/browser/read":
+			browserCalls = append(browserCalls, "read")
+			_ = json.NewEncoder(w).Encode([]fleetclient.ReadItem{{
+				Kind: "post", URL: "https://www.linkedin.com/feed/update/urn:li:activity:901",
+				AuthorName: "Taylor Example", AuthorHandle: "in/taylor-example",
+				Text: "Looking for an engineer.", ExternalID: "urn:li:activity:901", At: t0,
+			}})
+		case "/api/v1/browser/release":
+			browserCalls = append(browserCalls, "release")
+			w.WriteHeader(http.StatusNoContent)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(srv.Close)
+
+	setFleetEnv(t, srv.URL, testFleetToken, "2")
+	a := buildApp(t)
+	if a.linkedin == nil || a.linkedin.Name() != "linkedin" {
+		t.Fatalf("fleet app linkedin channel = %v, want linkedin", a.linkedin)
+	}
+
+	// Insert an active LinkedIn posts campaign and a local suppression so both
+	// campaign.source -> source.posts.search and fleet.sync run against the
+	// fake fleet through the shared client.
+	if _, err := a.DB().ExecContext(t.Context(), `INSERT INTO campaigns
+		(name, segment, source, source_config_json, channel, countries_json, daily_cap, min_score, status, created_at)
+		VALUES ('LinkedIn', 'A', 'posts', '{"phrases":["engineer"]}', 'linkedin', '[]', 10, 0, 'active', 0)`); err != nil {
+		t.Fatalf("inserting campaign: %v", err)
+	}
+	if _, err := a.DB().ExecContext(t.Context(), `INSERT INTO suppressions (kind, value, reason, created_at)
+		VALUES ('email', 'info@example.com', 'stop', 0)`); err != nil {
+		t.Fatalf("inserting suppression: %v", err)
+	}
+	if _, err := a.Jobs().RunOnce(t.Context()); err != nil {
+		t.Fatalf("RunOnce: %v", err)
+	}
+
+	mu.Lock()
+	defer mu.Unlock()
+	if len(suppressions) != 1 {
+		t.Errorf("suppressions sent to fleet = %d, want 1", len(suppressions))
+	}
+	if len(browserCalls) != 3 || browserCalls[0] != "lease" || browserCalls[1] != "read" || browserCalls[2] != "release" {
+		t.Errorf("browser calls = %v, want [lease read release]", browserCalls)
+	}
+	var signalCount int
+	if err := a.DB().QueryRowContext(t.Context(), `SELECT COUNT(*) FROM signals WHERE kind = 'intent_post'`).Scan(&signalCount); err != nil {
+		t.Fatalf("counting signals: %v", err)
+	}
+	if signalCount != 1 {
+		t.Errorf("intent_post signals = %d, want 1", signalCount)
+	}
+}
