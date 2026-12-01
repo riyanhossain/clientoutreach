@@ -248,6 +248,8 @@ func build(ctx context.Context, cfg config.Config, o Options) (a *App, err error
 	experiments := experiment.New(db, results.New(db, a.settings, c), a.log, c)
 	a.jobs.Register("experiment.watch", experiments.HandleWatch)
 	a.jobs.Schedule("experiment.watch", "experiment.watch", time.Hour)
+	a.jobs.Register("improve.weekly", improvements.HandleWeekly(experiments))
+	a.jobs.Schedule("improve.weekly", "improve.weekly", 24*time.Hour)
 	a.web = web.New(web.Deps{DB: db, Settings: a.settings, Log: a.log, Jobs: a.jobs, Clock: c,
 		Leads: a.leads, Guard: guard, Approvals: approvals, Notifier: a.notify, Messages: messages,
 		Campaigns: campaigns, OSM: osmSource, Email: emailChannel,
