@@ -12,6 +12,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/netip"
+	"sync"
 	"time"
 
 	"github.com/riyanhossain/clientoutreach/internal/clock"
@@ -48,15 +49,20 @@ type App interface {
 type server struct {
 	app   App
 	clock clock.Clock
+
+	mu       sync.Mutex
+	handoffs map[string]time.Time // one-time tokens to the publisher's host, by expiry
 }
 
 // New returns the fleet's screens over app, each bot's dashboard on that
 // bot's port and the publisher's screens on its port, all behind web.Gate
-// with the fleet's key. It reaches the bots and the publisher through rt (nil
+// with the fleet's key except the publisher's network sign-in return and its
+// owner handoff (architecture-fleet §15.6, R5-7), and each port on its own
+// host. It reaches the bots and the publisher through rt (nil
 // is http.DefaultTransport). The stylesheet and fonts are the
 // instance's own embedded files.
 func New(app App, c clock.Clock, keys Keys, rt http.RoundTripper) http.Handler {
-	s := &server{app: app, clock: c}
+	s := &server{app: app, clock: c, handoffs: map[string]time.Time{}}
 	mux := http.NewServeMux()
 	mux.Handle("GET /static/", dashboard.Static())
 	mux.HandleFunc("GET /{$}", s.fleetPage)
@@ -74,12 +80,14 @@ func New(app App, c clock.Clock, keys Keys, rt http.RoundTripper) http.Handler {
 	mux.HandleFunc("GET /publishing", s.publishingPage)
 	mux.HandleFunc("POST /publishing/on", s.publishingOn)
 	mux.HandleFunc("POST /publishing/off", s.publishingOff)
+	mux.HandleFunc("POST /publishing/open", s.openPublisher)
 	mux.HandleFunc("POST /publishing/networks/{network}", s.setNetwork)
 	var bots [maxBots]http.Handler
 	for i := range bots {
 		bots[i] = botDashboard(i+1, keys.Bots[i], rt)
 	}
-	return refuseBots(app, signInReturn(dashboard.Gate(keys.Fleet, byPort(byPublisherPort(app, rt, mux), bots))))
+	gated := dashboard.Gate(keys.Fleet, byPort(byPublisherPort(app, rt, mux), bots))
+	return refuseBots(app, hostPerPort(signInReturn(s.ownerHandoff(keys.Fleet, gated))))
 }
 
 // refuseBots answers 403 to a request from a bot container's address, on

@@ -51,14 +51,8 @@ func TestMastodonAppIsRegisteredOnTheOwnersServer(t *testing.T) {
 	if gotBody["client_name"] != "Outreach" {
 		t.Errorf("client_name = %q, want Outreach", gotBody["client_name"])
 	}
-	if gotBody["redirect_uris"] != "http://127.0.0.1:7809/integrations/social/mastodon" {
-		t.Errorf("redirect_uris = %q, want http://127.0.0.1:7809/integrations/social/mastodon", gotBody["redirect_uris"])
-	}
 	if gotBody["scopes"] != "write:statuses profile write:media" {
 		t.Errorf("scopes = %q, want write:statuses profile write:media", gotBody["scopes"])
-	}
-	if gotBody["website"] != "http://127.0.0.1:7809" {
-		t.Errorf("website = %q, want http://127.0.0.1:7809", gotBody["website"])
 	}
 
 	envPath := filepath.Join(dir, "postiz.env")
@@ -105,6 +99,31 @@ func TestMastodonAppIsRegisteredOnTheOwnersServer(t *testing.T) {
 	evs := readEvents(t, dbPath)
 	if len(evs) != 1 || evs[0].kind != "publishing.network_set" || evs[0].detail != `{"network":"mastodon"}` {
 		t.Errorf("events = %+v, want single publishing.network_set with network=mastodon", evs)
+	}
+}
+
+// The publisher answers only on its own host name (invariant R5-7), so
+// Mastodon must send the owner back there.
+func TestMastodonRedirectURIUsesLocalhost(t *testing.T) {
+	clk := clock.NewFake(baseTime)
+	st, _ := openTestStore(t, clk)
+	var got map[string]string
+	_, hc := mastodonFake(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if err := json.NewDecoder(r.Body).Decode(&got); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"client_id":"masto-id-example","client_secret":"masto-secret-example"}`)
+	}))
+
+	svc := publish.New(newFakeDocker(allContainers("running")...), t.TempDir(), "http://postiz:5000", hc, st, clk)
+	if err := svc.SetNetwork(t.Context(), publish.Network{Name: "mastodon", Server: "https://mastodon.example.com"}); err != nil {
+		t.Fatalf("SetNetwork(mastodon): %v", err)
+	}
+	if got["redirect_uris"] != "http://localhost:7809/integrations/social/mastodon" || got["website"] != "http://localhost:7809" {
+		t.Errorf("redirect_uris %q and website %q, want http://localhost:7809/integrations/social/mastodon and http://localhost:7809",
+			got["redirect_uris"], got["website"])
 	}
 }
 
