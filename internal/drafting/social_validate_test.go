@@ -101,8 +101,12 @@ func TestSocialDraftValidationChecks(t *testing.T) {
 		{"comment over 600 chars", "intent_post", strings.Repeat("a", 601), "", false},
 		{"connect at 200 chars", "comment_reply", strings.Repeat("a", 200), "", true},
 		{"connect over 200 chars", "comment_reply", strings.Repeat("a", 201), "", false},
+		{"connect over 200 utf-16 units with emoji rejected", "comment_reply", strings.Repeat("a", 199) + "😀", "", false},
 		{"message at 1000 chars", "connection_accepted", strings.Repeat("a", 1000), "", true},
 		{"message over 1000 chars", "connection_accepted", strings.Repeat("a", 1001), "", false},
+		{"newline in comment rejected", "intent_post", "First line.\nSecond line.", "", false},
+		{"carriage return in message rejected", "message", "First line.\rSecond line.", "", false},
+		{"tab in connect note rejected", "comment_reply", "Thanks for\tyour reply.", "", false},
 		{"booking link in comment rejected", "intent_post", "Book at " + profile.BookingURL, "", false},
 		{"booking link in connect rejected", "comment_reply", "Book at " + profile.BookingURL, "", false},
 		{"booking link in message allowed", "message", "Happy to chat: " + profile.BookingURL + ".", "", true},
@@ -121,7 +125,7 @@ func TestSocialDraftValidationChecks(t *testing.T) {
 		{"markdown bold rejected", "intent_post", "This is **very** useful.", "", false},
 		{"markdown italic rejected", "intent_post", "This is *very* useful.", "", false},
 		{"markdown code rejected", "intent_post", "Run `go test` first.", "", false},
-		{"markdown heading rejected", "message", "# Quick note\nHappy to chat.", "", false},
+		{"markdown heading rejected", "message", "# Quick note", "", false},
 		{"markdown link rejected", "message", "[Book here](" + profile.BookingURL + ")", "", false},
 		{"empty body rejected", "intent_post", "   ", "", false},
 		{"malformed json rejected", "intent_post", "", "not json", false},
@@ -167,6 +171,68 @@ func TestSocialDraftValidationChecks(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestSocialDraftOneParagraphAndLinkedInLimits(t *testing.T) {
+	t.Run("prompt requires one paragraph and sends LinkedIn-safe max_chars", func(t *testing.T) {
+		cases := []struct {
+			kind        string
+			wantMaxChar string
+		}{
+			{"intent_post", `"max_chars": 600`},
+			{"comment_reply", `"max_chars": 200`},
+		}
+		for _, c := range cases {
+			e := newSocialEnv(t, socialReply(t, "Short single paragraph reply."))
+			lead := e.person(t, "Alex Example", socialHandle)
+			e.record(t, signals.Signal{
+				LeadID: lead.ID, Kind: c.kind,
+				URL: socialPost, Text: "Looking for help.", ExternalID: "lim-" + c.kind,
+			})
+
+			e.run(t)
+
+			reqs := e.llm.Requests()
+			if len(reqs) != 1 {
+				t.Fatalf("%s: model calls = %d, want 1", c.kind, len(reqs))
+			}
+			sys := strings.ToLower(reqs[0].System)
+			if !strings.Contains(sys, "one plain-text paragraph") ||
+				!strings.Contains(sys, "no line breaks") || !strings.Contains(sys, "no tabs") {
+				t.Errorf("%s: system prompt must require one paragraph with no line breaks or tabs:\n%s", c.kind, reqs[0].System)
+			}
+			if !strings.Contains(reqs[0].User, c.wantMaxChar) {
+				t.Errorf("%s: user prompt lacks %s:\n%s", c.kind, c.wantMaxChar, reqs[0].User)
+			}
+		}
+	})
+
+	t.Run("newline and tab escalate with a plain problem for the owner", func(t *testing.T) {
+		for name, body := range map[string]string{
+			"newline": "First paragraph.\nSecond paragraph.",
+			"tab":     "Happy to help\twith that.",
+		} {
+			t.Run(name, func(t *testing.T) {
+				e := newSocialEnv(t, socialReply(t, body))
+				lead := e.person(t, "Alex Example", socialHandle)
+				e.record(t, signals.Signal{
+					LeadID: lead.ID, Kind: "intent_post",
+					URL: socialPost, Text: "Need a site rebuild.", ExternalID: "ctrl-" + name,
+				})
+
+				e.run(t)
+
+				es := e.actions(t, actionlog.DraftEscalated)
+				if len(es) != 1 || es[0].Reason != "invalid_draft" {
+					t.Fatalf("draft.escalated = %+v, want one invalid_draft", es)
+				}
+				got := fmt.Sprint(es[0].Detail["problems"])
+				if !strings.Contains(got, "one paragraph") || !strings.Contains(got, "line breaks or tabs") {
+					t.Errorf("problems = %q, want plain one-paragraph / line-breaks-or-tabs problem", got)
+				}
+			})
+		}
+	})
 }
 
 func TestSocialNoTargetEscalatesWithoutModelCall(t *testing.T) {

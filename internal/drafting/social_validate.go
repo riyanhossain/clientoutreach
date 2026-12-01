@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 	"unicode"
-	"unicode/utf8"
+	"unicode/utf16"
 
 	"github.com/riyanhossain/clientoutreach/internal/settings"
 )
@@ -50,8 +50,11 @@ func validateSocialDraft(body string, m socialMotion, p settings.OwnerProfile) [
 			problems = append(problems, problem)
 		}
 	}
-	if n := utf8.RuneCountInString(body); n > m.maxChars {
+	if n := len(utf16.Encode([]rune(body))); n > m.maxChars {
 		add(fmt.Sprintf("body is %d characters; the limit for %s is %d", n, m.action, m.maxChars))
+	}
+	if strings.ContainsFunc(body, unicode.IsControl) {
+		add("body must be one paragraph with no line breaks or tabs")
 	}
 	checkSocialMarkupAndPlaceholders(body, add)
 	checkSocialLinks(body, m.allowBooking, p.BookingURL, add)
