@@ -36,7 +36,7 @@ var errNoNotesLeft = errors.New("linkedin: the account has no notes on invitatio
 func (n *Network) Act(ctx context.Context, p browser.Page, a fleetclient.Act) (string, error) {
 	switch a.Action {
 	case "comment":
-		return n.comment(ctx, p, a.Target, a.Text)
+		return n.comment(ctx, p, a.Target, a.Handle, a.Text)
 	case "connect":
 		return "", n.connect(ctx, p, a.Target, a.Text)
 	case "message":
@@ -45,7 +45,9 @@ func (n *Network) Act(ctx context.Context, p browser.Page, a fleetclient.Act) (s
 	return "", notSent(errors.New("linkedin: unknown action"))
 }
 
-func (n *Network) comment(ctx context.Context, p browser.Page, target, text string) (string, error) {
+// comment comments on the post at target, which must be by h, the person
+// the fleet checked.
+func (n *Network) comment(ctx context.Context, p browser.Page, target, h, text string) (string, error) {
 	urn, ok := postOf(target)
 	if !ok {
 		return "", notSent(errors.New("linkedin: the target is not a post on LinkedIn"))
@@ -53,6 +55,9 @@ func (n *Network) comment(ctx context.Context, p browser.Page, target, text stri
 	err := fits(text, commentLimit)
 	if err == nil {
 		err = p.Go(ctx, postURL(urn))
+	}
+	if err == nil {
+		err = n.postBy(ctx, p, urn, h)
 	}
 	if err == nil {
 		err = n.typeInto(ctx, p, commentBox, text)
@@ -64,6 +69,21 @@ func (n *Network) comment(ctx context.Context, p browser.Page, target, text stri
 		return "", err
 	}
 	return urn, nil
+}
+
+// postBy refuses the post urn unless its author is h in the form the fleet
+// checks a handle: lower case, without "@" (architecture-fleet §16.5). The
+// post's own author comes before that of any post it quotes.
+func (n *Network) postBy(ctx context.Context, p browser.Page, urn, h string) error {
+	authors, err := n.need(ctx, p, post+"["+postID+`="`+urn+`"] `+postAuthorLink)
+	if err != nil {
+		return err
+	}
+	got, ok := handleOf(authors[0].Attrs["href"])
+	if !ok || got != strings.TrimPrefix(strings.ToLower(strings.TrimSpace(h)), "@") {
+		return errors.New("linkedin: the post is not by the person checked")
+	}
+	return nil
 }
 
 // connect sends an invitation with text as its note. A free account may add

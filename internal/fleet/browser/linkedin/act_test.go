@@ -59,18 +59,67 @@ func sendingProfile(t *testing.T, f *fixture) browser.Page {
 	return &sentPage{Page: f.p, after: p, css: messageSend}
 }
 
-func TestCommentClicksPostOnce(t *testing.T) {
-	f := newFixture(t, map[string]string{postAddr: page(t, "post.html")})
-	id, err := f.n.Act(context.Background(), f.p, fleetclient.Act{Action: "comment", Target: postAddr, Text: "Happy to help with the site."})
-	if err != nil || id != postURN {
-		t.Fatalf("Act = %q, %v; want the post's urn", id, err)
+// anaAuthor is post.html's author link.
+const anaAuthor = `<a class="update-components-actor__meta-link" href="/in/ana-example/">`
+
+func TestCommentOnTheCheckedPersonsPostGoesOut(t *testing.T) {
+	// The fleet checks Handle in lower case, so the author is matched in that form.
+	for _, h := range []string{anaHandle, "In/Ana-Example"} {
+		f := newFixture(t, map[string]string{postAddr: page(t, "post.html")})
+		id, err := f.n.Act(context.Background(), f.p, fleetclient.Act{Action: "comment", Target: postAddr, Handle: h, Text: "Happy to help with the site."})
+		if err != nil || id != postURN {
+			t.Fatalf("Handle %q: Act = %q, %v; want the post's urn", h, id, err)
+		}
+		want := []browsertest.Call{
+			{Op: "Type", Arg: commentBox, Text: "Happy to help with the site."},
+			{Op: "Click", Arg: commentSubmit},
+		}
+		if got := f.sent(); !slices.Equal(got, want) {
+			t.Errorf("Handle %q: sent %v, want %v", h, got, want)
+		}
 	}
-	want := []browsertest.Call{
-		{Op: "Type", Arg: commentBox, Text: "Happy to help with the site."},
-		{Op: "Click", Arg: commentSubmit},
+}
+
+func TestCommentRefusedWhenPostIsNotTheCheckedPersons(t *testing.T) {
+	post := page(t, "post.html")
+	benAuthor := strings.Replace(anaAuthor, "ana-example", "ben-example", 1)
+	bens := strings.Replace(post, anaAuthor, benAuthor, 1)
+	for _, tc := range []struct{ name, html, handle string }{
+		{"another person's post", bens, anaHandle},
+		{"a company's post", strings.Replace(post, anaAuthor, strings.Replace(anaAuthor, "in/ana-example", "company/example", 1), 1), anaHandle},
+		{"the person's post beside it", strings.Replace(bens, `<main class="scaffold-layout__main">`,
+			`<main class="scaffold-layout__main"><div class="feed-shared-update-v2" data-urn="urn:li:activity:7400000000000000002">`+anaAuthor+`Ana Example</a></div>`, 1), anaHandle},
+		{"a post quoting the person's", strings.Replace(bens, `<div class="update-components-text">`,
+			`<div class="update-components-mini-update-v2">`+anaAuthor+`Ana Example</a></div><div class="update-components-text">`, 1), anaHandle},
+		// An author off LinkedIn has no handle, which an empty one must not match.
+		{"an author off LinkedIn, and no handle", strings.Replace(post, anaAuthor, strings.Replace(anaAuthor, `"/in/`, `"https://www.example.com/in/`, 1), 1), ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newFixture(t, map[string]string{postAddr: tc.html})
+			_, err := f.n.Act(context.Background(), f.p, fleetclient.Act{Action: "comment", Target: postAddr, Handle: tc.handle, Text: "Happy to help with the site."})
+			var stop *browser.StopError
+			if !errors.Is(err, browser.ErrNotSent) || errors.As(err, &stop) {
+				t.Fatalf("Act err = %v, want not sent without a stop", err)
+			}
+			if got := f.sent(); len(got) != 0 {
+				t.Errorf("clicked or typed %v", got)
+			}
+		})
 	}
-	if got := f.sent(); !slices.Equal(got, want) {
-		t.Errorf("sent %v, want %v", got, want)
+}
+
+func TestCommentWithoutAuthorIsPageChanged(t *testing.T) {
+	html := strings.Replace(page(t, "post.html"), anaAuthor, `<a href="/in/ana-example/">`, 1)
+	f := newFixture(t, map[string]string{postAddr: html})
+	_, err := f.n.Act(context.Background(), f.p, fleetclient.Act{Action: "comment", Target: postAddr, Handle: anaHandle, Text: "Happy to help with the site."})
+	if !errors.Is(err, browser.ErrNotSent) || !isStop(err, "page_changed") {
+		t.Fatalf("Act err = %v, want not sent and page_changed", err)
+	}
+	if got := f.sent(); len(got) != 0 {
+		t.Errorf("clicked or typed %v", got)
+	}
+	if len(f.waits) != tries-1 {
+		t.Errorf("waited %d times, want %d between %d tries", len(f.waits), tries-1, tries)
 	}
 }
 
@@ -206,7 +255,7 @@ func TestTextOverTheLimitIsRefused(t *testing.T) {
 		{"connect", anaHandle, strings.Repeat("😀", 101), false}, // 202 UTF-16 units
 	} {
 		f := newFixture(t, pages)
-		_, err := f.n.Act(context.Background(), f.p, fleetclient.Act{Action: tc.action, Target: tc.target, Text: tc.text})
+		_, err := f.n.Act(context.Background(), f.p, fleetclient.Act{Action: tc.action, Target: tc.target, Handle: anaHandle, Text: tc.text})
 		if tc.sent && err != nil {
 			t.Errorf("%s of %d characters: %v", tc.action, len([]rune(tc.text)), err)
 		}
