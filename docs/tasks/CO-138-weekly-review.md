@@ -7,7 +7,7 @@ priority: P0
 size: M
 area: improve
 difficulty: D3
-profile: claude-high
+profile: agy-neon-high
 reviewers: []
 depends_on: [CO-130, CO-132, CO-133, CO-134]
 owns: [internal/improve/review*.go]

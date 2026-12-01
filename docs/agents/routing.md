@@ -80,7 +80,7 @@ The D4s decide who is contacted, from which address and how often, whether a dra
 
 ### Release R4: any niche, with a strategy
 
-**Workers for R4 are Antigravity agents** (owner, 2026-11-30); the PM stays Claude. Profiles by difficulty: D4 `agy-neon-xhigh` (`gemini-4-neon-xhigh`), D3 `agy-neon-high` (`gemini-4-neon-high`), D2 `agy-carbon-high` (`gemini-4-carbon-high`), D1 `agy-carbon-medium` (`gemini-4-carbon-medium`). The effort is part of each model id, so no separate `--effort` is passed. Escalation: Carbon medium → Carbon high → Neon high → Neon xhigh, then the PM asks the owner. R5 (owner, 2026-11-30) and R6 (owner, 2026-12-01) follow the same routing; R7 stays on Claude profiles until the owner says otherwise.
+**Workers for R4 are Antigravity agents** (owner, 2026-11-30); the PM stays Claude. Profiles by difficulty: D4 `agy-neon-xhigh` (`gemini-4-neon-xhigh`), D3 `agy-neon-high` (`gemini-4-neon-high`), D2 `agy-carbon-high` (`gemini-4-carbon-high`), D1 `agy-carbon-medium` (`gemini-4-carbon-medium`). The effort is part of each model id, so no separate `--effort` is passed. Escalation: Carbon medium → Carbon high → Neon high → Neon xhigh, then the PM asks the owner. R5 (owner, 2026-11-30), R6 and R7 (owner, 2026-12-01) follow the same routing.
 
 **Foundational and most complex R4 tasks stay on Claude Opus** (owner, 2026-11-30): CO-070 (schema and the shared names every R4 task builds on) and CO-074 (the strategist) and CO-077 (drafting and the fact check) on `claude-xhigh`; CO-071 (the brief reaching the bot, and the shared fleet names) and CO-084 (Overture in the strategist's prompts and what an approved strategy starts) on `claude-high`. CO-083, the Overture reader, is on `agy-neon-high`. CO-078 was dropped after CO-069 (no web search in R4).
 
@@ -140,11 +140,14 @@ Why each D4 is D4:
 
 ### Release R7: improvement tools
 
+**Workers for R7 are Antigravity agents, as in R4 to R6** (owner, 2026-12-01), with the same profiles and escalation. As in R6, the tasks that everything builds on, or that change what a real person receives, stay on Claude Opus: both D4s on `claude-xhigh`, and on `claude-high` CO-132 (the counts, rates and verdicts every other R7 task reads) and CO-134 (the register whose saving rules every suggestion passes, which CO-137, CO-138 and CO-140 to CO-142 build on). The other D3s are on `agy-neon-high`, and the D2s on `agy-carbon-high`.
+
 | Difficulty → profile | Tasks |
 |---|---|
 | **D4 → `claude-xhigh`** (2) | CO-130 Improvement tables and action types · CO-137 Applying a suggestion |
-| **D3 → `claude-high`** (6) | CO-132 Counts, rates and how sure they are · CO-133 Experiments · CO-134 Suggestion register · CO-138 Weekly review · CO-141 Model-written suggestions · CO-149 R7 end to end |
-| **D2 → `claude-high`** (6) | CO-131 Designs · CO-135 Campaigns compared · CO-136 Quality screen · CO-139 Experiments screen · CO-140 Suggestions waiting · CO-142 Suggestions screen |
+| **D3 → `claude-high`** (2) | CO-132 Counts, rates and how sure they are · CO-134 Suggestion register |
+| **D3 → `agy-neon-high`** (4) | CO-133 Experiments · CO-138 Weekly review · CO-141 Model-written suggestions · CO-149 R7 end to end |
+| **D2 → `agy-carbon-high`** (6) | CO-131 Designs · CO-135 Campaigns compared · CO-136 Quality screen · CO-139 Experiments screen · CO-140 Suggestions waiting · CO-142 Suggestions screen |
 
 CO-130 is D4 because it is R7's only migration, and a merged migration can never be edited. CO-137 is D4 because it is the only R7 code that changes what new leads receive, and it must act only on the owner's click, never twice, never on a stale change and never on a guardrail.
 
