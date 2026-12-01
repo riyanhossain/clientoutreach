@@ -20,25 +20,32 @@ import (
 const maxBodyBytes = 64 << 10
 
 type handler struct {
-	store  *fleet.Store
-	tokens [5]string // tokens[n-1] is bot n's own
+	store   *fleet.Store
+	tokens  [5]string // tokens[n-1] is bot n's own
+	browser Browser
 }
 
 // slotKey carries the slot whose token a request bears.
 type slotKey struct{}
 
-// New returns the internal API over st. tokens[n-1] is bot n's own token.
-// Every request must carry "Authorization: Bearer <a bot's token>", which
-// says which bot is calling; any other is 401. A body whose Slot is another
-// bot's is 403 and writes nothing.
-func New(st *fleet.Store, tokens [5]string) http.Handler {
-	h := &handler{store: st, tokens: tokens}
+// New returns the internal API over st, with the browser calls under
+// /api/v1/browser/ run by b. tokens[n-1] is bot n's own token. Every request
+// must carry "Authorization: Bearer <a bot's token>", which says which bot is
+// calling; any other is 401. A body whose Slot is another bot's is 403 and
+// writes nothing.
+func New(st *fleet.Store, tokens [5]string, b Browser) http.Handler {
+	h := &handler{store: st, tokens: tokens, browser: b}
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /api/v1/check", h.check)
 	mux.HandleFunc("POST /api/v1/suppressions", h.suppress)
 	mux.HandleFunc("POST /api/v1/contacts", h.claim)
 	mux.HandleFunc("POST /api/v1/server-pauses", serverReport(st.PauseServer))
 	mux.HandleFunc("POST /api/v1/server-resumes", serverReport(st.ResumeServer))
+	mux.HandleFunc("POST /api/v1/browser/lease", h.lease)
+	mux.HandleFunc("POST /api/v1/browser/release", h.release)
+	mux.HandleFunc("POST /api/v1/browser/act", h.act)
+	mux.HandleFunc("POST /api/v1/browser/read", h.read)
+	mux.HandleFunc("GET /api/v1/browser/accounts", h.accounts)
 	return h.requireToken(mux)
 }
 

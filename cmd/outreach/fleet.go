@@ -26,7 +26,9 @@ func runFleet() error {
 	if err != nil {
 		return err
 	}
-	a, err := fleetapp.New(ctx, fleetConfig(), clock.Real{}, &http.Client{})
+	cfg := fleetConfig()
+	cfg.BrowserKeys = keys.Browsers
+	a, err := fleetapp.New(ctx, cfg, clock.Real{}, &http.Client{})
 	if err != nil {
 		return err
 	}
