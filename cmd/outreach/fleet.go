@@ -56,11 +56,13 @@ func ownerKeys() (fleetweb.Keys, error) {
 // defaults of architecture-fleet §2. fleetapp.New refuses a missing token.
 func fleetConfig() fleetapp.Config {
 	cfg := fleetapp.Config{
-		Addr:       envOr("OUTREACH_FLEET_ADDR", "127.0.0.1:7878"),
-		APIAddr:    envOr("OUTREACH_FLEET_API_ADDR", "0.0.0.0:7870"),
-		DataDir:    envOr("OUTREACH_FLEET_DATA_DIR", "/data"),
-		DockerHost: envOr("DOCKER_HOST", "tcp://docker-proxy:2375"),
-		Container:  os.Getenv("OUTREACH_CONTAINER") == "1",
+		Addr:          envOr("OUTREACH_FLEET_ADDR", "127.0.0.1:7878"),
+		APIAddr:       envOr("OUTREACH_FLEET_API_ADDR", "0.0.0.0:7870"),
+		DataDir:       envOr("OUTREACH_FLEET_DATA_DIR", "/data"),
+		DockerHost:    envOr("DOCKER_HOST", "tcp://docker-proxy:2375"),
+		Container:     os.Getenv("OUTREACH_CONTAINER") == "1",
+		PostizUI:      os.Getenv("OUTREACH_POSTIZ_UI"),
+		PublishingDir: os.Getenv("OUTREACH_PUBLISHING_DIR"),
 	}
 	for i := range cfg.Tokens {
 		cfg.Tokens[i] = os.Getenv(fmt.Sprintf("OUTREACH_BOT_%d_TOKEN", i+1))
