@@ -27,17 +27,19 @@ const withoutKey = "This page opens only in the browser of the person who set up
 
 // Gate is the one gate in front of every screen of the fleet and of every
 // instance (architecture-fleet invariant 14): this machine only, the owner's
-// key, and same-origin for changes. No handler decides for itself who may
-// see it. With an empty key, as in version 1, there is no key to check.
+// key, and same-origin for changes, websockets included. No handler decides
+// for itself who may see it. With an empty key, as in version 1, there is no
+// key to check.
 //
 // The Host must be a loopback name, so a page on another domain that
 // re-resolves to 127.0.0.1 (DNS rebinding) can neither read the dashboard nor
-// match itself as the origin. A POST must also come from a page of this
-// dashboard, so another site open in the browser cannot trigger an action
-// (architecture §8). /healthz and /fleet/v1/ skip the gate, so Docker and the
-// fleet can reach them by the container's name: /healthz reveals only the
-// version, and every /fleet/v1/ call needs the bot's own token instead
-// (architecture-fleet §7).
+// match itself as the origin. A POST, and any protocol upgrade such as a
+// websocket, must also come from a page of this dashboard, so another site
+// open in the browser cannot trigger an action (architecture §8) or open the
+// remote view (architecture-fleet §16.6). /healthz and /fleet/v1/ skip the
+// gate, so Docker and the fleet can reach them by the container's name:
+// /healthz reveals only the version, and every /fleet/v1/ call needs the
+// bot's own token instead (architecture-fleet §7).
 func Gate(key string, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/healthz" || strings.HasPrefix(r.URL.Path, "/fleet/v1/") {
@@ -61,7 +63,7 @@ func Gate(key string, next http.Handler) http.Handler {
 			http.Error(w, withoutKey, http.StatusForbidden)
 			return
 		}
-		if r.Method == http.MethodPost && !sameOrigin(r) {
+		if (r.Method == http.MethodPost || r.Header.Get("Upgrade") != "") && !sameOrigin(r) {
 			http.Error(w, "Forbidden: this request did not come from the dashboard.", http.StatusForbidden)
 			return
 		}

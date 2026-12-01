@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"slices"
+	"sync"
 
 	"github.com/riyanhossain/clientoutreach/internal/fleet"
 	"github.com/riyanhossain/clientoutreach/internal/fleet/browser"
@@ -173,9 +175,29 @@ func (a *App) GoLive(ctx context.Context, env int, network string) error {
 
 // OpenView gives environment env to the owner for the remote view: it waits
 // for the operation in progress, ends any bot's lease and refuses bots until
-// release is called (architecture-fleet §16.4).
+// release is called (architecture-fleet §16.4). The view.opened and
+// view.closed events name the environment only (R6-8). Release is safe to
+// call twice.
 func (a *App) OpenView(ctx context.Context, env int) (release func(), err error) {
-	return a.leases.Owner(ctx, env)
+	hold, err := a.leases.Owner(ctx, env)
+	if err != nil {
+		return nil, err
+	}
+	detail := map[string]any{"env": env}
+	if err := a.store.RecordEvent(ctx, "view.opened", 0, detail); err != nil {
+		hold()
+		return nil, err
+	}
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			hold()
+			// The view's connection has ended by now, and its context with it.
+			if err := a.store.RecordEvent(context.WithoutCancel(ctx), "view.closed", 0, detail); err != nil {
+				slog.ErrorContext(ctx, "recording view.closed", "env", env, "err", err)
+			}
+		})
+	}, nil
 }
 
 // network returns the configured network called name. Nothing runs on a

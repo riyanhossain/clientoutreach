@@ -52,12 +52,15 @@ type App interface {
 	AddAccount(ctx context.Context, env int, network string, termsAccepted bool) error
 	CheckSignIn(ctx context.Context, env int, network string) (bool, error)
 	GoLive(ctx context.Context, env int, network string) error
+	OpenView(ctx context.Context, env int) (release func(), err error)
 	Networks() []string
 }
 
 type server struct {
 	app   App
 	clock clock.Clock
+
+	views [maxEnvironments]http.Handler // each browser's view, by environment slot
 
 	mu       sync.Mutex
 	handoffs map[string]time.Time // one-time tokens to the publisher's host, by expiry
@@ -67,11 +70,14 @@ type server struct {
 // bot's port and the publisher's screens on its port, all behind web.Gate
 // with the fleet's key except the publisher's network sign-in return and its
 // owner handoff (architecture-fleet §15.6, R5-7), and each port on its own
-// host. It reaches the bots and the publisher through rt (nil
-// is http.DefaultTransport). The stylesheet and fonts are the
+// host. It reaches the bots, the publisher and the browsers' views through rt
+// (nil is http.DefaultTransport). The stylesheet and fonts are the
 // instance's own embedded files.
 func New(app App, c clock.Clock, keys Keys, rt http.RoundTripper) http.Handler {
 	s := &server{app: app, clock: c, handoffs: map[string]time.Time{}}
+	for i := range s.views {
+		s.views[i] = browserView(i+1, keys.Browsers[i], rt)
+	}
 	mux := http.NewServeMux()
 	mux.Handle("GET /static/", dashboard.Static())
 	mux.HandleFunc("GET /{$}", s.fleetPage)
@@ -90,6 +96,8 @@ func New(app App, c clock.Clock, keys Keys, rt http.RoundTripper) http.Handler {
 	mux.HandleFunc("POST /environments/{slot}/accounts", s.addAccount)
 	mux.HandleFunc("POST /environments/{slot}/accounts/{network}/check", s.checkSignIn)
 	mux.HandleFunc("POST /environments/{slot}/accounts/{network}/live", s.goLive)
+	mux.HandleFunc("GET /environments/{slot}/view", s.viewPage)
+	mux.HandleFunc("GET /environments/{slot}/view/{path...}", s.passView)
 	mux.HandleFunc("GET /resources", s.resourcesPage)
 	mux.HandleFunc("GET /healthz", healthz)
 	mux.HandleFunc("GET /welcome", s.welcomePage)

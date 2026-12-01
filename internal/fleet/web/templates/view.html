@@ -1,0 +1,45 @@
+{{define "title"}}Sign in · {{.Name}}{{end}}
+
+{{define "content"}}
+<p class="small muted" style="margin-bottom:8px"><a href="/environments">Environments</a> / <a href="/environments/{{.Slot}}">{{.Name}}</a> / Sign in{{with .Networks}} to {{.}}{{end}}</p>
+<div class="title-row">
+  <div><h1>Sign in{{with .Networks}} to {{.}}{{end}} · {{.Name}}</h1><p class="sub"><b>Bots wait while this view is open, and your password goes only to the site.</b> Outreach passes this browser screen straight through and never sees, logs or stores what you type.</p></div>
+  <div class="actions"><a class="btn primary" href="/environments/{{.Slot}}">Done</a></div>
+</div>
+<div style="margin-top:20px" class="stack">
+  <section class="card">
+  {{- if .Running}}
+    <div class="card-h" style="padding-bottom:12px;align-items:center;flex-wrap:wrap">
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+        <span class="pill warn">You're in the view</span>
+        {{- with .Waiting}}<span class="small muted">{{.}}</span>{{end}}
+      </div>
+      <span class="small muted">After signing in below, press Done, then press "I've signed in"</span>
+    </div>
+    <div style="border-top:1px solid var(--border);background:var(--raised);padding:16px">
+      <div id="screen" style="border:1px solid var(--control);border-radius:var(--radius-card);overflow:hidden;background:var(--ground);max-width:1280px;height:min(72vh,800px);margin:0 auto"></div>
+    </div>
+    <div class="bar-actions">
+      <span class="small muted">Closing this page or pressing Done releases your hold on {{.Name}} so bots can take turns again.</span>
+      <span class="spacer"></span>
+      <a class="btn outline" href="/environments/{{.Slot}}">Done, back to {{.Name}}</a>
+    </div>
+  {{- else}}
+    <div class="card-b"><p class="empty">This browser is stopped.</p></div>
+  {{- end}}
+  </section>
+</div>
+{{- if .Running}}
+<script type="module">
+// noVNC's own client, served by the browser through the fleet under this page's address.
+const base = location.pathname + "/";
+const { default: RFB } = await import(base + "core/rfb.js");
+const screen = document.getElementById("screen");
+const rfb = new RFB(screen, (location.protocol === "https:" ? "wss://" : "ws://") + location.host + base + "websockify");
+rfb.scaleViewport = true;
+rfb.addEventListener("disconnect", () => {
+  screen.replaceChildren(Object.assign(document.createElement("p"), {className: "empty", textContent: "The view closed. Reload this page to open it again."}));
+});
+</script>
+{{- end}}
+{{end}}
