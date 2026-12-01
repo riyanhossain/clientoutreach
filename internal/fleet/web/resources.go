@@ -12,6 +12,7 @@ type resourcesView struct {
 
 // containerCharts is one container's CPU and memory over the window.
 type containerCharts struct {
+	Key         string // Docker container name used to query samples
 	Name, Runs  string
 	CPU, Memory lineChart
 }
@@ -27,12 +28,19 @@ func (s *server) resourcesPage(w http.ResponseWriter, r *http.Request) {
 		win = weekWindow()
 	}
 	v := resourcesView{Window: win.Name, Week: win.Name == weekWindow().Name}
-	containers := []containerCharts{{Name: fleetContainer, Runs: "Main screen and shared lists"}}
+	containers := []containerCharts{{Key: fleetContainer, Name: fleetContainer, Runs: "Main screen and shared lists"}}
 	for _, row := range p.rows {
-		containers = append(containers, containerCharts{Name: row.Container, Runs: row.Name})
+		containers = append(containers, containerCharts{Key: row.Container, Name: row.Container, Runs: row.Name})
+	}
+	for _, e := range p.envs {
+		runs := "Browser environment · Not used by a bot"
+		if len(e.Bots) > 0 {
+			runs = "Browser environment · " + botNamesOf(e.Bots, p.rows)
+		}
+		containers = append(containers, containerCharts{Key: e.Environment.Container, Name: e.Name, Runs: runs})
 	}
 	for _, c := range containers {
-		samples, err := s.app.Samples(r.Context(), c.Name, win.since(p.now))
+		samples, err := s.app.Samples(r.Context(), c.Key, win.since(p.now))
 		if err != nil {
 			s.fail(w, r, err)
 			return

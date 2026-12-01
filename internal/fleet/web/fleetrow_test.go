@@ -81,7 +81,7 @@ func TestFleetRowShowsItsOwnCPUAndMemory(t *testing.T) {
 	defer resp.Body.Close()
 	page := readBody(t, resp)
 
-	row := rowOf(t, page, `<span class="mono">fleet</span>`)
+	row := rowOf(t, page, "Fleet service</td>")
 	for _, want := range []string{"3.0%", "50 MB"} {
 		if !strings.Contains(row, want) {
 			t.Errorf("the fleet's row lacks %q:\n%s", want, row)
@@ -160,17 +160,17 @@ func TestStoppedBotShowsDashesForPosts(t *testing.T) {
 	h := newHarness(t, active, zeroPosts, stopped, unreachable)
 	fleetPage := h.get(t, "/")
 
-	if !strings.Contains(fleetPage, `<th class="num opt">Posts</th>`) {
-		t.Fatalf("Fleet table lacks Posts header:\n%s", fleetPage)
+	if !strings.Contains(fleetPage, `<th class="opt">Social</th>`) {
+		t.Fatalf("Fleet table lacks Social header:\n%s", fleetPage)
 	}
 	if !strings.Contains(fleetPage, "3 posts today") {
 		t.Errorf("Fleet strip lacks only active bots' post total '3 posts today':\n%s", fleetPage)
 	}
-	if row := rowOf(t, fleetPage, "Web clients, Austin</a>"); !strings.Contains(row, `<td class="num opt">3</td>`) {
+	if row := rowOf(t, fleetPage, "Web clients, Austin</a>"); !strings.Contains(row, `<td class="opt">3 posts</td>`) {
 		t.Errorf("active bot row lacks 3 posts cell:\n%s", row)
 	}
-	if row := rowOf(t, fleetPage, "Accounting firm leads</a>"); !strings.Contains(row, `<td class="num opt"><span class="muted">0</span></td>`) {
-		t.Errorf("zero-post active bot row lacks muted 0 posts cell:\n%s", row)
+	if row := rowOf(t, fleetPage, "Accounting firm leads</a>"); !strings.Contains(row, `<td class="opt"><span class="muted">0</span></td>`) {
+		t.Errorf("zero-post active bot row lacks muted 0 social cell:\n%s", row)
 	}
 
 	for _, tc := range []struct {
@@ -181,8 +181,8 @@ func TestStoppedBotShowsDashesForPosts(t *testing.T) {
 	}
 
 	activeBotPage := h.get(t, "/bots/1")
-	if !strings.Contains(activeBotPage, `<div class="k">Posts today</div><div class="v">3</div>`) {
-		t.Errorf("active bot page lacks Posts today = 3:\n%s", activeBotPage)
+	if !strings.Contains(activeBotPage, "3 posts") {
+		t.Errorf("active bot page lacks 3 posts in Today's work:\n%s", activeBotPage)
 	}
 
 	needsPage := h.get(t, "/needs-you")
@@ -204,8 +204,8 @@ func assertStoppedPostsDashes(t *testing.T, h harness, slot int, name, fleetPage
 	}
 
 	botPage := h.get(t, "/bots/"+string(rune('0'+slot)))
-	if !strings.Contains(botPage, `<div class="k">Posts today</div><div class="v">–</div>`) {
-		t.Errorf("%s bot page lacks dashed Posts today KPI:\n%s", name, botPage)
+	if !strings.Contains(botPage, `<div class="k">Today&#39;s work</div><div class="v">–</div>`) {
+		t.Errorf("%s bot page lacks dashed Today's work KPI:\n%s", name, botPage)
 	}
 	for _, stale := range []string{">3<", ">0<", "5 posts"} {
 		if strings.Contains(botPage, stale) {

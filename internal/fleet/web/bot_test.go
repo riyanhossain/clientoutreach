@@ -17,7 +17,7 @@ func TestBotPageShowsItsFiguresMailboxAndEmptyEnvironment(t *testing.T) {
 
 	for _, want := range []string{
 		"<h1>Accounting firm leads</h1>",
-		`<div class="v">22<small>of 45</small></div>`,
+		`<div class="v">22<small>of 45 emails</small></div>`,
 		`<div class="v money">$0.31<small>of $1.50</small></div>`,
 		"Email", `<span class="pill">Ramping</span>`,
 		"No browser yet.",

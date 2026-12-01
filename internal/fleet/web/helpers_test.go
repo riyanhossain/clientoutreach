@@ -2,12 +2,14 @@ package web_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -39,6 +41,11 @@ type fakeApp struct {
 	mailboxes []fleetapp.MailboxConnection
 	answer    fleetapp.ConnectResult // what every connection call answers
 	connErr   error                  // returned by every connection call when set
+
+	envs          []fleetapp.EnvironmentState
+	networks      []string
+	checkSignedIn bool
+	envErr        error
 }
 
 func (f *fakeApp) ConnectModel(_ context.Context, _ int, c fleetapp.ModelConnection) (fleetapp.ConnectResult, error) {
@@ -124,6 +131,173 @@ func (f *fakeApp) callLog() []string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return append([]string(nil), f.calls...)
+}
+
+func (f *fakeApp) Environments(context.Context) ([]fleetapp.EnvironmentState, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	out := make([]fleetapp.EnvironmentState, len(f.envs))
+	for i, e := range f.envs {
+		e.Accounts = slices.Clone(e.Accounts)
+		e.Bots = nil
+		for _, sl := range f.slots {
+			if sl.Bot.EnvSlot == e.Slot {
+				e.Bots = append(e.Bots, sl.Bot.Slot)
+			}
+		}
+		out[i] = e
+	}
+	return out, nil
+}
+
+func (f *fakeApp) CreateEnvironment(_ context.Context, name string) (fleet.Environment, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.calls = append(f.calls, "create-env "+name)
+	if f.envErr != nil {
+		return fleet.Environment{}, f.envErr
+	}
+	if name == "" {
+		return fleet.Environment{}, fleet.ErrInvalid
+	}
+	taken := map[int]bool{}
+	for _, e := range f.envs {
+		taken[e.Slot] = true
+		if e.Name == name {
+			return fleet.Environment{}, fleet.ErrInvalid
+		}
+	}
+	slot := 0
+	for s := 1; s <= 5; s++ {
+		if !taken[s] {
+			slot = s
+			break
+		}
+	}
+	if slot == 0 {
+		return fleet.Environment{}, errors.New("every environment slot is taken")
+	}
+	e := fleet.Environment{Slot: slot, Name: name, Container: fmt.Sprintf("browser-%d", slot), CreatedAt: now}
+	f.envs = append(f.envs, fleetapp.EnvironmentState{Environment: e, Container: "running"})
+	return e, nil
+}
+
+func (f *fakeApp) ArchiveEnvironment(_ context.Context, env int) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.calls = append(f.calls, fmt.Sprint("archive-env ", env))
+	if f.envErr != nil {
+		return f.envErr
+	}
+	for _, sl := range f.slots {
+		if sl.Bot.EnvSlot == env {
+			return fleet.ErrInUse
+		}
+	}
+	for i, e := range f.envs {
+		if e.Slot == env {
+			f.envs = slices.Delete(f.envs, i, i+1)
+			return nil
+		}
+	}
+	return fleet.ErrInvalid
+}
+
+func (f *fakeApp) UseEnvironment(_ context.Context, botSlot, env int) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.calls = append(f.calls, fmt.Sprintf("use-env %d %d", botSlot, env))
+	if f.envErr != nil {
+		return f.envErr
+	}
+	if env != 0 && !slices.ContainsFunc(f.envs, func(e fleetapp.EnvironmentState) bool { return e.Slot == env }) {
+		return fleet.ErrInvalid
+	}
+	for i := range f.slots {
+		if f.slots[i].Bot.Slot == botSlot {
+			f.slots[i].Bot.EnvSlot = env
+			return nil
+		}
+	}
+	return fleet.ErrInvalid
+}
+
+func (f *fakeApp) AddAccount(_ context.Context, env int, network string, termsAccepted bool) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.calls = append(f.calls, fmt.Sprintf("add-account %d %s %v", env, network, termsAccepted))
+	if f.envErr != nil {
+		return f.envErr
+	}
+	if !termsAccepted || !slices.Contains(f.Networks(), network) {
+		return fleet.ErrInvalid
+	}
+	for i := range f.envs {
+		if f.envs[i].Slot == env {
+			f.envs[i].Accounts = append(f.envs[i].Accounts, fleet.Account{
+				Env: env, Network: network, State: "signed_out", TermsAcceptedAt: now,
+			})
+			return nil
+		}
+	}
+	return fleet.ErrInvalid
+}
+
+func (f *fakeApp) CheckSignIn(_ context.Context, env int, network string) (bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.calls = append(f.calls, fmt.Sprintf("check-signin %d %s", env, network))
+	if f.envErr != nil {
+		return false, f.envErr
+	}
+	if !f.checkSignedIn {
+		return false, nil
+	}
+	for i := range f.envs {
+		if f.envs[i].Slot == env {
+			for j := range f.envs[i].Accounts {
+				if f.envs[i].Accounts[j].Network == network {
+					if f.envs[i].Accounts[j].State == "signed_out" || f.envs[i].Accounts[j].State == "stopped" {
+						f.envs[i].Accounts[j].State = "read_only"
+						f.envs[i].Accounts[j].SignedInAt = now
+					}
+					return true, nil
+				}
+			}
+		}
+	}
+	return false, fleet.ErrInvalid
+}
+
+func (f *fakeApp) GoLive(_ context.Context, env int, network string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.calls = append(f.calls, fmt.Sprintf("go-live %d %s", env, network))
+	if f.envErr != nil {
+		return f.envErr
+	}
+	for i := range f.envs {
+		if f.envs[i].Slot == env {
+			for j := range f.envs[i].Accounts {
+				if f.envs[i].Accounts[j].Network == network {
+					if f.envs[i].Accounts[j].State != "read_only" {
+						return fleet.ErrInvalid
+					}
+					f.envs[i].Accounts[j].State = "live"
+					f.envs[i].Accounts[j].LiveAt = now
+					return nil
+				}
+			}
+		}
+	}
+	return fleet.ErrInvalid
+}
+
+func (f *fakeApp) Networks() []string {
+	if len(f.networks) > 0 {
+		return slices.Clone(f.networks)
+	}
+	return []string{"linkedin"}
 }
 
 // live is a running bot heard from 10 seconds ago; edit sets its figures.

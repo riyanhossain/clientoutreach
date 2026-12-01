@@ -12,6 +12,8 @@ import (
 
 	"github.com/riyanhossain/clientoutreach/internal/clock"
 	fleetapp "github.com/riyanhossain/clientoutreach/internal/fleet/app"
+	"github.com/riyanhossain/clientoutreach/internal/fleet/browser"
+	"github.com/riyanhossain/clientoutreach/internal/fleet/browser/linkedin"
 	fleetweb "github.com/riyanhossain/clientoutreach/internal/fleet/web"
 )
 
@@ -22,18 +24,27 @@ func runFleet() error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	keys, err := ownerKeys()
-	if err != nil {
-		return err
-	}
-	cfg := fleetConfig()
-	cfg.BrowserKeys = keys.Browsers
-	a, err := fleetapp.New(ctx, cfg, clock.Real{}, &http.Client{})
+	a, keys, err := newFleetApp(ctx)
 	if err != nil {
 		return err
 	}
 	defer a.Close()
 	return a.Run(ctx, fleetweb.New(a, clock.Real{}, keys, http.DefaultTransport))
+}
+
+func newFleetApp(ctx context.Context) (*fleetapp.App, fleetweb.Keys, error) {
+	keys, err := ownerKeys()
+	if err != nil {
+		return nil, keys, err
+	}
+	cfg := fleetConfig()
+	cfg.BrowserKeys = keys.Browsers
+	cfg.Networks = []browser.Network{linkedin.New()}
+	a, err := fleetapp.New(ctx, cfg, clock.Real{}, &http.Client{})
+	if err != nil {
+		return nil, keys, err
+	}
+	return a, keys, nil
 }
 
 // ownerKeys reads the fleet's own owner key, each bot's owner key, and each

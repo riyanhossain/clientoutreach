@@ -2,6 +2,7 @@ package web
 
 import (
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/riyanhossain/clientoutreach/internal/fleet"
@@ -23,6 +24,7 @@ type botRow struct {
 	Name, Goal, Brief         string
 	Href, Dashboard, Strategy string
 	Container                 string
+	EnvSlot                   int
 	State, StateClass         string // "Running", "Planning", "Paused", "Stopped", "Not answering", "Starting"
 	Problem                   string // "is stopped" or "is not answering"; empty when it answers
 	Up, Paused                bool   // the container runs; the bot's sending is paused
@@ -34,7 +36,8 @@ type botRow struct {
 	Sum                       fleetclient.Summary
 	F                         figures
 	Res                       *fleet.Sample // nil unless up and measured
-	CPU, Mem                  string        // from Res, or a dash
+	CPU, Mem, MemNote         string        // from Res (+ exclusive env), or a dash
+	SocialTop, SocialSub      string
 	BudgetMicros              int64
 	// HasModel and HasSender are the connections its last summary named.
 	HasModel, HasSender bool
@@ -45,12 +48,13 @@ type botRow struct {
 
 // figures are a row's numbers, formatted as the screens show them.
 type figures struct {
-	Sent, Cap, SentPct          int
-	Posts                       int
-	Ready, CapTomorrow, Replies int
-	Cost, Budget                string
-	CostPct                     int
-	Tokens, TokensIn, TokensOut string
+	Sent, Cap, SentPct           int
+	Posts                        int
+	Comments, Connects, Messages int
+	Ready, CapTomorrow, Replies  int
+	Cost, Budget                 string
+	CostPct                      int
+	Tokens, TokensIn, TokensOut  string
 }
 
 func rowOf(sl fleetapp.Slot, now time.Time) botRow {
@@ -59,7 +63,7 @@ func rowOf(sl fleetapp.Slot, now time.Time) botRow {
 		Slot: b.Slot, Name: b.Name, Goal: goalLabel(b.Goal), Brief: b.Brief,
 		Href: fmt.Sprintf("/bots/%d", b.Slot), Dashboard: fmt.Sprintf("http://127.0.0.1:%d/", b.Port),
 		Strategy:  fmt.Sprintf("http://127.0.0.1:%d/strategy", b.Port),
-		Container: b.Container, Up: sl.ContainerState == "running", BudgetMicros: b.BudgetMicros, StartedAt: "—",
+		Container: b.Container, EnvSlot: b.EnvSlot, Up: sl.ContainerState == "running", BudgetMicros: b.BudgetMicros, StartedAt: "—",
 		CPU: dash, Mem: dash,
 	}
 	switch {
@@ -100,13 +104,59 @@ func rowOf(sl fleetapp.Slot, now time.Time) botRow {
 	r.Short = s.LeadSupply.QualifiedWaiting < s.LeadSupply.CapacityTomorrow
 	r.F = figures{
 		Sent: s.Today.EmailsSent, Cap: s.Today.EmailCapacity, SentPct: percent(int64(s.Today.EmailsSent), int64(s.Today.EmailCapacity)),
-		Posts: s.Today.Posts,
+		Posts:    s.Today.Posts,
+		Comments: s.SocialToday.Comments, Connects: s.SocialToday.Connects, Messages: s.SocialToday.Messages,
 		Ready: s.LeadSupply.QualifiedWaiting, CapTomorrow: s.LeadSupply.CapacityTomorrow, Replies: s.Today.Replies,
 		Cost: money(s.CostTodayMicros), Budget: money(s.BudgetMicros), CostPct: percent(s.CostTodayMicros, s.BudgetMicros),
 		Tokens:   tokens(s.TokensToday.In + s.TokensToday.Out),
 		TokensIn: tokens(s.TokensToday.In), TokensOut: tokens(s.TokensToday.Out),
 	}
+	r.SocialTop, r.SocialSub = formatSocialCell(r.F.Posts, r.F.Comments, r.F.Connects, r.F.Messages, false)
 	return r
+}
+
+// formatSocialCell formats posts and browser social actions for a two-line
+// table cell, matching design/out/fleet.html.
+func formatSocialCell(posts, comments, connects, messages int, readOnly bool) (top, sub string) {
+	var parts []string
+	if posts > 0 {
+		parts = append(parts, plural(posts, "post", "posts"))
+	}
+	if comments > 0 {
+		parts = append(parts, plural(comments, "comment", "comments"))
+	}
+	if connects > 0 {
+		parts = append(parts, plural(connects, "req", "reqs"))
+	}
+	if messages > 0 {
+		parts = append(parts, plural(messages, "msg", "msgs"))
+	}
+	if len(parts) == 0 {
+		if readOnly {
+			return "", "Reading only"
+		}
+		return "", ""
+	}
+	return parts[0], strings.Join(parts[1:], ", ")
+}
+
+// formatSocialLine formats posts and browser social actions in plain words for
+// a KPI note line.
+func formatSocialLine(posts, comments, connects, messages int) string {
+	var parts []string
+	if posts > 0 {
+		parts = append(parts, plural(posts, "post", "posts"))
+	}
+	if comments > 0 {
+		parts = append(parts, plural(comments, "comment", "comments"))
+	}
+	if connects > 0 {
+		parts = append(parts, plural(connects, "request", "requests"))
+	}
+	if messages > 0 {
+		parts = append(parts, plural(messages, "message", "messages"))
+	}
+	return strings.Join(parts, ", ")
 }
 
 func goalLabel(g fleetclient.Goal) string {

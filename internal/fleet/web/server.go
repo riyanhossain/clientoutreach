@@ -45,6 +45,14 @@ type App interface {
 	ConnectModel(ctx context.Context, slot int, c fleetapp.ModelConnection) (fleetapp.ConnectResult, error)
 	ConnectMailbox(ctx context.Context, slot int, c fleetapp.MailboxConnection) (fleetapp.ConnectResult, error)
 	Publisher() *publish.Service
+	Environments(ctx context.Context) ([]fleetapp.EnvironmentState, error)
+	CreateEnvironment(ctx context.Context, name string) (fleet.Environment, error)
+	ArchiveEnvironment(ctx context.Context, env int) error
+	UseEnvironment(ctx context.Context, botSlot, env int) error
+	AddAccount(ctx context.Context, env int, network string, termsAccepted bool) error
+	CheckSignIn(ctx context.Context, env int, network string) (bool, error)
+	GoLive(ctx context.Context, env int, network string) error
+	Networks() []string
 }
 
 type server struct {
@@ -70,10 +78,18 @@ func New(app App, c clock.Clock, keys Keys, rt http.RoundTripper) http.Handler {
 	mux.HandleFunc("GET /bots/new", s.newBotPage)
 	mux.HandleFunc("POST /bots", s.createBot)
 	mux.HandleFunc("GET /bots/{slot}", s.botPage)
+	mux.HandleFunc("POST /bots/{slot}/environment", s.useEnvironment)
 	mux.HandleFunc("POST /bots/{slot}/{action}", s.control)
 	mux.HandleFunc("POST /pause-all", s.pauseAll)
 	mux.HandleFunc("POST /resume-all", s.resumeAll)
 	mux.HandleFunc("GET /needs-you", s.needsYouPage)
+	mux.HandleFunc("GET /environments", s.environmentsPage)
+	mux.HandleFunc("POST /environments", s.createEnvironment)
+	mux.HandleFunc("GET /environments/{slot}", s.environmentPage)
+	mux.HandleFunc("POST /environments/{slot}/archive", s.archiveEnvironment)
+	mux.HandleFunc("POST /environments/{slot}/accounts", s.addAccount)
+	mux.HandleFunc("POST /environments/{slot}/accounts/{network}/check", s.checkSignIn)
+	mux.HandleFunc("POST /environments/{slot}/accounts/{network}/live", s.goLive)
 	mux.HandleFunc("GET /resources", s.resourcesPage)
 	mux.HandleFunc("GET /healthz", healthz)
 	mux.HandleFunc("GET /welcome", s.welcomePage)
@@ -127,10 +143,11 @@ type frame struct {
 	Content        any
 }
 
-// page is one request's view of the fleet: every bot's row, and the time in
-// the owner's timezone.
+// page is one request's view of the fleet: every bot's row, every active
+// environment, and the time in the owner's timezone.
 type page struct {
 	rows []botRow
+	envs []fleetapp.EnvironmentState
 	now  time.Time
 }
 
@@ -139,16 +156,25 @@ func (s *server) load(ctx context.Context) (page, error) {
 	if err != nil {
 		return page{}, err
 	}
+	envs, err := s.app.Environments(ctx)
+	if err != nil {
+		return page{}, err
+	}
 	now := s.clock.Now()
 	rows := make([]botRow, 0, len(slots))
 	for _, sl := range slots {
 		rows = append(rows, rowOf(sl, now))
 	}
-	return page{rows: rows, now: now}, nil
+	return page{rows: rows, envs: envs, now: now}, nil
 }
 
 // render writes templates/<name>.html inside the fleet's frame.
 func (s *server) render(w http.ResponseWriter, r *http.Request, p page, current, name string, content any) {
+	s.renderStatus(w, r, http.StatusOK, p, current, name, content)
+}
+
+// renderStatus writes templates/<name>.html with HTTP status code.
+func (s *server) renderStatus(w http.ResponseWriter, r *http.Request, code int, p page, current, name string, content any) {
 	f := frame{Current: current, Bots: p.rows, Used: len(p.rows), Max: maxBots, Notice: noticeOf(r, p.rows), Content: content}
 	for _, row := range p.rows {
 		f.Needs += row.Needs
@@ -156,9 +182,30 @@ func (s *server) render(w http.ResponseWriter, r *http.Request, p page, current,
 			f.Running++
 		}
 	}
-	if err := dashboard.Render(w, r, templateFS, f, "templates/base.html", "templates/"+name+".html"); err != nil {
+	f.Needs += stoppedUsedAccounts(p.envs)
+	var dst http.ResponseWriter = w
+	if code != http.StatusOK {
+		dst = &statusWriter{ResponseWriter: w, code: code}
+	}
+	if err := dashboard.Render(dst, r, templateFS, f, "templates/base.html", "templates/"+name+".html"); err != nil {
 		s.fail(w, r, err)
 	}
+}
+
+type statusWriter struct {
+	http.ResponseWriter
+	code int
+	sent bool
+}
+
+func (w *statusWriter) WriteHeader(int) {}
+
+func (w *statusWriter) Write(p []byte) (int, error) {
+	if !w.sent {
+		w.sent = true
+		w.ResponseWriter.WriteHeader(w.code)
+	}
+	return w.ResponseWriter.Write(p)
 }
 
 // fail logs err once, at the boundary, and answers 500.
