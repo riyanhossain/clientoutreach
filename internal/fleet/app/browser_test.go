@@ -147,11 +147,14 @@ func TestActOnAPersonOtherThanItsHandleIsRefused(t *testing.T) {
 	f := newBrowserFleet(t, "live", 1)
 	l := f.lease(t, 1)
 
-	// The fleet checks Handle, so a connection or message must go to it.
-	act := connect(1, l.ID, 1, "in/ann-example")
-	act.Target = "in/someone-else"
-	if _, err := f.bot(1).Act(ctx, act); err == nil || !strings.Contains(err.Error(), "400") {
-		t.Errorf("Act with another target = %v, want 400", err)
+	// The fleet checks Handle, so a connection or message goes only to that
+	// exact value: case folding would let "ſ" pass for "s".
+	for i, target := range []string{"in/someone-else", "in/ſam-example"} {
+		act := connect(1, l.ID, int64(i+1), "in/sam-example")
+		act.Target = target
+		if _, err := f.bot(1).Act(ctx, act); err == nil || !strings.Contains(err.Error(), "400") {
+			t.Errorf("Act with the target %q = %v, want 400", target, err)
+		}
 	}
 	if n := f.nw.actCount(); n != 0 {
 		t.Errorf("the network acted %d times, want none", n)
