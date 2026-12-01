@@ -7,7 +7,7 @@ priority: P1
 size: S
 area: web
 difficulty: D2
-profile: claude-high
+profile: agy-carbon-high
 reviewers: []
 depends_on: [CO-131, CO-132]
 owns: [internal/web/quality*.go, internal/web/templates/quality/**]

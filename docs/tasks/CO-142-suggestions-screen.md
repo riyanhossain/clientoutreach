@@ -7,7 +7,7 @@ priority: P0
 size: M
 area: web
 difficulty: D2
-profile: claude-high
+profile: agy-carbon-high
 reviewers: []
 depends_on: [CO-131, CO-132, CO-134, CO-137, CO-138]
 owns: [internal/web/suggestions*.go, internal/web/templates/suggestions/**]
