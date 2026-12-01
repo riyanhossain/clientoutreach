@@ -26,6 +26,7 @@ var ErrNotPending = errors.New("approval item is not pending")
 const (
 	kindSequence  = "sequence"
 	kindReply     = "reply"
+	kindSocial    = "social"
 	kindSpotCheck = "spot_check"
 
 	statusPending  = "pending"
@@ -40,12 +41,12 @@ const (
 )
 
 // Item is one entry in the queue: a whole sequence for an enrolment, a
-// single drafted reply, or a spot check of a sequence that a trusted
-// campaign sent without waiting. Kind is "sequence", "reply" or
-// "spot_check"; Status is "pending", "approved", "rejected" or "snoozed". A
-// zero EnrollmentID means none. FactsMatched is set by drafting when the
-// fact check matched every statement of a sequence; Submit reads it, and it
-// is not stored.
+// single drafted reply, a single social draft, or a spot check of a sequence
+// that a trusted campaign sent without waiting. Kind is "sequence", "reply",
+// "social" or "spot_check"; Status is "pending", "approved", "rejected" or
+// "snoozed". A zero EnrollmentID means none. FactsMatched is set by drafting
+// when the fact check matched every statement of a sequence; Submit reads it,
+// and it is not stored.
 type Item struct {
 	ID           int64
 	Kind         string
@@ -75,8 +76,8 @@ func New(db *sql.DB, _ *settings.Store, l *actionlog.Log, c clock.Clock) *Servic
 // Submit queues it with its messages, which must all be outbound drafts, and
 // returns the new item's id. it.ID and it.Status are ignored. A sequence
 // whose FactsMatched is true is approved at once when its campaign is
-// trusted; anything else waits for the owner, and a reply always does
-// (invariant 17).
+// trusted; anything else waits for the owner, and replies and social items
+// always wait (invariant 17, R6-5).
 func (s *Service) Submit(ctx context.Context, it Item, messageIDs []int64) (int64, error) {
 	var id int64
 	err := store.InTx(ctx, s.db, func(tx *sql.Tx) error {
@@ -98,7 +99,7 @@ func (s *Service) SubmitTx(ctx context.Context, tx *sql.Tx, it Item, messageIDs 
 }
 
 func (s *Service) submit(ctx context.Context, tx *sql.Tx, it Item, messageIDs []int64) (int64, error) {
-	if it.Kind != kindSequence && it.Kind != kindReply {
+	if it.Kind != kindSequence && it.Kind != kindReply && it.Kind != kindSocial {
 		return 0, fmt.Errorf("unknown kind %q", it.Kind)
 	}
 	if len(messageIDs) == 0 {

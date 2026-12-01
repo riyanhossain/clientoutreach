@@ -228,6 +228,9 @@ func build(ctx context.Context, cfg config.Config, o Options) (a *App, err error
 		postsSource := postssource.New(a.leads, signals.New(db, a.log, c), campaigns, a.jobs, a.log, c, linkedinChannel)
 		a.jobs.Register("source.posts.search", postsSource.HandleSearch)
 	}
+	socialDrafts := drafting.NewSocial(db, a.llm, a.settings, signals.New(db, a.log, c), a.leads, campaigns, messages, approvals, a.log, c)
+	a.jobs.Register("draft.social", socialDrafts.HandleSocial)
+	a.jobs.Schedule("draft.social", "draft.social", 15*time.Minute)
 	a.web = web.New(web.Deps{DB: db, Settings: a.settings, Log: a.log, Jobs: a.jobs, Clock: c,
 		Leads: a.leads, Guard: guard, Approvals: approvals, Notifier: a.notify, Messages: messages,
 		Campaigns: campaigns, OSM: osmSource, Email: emailChannel,
