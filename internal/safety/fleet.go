@@ -38,8 +38,8 @@ func WithFleet(f Fleet) Option {
 }
 
 // fleetReason asks the fleet whether s, to lead l, may go out, and returns ""
-// when it may. On a browser channel it names the channel and asks about the
-// lead's handle there (person). A suppressed answer also puts that address
+// when it may. On a browser channel it names the channel and the action and
+// asks about the lead's handle there (person). A suppressed answer also puts that address
 // or handle on the local list. A held answer refuses until the hold lapses,
 // or with no retry time when it never will. A paused mail server, or a
 // stopped or not live browser account, refuses until the owner acts; a full
@@ -57,7 +57,7 @@ func (g *Guard) fleetReason(ctx context.Context, l leadInfo, s Send) (string, ti
 	r := fleetclient.CheckRequest{To: to, Domain: l.domain, Name: l.name, Country: l.country}
 	kind := "email"
 	if g.browser(s.Channel, s.Action) {
-		r.Channel, kind = s.Channel, "handle"
+		r.Channel, r.Action, kind = s.Channel, s.Action, "handle"
 	}
 	if err := g.nameServer(ctx, &r, s); err != nil {
 		return "", time.Time{}, err

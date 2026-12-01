@@ -103,14 +103,15 @@ func TestBrowserSendChecksTheHandleWhateverTheTarget(t *testing.T) {
 
 		checkReason(t, e.authorize(t, e.send(t, l, "linkedin", "connect", handle)), "suppressed")
 	})
-	t.Run("the fleet is asked about the handle", func(t *testing.T) {
+	t.Run("the fleet is asked about the handle and the action", func(t *testing.T) {
 		f := newFakeFleet()
 		e := newBrowserEnv(t, f)
 		l := e.person(t)
 
 		checkReason(t, e.authorize(t, e.comment(t, l)), "")
 
-		want := []fleetclient.CheckRequest{{To: handle, Name: "Sam Example", Country: "US", Channel: "linkedin"}}
+		want := []fleetclient.CheckRequest{{To: handle, Name: "Sam Example", Country: "US", Action: "comment",
+			Channel: "linkedin"}}
 		if !reflect.DeepEqual(f.checks, want) {
 			t.Errorf("checks = %+v, want %+v", f.checks, want)
 		}
@@ -165,6 +166,9 @@ func TestNoSignalRefusesEachActionWithoutItsSignal(t *testing.T) {
 		{"message after an intent post only", "message", handle, []string{"intent_post", "comment_reply"}, "no_signal"},
 		{"message after an accepted connection", "message", handle, []string{"connection_accepted"}, ""},
 		{"message after their message", "message", handle, []string{"message"}, ""},
+		{"message to another handle", "message", "in/someone-else", []string{"connection_accepted"}, "no_signal"},
+		{"connect to another handle", "connect", "in/someone-else", []string{"intent_post"}, "no_signal"},
+		{"message to the handle as pasted", "message", "@IN/Sam-Example", []string{"message"}, ""},
 		{"an action no signal allows", "first_contact", handle, []string{"intent_post", "message"}, "no_signal"},
 	}
 	for _, c := range cases {
@@ -224,8 +228,9 @@ func TestBeginRecheckRefusesAStoppedAccount(t *testing.T) {
 	if n := e.count(t, "send_ledger"); n != 0 {
 		t.Errorf("send_ledger has %d rows, want 0", n)
 	}
-	if len(f.checks) != 2 || f.checks[1].To != handle || f.checks[1].Channel != "linkedin" {
-		t.Errorf("checks = %+v, want two, the second about %s on linkedin", f.checks, handle)
+	if len(f.checks) != 2 || f.checks[1].To != handle || f.checks[1].Channel != "linkedin" ||
+		f.checks[1].Action != "comment" {
+		t.Errorf("checks = %+v, want two, the second about a comment to %s on linkedin", f.checks, handle)
 	}
 }
 

@@ -50,9 +50,11 @@ func (g *Guard) handle(ctx context.Context, leadID int64, channel string) (strin
 }
 
 // signalReason returns no_signal unless lead l has a handle on s's channel
-// and its signals allow s's action toward s.To, its target.
+// and its signals allow s's action toward s.To, its target. Any target but
+// a comment's post is the person's handle, and one that is not handle is
+// someone the do-not-contact check did not see, so it is refused too.
 func (g *Guard) signalReason(ctx context.Context, l leadInfo, handle string, s Send) (string, error) {
-	if handle == "" {
+	if handle == "" || (s.Action != "comment" && normalizeHandle(s.To) != handle) {
 		return reasonNoSignal, nil
 	}
 	ok, err := g.signals.Allows(ctx, l.id, s.Channel, s.Action, s.To)
