@@ -10,7 +10,7 @@ difficulty: D4
 profile: claude-xhigh
 reviewers: []
 depends_on: [CO-111, CO-114, CO-115, CO-116, CO-117, CO-143]
-owns: [internal/fleet/app/browser*.go, internal/fleet/app/environments*.go, internal/fleet/app/app.go, internal/fleet/app/app_test.go, internal/fleet/app/export_test.go, internal/fleet/api/**]
+owns: [internal/fleet/app/browser*.go, internal/fleet/app/environments*.go, internal/fleet/app/app.go, internal/fleet/app/app_test.go, internal/fleet/app/export_test.go, internal/fleet/api/**, internal/fleet/accounts.go, internal/fleet/accounts_test.go, cmd/outreach/fleet.go]
 ---
 
 ## Context
