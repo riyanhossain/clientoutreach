@@ -80,7 +80,7 @@ func (s *Service) runWeekly(ctx context.Context, x *experiment.Service) error {
 	}
 
 	// Read everything before the transaction: the instance database has one connection.
-	rev, running, err := s.buildReview(ctx, x, weekAt, weekEnd)
+	rev, exps, running, err := s.buildReview(ctx, x, weekAt, weekEnd)
 	if err != nil {
 		return err
 	}
@@ -88,7 +88,13 @@ func (s *Service) runWeekly(ctx context.Context, x *experiment.Service) error {
 	if err != nil {
 		return err
 	}
+	written, writeNotes, err := s.writtenSuggestions(ctx, rev.Campaigns, exps, now)
+	if err != nil {
+		return err
+	}
+	pending = append(pending, written...)
 	rev.Notes = append(rev.Notes, notes...)
+	rev.Notes = append(rev.Notes, writeNotes...)
 	if len(rev.Campaigns) == 0 && len(rev.Notes) == 0 {
 		rev.Notes = append(rev.Notes, "Nothing to compare yet.")
 	}
@@ -105,29 +111,29 @@ func (s *Service) reviewExists(ctx context.Context, weekAt time.Time) (bool, err
 	return exists, nil
 }
 
-func (s *Service) buildReview(ctx context.Context, x *experiment.Service, weekAt, weekEnd time.Time) (Review, []runningExperiment, error) {
+func (s *Service) buildReview(ctx context.Context, x *experiment.Service, weekAt, weekEnd time.Time) (Review, []experiment.Experiment, []runningExperiment, error) {
 	activities, err := s.results.Activity(ctx, weekAt, weekEnd)
 	if err != nil {
-		return Review{}, nil, fmt.Errorf("reading weekly activity: %w", err)
+		return Review{}, nil, nil, fmt.Errorf("reading weekly activity: %w", err)
 	}
 	recentTo := weekEnd.AddDate(0, 0, -results.SettleDays)
 	recentFrom := recentTo.AddDate(0, 0, -trendDays)
 	earlierFrom := recentFrom.AddDate(0, 0, -trendDays)
 	recentArms, err := s.results.Campaigns(ctx, recentFrom, recentTo)
 	if err != nil {
-		return Review{}, nil, fmt.Errorf("reading recent campaign results: %w", err)
+		return Review{}, nil, nil, fmt.Errorf("reading recent campaign results: %w", err)
 	}
 	earlierArms, err := s.results.Campaigns(ctx, earlierFrom, recentFrom)
 	if err != nil {
-		return Review{}, nil, fmt.Errorf("reading earlier campaign results: %w", err)
+		return Review{}, nil, nil, fmt.Errorf("reading earlier campaign results: %w", err)
 	}
 	quality, err := s.results.Quality(ctx, weekAt, weekEnd)
 	if err != nil {
-		return Review{}, nil, fmt.Errorf("reading weekly draft quality: %w", err)
+		return Review{}, nil, nil, fmt.Errorf("reading weekly draft quality: %w", err)
 	}
-	running, outcomes, err := runningExperiments(ctx, x)
+	exps, running, outcomes, err := loadExperiments(ctx, x)
 	if err != nil {
-		return Review{}, nil, err
+		return Review{}, nil, nil, err
 	}
 
 	actByID := make(map[int64]results.Activity, len(activities))
@@ -158,17 +164,17 @@ func (s *Service) buildReview(ctx context.Context, x *experiment.Service, weekAt
 	for i := range running {
 		running[i].campaignName = names[running[i].exp.CampaignID]
 	}
-	return Review{WeekAt: weekAt, Campaigns: campaigns, Quality: quality}, running, nil
+	return Review{WeekAt: weekAt, Campaigns: campaigns, Quality: quality}, exps, running, nil
 }
 
-func runningExperiments(ctx context.Context, x *experiment.Service) ([]runningExperiment, map[int64]*experiment.Outcome, error) {
+func loadExperiments(ctx context.Context, x *experiment.Service) ([]experiment.Experiment, []runningExperiment, map[int64]*experiment.Outcome, error) {
 	outcomes := map[int64]*experiment.Outcome{}
 	if x == nil {
-		return nil, outcomes, nil
+		return nil, nil, outcomes, nil
 	}
 	exps, err := x.List(ctx)
 	if err != nil {
-		return nil, nil, fmt.Errorf("listing experiments: %w", err)
+		return nil, nil, nil, fmt.Errorf("listing experiments: %w", err)
 	}
 	var running []runningExperiment
 	for _, e := range exps {
@@ -177,13 +183,13 @@ func runningExperiments(ctx context.Context, x *experiment.Service) ([]runningEx
 		}
 		out, err := x.Outcome(ctx, e)
 		if err != nil {
-			return nil, nil, fmt.Errorf("measuring experiment %d: %w", e.ID, err)
+			return nil, nil, nil, fmt.Errorf("measuring experiment %d: %w", e.ID, err)
 		}
 		copyOut := out
 		outcomes[e.CampaignID] = &copyOut
 		running = append(running, runningExperiment{exp: e, outcome: out})
 	}
-	return running, outcomes, nil
+	return exps, running, outcomes, nil
 }
 
 // compareTrend compares recent with earlier through results.Compare and uses
