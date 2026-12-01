@@ -72,6 +72,10 @@ const (
 	PostFailed    = "post.failed"
 )
 
+// R6 action types, from architecture-fleet §16.9. Detail names the signal by
+// signal_id and kind, never its text, address or handle.
+const SignalRecorded = "signal.recorded"
+
 // Results an action can have.
 const (
 	ResultSuccess Result = "success"
@@ -93,7 +97,8 @@ func knownType(t string) bool {
 		CampaignTrustChanged, DraftChecked,
 		StrategyProposed, StrategyEdited, StrategyApproved, StrategyDiscarded, StrategyFailed, StrategyApplied,
 		EvidenceGathered, SourceSearched, SourcePageRead,
-		PostDrafted, PostApproved, PostEdited, PostRejected, PostCancelled, PostPublished, PostFailed:
+		PostDrafted, PostApproved, PostEdited, PostRejected, PostCancelled, PostPublished, PostFailed,
+		SignalRecorded:
 		return true
 	}
 	return false

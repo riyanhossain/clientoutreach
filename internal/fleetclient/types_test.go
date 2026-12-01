@@ -2,7 +2,12 @@ package fleetclient_test
 
 import (
 	"encoding/json"
+	"errors"
+	"fmt"
+	"reflect"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/riyanhossain/clientoutreach/internal/fleetclient"
 )
@@ -33,5 +38,58 @@ func TestSummaryPostCountsRoundTrip(t *testing.T) {
 	}
 	if fromOld.Today.LeadsFound != 4 || fromOld.NeedsYou.Approvals != 1 {
 		t.Errorf("old summary lost its counts: %+v", fromOld)
+	}
+}
+
+func TestRefusalIsAnError(t *testing.T) {
+	retryAt := time.Date(2026, 12, 1, 9, 35, 0, 0, time.UTC)
+	err := fmt.Errorf("leasing: %w", &fleetclient.Refusal{Reason: "lease_held", HolderSlot: 3, RetryAt: retryAt})
+
+	var r *fleetclient.Refusal
+	if !errors.As(err, &r) {
+		t.Fatalf("errors.As found no *Refusal in %v", err)
+	}
+	if r.Reason != "lease_held" || r.HolderSlot != 3 || !r.RetryAt.Equal(retryAt) {
+		t.Errorf("Refusal = %+v, want lease_held by slot 3 until %v", r, retryAt)
+	}
+	if !strings.Contains(err.Error(), "lease_held") {
+		t.Errorf("Error() = %q, want it to name the reason", err.Error())
+	}
+}
+
+func TestBrowserShapesRoundTripAsJSON(t *testing.T) {
+	at := time.Date(2026, 12, 1, 9, 30, 0, 0, time.UTC)
+	var summary fleetclient.Summary
+	summary.SocialToday.Comments, summary.SocialToday.Connects, summary.SocialToday.Messages = 1, 2, 3
+
+	for _, want := range []any{
+		fleetclient.Lease{Slot: 2, ID: "lease-1", ExpiresAt: at},
+		fleetclient.Act{Slot: 2, LeaseID: "lease-1", Network: "linkedin", Action: "comment", Handle: "in/example",
+			Target: "https://example.com/posts/1", Text: "Happy to help with booking pages.", MessageID: 41},
+		fleetclient.ActResult{ExternalID: "urn:li:comment:1"},
+		fleetclient.Read{Slot: 2, LeaseID: "lease-1", Network: "linkedin", Kind: "inbox", Since: at},
+		[]fleetclient.ReadItem{
+			{Kind: "post", URL: "https://example.com/posts/1", AuthorName: "Example Person", AuthorHandle: "in/example",
+				Text: "Who builds booking pages?", ExternalID: "urn:li:activity:1", At: at},
+			{Kind: "message", AuthorHandle: "in/example", Text: "Thanks.", ExternalID: "m-2", InReplyTo: "m-1",
+				At: at, FromSelf: true},
+		},
+		[]fleetclient.Account{{Network: "linkedin", State: "stopped", Reason: "verification", Shared: true}},
+		fleetclient.Refusal{Reason: "lease_held", HolderSlot: 3, RetryAt: at},
+		fleetclient.CheckRequest{Slot: 2, To: "in/example", Channel: "linkedin"},
+		fleetclient.Claim{Slot: 2, Channel: "linkedin", Handle: "in/example", At: at},
+		summary,
+	} {
+		raw, err := json.Marshal(want)
+		if err != nil {
+			t.Fatalf("Marshal %T: %v", want, err)
+		}
+		got := reflect.New(reflect.TypeOf(want))
+		if err := json.Unmarshal(raw, got.Interface()); err != nil {
+			t.Fatalf("Unmarshal %T: %v", want, err)
+		}
+		if !reflect.DeepEqual(got.Elem().Interface(), want) {
+			t.Errorf("%T round trip = %+v, want %+v", want, got.Elem().Interface(), want)
+		}
 	}
 }

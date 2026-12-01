@@ -14,7 +14,7 @@ import (
 )
 
 // architectureColumns is architecture §4 and architecture-fleet §13.1,
-// §14.1 and §15.2, column for column and in order. A " NULL" suffix marks a nullable column, as §4
+// §14.1, §15.2 and §16.8, column for column and in order. A " NULL" suffix marks a nullable column, as §4
 // does; every other column is NOT NULL.
 var architectureColumns = map[string][]string{
 	"settings":          {"key", "value_json", "updated_at"},
@@ -32,7 +32,7 @@ var architectureColumns = map[string][]string{
 	"campaign_steps":    {"id", "campaign_id", "step_no", "offset_days", "brief"},
 	"variants":          {"id", "campaign_id", "name", "brief", "active"},
 	"enrollments":       {"id", "lead_id", "campaign_id", "variant_id", "status", "stop_reason", "created_at", "updated_at"},
-	"messages":          {"id", "lead_id", "enrollment_id NULL", "channel", "direction", "step_no NULL", "to_addr", "from_addr", "subject", "body", "original_body NULL", "status", "scheduled_at NULL", "sent_at NULL", "external_id", "in_reply_to", "prompt_id", "prompt_version", "model", "classification", "created_at", "mailbox_id NULL"},
+	"messages":          {"id", "lead_id", "enrollment_id NULL", "channel", "direction", "step_no NULL", "to_addr", "from_addr", "subject", "body", "original_body NULL", "status", "scheduled_at NULL", "sent_at NULL", "external_id", "in_reply_to", "prompt_id", "prompt_version", "model", "classification", "created_at", "mailbox_id NULL", "action"},
 	"approval_items":    {"id", "kind", "enrollment_id NULL", "lead_id", "urgent", "status", "reject_reason", "snoozed_until NULL", "created_at", "decided_at NULL"},
 	"approval_messages": {"item_id", "message_id"},
 	"suppressions":      {"id", "kind", "value", "reason", "lead_id NULL", "source_message_id NULL", "created_at"},
@@ -52,6 +52,9 @@ var architectureColumns = map[string][]string{
 	// architecture-fleet §15.2, migration 0004, which also rebuilds send_ledger.
 	"posts":        {"id", "week_of", "body", "original_body NULL", "status", "scheduled_at", "missing_json", "prompt_id", "prompt_version", "model", "created_at", "decided_at NULL"},
 	"post_targets": {"id", "post_id", "network", "status", "external_id", "url", "error", "published_at NULL", "updated_at"},
+
+	// architecture-fleet §16.8, migration 0005, which also gives messages its action.
+	"signals": {"id", "lead_id", "campaign_id NULL", "channel", "kind", "url", "text", "external_id", "at", "drafted_at NULL", "created_at"},
 
 	// Not in §4: the migration runner's own table, from the CO-002 task spec.
 	"schema_migrations": {"version", "applied_at"},
@@ -164,6 +167,7 @@ func TestForeignKeysMatchArchitecture(t *testing.T) {
 		"strategies":        {"based_on -> strategies.id"},
 		"evidence":          {"lead_id -> leads.id"},
 		"post_targets":      {"post_id -> posts.id"},
+		"signals":           {"lead_id -> leads.id"},
 	}
 	got := schemaList(t, storetest.New(t), `
 		SELECT m.name, f."from" || ' -> ' || f."table" || '.' || f."to"
@@ -196,6 +200,7 @@ func TestIndexesMatchArchitecture(t *testing.T) {
 		"evidence":        {"UNIQUE lead_id,page_url,quote"},
 		"posts":           {"status,scheduled_at", "week_of"},
 		"post_targets":    {"UNIQUE post_id,network"},
+		"signals":         {"UNIQUE channel,kind,external_id", "drafted_at", "lead_id,channel"},
 	}
 	// Primary keys are left out: their indexes come with the PRIMARY KEY.
 	got := schemaList(t, storetest.New(t), `
@@ -354,4 +359,38 @@ func TestPoolTablesEnforceTheirConstraints(t *testing.T) {
 	for _, c := range accepted {
 		mustExec(t, db, c.query, c.args...)
 	}
+}
+
+// insertSignalSQL is a valid signals row, in the style of fixtures_test.go.
+const insertSignalSQL = `INSERT INTO signals (lead_id, channel, kind, url, text, external_id, at, created_at)
+	VALUES (?, 'linkedin', ?, 'https://example.com/posts/1', 'Who builds booking pages?', ?, 0, 0)`
+
+func TestMigrationAddsSignalsAndMessageAction(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "outreach.db")
+	old := versionOneDatabase(t, path)
+	leadID := mustExec(t, old, insertLeadSQL, "node/1")
+	mustExec(t, old, insertMessageSQL, leadID)
+	if err := old.Close(); err != nil {
+		t.Fatalf("closing the old database: %v", err)
+	}
+	db, err := store.Open(t.Context(), path)
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	defer db.Close()
+
+	var action string
+	if err := db.QueryRowContext(t.Context(), `SELECT action FROM messages`).Scan(&action); err != nil {
+		t.Fatalf("reading the old message: %v", err)
+	}
+	if n := countRows(t, db, "signals"); action != "" || n != 0 {
+		t.Errorf("old message's action = %q and signals has %d rows, want empty and none", action, n)
+	}
+
+	for _, kind := range []string{"intent_post", "comment_reply", "connection_accepted", "message"} {
+		mustExec(t, db, insertSignalSQL, leadID, kind, "urn:1")
+	}
+	execFails(t, db, "CHECK constraint failed", insertSignalSQL, leadID, "like", "urn:2")
+	execFails(t, db, "UNIQUE constraint failed", insertSignalSQL, leadID, "message", "urn:1")
+	execFails(t, db, "FOREIGN KEY constraint failed", insertSignalSQL, 999, "message", "urn:3")
 }
