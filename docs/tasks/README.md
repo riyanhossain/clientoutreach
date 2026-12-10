@@ -235,7 +235,8 @@ Five failure modes the PRD implies but does not spell out. Each is pinned by a t
 | CO-150 | CI's e2e package fits its time limit (micro-task) | R7 | 47 | D1 | 149 |
 | CO-149 | R7 end to end | R7 | 46 | D3 | 130, 131, 132, 133, 134, 135, 136, 137, 138, 139, 140, 141, 142 |
 | CO-151 | Sign-in: one owner account, sessions and the gate | R8 | 47 | D4 | 149 |
-| CO-152 | The web app scaffold: React, Tailwind, the shell and sign-in screens | R8 | 47 | D3 | 149 |
+| CO-172 | Faster CI: parallel jobs, docs-only PRs skip the Go suite (micro-task) | R8 | 47 | D2 | 149 |
+| CO-152 | The web app scaffold: React, Tailwind, the shell and sign-in screens | R8 | 48 | D3 | 172 |
 | CO-153 | The JSON API: conventions, the agent resolver and serving the app | R8 | 47 | D3 | 149 |
 | CO-154 | The cut-over, part 1: agents by ID, in-process registry client | R8 | 48 | D4 | 153 |
 | CO-155 | The cut-over, part 2: one service runs every agent | R8 | 49 | D4 | 151, 152, 154 |

@@ -198,7 +198,7 @@ One app for everything, as in the mockups. The sidebar has the product mark, an 
 
 ### 10.3 Design tokens
 
-From the approved mockups (`.taste-skill/mockups/outreach.css`, to be committed under `design/web/` with this plan):
+From the approved mockups (committed to `design/web/` by CO-152):
 
 - Frame `#f3f7f7`; sheet `#ffffff`; border `#e3e8e9`; text `#131416`; muted `#5d6162`.
 - Brand and data hue: teal `#1b6c80`, used only on the main data element of each screen and in the mark.
@@ -267,7 +267,8 @@ The slices in waves 50 and 51 then bring the screens back on the new API; the ol
 | Wave | Task | Difficulty | Routed to |
 |---|---|---|---|
 | 47 | CO-151 Sign-in: `internal/auth` | D4 | Claude (xhigh) |
-| 47 | CO-152 The web app scaffold | D3 | Claude (high) |
+| 47 | CO-172 Faster CI: parallel jobs, docs-only PRs skip the Go suite | D2 | Copilot |
+| 48 | CO-152 The web app scaffold (also commits the mockups to `design/web/`) | D3 | Claude (high) |
 | 47 | CO-153 The JSON API conventions | D3 | Claude (high) |
 | 48 | CO-154 The cut-over, part 1: agents by ID, in-process registry client, slot-only HTTP pieces removed | D4 | Claude (xhigh) |
 | 49 | CO-155 The cut-over, part 2: `internal/host`, `outreach serve`, one Compose service, version 1's mode removed | D4 | Claude (xhigh) |

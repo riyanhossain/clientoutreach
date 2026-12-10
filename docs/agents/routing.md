@@ -164,7 +164,7 @@ The owner asked for D1 and D2 tasks to run on GitHub Copilot and everything else
 
 | Profile | Agent | Model | Tasks |
 |---|---|---|---|
-| `copilot-auto` | `copilot` (Copilot CLI) | `auto` (Copilot picks the model; the owner's plan offered only `auto` on 2026-12-10) | CO-161, CO-162, CO-164, CO-165, CO-167, CO-170 |
+| `copilot-auto` | `copilot` (Copilot CLI) | `auto` (Copilot picks the model; the owner's plan offered only `auto` on 2026-12-10) | CO-172, CO-161, CO-162, CO-164, CO-165, CO-167, CO-170 |
 | `claude-high` | `claude` | Opus 5.5 @ high | CO-152, CO-153, CO-156, CO-157, CO-158, CO-160, CO-163, CO-166, CO-168, CO-169, CO-171 |
 | `claude-xhigh` | `claude` | Opus 5.5 @ xhigh | CO-151, CO-154, CO-155, CO-159 |
 
