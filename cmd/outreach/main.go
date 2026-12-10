@@ -52,6 +52,16 @@ func main() {
 			fmt.Fprintln(os.Stderr, "outreach service:", err)
 			os.Exit(1)
 		}
+	case "setup-link":
+		if err := setupLink(context.Background(), os.Stdout); err != nil {
+			fmt.Fprintln(os.Stderr, "outreach setup-link:", err)
+			os.Exit(1)
+		}
+	case "reset-password":
+		if err := resetPassword(context.Background()); err != nil {
+			fmt.Fprintln(os.Stderr, "outreach reset-password:", err)
+			os.Exit(1)
+		}
 	default:
 		flag.Usage()
 		os.Exit(2)
@@ -68,7 +78,9 @@ commands:
   healthcheck         exit 0 if this machine's dashboard answers /healthz
   service install     start outreach serve at login (macOS)
   service uninstall   stop it and remove the login agent
-  service status      say whether the login agent is loaded and running`)
+  service status      say whether the login agent is loaded and running
+  setup-link          print the one-time link that creates the owner account
+  reset-password      set a new owner password and sign out every browser`)
 }
 
 func serve() error {
