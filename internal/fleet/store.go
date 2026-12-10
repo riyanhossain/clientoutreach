@@ -1,6 +1,7 @@
-// Package fleet keeps fleet.db: the register of bots, the do-not-contact list
-// and contact register every bot shares, resource samples, and the fleet's
-// events (architecture-fleet §5). It never opens a bot's own database.
+// Package fleet keeps the registry: the register of agents, the do-not-contact
+// list and contact register every agent shares, resource samples, and the
+// fleet's events (architecture-fleet §5, architecture-web §6.2). It never
+// opens an agent's own database.
 package fleet
 
 import (
@@ -8,6 +9,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	_ "modernc.org/sqlite" // registers the "sqlite" driver
@@ -20,8 +22,8 @@ import (
 const dsnParams = "?_busy_timeout=5000&_foreign_keys=on&_journal_mode=wal"
 
 // ErrInvalid is returned for a request the fleet cannot act on: an unknown
-// kind, a slot outside 1 to 5, a claim without a time, or a required address
-// or domain that does not normalise.
+// kind, an agent ID that is not one, a claim without a time, or a required
+// address or domain that does not normalise.
 var ErrInvalid = errors.New("invalid request")
 
 // Store is fleet.db.
@@ -78,9 +80,9 @@ func ms(t time.Time) int64 { return t.UnixMilli() }
 // fromMs converts UTC unix milliseconds to a time in UTC.
 func fromMs(v int64) time.Time { return time.UnixMilli(v).UTC() }
 
-// maxBots is how many bots the fleet runs at once; their slots are 1 to
-// maxBots.
-const maxBots = 5
-
-// validSlot reports whether slot is one of the fleet's bot slots.
-func validSlot(slot int) bool { return slot >= 1 && slot <= maxBots }
+// validAgentID reports whether id has the form NewAgentID gives.
+func validAgentID(id string) bool {
+	rest, ok := strings.CutPrefix(id, "ag_")
+	// Trimming every base32 character leaves nothing only when rest has no other.
+	return ok && len(rest) == 12 && strings.Trim(rest, base32Lower) == ""
+}

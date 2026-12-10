@@ -14,8 +14,8 @@ import (
 	"github.com/riyanhossain/clientoutreach/internal/store"
 )
 
-// BrowserFleet reads the browser accounts of this bot's environment from the
-// fleet, satisfied by *fleetclient.Client.
+// BrowserFleet reads the browser accounts of this agent's environment from
+// the fleet, satisfied by fleetclient.Client.
 type BrowserFleet interface {
 	Accounts(ctx context.Context) ([]fleetclient.Account, error)
 }
@@ -182,14 +182,9 @@ func describeStoppedBrowser(bv *browserChannelView, label string, h channel.Heal
 		reason = acc.Reason
 	}
 	bv.HeadPillClass, bv.StatePillClass = "neg", "neg"
-	if strings.Contains(r, "fleet cannot be reached") {
+	if strings.Contains(r, "fleet cannot answer") {
 		bv.HeadPill, bv.StateLabel = "Fleet unreachable", "Fleet unreachable"
-		bv.Summary = "The fleet service cannot be reached right now, so no browser actions can run."
-		return
-	}
-	if strings.Contains(r, "refused this bot's token") {
-		bv.HeadPill, bv.StateLabel = "Stopped", "Stopped"
-		bv.Summary = "The fleet service refused this bot's connection."
+		bv.Summary = "The fleet service cannot answer right now, so no browser actions can run."
 		return
 	}
 	bv.HasAccount = true
@@ -258,8 +253,8 @@ func browserRefusalText(network string, h channel.Health) string {
 		return "the account stopped after an unusual-activity warning."
 	case strings.Contains(r, "page changed"):
 		return "the account stopped because a page layout was not recognised."
-	case strings.Contains(r, "fleet cannot be reached"):
-		return "the fleet cannot be reached right now."
+	case strings.Contains(r, "fleet cannot answer"):
+		return "the fleet cannot answer right now."
 	case strings.Contains(r, "no ") && strings.Contains(r, "account"):
 		return "no " + networkName(network) + " account is set up yet."
 	default:

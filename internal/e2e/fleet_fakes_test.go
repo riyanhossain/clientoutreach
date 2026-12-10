@@ -1,72 +1,28 @@
 package e2e
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
-	"io"
-	"net"
 	"net/http"
-	"net/http/httptest"
 	"sort"
 	"strings"
 	"sync"
 
+	"github.com/riyanhossain/clientoutreach/internal/fleet"
 	"github.com/riyanhossain/clientoutreach/internal/fleetclient"
 )
 
-// network resolves the Compose names the fleet dials: the Docker proxy, and
-// bot-N:7878 while bot-N's container runs. A stopped bot refuses the
-// connection, as a stopped container does.
-type network struct {
-	engine *engine
-	mu     sync.Mutex
-	addrs  map[string]string // Compose name and port → loopback address
-}
-
-func (n *network) add(name, addr string) {
-	n.mu.Lock()
-	defer n.mu.Unlock()
-	n.addrs[name] = addr
-}
-
-func (n *network) client() *http.Client {
-	var d net.Dialer
-	// No kept connections, so a stopped container is never reached.
-	return &http.Client{Transport: &http.Transport{DisableKeepAlives: true,
-		DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
-			n.mu.Lock()
-			real, ok := n.addrs[addr]
-			n.mu.Unlock()
-			if container, isBot := strings.CutSuffix(addr, ":7878"); isBot && n.engine.state(container) != "running" {
-				ok = false
-			}
-			if !ok {
-				return nil, fmt.Errorf("dial %s: connection refused", addr)
-			}
-			return d.DialContext(ctx, network, real)
-		}}}
-}
-
-// engine plays the Docker Engine API for the fleet's container and the
-// five bots'. Each running container answers stats with its cpu (tenths of
-// a percent) and memory.
+// engine plays the Docker Engine API for the containers it is told of, each
+// labelled with its outreach.role, without which the fleet controls none.
 type engine struct {
 	mu     sync.Mutex
 	states map[string]string
-	cpu    map[string]int
-	mem    map[string]int64
-	calls  []string // "start bot-3", in order
+	calls  []string // "start browser-1", in order
 }
 
-func newEngine() *engine {
-	e := &engine{states: map[string]string{"fleet": "running"}, cpu: map[string]int{}, mem: map[string]int64{}}
-	for slot := 1; slot <= 5; slot++ {
-		e.states[fmt.Sprintf("bot-%d", slot)] = "exited"
-	}
-	return e
-}
+func newEngine() *engine { return &engine{states: map[string]string{"fleet": "running"}} }
 
 func (e *engine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	mux := http.NewServeMux()
@@ -74,7 +30,6 @@ func (e *engine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	mux.HandleFunc("GET /v1.44/containers/{name}/json", func(w http.ResponseWriter, _ *http.Request) {
 		fmt.Fprint(w, `{"State": {"StartedAt": "2026-11-16T06:00:00Z"}}`)
 	})
-	mux.HandleFunc("GET /v1.44/containers/{name}/stats", e.stats)
 	mux.HandleFunc("POST /v1.44/containers/{name}/{action}", e.control)
 	mux.ServeHTTP(w, r)
 }
@@ -90,24 +45,13 @@ func (e *engine) list(w http.ResponseWriter, _ *http.Request) {
 	var out []container
 	for name, state := range e.states {
 		labels := map[string]string{"outreach.role": "fleet"}
-		if slot, ok := strings.CutPrefix(name, "bot-"); ok {
-			labels = map[string]string{"outreach.role": "bot", "outreach.slot": slot}
+		if env, ok := strings.CutPrefix(name, "browser-"); ok {
+			labels = map[string]string{"outreach.role": "env", "outreach.env": env}
 		}
 		out = append(out, container{Names: []string{"/" + name}, State: state, Labels: labels})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Names[0] < out[j].Names[0] })
 	_ = json.NewEncoder(w).Encode(out)
-}
-
-func (e *engine) stats(w http.ResponseWriter, r *http.Request) {
-	e.mu.Lock()
-	name := r.PathValue("name")
-	cpu, mem := e.cpu[name], e.mem[name]
-	e.mu.Unlock()
-	fmt.Fprintf(w, `{"read": "2026-11-16T09:00:00Z",
-		"cpu_stats": {"cpu_usage": {"total_usage": %d}, "system_cpu_usage": 2000, "online_cpus": 1},
-		"precpu_stats": {"cpu_usage": {"total_usage": 0}, "system_cpu_usage": 1000, "online_cpus": 1},
-		"memory_stats": {"usage": %d}}`, cpu, mem)
 }
 
 func (e *engine) control(w http.ResponseWriter, r *http.Request) {
@@ -130,90 +74,87 @@ func (e *engine) set(name, state string) {
 	e.states[name] = state
 }
 
-func (e *engine) controlCalls() []string {
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	return append([]string(nil), e.calls...)
-}
+// errDown is every answer of a registry that is down.
+var errDown = errors.New("the registry is down")
 
-func (e *engine) state(name string) string {
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	return e.states[name]
-}
-
-// reading sets what name's stats answer: cpu in tenths of a percent.
-func (e *engine) reading(name string, cpu int, memBytes int64) {
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	e.cpu[name], e.mem[name] = cpu, memBytes
-}
-
-// fleetAPI is the fleet's internal API with two things added for the
-// suite: a switch that stops it, and the log of every check it answered.
-type fleetAPI struct {
-	next http.Handler
+// registry is the fleet's store as agents reach it, with two things added for
+// the suite: a switch that stops it answering, and the log of every check it
+// answered.
+type registry struct {
+	store *fleet.Store
 
 	mu      sync.Mutex
 	down    bool
 	answers []checkAnswer
 }
 
-// checkAnswer is one answered POST /api/v1/check.
+// checkAnswer is one answered check.
 type checkAnswer struct {
-	Slot    int
-	To      string
-	Allowed bool
-	Reason  string
+	AgentID, To string
+	Allowed     bool
+	Reason      string
 }
 
-func (f *fleetAPI) setDown(down bool) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.down = down
+func (r *registry) setDown(down bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.down = down
 }
 
-func (f *fleetAPI) checks() []checkAnswer {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	return append([]checkAnswer(nil), f.answers...)
+func (r *registry) checks() []checkAnswer {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return append([]checkAnswer(nil), r.answers...)
 }
 
-func (f *fleetAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	f.mu.Lock()
-	down := f.down
-	f.mu.Unlock()
-	if down {
-		// A stopped service accepts nothing: the bot sees the connection close.
-		if conn, _, err := http.NewResponseController(w).Hijack(); err == nil {
-			conn.Close()
-		}
-		return
+func (r *registry) err() error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.down {
+		return errDown
 	}
-	if r.URL.Path != "/api/v1/check" {
-		f.next.ServeHTTP(w, r)
-		return
+	return nil
+}
+
+func (r *registry) Check(ctx context.Context, req fleetclient.CheckRequest) (fleetclient.CheckResult, error) {
+	if err := r.err(); err != nil {
+		return fleetclient.CheckResult{}, err
 	}
-	body, err := io.ReadAll(r.Body)
-	if err != nil {
-		http.Error(w, "reading the body", http.StatusBadRequest)
-		return
+	res, err := r.store.Check(ctx, req)
+	if err == nil {
+		r.mu.Lock()
+		r.answers = append(r.answers, checkAnswer{AgentID: req.AgentID, To: req.To, Allowed: res.Allowed, Reason: res.Reason})
+		r.mu.Unlock()
 	}
-	r.Body = io.NopCloser(bytes.NewReader(body))
-	rec := httptest.NewRecorder()
-	f.next.ServeHTTP(rec, r)
-	var req fleetclient.CheckRequest
-	var res fleetclient.CheckResult
-	if rec.Code == http.StatusOK && json.Unmarshal(body, &req) == nil && json.Unmarshal(rec.Body.Bytes(), &res) == nil {
-		f.mu.Lock()
-		f.answers = append(f.answers, checkAnswer{Slot: req.Slot, To: req.To, Allowed: res.Allowed, Reason: res.Reason})
-		f.mu.Unlock()
+	return res, err
+}
+
+func (r *registry) Suppress(ctx context.Context, s fleetclient.Suppression) (bool, error) {
+	if err := r.err(); err != nil {
+		return false, err
 	}
-	for k, v := range rec.Header() {
-		w.Header()[k] = v
+	return r.store.Suppress(ctx, s)
+}
+
+func (r *registry) Claim(ctx context.Context, c fleetclient.Claim) (fleetclient.CheckResult, error) {
+	if err := r.err(); err != nil {
+		return fleetclient.CheckResult{}, err
 	}
-	w.WriteHeader(rec.Code)
-	_, _ = w.Write(rec.Body.Bytes())
+	return r.store.Claim(ctx, c)
+}
+
+func (r *registry) PauseServer(ctx context.Context, p fleetclient.ServerPause) error {
+	if err := r.err(); err != nil {
+		return err
+	}
+	return r.store.PauseServer(ctx, p)
+}
+
+func (r *registry) ResumeServer(ctx context.Context, p fleetclient.ServerPause) error {
+	if err := r.err(); err != nil {
+		return err
+	}
+	return r.store.ResumeServer(ctx, p)
 }
 
 // serveModel is a model provider speaking the chat-completions interface.

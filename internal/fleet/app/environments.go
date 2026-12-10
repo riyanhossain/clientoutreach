@@ -12,8 +12,8 @@ import (
 	"github.com/riyanhossain/clientoutreach/internal/fleet/browser"
 )
 
-// maxEnvironments is how many browser environments the fleet runs; their
-// slots are separate from bot slots (architecture-fleet §16.1).
+// maxEnvironments is how many browser environments the fleet runs
+// (architecture-fleet §16.1).
 const maxEnvironments = 5
 
 func browserName(env int) string { return fmt.Sprintf("browser-%d", env) }
@@ -22,9 +22,9 @@ func browserName(env int) string { return fmt.Sprintf("browser-%d", env) }
 type EnvironmentState struct {
 	fleet.Environment
 	Accounts  []fleet.Account
-	Bots      []int  // active bots that use it
-	Container string // Docker's state of browser-N
-	Holder    int    // the lease holder now, when Held; 0 is the owner
+	Agents    []string // the agents that use it
+	Container string   // Docker's state of browser-N
+	Holder    string   // the lease holder now, when Held; "" is the owner
 	Held      bool
 }
 
@@ -34,7 +34,7 @@ func (a *App) Environments(ctx context.Context) ([]EnvironmentState, error) {
 	if err != nil {
 		return nil, err
 	}
-	bots, err := a.store.Bots(ctx)
+	agents, err := a.store.ListAgents(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -45,9 +45,9 @@ func (a *App) Environments(ctx context.Context) ([]EnvironmentState, error) {
 			return nil, err
 		}
 		s := EnvironmentState{Environment: e, Accounts: accounts, Container: a.containerState(e.Container)}
-		for _, b := range bots {
-			if b.EnvSlot == e.Slot {
-				s.Bots = append(s.Bots, b.Slot)
+		for _, g := range agents {
+			if g.EnvSlot == e.Slot {
+				s.Agents = append(s.Agents, g.ID)
 			}
 		}
 		if l, ok := a.leases.Current(e.Slot); ok {
@@ -86,7 +86,7 @@ func (a *App) CreateEnvironment(ctx context.Context, name string) (fleet.Environ
 }
 
 // ArchiveEnvironment archives environment env and stops its browser. While an
-// active bot uses it, it is fleet.ErrInUse and nothing changes.
+// agent uses it, it is fleet.ErrInUse and nothing changes.
 func (a *App) ArchiveEnvironment(ctx context.Context, env int) error {
 	a.lifecycle.Lock()
 	defer a.lifecycle.Unlock()
@@ -101,11 +101,11 @@ func (a *App) ArchiveEnvironment(ctx context.Context, env int) error {
 	return nil
 }
 
-// UseEnvironment sets the environment the bot in botSlot uses, or none when
-// env is 0. The store refuses a slot without an active bot or environment,
-// and the bot takes the change up at its next lease.
-func (a *App) UseEnvironment(ctx context.Context, botSlot, env int) error {
-	return a.store.UseEnvironment(ctx, botSlot, env)
+// UseEnvironment sets the environment the agent agentID uses, or none when
+// env is 0. The store refuses an unknown agent or an inactive environment,
+// and the agent takes the change up at its next lease.
+func (a *App) UseEnvironment(ctx context.Context, agentID string, env int) error {
+	return a.store.UseEnvironment(ctx, agentID, env)
 }
 
 // Networks returns the names of the networks a browser can drive.
@@ -144,7 +144,7 @@ func (a *App) CheckSignIn(ctx context.Context, env int, network string) (signedI
 		return false, err
 	}
 	defer release()
-	// Read under the hold: a bot's operation may have stopped the account.
+	// Read under the hold: an agent's operation may have stopped the account.
 	state, err := a.accountState(ctx, env, network)
 	if err != nil {
 		return false, err
@@ -174,7 +174,7 @@ func (a *App) GoLive(ctx context.Context, env int, network string) error {
 }
 
 // OpenView gives environment env to the owner for the remote view: it waits
-// for the operation in progress, ends any bot's lease and refuses bots until
+// for the operation in progress, ends any agent's lease and refuses agents until
 // release is called (architecture-fleet §16.4). The view.opened and
 // view.closed events name the environment only (R6-8). Release is safe to
 // call twice.
@@ -184,7 +184,7 @@ func (a *App) OpenView(ctx context.Context, env int) (release func(), err error)
 		return nil, err
 	}
 	detail := map[string]any{"env": env}
-	if err := a.store.RecordEvent(ctx, "view.opened", 0, detail); err != nil {
+	if err := a.store.RecordEvent(ctx, "view.opened", "", detail); err != nil {
 		hold()
 		return nil, err
 	}
@@ -193,7 +193,7 @@ func (a *App) OpenView(ctx context.Context, env int) (release func(), err error)
 		once.Do(func() {
 			hold()
 			// The view's connection has ended by now, and its context with it.
-			if err := a.store.RecordEvent(context.WithoutCancel(ctx), "view.closed", 0, detail); err != nil {
+			if err := a.store.RecordEvent(context.WithoutCancel(ctx), "view.closed", "", detail); err != nil {
 				slog.ErrorContext(ctx, "recording view.closed", "env", env, "err", err)
 			}
 		})

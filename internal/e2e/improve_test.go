@@ -20,7 +20,7 @@ import (
 )
 
 func TestOwnerAppliesASuggestionFromEvidence(t *testing.T) {
-	h := newImproveHarness(t, "")
+	h := newImproveHarness(t)
 	exp := h.startExperiment()
 	if !slices.Equal(exp.VariantIDs, sortedIDs(h.betterID, h.worseID)) {
 		t.Fatalf("running experiment variants = %v, want [%d %d]", exp.VariantIDs, h.betterID, h.worseID)
@@ -120,7 +120,7 @@ func requireCampaignAfterRetire(t *testing.T, h *improveHarness, inflightEnID in
 }
 
 func TestSmallSampleMakesNoSuggestion(t *testing.T) {
-	h := newImproveHarness(t, "")
+	h := newImproveHarness(t)
 	h.startExperiment()
 
 	// 5 seeded + 4 approved from seedOwnerDecisions = 9 counted on betterID; 8 on worseID (17 total < 20).
@@ -151,7 +151,7 @@ func TestSmallSampleMakesNoSuggestion(t *testing.T) {
 }
 
 func TestEditedStepGetsANewBrief(t *testing.T) {
-	h := newImproveHarness(t, "")
+	h := newImproveHarness(t)
 	h.startExperiment()
 	h.setSuggest(rewriteStepJSON)
 
@@ -202,7 +202,7 @@ func TestEditedStepGetsANewBrief(t *testing.T) {
 }
 
 func TestStaleSuggestionIsRefused(t *testing.T) {
-	h := newImproveHarness(t, "")
+	h := newImproveHarness(t)
 	h.startExperiment()
 	h.seedClearExperiment()
 	h.advance(7 * 24 * time.Hour)
@@ -252,7 +252,7 @@ func TestStaleSuggestionIsRefused(t *testing.T) {
 }
 
 func TestBudgetReachedStillReviews(t *testing.T) {
-	h := newImproveHarness(t, "")
+	h := newImproveHarness(t)
 	h.startExperiment()
 	h.seedClearExperiment()
 
@@ -274,7 +274,7 @@ func TestBudgetReachedStillReviews(t *testing.T) {
 }
 
 func TestNothingChangesWithoutTheOwner(t *testing.T) {
-	h := newImproveHarness(t, "")
+	h := newImproveHarness(t)
 	h.startExperiment()
 	h.setSuggest(rewriteStepJSON)
 	h.seedClearExperiment()
@@ -302,12 +302,12 @@ func TestNothingChangesWithoutTheOwner(t *testing.T) {
 }
 
 func TestFleetSummaryCountsOpenSuggestions(t *testing.T) {
-	h := newImproveHarness(t, "r7-e2e-fleet-token")
+	h := newImproveHarness(t)
 	h.startExperiment()
 	h.setSuggest(rewriteStepJSON)
 
-	if sum := h.getSummary(); sum.Slot != 1 || sum.NeedsYou.Suggestions != 0 {
-		t.Fatalf("initial summary = {slot:%d suggestions:%d}, want {1 0}", sum.Slot, sum.NeedsYou.Suggestions)
+	if sum := h.getSummary(); sum.NeedsYou.Suggestions != 0 {
+		t.Fatalf("initial summary suggestions = %d, want 0", sum.NeedsYou.Suggestions)
 	}
 	h.seedClearExperiment()
 	h.advance(7 * 24 * time.Hour)

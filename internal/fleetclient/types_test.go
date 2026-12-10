@@ -69,14 +69,14 @@ func TestSummaryCarriesOpenSuggestions(t *testing.T) {
 
 func TestRefusalIsAnError(t *testing.T) {
 	retryAt := time.Date(2026, 12, 1, 9, 35, 0, 0, time.UTC)
-	err := fmt.Errorf("leasing: %w", &fleetclient.Refusal{Reason: "lease_held", HolderSlot: 3, RetryAt: retryAt})
+	err := fmt.Errorf("leasing: %w", &fleetclient.Refusal{Reason: "lease_held", HolderAgentID: "ag_cccccccccccc", RetryAt: retryAt})
 
 	var r *fleetclient.Refusal
 	if !errors.As(err, &r) {
 		t.Fatalf("errors.As found no *Refusal in %v", err)
 	}
-	if r.Reason != "lease_held" || r.HolderSlot != 3 || !r.RetryAt.Equal(retryAt) {
-		t.Errorf("Refusal = %+v, want lease_held by slot 3 until %v", r, retryAt)
+	if r.Reason != "lease_held" || r.HolderAgentID != "ag_cccccccccccc" || !r.RetryAt.Equal(retryAt) {
+		t.Errorf("Refusal = %+v, want lease_held by ag_cccccccccccc until %v", r, retryAt)
 	}
 	if !strings.Contains(err.Error(), "lease_held") {
 		t.Errorf("Error() = %q, want it to name the reason", err.Error())
@@ -89,11 +89,11 @@ func TestBrowserShapesRoundTripAsJSON(t *testing.T) {
 	summary.SocialToday.Comments, summary.SocialToday.Connects, summary.SocialToday.Messages = 1, 2, 3
 
 	for _, want := range []any{
-		fleetclient.Lease{Slot: 2, ID: "lease-1", ExpiresAt: at},
-		fleetclient.Act{Slot: 2, LeaseID: "lease-1", Network: "linkedin", Action: "comment", Handle: "in/example",
+		fleetclient.Lease{AgentID: "ag_bbbbbbbbbbbb", ID: "lease-1", ExpiresAt: at},
+		fleetclient.Act{AgentID: "ag_bbbbbbbbbbbb", LeaseID: "lease-1", Network: "linkedin", Action: "comment", Handle: "in/example",
 			Target: "https://example.com/posts/1", Text: "Happy to help with booking pages.", MessageID: 41},
 		fleetclient.ActResult{ExternalID: "urn:li:comment:1"},
-		fleetclient.Read{Slot: 2, LeaseID: "lease-1", Network: "linkedin", Kind: "inbox", Since: at},
+		fleetclient.Read{AgentID: "ag_bbbbbbbbbbbb", LeaseID: "lease-1", Network: "linkedin", Kind: "inbox", Since: at},
 		[]fleetclient.ReadItem{
 			{Kind: "post", URL: "https://example.com/posts/1", AuthorName: "Example Person", AuthorHandle: "in/example",
 				Text: "Who builds booking pages?", ExternalID: "urn:li:activity:1", At: at},
@@ -101,9 +101,9 @@ func TestBrowserShapesRoundTripAsJSON(t *testing.T) {
 				At: at, FromSelf: true},
 		},
 		[]fleetclient.Account{{Network: "linkedin", State: "stopped", Reason: "verification", Shared: true}},
-		fleetclient.Refusal{Reason: "lease_held", HolderSlot: 3, RetryAt: at},
-		fleetclient.CheckRequest{Slot: 2, To: "in/example", Channel: "linkedin"},
-		fleetclient.Claim{Slot: 2, Channel: "linkedin", Handle: "in/example", At: at},
+		fleetclient.Refusal{Reason: "lease_held", HolderAgentID: "ag_cccccccccccc", RetryAt: at},
+		fleetclient.CheckRequest{AgentID: "ag_bbbbbbbbbbbb", To: "in/example", Channel: "linkedin"},
+		fleetclient.Claim{AgentID: "ag_bbbbbbbbbbbb", Channel: "linkedin", Handle: "in/example", At: at},
 		summary,
 	} {
 		raw, err := json.Marshal(want)

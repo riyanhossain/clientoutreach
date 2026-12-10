@@ -52,13 +52,9 @@ type Deps struct {
 	OSM       *osm.Source
 	Email     channel.Channel // Health only: the dashboard never sends
 	Messages  *message.Store
-	Container bool   // OUTREACH_CONTAINER=1: ListenAndServe accepts any address
-	Version   string // reported by GET /healthz
-	// FleetToken is OUTREACH_FLEET_TOKEN: the /fleet/v1/ routes exist only
-	// when it is set, and every call must carry it.
-	FleetToken string
-	BotSlot    int              // OUTREACH_BOT_SLOT, reported in the fleet summary
-	Summary    *summary.Service // the fleet summary
+	Container bool             // OUTREACH_CONTAINER=1: ListenAndServe accepts any address
+	Version   string           // reported by GET /healthz
+	Summary   *summary.Service // the fleet summary
 	// FleetPublicURL is the fleet's main screen as the owner's browser
 	// reaches it, set only in a fleet: the frame then shows the bot's name
 	// and an "All bots" link there.
@@ -128,10 +124,6 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /messages/{id}/edit", s.editMessage)
 	mux.HandleFunc("GET /inbox", s.inboxPage)
 	mux.HandleFunc("GET /healthz", s.healthz)
-	if s.d.FleetToken != "" {
-		s.fleetRoutes(mux)
-		s.fleetConnectRoutes(mux)
-	}
 	mux.HandleFunc("GET /settings/connections", s.connectionsPage)
 	mux.HandleFunc("POST /settings/connections/model", s.saveModel)
 	mux.HandleFunc("POST /settings/connections/model/test", s.testModel)

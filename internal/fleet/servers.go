@@ -10,11 +10,11 @@ import (
 	"github.com/riyanhossain/clientoutreach/internal/fleetclient"
 )
 
-// The server-wide ramp (architecture-fleet §13.3): every bot's own_server
+// The server-wide ramp (architecture-fleet §13.3): every agent's own_server
 // mailboxes send from the owner's one server address, so their first
 // contacts together start at 20 a day and climb in a straight line to 300
 // over 42 days from the server's first counted day. These are the safety
-// package's constants, which hold each bot to the ramp alone; here they hold
+// package's constants, which hold each agent to the ramp alone; here they hold
 // the fleet to it. Like every guardrail, it is not a setting.
 const (
 	serverRampStartPerDay = 20
@@ -22,14 +22,14 @@ const (
 	serverRampDays        = 42
 )
 
-// PauseServer holds every bot's sends from the server at p.ServerIPv4, after
-// the bot in p.Slot saw a refusal or a blocklisting that names it, until the
-// owner resumes it on any bot (ResumeServer). While a pause holds, another
+// PauseServer holds every agent's sends from the server at p.ServerIPv4, after
+// the agent p.AgentID saw a refusal or a blocklisting that names it, until the
+// owner resumes it on any agent (ResumeServer). While a pause holds, another
 // report changes nothing. A new pause records server.paused.
 func (s *Store) PauseServer(ctx context.Context, p fleetclient.ServerPause) error {
 	ip, ok := parseServer(p.ServerIPv4)
-	if !validSlot(p.Slot) || !ok || p.Reason == "" {
-		return fmt.Errorf("pausing the mail server for slot %d: %w", p.Slot, ErrInvalid)
+	if !validAgentID(p.AgentID) || !ok || p.Reason == "" {
+		return fmt.Errorf("pausing the mail server for agent %q: %w", p.AgentID, ErrInvalid)
 	}
 	err := s.inTx(ctx, func(tx *sql.Tx) error {
 		res, err := tx.ExecContext(ctx, `INSERT INTO server_pauses (server_ipv4, reason, paused_at)
@@ -41,22 +41,22 @@ func (s *Store) PauseServer(ctx context.Context, p fleetclient.ServerPause) erro
 		if n, err := res.RowsAffected(); err != nil || n == 0 {
 			return err
 		}
-		return s.recordEvent(ctx, tx, "server.paused", p.Slot, map[string]any{"reason": p.Reason})
+		return s.recordEvent(ctx, tx, "server.paused", p.AgentID, map[string]any{"reason": p.Reason})
 	})
 	if err != nil {
-		return fmt.Errorf("pausing the mail server for slot %d: %w", p.Slot, err)
+		return fmt.Errorf("pausing the mail server for agent %s: %w", p.AgentID, err)
 	}
 	return nil
 }
 
 // ResumeServer lifts the pause on the server at p.ServerIPv4: the owner
-// resumed it on the bot in p.Slot, which need not be the bot that reported
-// it. With no pause holding, it changes nothing. A resume records
+// resumed it on the agent p.AgentID, which need not be the agent that
+// reported it. With no pause holding, it changes nothing. A resume records
 // server.resumed. p.Reason is ignored.
 func (s *Store) ResumeServer(ctx context.Context, p fleetclient.ServerPause) error {
 	ip, ok := parseServer(p.ServerIPv4)
-	if !validSlot(p.Slot) || !ok {
-		return fmt.Errorf("resuming the mail server for slot %d: %w", p.Slot, ErrInvalid)
+	if !validAgentID(p.AgentID) || !ok {
+		return fmt.Errorf("resuming the mail server for agent %q: %w", p.AgentID, ErrInvalid)
 	}
 	err := s.inTx(ctx, func(tx *sql.Tx) error {
 		res, err := tx.ExecContext(ctx, `UPDATE server_pauses SET resumed_at = ? WHERE server_ipv4 = ? AND resumed_at IS NULL`,
@@ -67,10 +67,10 @@ func (s *Store) ResumeServer(ctx context.Context, p fleetclient.ServerPause) err
 		if n, err := res.RowsAffected(); err != nil || n == 0 {
 			return err
 		}
-		return s.recordEvent(ctx, tx, "server.resumed", p.Slot, nil)
+		return s.recordEvent(ctx, tx, "server.resumed", p.AgentID, nil)
 	})
 	if err != nil {
-		return fmt.Errorf("resuming the mail server for slot %d: %w", p.Slot, err)
+		return fmt.Errorf("resuming the mail server for agent %s: %w", p.AgentID, err)
 	}
 	return nil
 }
@@ -118,7 +118,7 @@ func (s *Store) serverReason(ctx context.Context, tx *sql.Tx, r fleetclient.Chec
 
 // serverCap returns the server-wide ramp's value on day for the server at
 // ip. The ramp starts on the first day the fleet counted a send from it; a
-// day before that, which a bot in another time zone may name, gets the
+// day before that, which an agent in another time zone may name, gets the
 // ramp's start.
 func serverCap(ctx context.Context, tx *sql.Tx, ip string, day time.Time) (int, error) {
 	var first sql.NullString
@@ -144,7 +144,7 @@ func serverCap(ctx context.Context, tx *sql.Tx, ip string, day time.Time) (int, 
 
 // countServerSend counts c's send toward its server's day when c names a
 // server, as the claim for a confirmed own_server first contact does. A
-// send the fleet already counted, by its bot's slot and message id, is not
+// send the fleet already counted, by its agent and message id, is not
 // counted again. A server or day that does not parse, or a missing message
 // id, is ErrInvalid.
 func (s *Store) countServerSend(ctx context.Context, tx *sql.Tx, c fleetclient.Claim) error {
@@ -155,8 +155,8 @@ func (s *Store) countServerSend(ctx context.Context, tx *sql.Tx, c fleetclient.C
 	if !ok || c.MessageID <= 0 {
 		return ErrInvalid
 	}
-	res, err := tx.ExecContext(ctx, `INSERT INTO server_claims (slot, message_id) VALUES (?, ?)
-		ON CONFLICT (slot, message_id) DO NOTHING`, c.Slot, c.MessageID)
+	res, err := tx.ExecContext(ctx, `INSERT INTO server_claims (agent_id, message_id) VALUES (?, ?)
+		ON CONFLICT (agent_id, message_id) DO NOTHING`, c.AgentID, c.MessageID)
 	if err != nil {
 		return err
 	}
@@ -177,7 +177,7 @@ func parseServer(v string) (string, bool) {
 	return a.String(), true
 }
 
-// parseServerDay parses a server's IPv4 address and a bot's local day.
+// parseServerDay parses a server's IPv4 address and an agent's local day.
 func parseServerDay(ipv4, day string) (string, time.Time, bool) {
 	ip, ok := parseServer(ipv4)
 	d, err := time.Parse(time.DateOnly, day)

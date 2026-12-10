@@ -146,7 +146,7 @@ func newConnFixture(t *testing.T, file config.Secrets) connFixture {
 
 	srv := httptest.NewServer(web.New(web.Deps{DB: db, Settings: st, Log: log, Jobs: q, Clock: clk,
 		Guard: g, Email: ch, Approvals: approval.New(db, st, log, clk),
-		FleetToken: fleetToken, BotSlot: 1, Summary: summary.New(db, st, g, clk, file, sec),
+		Summary: summary.New(db, st, g, clk, file, sec),
 		Secrets: sec, SecretsFile: file, Mailbox: ch, Pool: p, Sequences: runner,
 		Model: llm.NewOpenRouter(file.OpenRouterAPIKey, db, st, clk, log, llm.WithSecrets(sec))}).Handler())
 	t.Cleanup(srv.Close)
@@ -154,6 +154,15 @@ func newConnFixture(t *testing.T, file config.Secrets) connFixture {
 		fixture: fixture{db: db, clk: clk, settings: st, log: log, jobs: q, srv: srv},
 		secrets: sec, secretsDir: dir, guard: g, pool: p, mail: mail, provider: newFakeProvider(t),
 	}
+}
+
+func readAll(t *testing.T, resp *http.Response) string {
+	t.Helper()
+	b, err := io.ReadAll(resp.Body)
+	if err != nil {
+		t.Fatalf("reading the answer: %v", err)
+	}
+	return string(b)
 }
 
 // postForm posts form as a browser on the connections page does.

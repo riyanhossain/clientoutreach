@@ -1,8 +1,0 @@
-{{define "title"}}Needs you{{end}}
-
-{{define "content"}}
-<div class="title-row"><div><h1>Needs you</h1><p class="sub"><b>{{.Finding.Bold}}</b>{{with .Finding.Rest}} {{.}}{{end}}</p></div></div>
-<section class="card" style="margin-top:20px"><div class="card-b flush"><div class="rows">
-  {{- range .Items}}{{template "need" .}}{{else}}<p class="muted">Nothing is waiting on you.</p>{{end -}}
-</div></div></section>
-{{end}}

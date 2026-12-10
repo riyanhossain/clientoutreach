@@ -2,7 +2,6 @@ package e2e
 
 import (
 	"database/sql"
-	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -73,16 +72,11 @@ type improveHarness struct {
 	experiments                   *experiment.Service
 	improve                       *improve.Service
 	campaignID, betterID, worseID int64
-	fleetToken                    string
 	leadSeq                       int
 }
 
-func newImproveHarness(t *testing.T, fleetToken string) *improveHarness {
+func newImproveHarness(t *testing.T) *improveHarness {
 	t.Helper()
-	if fleetToken != "" {
-		t.Setenv("OUTREACH_FLEET_TOKEN", fleetToken)
-		t.Setenv("OUTREACH_BOT_SLOT", "1")
-	}
 	dir := t.TempDir()
 	mapSrv, sitesSrv, model := newStrategyMap(t, nil), newFakeSites(t, nil), newPromptModels()
 	model.fakes["strategy.propose"] = llmtest.NewFake(twoAngleProposal())
@@ -116,7 +110,6 @@ func newImproveHarness(t *testing.T, fleetToken string) *improveHarness {
 		harness: h, model: model, strategies: ss, campaigns: cs,
 		experiments: experiment.New(h.db(), rs, h.actions(), h.clock),
 		improve:     improve.New(h.db(), cs, rs, ss, model, st, h.actions(), h.clock),
-		fleetToken:  fleetToken,
 	}
 	ih.approveInitialStrategy()
 	return ih
@@ -180,21 +173,13 @@ func (h *improveHarness) startExperiment() experiment.Experiment {
 
 func (h *improveHarness) getOK(path string) string {
 	h.t.Helper()
-	return string(h.doGET(path, ""))
-}
-
-func (h *improveHarness) doGET(path, auth string) []byte {
-	h.t.Helper()
 	req := httptest.NewRequestWithContext(h.ctx, http.MethodGet, "http://"+h.cfg.Addr+path, nil)
-	if auth != "" {
-		req.Header.Set("Authorization", auth)
-	}
 	rec := httptest.NewRecorder()
 	h.app.Handler().ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
 		h.t.Fatalf("GET %s answered %d:\n%s", path, rec.Code, rec.Body.String())
 	}
-	return rec.Body.Bytes()
+	return rec.Body.String()
 }
 
 func (h *improveHarness) postRedirect(path string, form url.Values) string {
@@ -209,8 +194,8 @@ func (h *improveHarness) postRedirect(path string, form url.Values) string {
 
 func (h *improveHarness) getSummary() fleetclient.Summary {
 	h.t.Helper()
-	var sum fleetclient.Summary
-	h.check(json.Unmarshal(h.doGET("/fleet/v1/summary", "Bearer "+h.fleetToken), &sum), "decoding summary")
+	sum, err := h.app.Services().Summary.Now(h.ctx)
+	h.check(err, "reading the summary")
 	return sum
 }
 

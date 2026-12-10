@@ -2,10 +2,8 @@ package web
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"log/slog"
 	"maps"
 	"net/http"
 	"net/url"
@@ -16,19 +14,15 @@ import (
 	"github.com/riyanhossain/clientoutreach/internal/actionlog"
 	"github.com/riyanhossain/clientoutreach/internal/llm"
 	"github.com/riyanhossain/clientoutreach/internal/secrets"
-	"github.com/riyanhossain/clientoutreach/internal/settings"
 )
 
-// This file holds the two connection calls the fleet makes for its first
-// run (architecture-fleet §7), and the checks, tests and storage they share
-// with the connections screen. A key or a password is never answered,
+// This file holds the model connection's checks, test and storage that the
+// connections screen uses; the fleet's own connection calls went with the
+// containers (architecture-web §12). A key or a password is never answered,
 // logged or recorded; an action names only which one changed.
 
 // openRouterURL is the default provider's address, llm_base_url's default.
 const openRouterURL = "https://openrouter.ai/api/v1"
-
-// maxConnectBytes bounds a connection call's body.
-const maxConnectBytes = 64 << 10
 
 // modelConnection is a model connection the owner or the fleet asks for.
 type modelConnection struct {
@@ -200,99 +194,4 @@ func (s *Server) storeSecret(ctx context.Context, name secrets.Name, label, valu
 func (s *Server) recordSecretChange(ctx context.Context, label string) error {
 	_, err := s.d.Log.Record(ctx, actionlog.Entry{Type: actionlog.SettingsChanged, Detail: map[string]any{"key": label}})
 	return err
-}
-
-func (s *Server) fleetConnectRoutes(mux *http.ServeMux) {
-	mux.Handle("POST /fleet/v1/connections/model", s.fleetOnly(s.fleetConnectModel))
-	mux.Handle("POST /fleet/v1/connections/mailbox", s.fleetOnly(s.fleetConnectMailbox))
-}
-
-// connectAnswer is what both connection calls answer.
-type connectAnswer struct {
-	OK     bool   `json:"ok"`
-	Detail string `json:"detail"`
-}
-
-func (s *Server) fleetConnectModel(w http.ResponseWriter, r *http.Request) {
-	var body struct {
-		BaseURL string            `json:"base_url"`
-		Key     string            `json:"key"`
-		Models  map[string]string `json:"models"`
-		Test    bool              `json:"test"`
-	}
-	if !decodeConnect(w, r, &body) {
-		return
-	}
-	c := modelConnection{BaseURL: cmpOr(body.BaseURL, openRouterURL), Key: strings.TrimSpace(body.Key), Models: body.Models}
-	if problem := checkModel(&c); problem != "" {
-		answerConnect(w, r, http.StatusBadRequest, connectAnswer{Detail: problem})
-		return
-	}
-	res, err := s.testModelConnection(r.Context(), c)
-	if err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	s.answerTest(w, r, res, body.Test, func() error { return s.storeModel(r.Context(), c) })
-}
-
-func (s *Server) fleetConnectMailbox(w http.ResponseWriter, r *http.Request) {
-	var body struct {
-		Way      string `json:"way"`
-		Address  string `json:"address"`
-		Login    string `json:"login"`
-		Password string `json:"password"`
-		IMAPAddr string `json:"imap_addr"`
-		SMTPAddr string `json:"smtp_addr"`
-		Test     bool   `json:"test"`
-	}
-	if !decodeConnect(w, r, &body) {
-		return
-	}
-	c := mailboxConnection{Password: body.Password, Mailbox: settings.Mailbox{Way: body.Way,
-		Address: strings.TrimSpace(body.Address), Login: strings.TrimSpace(body.Login),
-		IMAPAddr: strings.TrimSpace(body.IMAPAddr), SMTPAddr: strings.TrimSpace(body.SMTPAddr)}}
-	problem, err := s.checkMailbox(r.Context(), &c)
-	if err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	if problem != "" {
-		answerConnect(w, r, http.StatusBadRequest, connectAnswer{Detail: problem})
-		return
-	}
-	res := s.testMailboxConnection(r.Context(), c)
-	s.answerTest(w, r, res, body.Test, func() error { return s.storeMailbox(r.Context(), c) })
-}
-
-// answerTest stores the connection when its test passed and the call asked
-// for more than a test, then answers what the test found.
-func (s *Server) answerTest(w http.ResponseWriter, r *http.Request, res testResult, testOnly bool, store func() error) {
-	if res.OK && !testOnly {
-		if err := store(); err != nil {
-			s.fail(w, r, err)
-			return
-		}
-	}
-	answerConnect(w, r, http.StatusOK, connectAnswer{OK: res.OK, Detail: strings.Join(res.Lines, " ")})
-}
-
-// decodeConnect reads a connection call's body. The decoder's message is not
-// repeated: it could quote part of a secret.
-func decodeConnect(w http.ResponseWriter, r *http.Request, dest any) bool {
-	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxConnectBytes))
-	dec.DisallowUnknownFields()
-	if dec.Decode(dest) != nil {
-		answerConnect(w, r, http.StatusBadRequest, connectAnswer{Detail: "The request could not be read as a connection."})
-		return false
-	}
-	return true
-}
-
-func answerConnect(w http.ResponseWriter, r *http.Request, status int, a connectAnswer) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-	if err := json.NewEncoder(w).Encode(a); err != nil {
-		slog.DebugContext(r.Context(), "fleet went away mid-answer", "err", err)
-	}
 }

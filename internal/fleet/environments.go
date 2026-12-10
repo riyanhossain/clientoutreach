@@ -8,12 +8,12 @@ import (
 	"time"
 )
 
-// ErrInUse is returned by ArchiveEnvironment for an environment an active bot
+// ErrInUse is returned by ArchiveEnvironment for an environment an agent
 // uses.
-var ErrInUse = errors.New("an active bot uses the environment")
+var ErrInUse = errors.New("an agent uses the environment")
 
 // maxEnvironments is how many environments the fleet runs at once; their
-// slots are 1 to maxEnvironments, separate from bot slots.
+// slots are 1 to maxEnvironments.
 const maxEnvironments = 5
 
 // Environment is one browser container, browser-N, with its own saved profile
@@ -111,7 +111,7 @@ func (s *Store) SaveEnvironment(ctx context.Context, e Environment) error {
 		if err != nil {
 			return err
 		}
-		return s.recordEvent(ctx, tx, "environment.created", 0, map[string]any{"env": e.Slot})
+		return s.recordEvent(ctx, tx, "environment.created", "", map[string]any{"env": e.Slot})
 	})
 	if err != nil {
 		return fmt.Errorf("saving the environment in slot %d: %w", e.Slot, err)
@@ -120,13 +120,13 @@ func (s *Store) SaveEnvironment(ctx context.Context, e Environment) error {
 }
 
 // ArchiveEnvironment archives the active environment in slot, which frees the
-// slot, and records environment.archived. While an active bot uses it, it is
+// slot, and records environment.archived. While an agent uses it, it is
 // ErrInUse.
 func (s *Store) ArchiveEnvironment(ctx context.Context, slot int) error {
 	err := s.inTx(ctx, func(tx *sql.Tx) error {
 		var used bool
-		if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM bots
-			WHERE env_slot = ? AND archived_at IS NULL)`, slot).Scan(&used); err != nil {
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM agents WHERE env_slot = ?)`,
+			slot).Scan(&used); err != nil {
 			return err
 		}
 		if used {
@@ -144,7 +144,7 @@ func (s *Store) ArchiveEnvironment(ctx context.Context, slot int) error {
 		if n == 0 {
 			return fmt.Errorf("there is no environment in that slot: %w", ErrInvalid)
 		}
-		return s.recordEvent(ctx, tx, "environment.archived", 0, map[string]any{"env": slot})
+		return s.recordEvent(ctx, tx, "environment.archived", "", map[string]any{"env": slot})
 	})
 	if err != nil {
 		return fmt.Errorf("archiving the environment in slot %d: %w", slot, err)
@@ -152,19 +152,19 @@ func (s *Store) ArchiveEnvironment(ctx context.Context, slot int) error {
 	return nil
 }
 
-// UseEnvironment sets the environment the active bot in botSlot uses, or none
-// when env is 0, and records environment.used. The bot takes it up at its next
-// lease. An environment that is not active, or a slot with no active bot, is
+// UseEnvironment sets the environment the agent agentID uses, or none when env
+// is 0, and records environment.used. The agent takes it up at its next
+// lease. An environment that is not active, or an unknown agent, is
 // ErrInvalid.
-func (s *Store) UseEnvironment(ctx context.Context, botSlot, env int) error {
+func (s *Store) UseEnvironment(ctx context.Context, agentID string, env int) error {
 	err := s.inTx(ctx, func(tx *sql.Tx) error {
 		if env != 0 {
 			if err := requireEnvironment(ctx, tx, env); err != nil {
 				return err
 			}
 		}
-		res, err := tx.ExecContext(ctx, `UPDATE bots SET env_slot = ? WHERE slot = ? AND archived_at IS NULL`,
-			sql.NullInt64{Int64: int64(env), Valid: env != 0}, botSlot)
+		res, err := tx.ExecContext(ctx, `UPDATE agents SET env_slot = ? WHERE id = ?`,
+			sql.NullInt64{Int64: int64(env), Valid: env != 0}, agentID)
 		if err != nil {
 			return err
 		}
@@ -173,26 +173,26 @@ func (s *Store) UseEnvironment(ctx context.Context, botSlot, env int) error {
 			return err
 		}
 		if n == 0 {
-			return fmt.Errorf("there is no bot in that slot: %w", ErrInvalid)
+			return fmt.Errorf("there is no such agent: %w", ErrInvalid)
 		}
-		return s.recordEvent(ctx, tx, "environment.used", botSlot, map[string]any{"env": env})
+		return s.recordEvent(ctx, tx, "environment.used", agentID, map[string]any{"env": env})
 	})
 	if err != nil {
-		return fmt.Errorf("setting the environment of the bot in slot %d: %w", botSlot, err)
+		return fmt.Errorf("setting the environment of agent %s: %w", agentID, err)
 	}
 	return nil
 }
 
-// EnvironmentOf returns the environment the active bot in botSlot uses. ok is
-// false when it uses none, or there is no active bot there.
-func (s *Store) EnvironmentOf(ctx context.Context, botSlot int) (env int, ok bool, err error) {
+// EnvironmentOf returns the environment the agent agentID uses. ok is false
+// when it uses none, or there is no such agent.
+func (s *Store) EnvironmentOf(ctx context.Context, agentID string) (env int, ok bool, err error) {
 	var slot sql.NullInt64
-	err = s.db.QueryRowContext(ctx, `SELECT env_slot FROM bots WHERE slot = ? AND archived_at IS NULL`, botSlot).Scan(&slot)
+	err = s.db.QueryRowContext(ctx, `SELECT env_slot FROM agents WHERE id = ?`, agentID).Scan(&slot)
 	if errors.Is(err, sql.ErrNoRows) {
 		return 0, false, nil
 	}
 	if err != nil {
-		return 0, false, fmt.Errorf("reading the environment of the bot in slot %d: %w", botSlot, err)
+		return 0, false, fmt.Errorf("reading the environment of agent %s: %w", agentID, err)
 	}
 	return int(slot.Int64), slot.Valid, nil
 }

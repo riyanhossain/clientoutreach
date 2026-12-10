@@ -13,11 +13,11 @@ import (
 func browserNetwork(channel string) bool { return channel != "" && channel != "email" }
 
 // accountReason applies the account rules of a check on the browser network
-// r.Channel (architecture-fleet §16.5) to the account the bot in r.Slot
+// r.Channel (architecture-fleet §16.5) to the account the agent r.AgentID
 // shares through its environment: "account_stopped" when it is stopped;
-// "account_not_live" when the bot uses no environment, the environment has no
+// "account_not_live" when the agent uses no environment, the environment has no
 // account for the network, or the account is signed out or read only; and
-// "account_cap" when today's acts of r.Action on it, by every bot, have
+// "account_cap" when today's acts of r.Action on it, by every agent, have
 // reached AccountCap.
 func (s *Store) accountReason(ctx context.Context, tx *sql.Tx, r fleetclient.CheckRequest) (fleetclient.CheckResult, error) {
 	// EnvironmentOf reads outside tx, which the store's one connection holds,
@@ -25,9 +25,9 @@ func (s *Store) accountReason(ctx context.Context, tx *sql.Tx, r fleetclient.Che
 	var env int
 	var state string
 	var liveAt sql.Null[int64]
-	err := tx.QueryRowContext(ctx, `SELECT a.env_slot, a.state, a.live_at FROM bots b
-		JOIN accounts a ON a.env_slot = b.env_slot AND a.network = ?
-		WHERE b.slot = ? AND b.archived_at IS NULL`, r.Channel, r.Slot).Scan(&env, &state, &liveAt)
+	err := tx.QueryRowContext(ctx, `SELECT a.env_slot, a.state, a.live_at FROM agents g
+		JOIN accounts a ON a.env_slot = g.env_slot AND a.network = ?
+		WHERE g.id = ?`, r.Channel, r.AgentID).Scan(&env, &state, &liveAt)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
 		return fleetclient.CheckResult{Reason: "account_not_live"}, nil

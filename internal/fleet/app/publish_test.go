@@ -1,7 +1,6 @@
 package app_test
 
 import (
-	"context"
 	"encoding/json"
 	"net/http"
 	"slices"
@@ -69,11 +68,7 @@ func TestAppPublisherControlsPublishingThroughDockerProxy(t *testing.T) {
 	cfg := w.config()
 	cfg.PostizUI = "http://postiz:5000"
 	cfg.PublishingDir = t.TempDir()
-	a, err := app.New(context.Background(), cfg, w.clk, w.client())
-	if err != nil {
-		t.Fatalf("app.New: %v", err)
-	}
-	t.Cleanup(func() { _ = a.Close() })
+	a := app.New(cfg, w.store, w.clk, w.client())
 
 	if got := a.Publisher().UIURL(); got != "http://postiz:5000" {
 		t.Fatalf("UIURL = %q, want http://postiz:5000", got)

@@ -17,8 +17,8 @@ import (
 // fleetRetry is how long a send waits after the fleet gave no answer.
 const fleetRetry = 5 * time.Minute
 
-// Fleet is the fleet service a bot belongs to, as the guard calls it: a
-// *fleetclient.Client.
+// Fleet is the registry an agent belongs to, as the guard calls it: its
+// fleetclient.Client.
 type Fleet interface {
 	Check(ctx context.Context, r fleetclient.CheckRequest) (fleetclient.CheckResult, error)
 	Suppress(ctx context.Context, s fleetclient.Suppression) error

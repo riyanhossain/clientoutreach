@@ -9,13 +9,11 @@ import (
 )
 
 // oldScreensOnly are the web.Deps fields only the template screens needed.
-var oldScreensOnly = map[string]bool{"Container": true, "FleetToken": true, "BotSlot": true,
-	"FleetPublicURL": true, "OwnerKey": true, "SecretsFile": true}
+var oldScreensOnly = map[string]bool{"Container": true, "FleetPublicURL": true, "OwnerKey": true, "SecretsFile": true}
 
 func TestServicesMatchesWhatTheScreensUse(t *testing.T) {
-	// A bot in a fleet with publishing set up has every optional service.
-	setFleetEnv(t, "http://fleet.example.com", testFleetToken, "1")
-	cfg := testConfig(t)
+	// An agent with a registry and publishing set up has every optional service.
+	cfg := withRegistry(testConfig(t), &fakeRegistry{})
 	cfg.PostizAPI, cfg.Version = "http://postiz.example.com", "v-test"
 	a, err := Build(t.Context(), cfg, testOptions(clock.NewFake(t0)))
 	if err != nil {

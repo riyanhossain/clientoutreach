@@ -62,7 +62,7 @@ func TestAddAccountNeedsTheTermsTime(t *testing.T) {
 	if got := mustAccount(t, s, 1); got != want {
 		t.Errorf("account = %+v, want %+v", got, want)
 	}
-	if got := describeEvents(t, s); !slices.Equal(got[1:], []string{`account.added 0 {"env":1,"network":"linkedin"}`}) {
+	if got := describeEvents(t, s); !slices.Equal(got[1:], []string{`account.added fleet {"env":1,"network":"linkedin"}`}) {
 		t.Errorf("events = %v, want one account.added", got)
 	}
 }
@@ -131,10 +131,10 @@ func TestAccountStopKeepsItsReason(t *testing.T) {
 		t.Errorf("account = %+v, want read_only keeping the stop's reason and time", got)
 	}
 	want := []string{
-		`account.signed_in 0 {"env":1,"network":"linkedin"}`,
-		`account.live 0 {"env":1,"network":"linkedin"}`,
-		`account.stopped 0 {"env":1,"network":"linkedin","reason":"verification"}`,
-		`account.signed_in 0 {"env":1,"network":"linkedin"}`,
+		`account.signed_in fleet {"env":1,"network":"linkedin"}`,
+		`account.live fleet {"env":1,"network":"linkedin"}`,
+		`account.stopped fleet {"env":1,"network":"linkedin","reason":"verification"}`,
+		`account.signed_in fleet {"env":1,"network":"linkedin"}`,
 	}
 	if got := describeEvents(t, s); !slices.Equal(got[2:], want) {
 		t.Errorf("events:\n got %v\nwant %v", got[2:], want)

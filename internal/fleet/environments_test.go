@@ -15,10 +15,11 @@ func saveEnv(t *testing.T, s *fleet.Store, slot int) {
 	}
 }
 
-func useEnv(t *testing.T, s *fleet.Store, botSlot, env int) {
+// useEnv makes agent(n) use environment env.
+func useEnv(t *testing.T, s *fleet.Store, n, env int) {
 	t.Helper()
-	if err := s.UseEnvironment(t.Context(), botSlot, env); err != nil {
-		t.Fatalf("UseEnvironment(bot %d, environment %d): %v", botSlot, env, err)
+	if err := s.UseEnvironment(t.Context(), agent(n), env); err != nil {
+		t.Fatalf("UseEnvironment(agent %d, environment %d): %v", n, env, err)
 	}
 }
 
@@ -42,11 +43,11 @@ func TestEnvironmentSlotsAndArchive(t *testing.T) {
 	if got, ok := freeEnvSlot(t, s); ok {
 		t.Errorf("FreeEnvironmentSlot = %d with five environments, want none", got)
 	}
-	saveBot(t, s, botIn(1))
+	addAgent(t, s, 1)
 	useEnv(t, s, 1, 2)
 
 	if err := s.ArchiveEnvironment(t.Context(), 2); !errors.Is(err, fleet.ErrInUse) {
-		t.Errorf("ArchiveEnvironment(2) while bot 1 uses it = %v, want ErrInUse", err)
+		t.Errorf("ArchiveEnvironment(2) while agent 1 uses it = %v, want ErrInUse", err)
 	}
 	if err := s.ArchiveEnvironment(t.Context(), 4); err != nil {
 		t.Fatalf("ArchiveEnvironment(4): %v", err)
@@ -55,12 +56,12 @@ func TestEnvironmentSlotsAndArchive(t *testing.T) {
 		t.Errorf("FreeEnvironmentSlot = %d, %v, want 4, the archived slot", got, ok)
 	}
 
-	// An archived bot uses nothing.
-	if err := s.ArchiveBot(t.Context(), 1); err != nil {
-		t.Fatalf("ArchiveBot(1): %v", err)
+	// A deleted agent uses nothing.
+	if err := s.DeleteAgent(t.Context(), agent(1)); err != nil {
+		t.Fatalf("DeleteAgent(1): %v", err)
 	}
 	if err := s.ArchiveEnvironment(t.Context(), 2); err != nil {
-		t.Fatalf("ArchiveEnvironment(2) once its bot is archived: %v", err)
+		t.Fatalf("ArchiveEnvironment(2) once its agent is deleted: %v", err)
 	}
 	if got, ok := freeEnvSlot(t, s); !ok || got != 2 {
 		t.Errorf("FreeEnvironmentSlot = %d, %v, want 2, the lowest free slot", got, ok)
@@ -117,28 +118,28 @@ func TestEnvironmentInAnArchivedSlotStartsWithNoAccounts(t *testing.T) {
 	}
 }
 
-func TestUseEnvironmentNeedsAnActiveBotAndEnvironment(t *testing.T) {
+func TestUseEnvironmentNeedsAnAgentAndAnActiveEnvironment(t *testing.T) {
 	s, _ := newStore(t)
-	saveBot(t, s, botIn(1))
+	addAgent(t, s, 1)
 	saveEnv(t, s, 1)
 	saveEnv(t, s, 2)
 	if err := s.ArchiveEnvironment(t.Context(), 2); err != nil {
 		t.Fatalf("ArchiveEnvironment(2): %v", err)
 	}
 
-	for _, c := range []struct{ bot, env int }{{1, 2}, {1, 3}, {1, 6}, {2, 1}} {
-		if err := s.UseEnvironment(t.Context(), c.bot, c.env); !errors.Is(err, fleet.ErrInvalid) {
-			t.Errorf("UseEnvironment(bot %d, environment %d) = %v, want ErrInvalid", c.bot, c.env, err)
+	for _, c := range []struct{ agent, env int }{{1, 2}, {1, 3}, {1, 6}, {2, 1}} {
+		if err := s.UseEnvironment(t.Context(), agent(c.agent), c.env); !errors.Is(err, fleet.ErrInvalid) {
+			t.Errorf("UseEnvironment(agent %d, environment %d) = %v, want ErrInvalid", c.agent, c.env, err)
 		}
 	}
-	if env, ok, err := s.EnvironmentOf(t.Context(), 1); ok || err != nil {
+	if env, ok, err := s.EnvironmentOf(t.Context(), agent(1)); ok || err != nil {
 		t.Errorf("EnvironmentOf(1) = %d, %v, %v after refused changes, want none", env, ok, err)
 	}
 }
 
 func TestEnvironmentChangesRecordEvents(t *testing.T) {
 	s, _ := newStore(t)
-	saveBot(t, s, botIn(3))
+	addAgent(t, s, 3)
 	saveEnv(t, s, 1)
 	useEnv(t, s, 3, 1)
 	useEnv(t, s, 3, 0)
@@ -147,30 +148,27 @@ func TestEnvironmentChangesRecordEvents(t *testing.T) {
 	}
 
 	want := []string{
-		`bot.created 3`,
-		`environment.created 0 {"env":1}`,
-		`environment.used 3 {"env":1}`,
-		`environment.used 3 {"env":0}`,
-		`environment.archived 0 {"env":1}`,
+		`environment.created fleet {"env":1}`,
+		`environment.used ` + agent(3) + ` {"env":1}`,
+		`environment.used ` + agent(3) + ` {"env":0}`,
+		`environment.archived fleet {"env":1}`,
 	}
-	got := describeEvents(t, s)
-	got[0] = got[0][:len("bot.created 3")]
-	if fmt.Sprint(got) != fmt.Sprint(want) {
+	if got := describeEvents(t, s); fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Errorf("events:\n got %v\nwant %v", got, want)
 	}
 }
 
-// describeEvents returns each event as "kind slot detail", slot 0 for the
-// fleet's own.
+// describeEvents returns each event as "kind agent detail", with "fleet" for
+// the fleet's own.
 func describeEvents(t *testing.T, s *fleet.Store) []string {
 	t.Helper()
 	var got []string
 	for _, e := range events(t, s) {
-		slot := 0
-		if e.slot != nil {
-			slot = *e.slot
+		who := "fleet"
+		if e.agentID != nil {
+			who = *e.agentID
 		}
-		got = append(got, fmt.Sprintf("%s %d %s", e.kind, slot, e.detail))
+		got = append(got, fmt.Sprintf("%s %s %s", e.kind, who, e.detail))
 	}
 	return got
 }

@@ -67,7 +67,7 @@ func (s *Store) AddAccount(ctx context.Context, env int, network string, termsAc
 		if n, err := res.RowsAffected(); err != nil || n == 0 {
 			return err
 		}
-		return s.recordEvent(ctx, tx, "account.added", 0, map[string]any{"env": env, "network": network})
+		return s.recordEvent(ctx, tx, "account.added", "", map[string]any{"env": env, "network": network})
 	})
 	if err != nil {
 		return fmt.Errorf("adding an account to environment %d: %w", env, err)
@@ -108,7 +108,7 @@ func (s *Store) SetAccountState(ctx context.Context, env int, network, state, re
 			WHERE env_slot = ? AND network = ?`, state, keptReason, now, now, env, network); err != nil {
 			return err
 		}
-		return s.recordEvent(ctx, tx, event, 0, detail)
+		return s.recordEvent(ctx, tx, event, "", detail)
 	})
 	if err != nil {
 		return fmt.Errorf("moving the %s account in environment %d to %s: %w", network, env, state, err)

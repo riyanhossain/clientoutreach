@@ -2,6 +2,7 @@ package sequence_test
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -49,7 +50,7 @@ func TestFleetSuppressedStopsTheEnrollment(t *testing.T) {
 
 func TestHeldWithLapseRetriesThen(t *testing.T) {
 	lapse := at(30, 10, 0) // a Monday, inside working hours
-	f := &fleetAnswer{res: fleetclient.CheckResult{Reason: "held", HolderSlot: 2, HeldUntil: lapse}}
+	f := &fleetAnswer{res: fleetclient.CheckResult{Reason: "held", HolderAgentID: "ag_cccccccccccc", HeldUntil: lapse}}
 	e := newEnv(t)
 	e.joinFleet(f)
 	s := e.approvedSequence(t, "smile")
@@ -71,7 +72,7 @@ func TestHeldWithLapseRetriesThen(t *testing.T) {
 // The holder's lead replied, so the fleet gives no lapse.
 func TestHeldForGoodEndsTheEnrolment(t *testing.T) {
 	e := newEnv(t)
-	e.joinFleet(fleetAnswer{res: fleetclient.CheckResult{Reason: "held", HolderSlot: 2}})
+	e.joinFleet(fleetAnswer{res: fleetclient.CheckResult{Reason: "held", HolderAgentID: "ag_cccccccccccc"}})
 	s := e.approvedSequence(t, "smile")
 	e.schedule(t, s.steps[0], t0)
 
@@ -82,7 +83,7 @@ func TestHeldForGoodEndsTheEnrolment(t *testing.T) {
 
 func TestFleetUnreachableIsRetriedInFiveMinutes(t *testing.T) {
 	e := newEnv(t)
-	e.joinFleet(fleetAnswer{err: fleetclient.ErrUnreachable})
+	e.joinFleet(fleetAnswer{err: errors.New("checking a send: database is locked")})
 	s := e.approvedSequence(t, "smile")
 	e.schedule(t, s.steps[0], t0)
 

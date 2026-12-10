@@ -68,7 +68,7 @@ func TestBusyEnvironmentReschedules(t *testing.T) {
 	// the refusal's retry time.
 	for i := range 3 {
 		retryAt := e.clock.Now().Add(7 * time.Minute)
-		f.leaseErr = &fleetclient.Refusal{Reason: "lease_held", HolderSlot: 3, RetryAt: retryAt}
+		f.leaseErr = &fleetclient.Refusal{Reason: "lease_held", HolderAgentID: "ag_dddddddddddd", RetryAt: retryAt}
 
 		e.mustSend(t, id)
 
