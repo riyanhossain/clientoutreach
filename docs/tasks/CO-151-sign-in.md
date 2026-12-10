@@ -10,7 +10,7 @@ difficulty: D4
 profile: claude-xhigh
 reviewers: []
 depends_on: [CO-149]
-owns: [internal/auth/**, cmd/outreach/auth.go]
+owns: [internal/auth/**, cmd/outreach/auth*.go]
 ---
 
 ## Context

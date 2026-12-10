@@ -46,7 +46,7 @@ May edit the paths in `owns`, and append to `internal/api/routes.go`, `web/src/r
 
 ## Acceptance
 - [ ] `TestOverviewTotalsAreSumsOfAgents`, `TestNeedsYouMostUrgentFirst`.
-- [ ] `TestCreateAgentReturnsANewID`, `TestDeleteNeedsTheExactName`, `TestPauseKeepsTheAgentReadable`, `TestPauseAllPausesEveryAgent`.
+- [ ] `TestCreateAgentReturnsANewID` (with CO-154's removal of the e2e `TestCreateBotAndPauseAll` and `TestFleetScreenMatchesInstanceSummaries`, these and the overview totals carry that coverage), `TestDeleteNeedsTheExactName`, `TestPauseKeepsTheAgentReadable`, `TestPauseAllPausesEveryAgent`.
 - [ ] A cross-agent test for every agent route (`internal/api` helper from CO-153).
 - [ ] Vitest tests for any screen logic that is easy to get wrong (grouping, totals, formatting).
 - [ ] Screenshots in the PR of every screen at 1440 px (light and dark) and 390 px (light), with the sample data the tests use.

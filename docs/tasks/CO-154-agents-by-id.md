@@ -10,7 +10,7 @@ difficulty: D4
 profile: claude-xhigh
 reviewers: []
 depends_on: [CO-153]
-owns: [internal/fleet/**, internal/fleetclient/**, internal/app/fleet.go, internal/app/fleet_test.go, internal/app/wire.go, internal/app/services*.go, internal/channel/browser/**, internal/safety/fleet.go, internal/safety/fleetserver.go, internal/safety/browser.go, internal/sequence/send.go, internal/sources/posts/**, internal/summary/**, internal/web/fleetapi.go, internal/web/fleetconnect.go, internal/web/channels_browser.go, internal/web/origin.go, internal/web/routes.go, internal/e2e/**, cmd/outreach/fleet.go, cmd/outreach/fleet_test.go]
+owns: [internal/fleet/**, internal/fleetclient/**, internal/app/fleet.go, internal/app/fleet_test.go, internal/app/wire.go, internal/app/services*.go, internal/channel/browser/**, internal/safety/fleet*.go, internal/safety/browser.go, internal/config/config*.go, internal/sequence/browser_test.go, internal/sequence/refused_test.go, internal/sequence/send.go, internal/sources/posts/**, internal/summary/**, internal/web/fleetapi*.go, internal/web/fleetconnect*.go, internal/web/channels_browser*.go, internal/web/origin*.go, internal/web/connections_fixture_test.go, internal/web/connections_test.go, internal/web/routes.go, internal/e2e/**, cmd/outreach/fleet.go, cmd/outreach/fleet_test.go]
 ---
 
 ## Context

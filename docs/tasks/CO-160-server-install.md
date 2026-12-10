@@ -45,7 +45,7 @@ May edit the paths in `owns`. Ask before touching anything else.
 
 ## Acceptance
 - [ ] `docker compose config` is valid with and without `--profile server`.
-- [ ] `TestHandoffTokenSingleUseFor60Seconds`, `TestPostizListenerNeedsLocalhostSession`, `TestHandoffSetsCookieOnlyForPostizHost`.
+- [ ] `TestHandoffTokenSingleUseFor60Seconds` (with the next two, replaces the e2e `TestPublisherPortKeepsTheOwnerKey` removed by CO-154), `TestPostizListenerNeedsLocalhostSession`, `TestHandoffSetsCookieOnlyForPostizHost`.
 - [ ] A local run with `--domain outreach.localhost` (Caddy's internal certificate) shows the setup page and signs in over HTTPS; screenshots in the PR.
 - [ ] The guide's Dokploy section is reviewed against Dokploy's and Traefik's current documentation (links in the PR).
 - [ ] `make verify` is green.
