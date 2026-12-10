@@ -420,6 +420,7 @@ These replace version 1's releases 2 to 4.
 | **R5. Social publishing** | Postiz; weekly post batches; per-network setup | A bot publishes an approved post to two networks |
 | **R6. Browser channels** | Environments in containers with remote sign-in; sharing and turn-taking; LinkedIn first, then others | Two bots share one environment without acting at the same time |
 | **R7. Improvement tools** | Campaign comparison, experiments, draft quality, weekly strategy suggestions | The owner applies a suggested strategy change from evidence |
+| **R8. The web app** | The screens rebuilt in React and Tailwind over a JSON API; one service runs any number of agents (formerly bots), each with its own ID; one owner sign-in; HTTPS on a server ([architecture-web.md](./architecture-web.md)) | The owner runs seven agents from the web app, signed in, each kept apart |
 
 Each release is planned and built separately.
 

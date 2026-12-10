@@ -1,5 +1,7 @@
 # Architecture — the fleet (version 2)
 
+> **From R8,** [architecture-web.md](./architecture-web.md) changes this document: one service runs every agent (formerly bot) with an ID instead of a slot, a sign-in replaces the owner key, and the screens are a React app over a JSON API. Where they differ, architecture-web.md wins.
+
 This document is the **authoritative source of names** for everything around the bots: the fleet service, the containers, the interfaces between a bot and the fleet, and the fleet's own database. What happens inside one bot is still [architecture.md](./architecture.md). What the fleet is for is [PRD-v2.md](./PRD-v2.md).
 
 If a task file and this document disagree, this document wins; tell the coordinator.

@@ -12,6 +12,7 @@ An outreach product anyone can run for their own work: a designer, a marketer, a
 | [docs/tasks/README.md](docs/tasks/README.md) | The plan: task index, global constraints, review focus, conflict rules |
 | [docs/PRD-v2.md](docs/PRD-v2.md) and [docs/architecture-fleet.md](docs/architecture-fleet.md) | **Version 2, the fleet:** up to five bots, each in its own container, and the authoritative names for the fleet service |
 | [design/README.md](design/README.md) | **The approved dashboard design**: one HTML file per screen, the tokens, and the Figma link |
+| [docs/architecture-web.md](docs/architecture-web.md) and [design/web/](design/web/) | **R8, the web app:** one service runs every agent, the JSON API, the React app, sign-in; the approved R8 mockups. Wins over the fleet docs where they differ |
 | [docs/agents/](docs/agents/) | Routing, the PM playbook, brief templates |
 | `docs/tasks/CO-xxx-*.md` | **Your task spec**: Target, Change, Interfaces, Constraints, Ownership, Acceptance |
 
@@ -40,6 +41,7 @@ make build           # builds bin/outreach
 make run             # go run ./cmd/outreach serve, with OUTREACH_DATA_DIR=./.data
 go test ./internal/<pkg>/...        # one package
 go get <module>@<version>           # add a dependency; never hand-edit go.mod or go.sum
+cd web && npm ci && npm run typecheck && npm test   # the React app (R8), when you touched web/
 ```
 
 ## Git & PR workflow
