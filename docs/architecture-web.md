@@ -1,7 +1,7 @@
 # R8 — The web app
 
 Date: 2026-12-10
-Status: **Draft for the owner's approval.** Nothing in this document is built or dispatched until the owner approves it.
+Status: **Approved by the owner on 2026-12-10.** Tasks CO-151 to CO-171.
 
 This document changes [architecture-fleet.md](./architecture-fleet.md) and [PRD-v2.md](./PRD-v2.md) for release R8. Where they differ, this one wins. Anything they say that is not changed here still holds: the safety guard, the shared do-not-contact lists, the country rules, the caps, the sending pool, strategies, publishing, browser channels and the improvement tools.
 
@@ -82,6 +82,7 @@ On a computer, `outreach` publishes `127.0.0.1:7878` only, as today. On a server
 
 ```
 /data/outreach.db               the registry and shared lists (today's fleet database)
+/data/auth.db                   the owner account and sessions (§7)
 /data/agents/<id>/outreach.db   one agent's database
 /data/agents/<id>/secrets/      one agent's secrets store
 ```
@@ -139,7 +140,7 @@ Unchanged: five environment slots, `browser-1` … `browser-5`, each linked to a
 | Package | Owns |
 |---|---|
 | `internal/host` | The running agents (§6.3) |
-| `internal/auth` | The owner account, sessions, the setup code, sign-in throttling, `reset-password`, and `auth.Gate` (§7). Its tables (`owner`, `sessions`, `sign_in_failures`) live in the registry database. |
+| `internal/auth` | The owner account, sessions, the setup code, sign-in throttling, `reset-password`, and `auth.Gate` (§7). Its tables (`owner`, `setup`, `sessions`, `sign_in_failures`) live in their own database, `/data/auth.db`, so its migrations never wait on the registry's. |
 | `internal/api` | Every JSON handler, one file per area (`internal/api/<area>.go`), and `api.New(deps) http.Handler`, which mounts `/api/*`, the embedded app and `auth.Gate` |
 | `web/` (Go package `webui`) | The React app and its `go:embed` |
 | `internal/web` | Removed in wave 52. Until then its handlers are the reference the slices port from; from wave 48 it is no longer mounted. |
@@ -255,37 +256,39 @@ Rewritten:
 
 Each task is a vertical slice where it can be: the API routes and the screens for one area in one PR, owning `internal/api/<area>*.go` and `web/src/routes/<area>/`.
 
-**No bridges.** CI stays green on every PR, but the product is not usable between waves 48 and 51. Wave 47 only adds new packages. Waves 48 and 49 are the cut-over:
+**No bridges.** CI stays green on every PR, but the product is not usable between waves 48 and 50. Wave 47 only adds new packages. Waves 48 and 49 are the cut-over:
 - the registry moves to agent IDs;
 - the host starts agents in-process;
 - `internal/fleet/web`, `internal/fleet/api`, the HTTP side of `fleetclient`, the bot containers and the per-bot keys go;
 - `internal/web` is unmounted.
 
-The slices in waves 50 and 51 then bring the screens back on the new API. Nobody uses the product live yet, so this costs nothing and saves two-gate and slot-to-ID shims.
+The slices in waves 50 and 51 then bring the screens back on the new API; the old handlers stay in `internal/web` as the reference until CO-170, after the e2e suite has moved (CO-169). Nobody uses the product live yet, so this costs nothing and saves two-gate and slot-to-ID shims.
 
 | Wave | Task | Difficulty | Routed to |
 |---|---|---|---|
-| 47 | Sign-in: `internal/auth` (owner account, setup code, sessions, throttling, `reset-password`, `auth.Gate`) | D4 | Claude (xhigh) |
-| 47 | Web app scaffold: `web/`, tokens, Plex Sans, the shell, the router, `go:embed`, the Docker Node stage, CI and Makefile | D3 | Claude (high) |
-| 47 | API conventions: `internal/api` (JSON helpers, errors, the agent resolver over an interface, the cross-agent test helper) | D3 | Claude (high) |
-| 48 | The cut-over, part 1: the registry by agent ID (migration, `fleet` names from `Slot` to `AgentID`, no cap); removes `fleet/web`, `fleet/api`, the `fleetclient` HTTP side, the `bot-N` services and per-bot keys; unmounts `internal/web` | D4 | Claude (xhigh) |
-| 49 | The cut-over, part 2: `internal/host`, every agent in one process, `app.Build` without environment reads, the in-process registry client, the e2e fleet harness on the host; removes version 1's standalone mode and the guard's no-fleet branch | D4 | Claude (xhigh) |
-| 50 | Slice: Overview, Needs you, Agents (create, pause, delete), the agent switcher | D3 | Claude (high) |
-| 50 | Slice: first run and setup screens | D3 | Claude (high) |
-| 50 | Slice: Approvals (sequences, replies, spot checks, social items) | D3 | Claude (high) |
-| 50 | Slice: Inbox, Leads, a lead | D3 | Claude (high) |
-| 50 | Slice: Channels and connections (mailboxes, mail server, publishing keys; secrets write-only) | D4 | Claude (xhigh) |
-| 51 | Slice: Campaigns and a campaign (trust) | D2 | Copilot |
-| 51 | Slice: Posts | D2 | Copilot |
-| 51 | Slice: Brief, Strategy, Strategy editor | D3 | Claude (high) |
-| 51 | Slice: Costs, System, agent Settings (profile, countries) | D2 | Copilot |
-| 51 | Slice: Experiments, Quality, Suggestions | D2 | Copilot |
-| 51 | Slice: Browsers, one browser, remote view, the Postiz hand-off | D3 | Claude (high) |
-| 51 | Slice: Publishing, Resources, account Settings | D2 | Copilot |
-| 52 | Remove `internal/web` (templates, htmx, render helpers) once every slice has landed | D2 | Copilot |
-| 52 | Server install: Caddy profile, `install.sh --domain`, `OUTREACH_PUBLIC_URL`, Postiz behind forward auth (Caddy and Traefik), the guide with a Dokploy section, the runbooks | D3 | Claude (high) |
-| 52 | e2e on the JSON API: the form-posting files | D3 | Claude (high) |
-| 53 | R8 exit e2e (§16) | D3 | Claude (high) |
+| 47 | CO-151 Sign-in: `internal/auth` | D4 | Claude (xhigh) |
+| 47 | CO-152 The web app scaffold | D3 | Claude (high) |
+| 47 | CO-153 The JSON API conventions | D3 | Claude (high) |
+| 48 | CO-154 The cut-over, part 1: agents by ID, in-process registry client, slot-only HTTP pieces removed | D4 | Claude (xhigh) |
+| 49 | CO-155 The cut-over, part 2: `internal/host`, `outreach serve`, one Compose service, version 1's mode removed | D4 | Claude (xhigh) |
+| 50 | CO-156 Overview, Needs you and Agents | D3 | Claude (high) |
+| 50 | CO-157 Approvals | D3 | Claude (high) |
+| 50 | CO-158 Inbox, Leads and a lead | D3 | Claude (high) |
+| 50 | CO-159 Channels and connections, secrets write-only | D4 | Claude (xhigh) |
+| 50 | CO-160 Server install and Postiz access | D3 | Claude (high) |
+| 50 | CO-161 Campaigns | D2 | Copilot |
+| 50 | CO-162 Posts | D2 | Copilot |
+| 50 | CO-163 Brief and Strategy | D3 | Claude (high) |
+| 50 | CO-164 Costs, System and settings | D2 | Copilot |
+| 50 | CO-165 Experiments, Quality and Suggestions | D2 | Copilot |
+| 50 | CO-166 Browsers and the remote view | D3 | Claude (high) |
+| 50 | CO-167 Publishing, Resources and account | D2 | Copilot |
+| 51 | CO-168 First run and a new agent | D3 | Claude (high) |
+| 52 | CO-169 The e2e suite drives the JSON API | D3 | Claude (high) |
+| 53 | CO-170 Remove the old screens | D2 | Copilot |
+| 53 | CO-171 R8 end to end (§16) | D3 | Claude (high) |
+
+Wave 50 is wide; the concurrency caps (5 Claude, 3 Copilot) pace it.
 
 **Copilot profile:** `copilot-auto`, `--agent copilot --model auto`, added to `scripts/orca/profiles.json` with `"copilot": {"model": true, "effort": false}`. On 2026-12-10 the owner's Copilot plan offered only `auto`; every named model answered "not available". If the owner turns on a named model in their Copilot settings, the profile's model changes in that one file.
 

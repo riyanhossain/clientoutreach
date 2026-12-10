@@ -38,6 +38,17 @@ R2's review focus, each pinned in the task named:
 | A key or password is typed into a screen | It never appears in a page, a log, an action, an error, a URL or the fleet's database | CO-040, CO-041 |
 | The installer runs on a machine without Docker, or runs twice | It says how to get Docker on that system and stops; a second run changes no data | CO-038 |
 
+## R8: the web app
+
+From task CO-151 on, the plan implements [architecture-web.md](../architecture-web.md), which wins over architecture-fleet.md where they differ. What R8 changes in the constraints:
+
+- **One service runs every agent** ("bot" is now "agent"). An agent has an ID (`ag_…`), not a slot, and there is no cap. Its database and secrets are opened only by its own instance (R8-1), and it reaches the registry only through a client bound to its own ID (R8-2).
+- **The screens are a React app** in `web/` (Vite, TypeScript, Tailwind, shadcn/ui), embedded in the binary, over a JSON API in `internal/api`. Node is a build tool only. Coding rules for `web/`: coding-standards.md §10.
+- **One sign-in** (`internal/auth`) on every install replaces the owner key; every data route passes through `auth.Gate` (R8-3).
+- **Shared registry files** from R8: `internal/api/routes.go`, `web/src/routes.tsx`, `web/src/nav.ts`, and `cmd/outreach/main.go`'s command switch, all append-only. New shadcn/ui components may be added under `web/src/components/ui/`, never edited by another task.
+- **No bridges:** the product is unusable between CO-154 and the last slice; CI stays green throughout.
+- **Routing:** D1 and D2 tasks run on GitHub Copilot (`copilot-auto`), D3 and D4 on Claude ([routing.md](../agents/routing.md)).
+
 ## Global constraints
 
 Every task's requirements include these.
@@ -223,6 +234,27 @@ Five failure modes the PRD implies but does not spell out. Each is pinned by a t
 | CO-148 | One forged report no longer pauses the whole mail server (follow-up #213) | R7 | 48 | D4 | 057, 063, 147 |
 | CO-150 | CI's e2e package fits its time limit (micro-task) | R7 | 47 | D1 | 149 |
 | CO-149 | R7 end to end | R7 | 46 | D3 | 130, 131, 132, 133, 134, 135, 136, 137, 138, 139, 140, 141, 142 |
+| CO-151 | Sign-in: one owner account, sessions and the gate | R8 | 47 | D4 | 149 |
+| CO-152 | The web app scaffold: React, Tailwind, the shell and sign-in screens | R8 | 47 | D3 | 149 |
+| CO-153 | The JSON API: conventions, the agent resolver and serving the app | R8 | 47 | D3 | 149 |
+| CO-154 | The cut-over, part 1: agents by ID, in-process registry client | R8 | 48 | D4 | 153 |
+| CO-155 | The cut-over, part 2: one service runs every agent | R8 | 49 | D4 | 151, 152, 154 |
+| CO-156 | Overview, Needs you and Agents | R8 | 50 | D3 | 155 |
+| CO-157 | Approvals | R8 | 50 | D3 | 155 |
+| CO-158 | Inbox, Leads and a lead | R8 | 50 | D3 | 155 |
+| CO-159 | Channels and connections, secrets write-only | R8 | 50 | D4 | 155 |
+| CO-160 | Server install and Postiz access | R8 | 50 | D3 | 155 |
+| CO-161 | Campaigns, a campaign and campaigns compared | R8 | 50 | D2 | 155 |
+| CO-162 | Posts | R8 | 50 | D2 | 155 |
+| CO-163 | Brief, Strategy and the strategy editor | R8 | 50 | D3 | 155 |
+| CO-164 | Costs, System and an agent's settings | R8 | 50 | D2 | 155 |
+| CO-165 | Experiments, Quality and Suggestions | R8 | 50 | D2 | 155 |
+| CO-166 | Browsers, one browser and the remote view | R8 | 50 | D3 | 155 |
+| CO-167 | Publishing, Resources and account settings | R8 | 50 | D2 | 155 |
+| CO-168 | First run and a new agent | R8 | 51 | D3 | 156, 159, 163 |
+| CO-169 | The e2e suite drives the JSON API | R8 | 52 | D3 | 156–168 |
+| CO-170 | Remove the old screens | R8 | 53 | D2 | 169 |
+| CO-171 | R8 end to end | R8 | 53 | D3 | 169 |
 | CO-026 | Integration pass and go-live runbook | R1 | 8 | D3 | 010, 014, 015, 018, 020, 021, 022, 023, 024, 025 |
 
 A task's wave is one more than the highest wave among its dependencies. Tasks in the same wave can run in parallel.

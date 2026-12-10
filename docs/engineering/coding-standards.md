@@ -6,7 +6,7 @@ Write code a senior Go engineer would be happy to inherit, as if one careful per
 
 - Build the smallest, plainest change that meets the task's Acceptance. Nothing "for later".
 - Standard library first. The approved third-party dependencies are a pure-Go SQLite driver and IMAP/SMTP message libraries; anything else needs a line of justification in the PR and must be free and open source.
-- No frameworks: `net/http` with its built-in routing, `html/template`, `database/sql`, `log/slog`, `testing`.
+- No frameworks in Go: `net/http` with its built-in routing, `encoding/json`, `database/sql`, `log/slog`, `testing`. (Before R8 the screens used `html/template`; from R8 they are the React app in `web/`, §10.)
 - No interface until there are two implementations or a test needs a fake. Define interfaces where they are used, not where they are implemented.
 - No generic helpers packages (`util`, `common`, `helpers`). Put a function next to its only caller.
 
@@ -69,3 +69,17 @@ There are no review agents. Check each line yourself and say so in the PR.
 - [ ] Nothing was added that Acceptance does not need.
 
 **Report format, if you are asked to review a PR:** verdict line, then findings grouped as Blocker, Major, Nit (at most three nits), each citing `file:line` and the rule it breaks.
+
+## 10. The web app (`web/`, from R8)
+
+The screens are a React app over the JSON API ([architecture-web.md](../architecture-web.md) §9, §10). The same spirit holds: the smallest plain change that meets Acceptance.
+
+- **Stack, and nothing else without an `ask`:** Vite, React, TypeScript (strict), Tailwind CSS, shadcn/ui, TanStack Query, React Router, `lucide-react`, Vitest with Testing Library. No state library, no chart library, no CSS-in-JS, no form library.
+- **Data comes from the API only,** through `web/src/api/client.ts` and TanStack Query. No business rule is decided in the browser: the server validates, and the screen shows its field errors.
+- **One screen, one folder:** `web/src/routes/<area>/`. Shared pieces live in `web/src/components/` only when two screens use them.
+- **Tokens, not values:** colours, type, radii and spacing come from `web/src/styles/tokens.css`. No hex colour or pixel size inside a component unless the design names it.
+- **The design's rules:** no gradients, no shadows at rest, colour only on data and status, one near-black primary button per screen, tabular figures on numbers, sentence case, labels on every control.
+- **Text from data is text:** never `dangerouslySetInnerHTML` with anything that came from a lead, a site or a model.
+- **Secrets are never in the browser:** a secret field sends a value to set and shows only whether one is set.
+- **Tests:** Vitest for logic that is easy to get wrong; screens are proved by screenshots at 1440 px (light and dark) and 390 px in the PR.
+- **Checks:** `npm run typecheck` and `npm test` in `web/` before opening the PR.

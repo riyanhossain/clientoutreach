@@ -61,6 +61,11 @@ const MILESTONES = {
     title: 'R7 — Improvement tools',
     description: 'Campaign comparison, experiments, draft quality, weekly strategy suggestions',
   },
+  R8: {
+    title: 'R8 — The web app',
+    description:
+      'Rebuild the screens as a React + Tailwind web app over a Go JSON API, runnable on the owner’s computer or a server (sign-in, HTTPS). Agents replace the five fixed bot slots: no cap, each with a unique ID, all run by one service. Planned in architecture-web.md and the R8 task files (CO-151 to CO-171).',
+  },
 };
 
 const LABEL_COLORS = {

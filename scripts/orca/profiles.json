@@ -8,6 +8,10 @@
     "antigravity": {
       "model": true,
       "effort": false
+    },
+    "copilot": {
+      "model": true,
+      "effort": false
     }
   },
   "profiles": {
@@ -83,6 +87,12 @@
       "model": "gemini-4-carbon-medium",
       "role": "implementer",
       "use": "D1 routine, from R4: Antigravity's Carbon at medium effort."
+    },
+    "copilot-auto": {
+      "agent": "copilot",
+      "model": "auto",
+      "role": "implementer",
+      "use": "D1/D2 from R8: GitHub Copilot CLI with Copilot picking the model (the owner's plan offers only auto on 2026-12-10). Change the model here once a named premium model is enabled."
     }
   },
   "difficulty": {
@@ -119,10 +129,12 @@
     "agy-carbon-medium": "agy-carbon-high",
     "agy-carbon-high": "agy-neon-high",
     "agy-neon-high": "agy-neon-xhigh",
-    "agy-neon-xhigh": null
+    "agy-neon-xhigh": null,
+    "copilot-auto": "claude-high"
   },
   "concurrency": {
     "claude": 5,
-    "antigravity": 5
+    "antigravity": 5,
+    "copilot": 3
   }
 }

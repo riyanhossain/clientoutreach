@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Harbour Dental Studio · Leads · Outreach</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="outreach.css">
+<style>
+  .convo { display: grid; gap: 12px; }
+  .rail .panel { display: grid; gap: 12px; }
+  .rail .panel h2 { margin: 0; }
+  .tabs { margin-bottom: 20px; }
+  .tabs a span { color: var(--muted); margin-left: 4px; }
+</style>
+</head>
+<body>
+<div class="frame">
+  <aside class="sidebar" id="sidebar"></aside>
+  <header class="topbar" id="topbar"></header>
+  <main class="sheet">
+    <div class="title-row">
+      <div>
+        <div class="crumb"><a href="#">Leads</a><span aria-hidden="true">/</span></div>
+        <h1>Harbour Dental Studio</h1>
+        <p class="sub">Asked for a call 38 minutes ago. The answer is drafted and waiting for you.</p>
+      </div>
+      <div class="actions">
+        <span class="pill pos"><span class="glyph"></span>Interested</span>
+        <button class="btn">Stop contact</button>
+        <a class="btn primary" href="#answer">Approve and send answer</a>
+      </div>
+    </div>
+
+    <nav class="tabs" aria-label="Lead">
+      <a href="#" aria-selected="true">Conversation</a>
+      <a href="#">Everything that happened<span>12</span></a>
+      <a href="#">Evidence<span>3</span></a>
+    </nav>
+
+    <div class="with-rail">
+      <div class="stack">
+        <section class="convo" aria-label="Conversation">
+          <div class="msg ours">
+            <div class="from"><b>You, email 1</b><span>Mon 30 Nov, 08:40 · to info@harbourdental.example</span></div>
+            <p><b style="font-weight:500">Booking from a phone</b></p>
+            <p>Hi, I tried to book a cleaning at harbourdental.example from my phone this morning. The booking form asks phone visitors to call instead, so anyone browsing on the way to work has to stop and ring. I build small-business sites that fix exactly this. Would a two-minute screen recording of what I saw be useful?</p>
+          </div>
+          <div class="msg theirs">
+            <div class="from"><b>Dana Whitlock, Harbour Dental Studio</b><span>Today, 11:04 · from dana@harbourdental.example</span></div>
+            <p>Hi Sam, funny timing, our front desk has been complaining about exactly this. Could we do a quick call on Friday morning? Anytime between 9 and 11 works for me.</p>
+          </div>
+          <div class="msg ours" id="answer" style="border-color: var(--chart-1)">
+            <div class="from"><b>Your answer, drafted</b><span>Waiting for you since 11:06</span></div>
+            <p>Hi Dana, glad it was useful. Friday at 9:30 works for me. I’ll call the practice’s main number unless you’d rather I use another. I’ll bring two quick fixes for the booking form and a rough idea of what the whole job would take.</p>
+            <p>Sam</p>
+            <div class="note">${tick}<span>Proposes 9:30 on Fri 11 Dec, inside the 9 to 11 window she gave.</span></div>
+            <div class="msg-actions"><button class="btn ghost">Write my own</button><button class="btn">Edit</button><button class="btn primary">Approve and send</button></div>
+          </div>
+        </section>
+      </div>
+
+      <aside class="rail">
+        <section class="panel" aria-labelledby="seq-h">
+          <h2 id="seq-h" style="font-size:var(--fs-section)">Sequence</h2>
+          <div class="strip"><div id="strip"></div>
+            <div class="legend"><span>${s_sent}Sent</span><span>${s_reply}Reply</span><span>${s_cancel}Cancelled because they replied</span></div></div>
+        </section>
+        <section class="panel" aria-labelledby="why-h">
+          <h2 id="why-h" style="font-size:var(--fs-section)">Why it qualified</h2>
+          <div class="score"><b class="num">82</b><span>out of 100</span></div>
+          <p>A clinic that takes bookings online, with a booking page that doesn’t work on a phone.</p>
+          <div class="quote" style="padding-bottom:0">
+            <q>Our online booking form works best on a desktop screen; from a phone, please call us.</q>
+            <span class="src">${link}harbourdental.example/contact</span>
+          </div>
+        </section>
+        <section class="panel" aria-labelledby="who-h">
+          <h2 id="who-h" style="font-size:var(--fs-section)">Contact</h2>
+          <dl class="kv">
+            <dt>Emailed</dt><dd>info@harbourdental.example</dd>
+            <dt>Replied from</dt><dd>dana@harbourdental.example</dd>
+            <dt>Found in</dt><dd>Map data, dentists in Austin, Texas</dd>
+            <dt>Campaign</dt><dd>Austin clinics</dd>
+          </dl>
+        </section>
+      </aside>
+    </div>
+  </main>
+</div>
+<script src="data.js"></script>
+<script>
+  const glyph = { s_sent: '<svg viewBox="0 0 10 10"><circle cx="5" cy="5" r="4" fill="var(--text)"/></svg>',
+    s_reply: '<svg viewBox="0 0 10 10"><rect x="2" y="2" width="6" height="6" rx=".8" transform="rotate(45 5 5)" fill="var(--chart-1)"/></svg>',
+    s_cancel: '<svg viewBox="0 0 10 10"><path d="M2 2l6 6M8 2 2 8" stroke="var(--muted)" stroke-width="1.5" stroke-linecap="round"/></svg>' };
+  let html = document.body.innerHTML.replaceAll('${tick}', I.tick).replaceAll('${link}', I.link);
+  for (const [k, v] of Object.entries(glyph)) html = html.replaceAll('${' + k + '}', v);
+  document.body.innerHTML = html;
+  document.getElementById('sidebar').innerHTML = sidebar('bot', 'lead');
+  document.getElementById('topbar').innerHTML = topbar('Harbour Dental Studio');
+  // Day 0 is Mon 30 Nov; today, Thu 10 Dec, is day 10.
+  strip(document.getElementById('strip'), { days: 21, today: 10, steps: [
+    { day: 0, kind: 'sent', label: 'Email 1 sent, Mon 30 Nov', tag: 'Mon 30 Nov' },
+    { day: 10, kind: 'reply', label: 'Reply today, Thu 10 Dec', tag: 'Today' },
+    { day: 14, kind: 'cancel', label: 'Email 2 cancelled, was planned for Mon 14 Dec' },
+    { day: 21, kind: 'cancel', label: 'Email 3 cancelled, was planned for Mon 21 Dec', tag: 'Mon 21 Dec' },
+  ] });
+</script>
+</body>
+</html>

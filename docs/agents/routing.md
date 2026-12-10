@@ -158,6 +158,20 @@ CO-130 is D4 because it is R7's only migration, and a merged migration can never
 
 CO-033 and CO-034 are D4 because they decide whether someone who opted out, or who another bot is already talking to, gets contacted. CO-040 is D4 because it handles keys and passwords. CO-043 and CO-044 are D4 because they are what keeps one bot from reaching another (invariant 11).
 
+## R8: Copilot for small tasks, Claude for the rest (owner, 2026-12-10)
+
+The owner asked for D1 and D2 tasks to run on GitHub Copilot and everything else on Claude.
+
+| Profile | Agent | Model | Tasks |
+|---|---|---|---|
+| `copilot-auto` | `copilot` (Copilot CLI) | `auto` (Copilot picks the model; the owner's plan offered only `auto` on 2026-12-10) | CO-161, CO-162, CO-164, CO-165, CO-167, CO-170 |
+| `claude-high` | `claude` | Opus 5.5 @ high | CO-152, CO-153, CO-156, CO-157, CO-158, CO-160, CO-163, CO-166, CO-168, CO-169, CO-171 |
+| `claude-xhigh` | `claude` | Opus 5.5 @ xhigh | CO-151, CO-154, CO-155, CO-159 |
+
+- Copilot bills each prompt against the owner's Copilot allowance (AI credits). When the owner turns on a named premium model in their Copilot settings, change the model in `profiles.json` only.
+- At most 3 Copilot workers at once (`concurrency.copilot`). A Copilot task that fails twice escalates to `claude-high`.
+- CO-151, CO-154, CO-155 and CO-159 are D4: the sign-in gate, the cut-over that keeps agents apart (R8-1, R8-2), and secrets.
+
 ## Merge policy
 
 Every task PR, whatever its difficulty, goes through the same gate, and the PM merges it.
