@@ -10,7 +10,7 @@ difficulty: D3
 profile: claude-high
 reviewers: []
 depends_on: [CO-149]
-owns: [internal/api/**, internal/app/services.go]
+owns: [internal/api/**, internal/app/services*.go]
 ---
 
 ## Context
