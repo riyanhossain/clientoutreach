@@ -44,6 +44,13 @@ const SHARED_PATHS = [
   /^internal\/settings\/defaults\.go$/,
   /^internal\/fleet\/web\/routes\.go$/,
   /^internal\/fleet\/app\/wire\.go$/,
+  // R8 (docs/tasks/README.md "R8: the web app"): append-only registries, and shadcn/ui components and npm manifests that any slice may add to after an ask.
+  /^cmd\/outreach\/main\.go$/,
+  /^internal\/api\/routes\.go$/,
+  /^web\/src\/routes\.tsx$/,
+  /^web\/src\/nav\.ts$/,
+  /^web\/src\/components\/ui\//,
+  /^web\/package(-lock)?\.json$/,
 ];
 
 const args = process.argv.slice(2);
