@@ -21,7 +21,7 @@ const (
 // ownServer is a check for an email of action from slot to `to`, sent from an
 // own_server mailbox on the server at ip on day.
 func ownServer(slot int, to, action, ip, day string) fleetclient.CheckRequest {
-	return fleetclient.CheckRequest{Slot: slot, To: to, ServerIPv4: ip, Action: action, Day: day}
+	return fleetclient.CheckRequest{AgentID: agent(slot), To: to, ServerIPv4: ip, Action: action, Day: day}
 }
 
 // reasonFor returns the fleet's reason for refusing r, or "" when it allows r.
@@ -46,20 +46,20 @@ func leadAddr(slot int, id int64) string { return fmt.Sprintf("lead-%d-%d@exampl
 func claimSends(t *testing.T, s *fleet.Store, slot int, ip, day string, firstID int64, n int) {
 	t.Helper()
 	for id := firstID; id < firstID+int64(n); id++ {
-		c := fleetclient.Claim{Slot: slot, Email: leadAddr(slot, id), At: start, ServerIPv4: ip, Day: day, MessageID: id}
+		c := fleetclient.Claim{AgentID: agent(slot), Email: leadAddr(slot, id), At: start, ServerIPv4: ip, Day: day, MessageID: id}
 		if res, err := s.Claim(t.Context(), c); err != nil || !res.Allowed {
 			t.Fatalf("Claim(%+v) = %+v, %v; want allowed", c, res, err)
 		}
 	}
 }
 
-// serverEvents returns every server.* event as "kind by slot", in order.
+// serverEvents returns every server.* event as "kind by agent", in order.
 func serverEvents(t *testing.T, s *fleet.Store) []string {
 	t.Helper()
 	var got []string
 	for _, e := range events(t, s) {
 		if e.kind == "server.paused" || e.kind == "server.resumed" {
-			got = append(got, fmt.Sprintf("%s by %d", e.kind, *e.slot))
+			got = append(got, fmt.Sprintf("%s by %s", e.kind, *e.agentID))
 		}
 	}
 	return got
@@ -90,7 +90,7 @@ func TestServerRampCountsEveryBot(t *testing.T) {
 		{"a follow-up", ownServer(1, "new@example.com", "follow_up", serverIP, today)},
 		{"a reply", ownServer(1, "new@example.com", "reply", serverIP, today)},
 		{"another server", ownServer(1, "new@example.com", "first_contact", otherIP, today)},
-		{"no server", fleetclient.CheckRequest{Slot: 1, To: "new@example.com"}},
+		{"no server", fleetclient.CheckRequest{AgentID: agent(1), To: "new@example.com"}},
 		// The ramp climbs: day 1 allows 20 + 280/42, so 26.
 		{"the next day", ownServer(1, "new@example.com", "first_contact", serverIP, "2026-11-17")},
 	} {
@@ -135,7 +135,7 @@ func TestRepeatedClaimCountsOnce(t *testing.T) {
 
 	// The claim made at Confirm comes again from the five-minute sync, with
 	// the action's own time, and again after an answer was lost.
-	repeat := fleetclient.Claim{Slot: 1, Email: leadAddr(1, 19), At: start, ServerIPv4: serverIP, Day: today, MessageID: 19}
+	repeat := fleetclient.Claim{AgentID: agent(1), Email: leadAddr(1, 19), At: start, ServerIPv4: serverIP, Day: today, MessageID: 19}
 	for range 3 {
 		repeat.At = repeat.At.Add(1)
 		if _, err := s.Claim(t.Context(), repeat); err != nil {
@@ -145,8 +145,8 @@ func TestRepeatedClaimCountsOnce(t *testing.T) {
 	// Neither a reply's claim nor a claim without the server is a server send.
 	clk.Advance(day)
 	for _, c := range []fleetclient.Claim{
-		{Slot: 1, Email: leadAddr(1, 1), At: clk.Now(), Replied: true},
-		{Slot: 2, Email: "gmail-lead@example.com", At: clk.Now()},
+		{AgentID: agent(1), Email: leadAddr(1, 1), At: clk.Now(), Replied: true},
+		{AgentID: agent(2), Email: "gmail-lead@example.com", At: clk.Now()},
 	} {
 		if _, err := s.Claim(t.Context(), c); err != nil {
 			t.Fatalf("Claim(%+v): %v", c, err)
@@ -165,14 +165,14 @@ func TestRepeatedClaimCountsOnce(t *testing.T) {
 
 func TestHeldClaimStillCountsTheSend(t *testing.T) {
 	s, _ := newStore(t)
-	if _, err := s.Claim(t.Context(), fleetclient.Claim{Slot: 2, Email: leadAddr(1, 20), At: start}); err != nil {
+	if _, err := s.Claim(t.Context(), fleetclient.Claim{AgentID: agent(2), Email: leadAddr(1, 20), At: start}); err != nil {
 		t.Fatalf("bot 2's claim: %v", err)
 	}
 	claimSends(t, s, 1, serverIP, today, 1, 19)
 
 	// Bot 1's send went out before bot 2's claim reached the fleet: the
 	// address is held, but the message still left through the server.
-	held := fleetclient.Claim{Slot: 1, Email: leadAddr(1, 20), At: start, ServerIPv4: serverIP, Day: today, MessageID: 20}
+	held := fleetclient.Claim{AgentID: agent(1), Email: leadAddr(1, 20), At: start, ServerIPv4: serverIP, Day: today, MessageID: 20}
 	if res, err := s.Claim(t.Context(), held); err != nil || res.Reason != "held" {
 		t.Fatalf("Claim of a held address = %+v, %v; want held", res, err)
 	}
@@ -183,7 +183,7 @@ func TestHeldClaimStillCountsTheSend(t *testing.T) {
 
 func TestRefusalHoldsEveryBot(t *testing.T) {
 	s, _ := newStore(t)
-	if err := s.PauseServer(t.Context(), fleetclient.ServerPause{Slot: 2, ServerIPv4: serverIP, Reason: "server_refused"}); err != nil {
+	if err := s.PauseServer(t.Context(), fleetclient.ServerPause{AgentID: agent(2), ServerIPv4: serverIP, Reason: "server_refused"}); err != nil {
 		t.Fatalf("PauseServer: %v", err)
 	}
 
@@ -199,26 +199,26 @@ func TestRefusalHoldsEveryBot(t *testing.T) {
 	}
 
 	// A second report while the pause holds changes nothing.
-	if err := s.PauseServer(t.Context(), fleetclient.ServerPause{Slot: 3, ServerIPv4: serverIP, Reason: "blocklisted"}); err != nil {
+	if err := s.PauseServer(t.Context(), fleetclient.ServerPause{AgentID: agent(3), ServerIPv4: serverIP, Reason: "blocklisted"}); err != nil {
 		t.Fatalf("PauseServer again: %v", err)
 	}
 	if n := count(t, s, "server_pauses"); n != 1 {
 		t.Errorf("server_pauses has %d rows after two reports, want 1", n)
 	}
-	if got, want := serverEvents(t, s), []string{"server.paused by 2"}; !slices.Equal(got, want) {
+	if got, want := serverEvents(t, s), []string{"server.paused by " + agent(2)}; !slices.Equal(got, want) {
 		t.Errorf("events = %v, want %v", got, want)
 	}
 }
 
 func TestOwnerResumesServer(t *testing.T) {
 	s, _ := newStore(t)
-	pause := fleetclient.ServerPause{Slot: 2, ServerIPv4: serverIP, Reason: "server_refused"}
+	pause := fleetclient.ServerPause{AgentID: agent(2), ServerIPv4: serverIP, Reason: "server_refused"}
 	if err := s.PauseServer(t.Context(), pause); err != nil {
 		t.Fatalf("PauseServer: %v", err)
 	}
 
 	// The owner resumes on bot 5, which did not report the refusal.
-	if err := s.ResumeServer(t.Context(), fleetclient.ServerPause{Slot: 5, ServerIPv4: serverIP}); err != nil {
+	if err := s.ResumeServer(t.Context(), fleetclient.ServerPause{AgentID: agent(5), ServerIPv4: serverIP}); err != nil {
 		t.Fatalf("ResumeServer: %v", err)
 	}
 	for slot := 1; slot <= 5; slot++ {
@@ -227,7 +227,7 @@ func TestOwnerResumesServer(t *testing.T) {
 		}
 	}
 	// A resume with nothing paused changes nothing.
-	if err := s.ResumeServer(t.Context(), fleetclient.ServerPause{Slot: 1, ServerIPv4: serverIP}); err != nil {
+	if err := s.ResumeServer(t.Context(), fleetclient.ServerPause{AgentID: agent(1), ServerIPv4: serverIP}); err != nil {
 		t.Fatalf("ResumeServer again: %v", err)
 	}
 
@@ -238,7 +238,7 @@ func TestOwnerResumesServer(t *testing.T) {
 	if got := reasonFor(t, s, ownServer(1, "new@example.com", "first_contact", serverIP, today)); got != "server_paused" {
 		t.Errorf("after a second refusal = %q, want server_paused", got)
 	}
-	want := []string{"server.paused by 2", "server.resumed by 5", "server.paused by 2"}
+	want := []string{"server.paused by " + agent(2), "server.resumed by " + agent(5), "server.paused by " + agent(2)}
 	if got := serverEvents(t, s); !slices.Equal(got, want) {
 		t.Errorf("events = %v, want %v", got, want)
 	}
@@ -246,13 +246,13 @@ func TestOwnerResumesServer(t *testing.T) {
 
 func TestServerRulesComeAfterSuppressedAndHeld(t *testing.T) {
 	s, _ := newStore(t)
-	if err := s.PauseServer(t.Context(), fleetclient.ServerPause{Slot: 1, ServerIPv4: serverIP, Reason: "blocklisted"}); err != nil {
+	if err := s.PauseServer(t.Context(), fleetclient.ServerPause{AgentID: agent(1), ServerIPv4: serverIP, Reason: "blocklisted"}); err != nil {
 		t.Fatalf("PauseServer: %v", err)
 	}
-	if _, err := s.Suppress(t.Context(), fleetclient.Suppression{Slot: 1, Kind: "email", Value: "stop@example.com", Reason: "stop"}); err != nil {
+	if _, err := s.Suppress(t.Context(), fleetclient.Suppression{AgentID: agent(1), Kind: "email", Value: "stop@example.com", Reason: "stop"}); err != nil {
 		t.Fatalf("Suppress: %v", err)
 	}
-	if _, err := s.Claim(t.Context(), fleetclient.Claim{Slot: 3, Email: "held@example.com", At: start}); err != nil {
+	if _, err := s.Claim(t.Context(), fleetclient.Claim{AgentID: agent(3), Email: "held@example.com", At: start}); err != nil {
 		t.Fatalf("Claim: %v", err)
 	}
 
@@ -281,7 +281,7 @@ func TestServerRequestsAreValidated(t *testing.T) {
 		}
 	}
 
-	claim := fleetclient.Claim{Slot: 1, Email: to, At: start, ServerIPv4: serverIP, Day: today, MessageID: 1}
+	claim := fleetclient.Claim{AgentID: agent(1), Email: to, At: start, ServerIPv4: serverIP, Day: today, MessageID: 1}
 	for name, mutate := range map[string]func(c *fleetclient.Claim){
 		"no message":   func(c *fleetclient.Claim) { c.MessageID = 0 },
 		"a bad server": func(c *fleetclient.Claim) { c.ServerIPv4 = "203.0.113" },
@@ -295,19 +295,19 @@ func TestServerRequestsAreValidated(t *testing.T) {
 	}
 
 	for name, p := range map[string]fleetclient.ServerPause{
-		"slot 0":       {Slot: 0, ServerIPv4: serverIP, Reason: "blocklisted"},
-		"slot 6":       {Slot: 6, ServerIPv4: serverIP, Reason: "blocklisted"},
-		"no server":    {Slot: 1, Reason: "blocklisted"},
-		"no reason":    {Slot: 1, ServerIPv4: serverIP},
-		"a bad server": {Slot: 1, ServerIPv4: "203.0.113.256", Reason: "blocklisted"},
+		"no agent":        {AgentID: "", ServerIPv4: serverIP, Reason: "blocklisted"},
+		"not an agent ID": {AgentID: "bot-6", ServerIPv4: serverIP, Reason: "blocklisted"},
+		"no server":       {AgentID: agent(1), Reason: "blocklisted"},
+		"no reason":       {AgentID: agent(1), ServerIPv4: serverIP},
+		"a bad server":    {AgentID: agent(1), ServerIPv4: "203.0.113.256", Reason: "blocklisted"},
 	} {
 		if err := s.PauseServer(ctx, p); !errors.Is(err, fleet.ErrInvalid) {
 			t.Errorf("PauseServer with %s: err = %v, want ErrInvalid", name, err)
 		}
 	}
 	for name, p := range map[string]fleetclient.ServerPause{
-		"slot 0":    {Slot: 0, ServerIPv4: serverIP},
-		"no server": {Slot: 1},
+		"no agent":  {AgentID: "", ServerIPv4: serverIP},
+		"no server": {AgentID: agent(1)},
 	} {
 		if err := s.ResumeServer(ctx, p); !errors.Is(err, fleet.ErrInvalid) {
 			t.Errorf("ResumeServer with %s: err = %v, want ErrInvalid", name, err)

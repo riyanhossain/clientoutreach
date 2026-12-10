@@ -22,8 +22,8 @@ var ErrFreeMailDomain = errors.New("a free-mail domain cannot be suppressed")
 // already on the list is left as it is: added is false and nothing is
 // recorded. Entries are permanent; nothing edits or removes one.
 func (s *Store) Suppress(ctx context.Context, e fleetclient.Suppression) (added bool, err error) {
-	if !validSlot(e.Slot) {
-		return false, fmt.Errorf("suppressing for slot %d: %w", e.Slot, ErrInvalid)
+	if !validAgentID(e.AgentID) {
+		return false, fmt.Errorf("suppressing for agent %q: %w", e.AgentID, ErrInvalid)
 	}
 	var value string
 	switch e.Kind {
@@ -44,9 +44,9 @@ func (s *Store) Suppress(ctx context.Context, e fleetclient.Suppression) (added 
 	}
 
 	err = s.inTx(ctx, func(tx *sql.Tx) error {
-		res, err := tx.ExecContext(ctx, `INSERT INTO suppressions (kind, value, reason, slot, created_at)
+		res, err := tx.ExecContext(ctx, `INSERT INTO suppressions (kind, value, reason, agent_id, created_at)
 			VALUES (?, ?, ?, ?, ?) ON CONFLICT (kind, value) DO NOTHING`,
-			e.Kind, value, e.Reason, e.Slot, ms(s.clock.Now()))
+			e.Kind, value, e.Reason, e.AgentID, ms(s.clock.Now()))
 		if err != nil {
 			return err
 		}
@@ -56,7 +56,7 @@ func (s *Store) Suppress(ctx context.Context, e fleetclient.Suppression) (added 
 		}
 		added = true
 		// The value is left out: it may be a person's address or handle.
-		return s.recordEvent(ctx, tx, "suppression.added", e.Slot, map[string]any{"kind": e.Kind})
+		return s.recordEvent(ctx, tx, "suppression.added", e.AgentID, map[string]any{"kind": e.Kind})
 	})
 	if err != nil {
 		return false, fmt.Errorf("suppressing %s: %w", e.Kind, err)
@@ -66,8 +66,8 @@ func (s *Store) Suppress(ctx context.Context, e fleetclient.Suppression) (added 
 
 // normalizeHandle returns a person's handle on a network in lower case
 // without its leading "@", or "" when nothing is left or it contains spaces.
-// It is the rule of the instance's handle identities, so a bot and the fleet
-// name one person alike.
+// It is the rule of the instance's handle identities, so an agent and the
+// fleet name one person alike.
 func normalizeHandle(s string) string {
 	h := strings.TrimPrefix(strings.ToLower(strings.TrimSpace(s)), "@")
 	if h == "" || strings.ContainsFunc(h, unicode.IsSpace) {

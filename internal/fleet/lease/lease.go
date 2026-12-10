@@ -1,4 +1,4 @@
-// Package lease makes bots that share an environment take turns (R6-2): one
+// Package lease makes agents that share an environment take turns (R6-2): one
 // lease per environment, one operation at a time, and the owner first. Leases
 // live in memory, so a fleet restart ends them all, which fails safe.
 package lease
@@ -17,29 +17,31 @@ import (
 
 const (
 	term       = 2 * time.Minute // a lease's length; it is never renewed
-	ownerRetry = 5 * time.Minute // how far on bots are told to retry while the owner holds
+	ownerRetry = 5 * time.Minute // how far on agents are told to retry while the owner holds
 )
 
 // ErrLost means an id is not the environment's current, unexpired lease of
 // that holder.
 var ErrLost = errors.New("lease lost")
 
-// Lease is a holder's turn in an environment.
+// Lease is a holder's turn in an environment. Holder is an agent ID, or ""
+// for the owner.
 type Lease struct {
-	ID          string
-	Env, Holder int // Holder 0: the owner
-	ExpiresAt   time.Time
+	ID        string
+	Env       int
+	Holder    string
+	ExpiresAt time.Time
 }
 
 // HeldError refuses a lease while another holder has the environment or an
 // operation runs there.
 type HeldError struct {
-	Holder  int // 0: the owner
+	Holder  string // "": the owner
 	RetryAt time.Time
 }
 
 func (e *HeldError) Error() string {
-	return fmt.Sprintf("environment held by holder %d, retry at %s", e.Holder, e.RetryAt.Format(time.RFC3339))
+	return fmt.Sprintf("environment held by %q, retry at %s", e.Holder, e.RetryAt.Format(time.RFC3339))
 }
 
 // Manager grants leases and runs operations under them. It is safe for
@@ -53,7 +55,7 @@ type Manager struct {
 
 // envState is one environment's turns, guarded by Manager.mu.
 type envState struct {
-	lease  Lease         // the current bot lease; zero when none
+	lease  Lease         // the current agent lease; zero when none
 	owners int           // owner holds not yet released
 	op     Lease         // the lease the running operation started under
 	done   chan struct{} // non-nil while an operation runs; closed when it ends
@@ -67,13 +69,13 @@ func New(c clock.Clock) *Manager {
 // Acquire gives holder the environment for two minutes, replacing a lease it
 // already has there. While the owner holds the environment, another holder's
 // lease is unexpired, or an operation runs, it returns a *HeldError instead.
-func (m *Manager) Acquire(env, holder int) (Lease, error) {
+func (m *Manager) Acquire(env int, holder string) (Lease, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	now := m.clock.Now()
 	s := m.state(env)
 	if s.owners > 0 {
-		return Lease{}, &HeldError{Holder: 0, RetryAt: now.Add(ownerRetry)}
+		return Lease{}, &HeldError{Holder: "", RetryAt: now.Add(ownerRetry)}
 	}
 	if l, ok := s.held(now); ok && (s.done != nil || l.Holder != holder) {
 		return Lease{}, &HeldError{Holder: l.Holder, RetryAt: l.ExpiresAt}
@@ -99,7 +101,7 @@ func (m *Manager) Release(id string) {
 // unexpired lease of holder, and returns ErrLost otherwise. Operations in an
 // environment run one at a time: Do first waits, bounded by ctx, for the one
 // in progress. An fn that has started runs to its end, lease or not.
-func (m *Manager) Do(ctx context.Context, id string, holder int, fn func(context.Context) error) error {
+func (m *Manager) Do(ctx context.Context, id, holder string, fn func(context.Context) error) error {
 	m.mu.Lock()
 	s := m.leased(id, holder)
 	for s != nil && s.done != nil {
@@ -129,9 +131,9 @@ func (m *Manager) Do(ctx context.Context, id string, holder int, fn func(context
 	return fn(ctx)
 }
 
-// Owner gives the environment to the owner: it ends any bot's lease, waits,
+// Owner gives the environment to the owner: it ends any agent's lease, waits,
 // bounded by ctx, for the operation in progress, and holds the environment
-// until release is called. Bots are refused meanwhile. Several owner holds
+// until release is called. Agents are refused meanwhile. Several owner holds
 // may overlap, and release is safe to call twice.
 func (m *Manager) Owner(ctx context.Context, env int) (release func(), err error) {
 	m.mu.Lock()
@@ -161,7 +163,7 @@ func (m *Manager) Owner(ctx context.Context, env int) (release func(), err error
 	return release, nil
 }
 
-// Current reports who has the environment, for the screens: holder 0 while
+// Current reports who has the environment, for the screens: holder "" while
 // the owner holds it, else the running operation's lease or an unexpired one.
 func (m *Manager) Current(env int) (Lease, bool) {
 	m.mu.Lock()
@@ -185,7 +187,7 @@ func (m *Manager) state(env int) *envState {
 
 // leased returns the environment whose current, unexpired lease is id of
 // holder, or nil. m.mu must be held.
-func (m *Manager) leased(id string, holder int) *envState {
+func (m *Manager) leased(id, holder string) *envState {
 	now := m.clock.Now()
 	for _, s := range m.envs {
 		if s.lease.ID == id && s.lease.Holder == holder && now.Before(s.lease.ExpiresAt) {
@@ -196,7 +198,7 @@ func (m *Manager) leased(id string, holder int) *envState {
 }
 
 // held returns the lease that keeps other holders out: the running
-// operation's, even past its end, or else an unexpired bot lease.
+// operation's, even past its end, or else an unexpired agent lease.
 func (s *envState) held(now time.Time) (Lease, bool) {
 	if s.done != nil {
 		return s.op, true

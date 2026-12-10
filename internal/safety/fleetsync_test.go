@@ -102,8 +102,8 @@ func TestSyncStopsAtTheFirstFailureAndResumesThere(t *testing.T) {
 		return nil
 	}
 
-	if err := e.guard.SyncFleet(t.Context()); !errors.Is(err, fleetclient.ErrUnreachable) {
-		t.Fatalf("SyncFleet error = %v, want ErrUnreachable", err)
+	if err := e.guard.SyncFleet(t.Context()); !errors.Is(err, errDown) {
+		t.Fatalf("SyncFleet error = %v, want the registry's error", err)
 	}
 	if got, want := e.cursor(t, "fleet_suppression_cursor"), e.suppressionID(t, "a@example.com"); got != want {
 		t.Errorf("fleet_suppression_cursor = %d, want %d: it stops before the entry that failed", got, want)
@@ -168,7 +168,7 @@ func TestSyncTakesAHeldAnswerAsAnAnswer(t *testing.T) {
 	e := newFleetEnv(t, f)
 	l := e.lead(t, "Example Dental", "example.com", "US")
 	e.sendEmail(t, l, to)
-	f.answer = fleetclient.CheckResult{Reason: "held", HolderSlot: 2}
+	f.answer = fleetclient.CheckResult{Reason: "held", HolderAgentID: "ag_cccccccccccc"}
 
 	e.syncFleet(t)
 	e.syncFleet(t)
@@ -186,8 +186,8 @@ func TestSyncStopsClaimingAtTheFirstFailure(t *testing.T) {
 	e.reply(t, l)
 	f.down()
 
-	if err := e.guard.SyncFleet(t.Context()); !errors.Is(err, fleetclient.ErrUnreachable) {
-		t.Fatalf("SyncFleet error = %v, want ErrUnreachable", err)
+	if err := e.guard.SyncFleet(t.Context()); !errors.Is(err, errDown) {
+		t.Fatalf("SyncFleet error = %v, want the registry's error", err)
 	}
 	if got := e.cursor(t, "fleet_claim_cursor"); got != 0 {
 		t.Errorf("fleet_claim_cursor = %d, want 0: nothing reached the fleet", got)

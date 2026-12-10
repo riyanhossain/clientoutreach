@@ -47,7 +47,7 @@ func New(db *sql.DB, st *settings.Store, g *safety.Guard, c clock.Clock, file co
 		approvals: approval.New(db, st, log, c), notify: n, pool: pool.New(db, st, log, n, c)}
 }
 
-// Now returns the summary as of now. Slot and Version are the caller's: the
+// Now returns the summary as of now. AgentID and Version are the caller's: the
 // database knows neither.
 func (s *Service) Now(ctx context.Context) (fleetclient.Summary, error) {
 	var sum fleetclient.Summary

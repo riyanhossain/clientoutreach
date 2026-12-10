@@ -309,7 +309,7 @@ func (s *Service) recordEvent(ctx context.Context, kind string, detail map[strin
 	if s.store == nil {
 		return nil
 	}
-	return s.store.RecordEvent(ctx, kind, 0, detail)
+	return s.store.RecordEvent(ctx, kind, "", detail)
 }
 
 func serviceName(ct docker.Container) string {

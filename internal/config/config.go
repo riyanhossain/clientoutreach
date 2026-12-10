@@ -8,6 +8,8 @@ import (
 	"os"
 	"path/filepath"
 	"time"
+
+	"github.com/riyanhossain/clientoutreach/internal/fleetclient"
 )
 
 const defaultAddr = "127.0.0.1:7878"
@@ -16,12 +18,16 @@ const defaultAddr = "127.0.0.1:7878"
 // is true when OUTREACH_CONTAINER=1, which lets Addr be any address. Version
 // is the build's version; main sets it, Load leaves it empty. PostizAPI is
 // Postiz's public API as this bot reaches it, empty when the bot does not
-// publish.
+// publish. AgentID and Registry are the agent's identity and its in-process
+// registry client, bound to that ID; Load sets neither, and without a
+// Registry the agent works alone.
 type Config struct {
 	DataDir, DBPath, SecretsPath, Addr string
 	Container                          bool
 	Version                            string
 	PostizAPI                          string
+	AgentID                            string
+	Registry                           fleetclient.Client
 }
 
 // Load reads OUTREACH_CONTAINER, OUTREACH_DATA_DIR, OUTREACH_ADDR,

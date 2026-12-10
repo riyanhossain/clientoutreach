@@ -5,8 +5,6 @@ import (
 	"context"
 	"errors"
 	"log/slog"
-	"net/http"
-	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
@@ -18,8 +16,8 @@ import (
 )
 
 func TestSendLeasesActsAndReleases(t *testing.T) {
-	f := newFakeFleet(t)
-	ch := f.channel("linkedin", nil)
+	f := &fakeFleet{}
+	ch := f.channel("linkedin")
 
 	if ch.Name() != "linkedin" {
 		t.Fatalf("Name = %q, want linkedin", ch.Name())
@@ -40,15 +38,13 @@ func TestSendLeasesActsAndReleases(t *testing.T) {
 		t.Errorf("externalID = %q, want urn:li:comment:1", extID)
 	}
 
-	calls, released, act, _ := f.snapshot()
-	if !slices.Equal(calls, []string{"lease", "act", "release"}) {
-		t.Errorf("calls = %v, want [lease act release]", calls)
+	if !slices.Equal(f.calls, []string{"lease", "act", "release"}) {
+		t.Errorf("calls = %v, want [lease act release]", f.calls)
 	}
-	if !slices.Equal(released, []string{"lease-1"}) {
-		t.Errorf("released = %v, want [lease-1]", released)
+	if !slices.Equal(f.released, []string{"lease-1"}) {
+		t.Errorf("released = %v, want [lease-1]", f.released)
 	}
 	wantAct := fleetclient.Act{
-		Slot:      2,
 		LeaseID:   "lease-1",
 		Network:   "linkedin",
 		Action:    "comment",
@@ -57,8 +53,8 @@ func TestSendLeasesActsAndReleases(t *testing.T) {
 		Text:      "Happy to help with booking pages.",
 		MessageID: 41,
 	}
-	if act != wantAct {
-		t.Errorf("act = %+v, want %+v", act, wantAct)
+	if f.lastAct != wantAct {
+		t.Errorf("act = %+v, want %+v", f.lastAct, wantAct)
 	}
 }
 
@@ -68,11 +64,11 @@ func TestBusyEnvironmentIsNotSentWithRetryAt(t *testing.T) {
 	}
 
 	retryAt := time.Date(2026, 12, 1, 9, 35, 0, 0, time.UTC)
-	f := newFakeFleet(t)
-	f.onLease = func(w http.ResponseWriter, _ *http.Request, _ fleetclient.Lease) {
-		writeRefusal(w, fleetclient.Refusal{Reason: "lease_held", HolderSlot: 3, RetryAt: retryAt})
-	}
-	ch := f.channel("linkedin", nil)
+	const holder = "ag_cccccccccccc"
+	f := &fakeFleet{onLease: func() (fleetclient.Lease, error) {
+		return fleetclient.Lease{}, refusal(fleetclient.Refusal{Reason: "lease_held", HolderAgentID: holder, RetryAt: retryAt})
+	}}
+	ch := f.channel("linkedin")
 
 	checkBusy := func(t *testing.T, err error) {
 		t.Helper()
@@ -83,17 +79,17 @@ func TestBusyEnvironmentIsNotSentWithRetryAt(t *testing.T) {
 		if !errors.As(err, &ref) {
 			t.Fatalf("err = %v, want *fleetclient.Refusal", err)
 		}
-		if ref.Reason != "lease_held" || ref.HolderSlot != 3 || !ref.RetryAt.Equal(retryAt) {
-			t.Errorf("refusal = %+v, want lease_held by slot 3 until %v", ref, retryAt)
+		if ref.Reason != "lease_held" || ref.HolderAgentID != holder || !ref.RetryAt.Equal(retryAt) {
+			t.Errorf("refusal = %+v, want lease_held by %s until %v", ref, holder, retryAt)
 		}
 	}
 
 	t.Run("send", func(t *testing.T) {
+		f.calls = nil
 		_, err := ch.Send(t.Context(), channel.Outbound{Action: "message", Handle: "in/example", To: "in/example", Body: "Hi."})
 		checkBusy(t, err)
-		calls, _, _, _ := f.snapshot()
-		if !slices.Equal(calls, []string{"lease"}) {
-			t.Errorf("calls = %v, want only [lease]", calls)
+		if !slices.Equal(f.calls, []string{"lease"}) {
+			t.Errorf("calls = %v, want only [lease]", f.calls)
 		}
 	})
 	t.Run("fetch", func(t *testing.T) {
@@ -120,11 +116,10 @@ func TestRefusalIsNotSent(t *testing.T) {
 	}
 	for _, reason := range actReasons {
 		t.Run("act/"+reason, func(t *testing.T) {
-			f := newFakeFleet(t)
-			f.onAct = func(w http.ResponseWriter, _ *http.Request, _ fleetclient.Act) {
-				writeRefusal(w, fleetclient.Refusal{Reason: reason})
-			}
-			_, err := f.channel("linkedin", nil).Send(t.Context(), channel.Outbound{
+			f := &fakeFleet{onAct: func(context.Context) (fleetclient.ActResult, error) {
+				return fleetclient.ActResult{}, refusal(fleetclient.Refusal{Reason: reason})
+			}}
+			_, err := f.channel("linkedin").Send(t.Context(), channel.Outbound{
 				MessageID: 9, Action: "connect", Handle: "in/example", To: "in/example", Body: "Hello.",
 			})
 			if !errors.Is(err, channel.ErrNotSent) {
@@ -137,37 +132,36 @@ func TestRefusalIsNotSent(t *testing.T) {
 			if !errors.As(err, &ref) || ref.Reason != reason {
 				t.Errorf("refusal = %+v, want reason %q", ref, reason)
 			}
-			calls, _, _, _ := f.snapshot()
-			if !slices.Equal(calls, []string{"lease", "act", "release"}) {
-				t.Errorf("calls = %v, want [lease act release]", calls)
+			if !slices.Equal(f.calls, []string{"lease", "act", "release"}) {
+				t.Errorf("calls = %v, want [lease act release]", f.calls)
 			}
 		})
 	}
 
-	t.Run("lease/other_409", func(t *testing.T) {
-		f := newFakeFleet(t)
-		f.onLease = func(w http.ResponseWriter, _ *http.Request, _ fleetclient.Lease) {
-			writeRefusal(w, fleetclient.Refusal{Reason: "account_stopped"})
-		}
-		_, err := f.channel("linkedin", nil).Send(t.Context(), channel.Outbound{Action: "message"})
+	t.Run("lease/another_refusal", func(t *testing.T) {
+		f := &fakeFleet{onLease: func() (fleetclient.Lease, error) {
+			return fleetclient.Lease{}, refusal(fleetclient.Refusal{Reason: "account_stopped"})
+		}}
+		_, err := f.channel("linkedin").Send(t.Context(), channel.Outbound{Action: "message"})
 		var ref *fleetclient.Refusal
 		if !errors.Is(err, channel.ErrNotSent) || errors.Is(err, browser.ErrBusy) || !errors.As(err, &ref) {
 			t.Fatalf("err = %v, want ErrNotSent with *Refusal (not ErrBusy)", err)
 		}
 	})
 
-	t.Run("lease/404_no_environment", func(t *testing.T) {
-		f := newFakeFleet(t)
-		f.onLease = func(w http.ResponseWriter, _ *http.Request, _ fleetclient.Lease) {
-			w.WriteHeader(http.StatusNotFound)
-		}
-		_, err := f.channel("linkedin", nil).Send(t.Context(), channel.Outbound{Action: "message"})
+	t.Run("lease/no_environment", func(t *testing.T) {
+		f := &fakeFleet{onLease: func() (fleetclient.Lease, error) {
+			return fleetclient.Lease{}, fleetclient.ErrNoEnvironment
+		}}
+		_, err := f.channel("linkedin").Send(t.Context(), channel.Outbound{Action: "message"})
 		if !errors.Is(err, channel.ErrNotSent) || !errors.Is(err, fleetclient.ErrNoEnvironment) {
 			t.Fatalf("err = %v, want ErrNotSent wrapping ErrNoEnvironment", err)
 		}
 	})
 }
 
+// Any failure that is not the fleet's refusal leaves the outcome unknown, so
+// the send is never retried as if it had not gone (invariant 2).
 func TestNoAnswerIsAnUnknownOutcome(t *testing.T) {
 	checkUnknown := func(t *testing.T, err error) {
 		t.Helper()
@@ -179,142 +173,90 @@ func TestNoAnswerIsAnUnknownOutcome(t *testing.T) {
 		}
 	}
 
-	t.Run("502", func(t *testing.T) {
-		f := newFakeFleet(t)
-		f.onAct = func(w http.ResponseWriter, _ *http.Request, _ fleetclient.Act) {
-			w.WriteHeader(http.StatusBadGateway)
-		}
-		_, err := f.channel("linkedin", nil).Send(t.Context(), channel.Outbound{Action: "comment"})
+	t.Run("act fails after its final step", func(t *testing.T) {
+		f := &fakeFleet{onAct: func(context.Context) (fleetclient.ActResult, error) {
+			return fleetclient.ActResult{}, errors.New("acting on linkedin: the outcome is unknown")
+		}}
+		_, err := f.channel("linkedin").Send(t.Context(), channel.Outbound{Action: "comment"})
 		checkUnknown(t, err)
-		if !errors.Is(err, fleetclient.ErrUnreachable) {
-			t.Errorf("err = %v, want ErrUnreachable", err)
-		}
 	})
 
 	t.Run("timeout", func(t *testing.T) {
-		f := newFakeFleet(t)
-		release := make(chan struct{})
-		t.Cleanup(func() { close(release) })
-		f.onAct = func(http.ResponseWriter, *http.Request, fleetclient.Act) { <-release }
+		f := &fakeFleet{onAct: func(ctx context.Context) (fleetclient.ActResult, error) {
+			<-ctx.Done()
+			return fleetclient.ActResult{}, ctx.Err()
+		}}
 		ctx, cancel := context.WithTimeout(t.Context(), 80*time.Millisecond)
 		defer cancel()
 
-		_, err := f.channel("linkedin", nil).Send(ctx, channel.Outbound{Action: "message"})
+		_, err := f.channel("linkedin").Send(ctx, channel.Outbound{Action: "message"})
 		checkUnknown(t, err)
-		if !errors.Is(err, fleetclient.ErrUnreachable) {
-			t.Errorf("err = %v, want ErrUnreachable", err)
+		if !errors.Is(err, context.DeadlineExceeded) {
+			t.Errorf("err = %v, want the deadline", err)
 		}
 	})
 
-	t.Run("connection refused before lease", func(t *testing.T) {
-		closed := httptest.NewServer(http.NotFoundHandler())
-		url := closed.URL
-		closed.Close()
-
-		ch := browser.New("linkedin", fleetclient.New(url, testToken, 2, &http.Client{}))
-		_, err := ch.Send(t.Context(), channel.Outbound{Action: "message"})
+	t.Run("lease fails without a refusal", func(t *testing.T) {
+		f := &fakeFleet{onLease: func() (fleetclient.Lease, error) {
+			return fleetclient.Lease{}, errors.New("reading the registry: database is locked")
+		}}
+		_, err := f.channel("linkedin").Send(t.Context(), channel.Outbound{Action: "message"})
 		checkUnknown(t, err)
-		if !errors.Is(err, fleetclient.ErrUnreachable) {
-			t.Errorf("err = %v, want ErrUnreachable", err)
-		}
-	})
-
-	t.Run("connection refused on act", func(t *testing.T) {
-		f := newFakeFleet(t)
-		f.onLease = func(w http.ResponseWriter, _ *http.Request, req fleetclient.Lease) {
-			// Closing the listener after answering with Connection: close forces
-			// the next HTTP call (/act) to dial a fresh socket and get ECONNREFUSED.
-			w.Header().Set("Connection", "close")
-			writeJSON(w, http.StatusOK, fleetclient.Lease{Slot: req.Slot, ID: "lease-1"})
-			_ = f.srv.Listener.Close()
-		}
-		_, err := f.channel("linkedin", &http.Client{}).Send(t.Context(), channel.Outbound{Action: "message"})
-		checkUnknown(t, err)
-		if !errors.Is(err, fleetclient.ErrUnreachable) {
-			t.Errorf("err = %v, want ErrUnreachable", err)
-		}
-	})
-
-	t.Run("unreadable 200 and unreadable 409", func(t *testing.T) {
-		for _, status := range []int{http.StatusOK, http.StatusConflict} {
-			f := newFakeFleet(t)
-			f.onAct = func(w http.ResponseWriter, _ *http.Request, _ fleetclient.Act) {
-				w.WriteHeader(status)
-				_, _ = w.Write([]byte("not json"))
-			}
-			_, err := f.channel("linkedin", nil).Send(t.Context(), channel.Outbound{Action: "comment"})
-			checkUnknown(t, err)
-		}
-	})
-
-	t.Run("401 on act", func(t *testing.T) {
-		f := newFakeFleet(t)
-		f.onAct = func(w http.ResponseWriter, _ *http.Request, _ fleetclient.Act) {
-			w.WriteHeader(http.StatusUnauthorized)
-		}
-		_, err := f.channel("linkedin", nil).Send(t.Context(), channel.Outbound{Action: "comment"})
-		checkUnknown(t, err)
-		if !errors.Is(err, fleetclient.ErrUnauthorized) {
-			t.Errorf("err = %v, want ErrUnauthorized", err)
-		}
 	})
 }
 
 func TestReleaseFollowsEveryOutcome(t *testing.T) {
 	t.Run("send, fetch and search outcomes", func(t *testing.T) {
+		failed := errors.New("the outcome is unknown")
 		cases := []struct {
 			name string
 			run  func(*testing.T, *fakeFleet)
 		}{
 			{"send ok", func(t *testing.T, f *fakeFleet) {
-				_, _ = f.channel("linkedin", nil).Send(t.Context(), channel.Outbound{Action: "comment"})
+				_, _ = f.channel("linkedin").Send(t.Context(), channel.Outbound{Action: "comment"})
 			}},
 			{"send refusal", func(t *testing.T, f *fakeFleet) {
-				f.onAct = func(w http.ResponseWriter, _ *http.Request, _ fleetclient.Act) {
-					writeRefusal(w, fleetclient.Refusal{Reason: "account_cap"})
+				f.onAct = func(context.Context) (fleetclient.ActResult, error) {
+					return fleetclient.ActResult{}, refusal(fleetclient.Refusal{Reason: "account_cap"})
 				}
-				_, _ = f.channel("linkedin", nil).Send(t.Context(), channel.Outbound{Action: "comment"})
+				_, _ = f.channel("linkedin").Send(t.Context(), channel.Outbound{Action: "comment"})
 			}},
-			{"send 502", func(t *testing.T, f *fakeFleet) {
-				f.onAct = func(w http.ResponseWriter, _ *http.Request, _ fleetclient.Act) {
-					w.WriteHeader(http.StatusBadGateway)
-				}
-				_, _ = f.channel("linkedin", nil).Send(t.Context(), channel.Outbound{Action: "comment"})
+			{"send unknown outcome", func(t *testing.T, f *fakeFleet) {
+				f.onAct = func(context.Context) (fleetclient.ActResult, error) { return fleetclient.ActResult{}, failed }
+				_, _ = f.channel("linkedin").Send(t.Context(), channel.Outbound{Action: "comment"})
 			}},
 			{"send timeout still releases", func(t *testing.T, f *fakeFleet) {
-				done := make(chan struct{})
-				t.Cleanup(func() { close(done) })
-				f.onAct = func(http.ResponseWriter, *http.Request, fleetclient.Act) { <-done }
+				f.onAct = func(ctx context.Context) (fleetclient.ActResult, error) {
+					<-ctx.Done()
+					return fleetclient.ActResult{}, ctx.Err()
+				}
 				ctx, cancel := context.WithTimeout(t.Context(), 60*time.Millisecond)
 				defer cancel()
-				_, _ = f.channel("linkedin", nil).Send(ctx, channel.Outbound{Action: "comment"})
+				_, _ = f.channel("linkedin").Send(ctx, channel.Outbound{Action: "comment"})
 			}},
 			{"fetch ok", func(t *testing.T, f *fakeFleet) {
-				_, _ = f.channel("linkedin", nil).Fetch(t.Context(), time.Time{})
+				_, _ = f.channel("linkedin").Fetch(t.Context(), time.Time{})
 			}},
 			{"fetch error", func(t *testing.T, f *fakeFleet) {
-				f.onRead = func(w http.ResponseWriter, _ *http.Request, _ fleetclient.Read) {
-					writeRefusal(w, fleetclient.Refusal{Reason: "read_limit"})
+				f.onRead = func() ([]fleetclient.ReadItem, error) {
+					return nil, refusal(fleetclient.Refusal{Reason: "read_limit"})
 				}
-				_, _ = f.channel("linkedin", nil).Fetch(t.Context(), time.Time{})
+				_, _ = f.channel("linkedin").Fetch(t.Context(), time.Time{})
 			}},
 			{"search ok", func(t *testing.T, f *fakeFleet) {
-				_, _ = f.channel("linkedin", nil).Search(t.Context(), "booking page")
+				_, _ = f.channel("linkedin").Search(t.Context(), "booking page")
 			}},
 			{"search error", func(t *testing.T, f *fakeFleet) {
-				f.onRead = func(w http.ResponseWriter, _ *http.Request, _ fleetclient.Read) {
-					w.WriteHeader(http.StatusBadGateway)
-				}
-				_, _ = f.channel("linkedin", nil).Search(t.Context(), "booking page")
+				f.onRead = func() ([]fleetclient.ReadItem, error) { return nil, failed }
+				_, _ = f.channel("linkedin").Search(t.Context(), "booking page")
 			}},
 		}
 		for _, tc := range cases {
 			t.Run(tc.name, func(t *testing.T) {
-				f := newFakeFleet(t)
+				f := &fakeFleet{}
 				tc.run(t, f)
-				_, released, _, _ := f.snapshot()
-				if !slices.Equal(released, []string{"lease-1"}) {
-					t.Errorf("released = %v, want [lease-1]", released)
+				if !slices.Equal(f.released, []string{"lease-1"}) {
+					t.Errorf("released = %v, want [lease-1]", f.released)
 				}
 			})
 		}
@@ -326,11 +268,8 @@ func TestReleaseFollowsEveryOutcome(t *testing.T) {
 		slog.SetDefault(slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug})))
 		t.Cleanup(func() { slog.SetDefault(prev) })
 
-		f := newFakeFleet(t)
-		f.onRelease = func(w http.ResponseWriter, _ *http.Request, _ fleetclient.Lease) {
-			w.WriteHeader(http.StatusInternalServerError)
-		}
-		ch := f.channel("linkedin", nil)
+		f := &fakeFleet{onRelease: func() error { return errors.New("the registry is busy") }}
+		ch := f.channel("linkedin")
 
 		const (
 			secretHandle = "in/private-lead"
@@ -351,8 +290,8 @@ func TestReleaseFollowsEveryOutcome(t *testing.T) {
 			t.Fatalf("Search = (%v, %v), want empty nil", items, err)
 		}
 
-		f.onAct = func(w http.ResponseWriter, _ *http.Request, _ fleetclient.Act) {
-			writeRefusal(w, fleetclient.Refusal{Reason: "account_cap"})
+		f.onAct = func(context.Context) (fleetclient.ActResult, error) {
+			return fleetclient.ActResult{}, refusal(fleetclient.Refusal{Reason: "account_cap"})
 		}
 		_, err = ch.Send(t.Context(), channel.Outbound{
 			MessageID: 13, Action: "message", Handle: secretHandle, To: secretHandle, Body: secretBody,
@@ -365,7 +304,7 @@ func TestReleaseFollowsEveryOutcome(t *testing.T) {
 		if !strings.Contains(out, "level=WARN") {
 			t.Errorf("logs = %q, want WARN entry on release failure", out)
 		}
-		for _, forbidden := range []string{secretHandle, secretTarget, secretBody, secretPhrase, testToken} {
+		for _, forbidden := range []string{secretHandle, secretTarget, secretBody, secretPhrase} {
 			if strings.Contains(out, forbidden) {
 				t.Errorf("logs leaked %q: %s", forbidden, out)
 			}

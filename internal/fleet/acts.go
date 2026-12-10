@@ -10,17 +10,17 @@ import (
 
 var (
 	// ErrAccountCap is returned by BeginAct when the account has done today's
-	// cap of the action, counted across every bot that shares it (R6-7).
+	// cap of the action, counted across every agent that shares it (R6-7).
 	ErrAccountCap = errors.New("the account's cap for today is reached")
 	// ErrReadLimit is returned by CountRead when the account has done today's
 	// reads of the kind.
 	ErrReadLimit = errors.New("the account's read limit for today is reached")
 )
 
-// Act is one browser action for a bot's message (architecture-fleet §16.5).
-// It holds no target and no text.
+// Act is one browser action for an agent's message (architecture-fleet
+// §16.5). It holds no target and no text.
 type Act struct {
-	Slot                        int
+	AgentID                     string
 	MessageID                   int64
 	Env                         int
 	Network, Action, ExternalID string
@@ -76,11 +76,11 @@ func ReadLimit(network, kind string) int {
 //     whose outcome never came back is done too, so nothing is sent twice.
 //  2. The account must be live (ErrNotLive).
 //  3. Today's acts of the action on the account that did not fail, by every
-//     bot, must be under AccountCap (ErrAccountCap).
+//     agent, must be under AccountCap (ErrAccountCap).
 //  4. The intent is written, over the row of an act that failed.
 func (s *Store) BeginAct(ctx context.Context, a Act) (earlier Act, done bool, err error) {
-	if !validSlot(a.Slot) || a.MessageID <= 0 || a.Network == "" || a.Action == "" {
-		return Act{}, false, fmt.Errorf("beginning an act for slot %d: %w", a.Slot, ErrInvalid)
+	if !validAgentID(a.AgentID) || a.MessageID <= 0 || a.Network == "" || a.Action == "" {
+		return Act{}, false, fmt.Errorf("beginning an act for agent %q: %w", a.AgentID, ErrInvalid)
 	}
 	now := s.clock.Now()
 	err = s.inTx(ctx, func(tx *sql.Tx) error {
@@ -106,27 +106,27 @@ func (s *Store) BeginAct(ctx context.Context, a Act) (earlier Act, done bool, er
 			return ErrAccountCap
 		}
 		_, err = tx.ExecContext(ctx, `INSERT INTO browser_acts
-			(slot, message_id, env_slot, network, action, day, intent_at, done_at, failed_at, external_id)
+			(agent_id, message_id, env_slot, network, action, day, intent_at, done_at, failed_at, external_id)
 			VALUES (?, ?, ?, ?, ?, ?, ?, NULL, NULL, '')
-			ON CONFLICT (slot, message_id) DO UPDATE SET env_slot = excluded.env_slot, network = excluded.network,
+			ON CONFLICT (agent_id, message_id) DO UPDATE SET env_slot = excluded.env_slot, network = excluded.network,
 				action = excluded.action, day = excluded.day, intent_at = excluded.intent_at,
 				done_at = NULL, failed_at = NULL, external_id = ''`,
-			a.Slot, a.MessageID, a.Env, a.Network, a.Action, localDay(now), ms(now))
+			a.AgentID, a.MessageID, a.Env, a.Network, a.Action, localDay(now), ms(now))
 		return err
 	})
 	if err != nil {
-		return Act{}, false, fmt.Errorf("beginning an act for slot %d: %w", a.Slot, err)
+		return Act{}, false, fmt.Errorf("beginning an act for agent %s: %w", a.AgentID, err)
 	}
 	return earlier, done, nil
 }
 
-// actedOn returns the act already recorded for a's bot and message, and true,
-// unless there is none or it failed.
+// actedOn returns the act already recorded for a's agent and message, and
+// true, unless there is none or it failed.
 func actedOn(ctx context.Context, tx *sql.Tx, a Act) (Act, bool, error) {
-	earlier := Act{Slot: a.Slot, MessageID: a.MessageID}
+	earlier := Act{AgentID: a.AgentID, MessageID: a.MessageID}
 	var failed bool
 	err := tx.QueryRowContext(ctx, `SELECT env_slot, network, action, external_id, failed_at IS NOT NULL
-		FROM browser_acts WHERE slot = ? AND message_id = ?`, a.Slot, a.MessageID).
+		FROM browser_acts WHERE agent_id = ? AND message_id = ?`, a.AgentID, a.MessageID).
 		Scan(&earlier.Env, &earlier.Network, &earlier.Action, &earlier.ExternalID, &failed)
 	if errors.Is(err, sql.ErrNoRows) || (err == nil && failed) {
 		return Act{}, false, nil
@@ -137,28 +137,28 @@ func actedOn(ctx context.Context, tx *sql.Tx, a Act) (Act, bool, error) {
 	return earlier, true, nil
 }
 
-// EndAct records the outcome of the act BeginAct began for the bot in slot's
-// message messageID: sent, with the network's externalID, or failed before
+// EndAct records the outcome of the act BeginAct began for the agent
+// agentID's message messageID: sent, with the network's externalID, or failed before
 // the final step, which frees its place in the account's count and lets the
 // message act again. An act that is not in progress is ErrInvalid. When the
 // outcome is unknown, the caller leaves the act as it is.
-func (s *Store) EndAct(ctx context.Context, slot int, messageID int64, externalID string, sent bool) error {
+func (s *Store) EndAct(ctx context.Context, agentID string, messageID int64, externalID string, sent bool) error {
 	column := "failed_at"
 	if sent {
 		column = "done_at"
 	}
 	res, err := s.db.ExecContext(ctx, `UPDATE browser_acts SET `+column+` = ?, external_id = ?
-		WHERE slot = ? AND message_id = ? AND done_at IS NULL AND failed_at IS NULL`,
-		ms(s.clock.Now()), externalID, slot, messageID)
+		WHERE agent_id = ? AND message_id = ? AND done_at IS NULL AND failed_at IS NULL`,
+		ms(s.clock.Now()), externalID, agentID, messageID)
 	if err != nil {
-		return fmt.Errorf("ending an act for slot %d: %w", slot, err)
+		return fmt.Errorf("ending an act for agent %s: %w", agentID, err)
 	}
 	n, err := res.RowsAffected()
 	if err != nil {
-		return fmt.Errorf("ending an act for slot %d: %w", slot, err)
+		return fmt.Errorf("ending an act for agent %s: %w", agentID, err)
 	}
 	if n == 0 {
-		return fmt.Errorf("ending an act for slot %d: no act is in progress: %w", slot, ErrInvalid)
+		return fmt.Errorf("ending an act for agent %s: no act is in progress: %w", agentID, ErrInvalid)
 	}
 	return nil
 }

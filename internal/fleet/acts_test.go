@@ -10,9 +10,9 @@ import (
 	"github.com/riyanhossain/clientoutreach/internal/fleet"
 )
 
-// linkedinAct is the bot in slot's act on message msg in environment 1.
+// linkedinAct is agent(slot)'s act on message msg in environment 1.
 func linkedinAct(slot int, msg int64, action string) fleet.Act {
-	return fleet.Act{Slot: slot, MessageID: msg, Env: 1, Network: "linkedin", Action: action}
+	return fleet.Act{AgentID: agent(slot), MessageID: msg, Env: 1, Network: "linkedin", Action: action}
 }
 
 func begin(t *testing.T, s *fleet.Store, a fleet.Act) (fleet.Act, bool) {
@@ -26,8 +26,8 @@ func begin(t *testing.T, s *fleet.Store, a fleet.Act) (fleet.Act, bool) {
 
 func endAct(t *testing.T, s *fleet.Store, slot int, msg int64, externalID string, sent bool) {
 	t.Helper()
-	if err := s.EndAct(t.Context(), slot, msg, externalID, sent); err != nil {
-		t.Fatalf("EndAct(%d, %d): %v", slot, msg, err)
+	if err := s.EndAct(t.Context(), agent(slot), msg, externalID, sent); err != nil {
+		t.Fatalf("EndAct(agent %d, %d): %v", slot, msg, err)
 	}
 }
 
@@ -77,7 +77,7 @@ func TestBeginActNeedsALiveAccount(t *testing.T) {
 	addAccount(t, s, 1)
 	setState(t, s, 1, "read_only", "")
 
-	for _, a := range []fleet.Act{linkedinAct(1, 1, "connect"), {Slot: 1, MessageID: 2, Env: 2, Network: "linkedin", Action: "connect"}} {
+	for _, a := range []fleet.Act{linkedinAct(1, 1, "connect"), {AgentID: agent(1), MessageID: 2, Env: 2, Network: "linkedin", Action: "connect"}} {
 		if _, _, err := s.BeginAct(t.Context(), a); !errors.Is(err, fleet.ErrNotLive) {
 			t.Errorf("BeginAct(%+v) = %v, want ErrNotLive", a, err)
 		}

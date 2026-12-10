@@ -106,7 +106,7 @@ func (f *fakeDocker) resetCalls() {
 
 type eventRow struct {
 	kind   string
-	slot   sql.NullInt64
+	agent  sql.NullString
 	detail string
 }
 
@@ -128,7 +128,7 @@ func readEvents(t *testing.T, dbPath string) []eventRow {
 		t.Fatalf("sql.Open: %v", err)
 	}
 	defer db.Close()
-	rows, err := db.Query(`SELECT kind, slot, detail_json FROM events ORDER BY id`)
+	rows, err := db.Query(`SELECT kind, agent_id, detail_json FROM events ORDER BY id`)
 	if err != nil {
 		t.Fatalf("query events: %v", err)
 	}
@@ -136,7 +136,7 @@ func readEvents(t *testing.T, dbPath string) []eventRow {
 	var out []eventRow
 	for rows.Next() {
 		var r eventRow
-		if err := rows.Scan(&r.kind, &r.slot, &r.detail); err != nil {
+		if err := rows.Scan(&r.kind, &r.agent, &r.detail); err != nil {
 			t.Fatalf("scan event: %v", err)
 		}
 		out = append(out, r)
@@ -243,8 +243,8 @@ func TestOnStartsPublishingInOrderAndOffStopsIt(t *testing.T) {
 		t.Errorf("events = %+v, want publishing.started then publishing.stopped", evs)
 	}
 	for _, ev := range evs {
-		if ev.slot.Valid {
-			t.Errorf("event %s has slot %d, want NULL", ev.kind, ev.slot.Int64)
+		if ev.agent.Valid {
+			t.Errorf("event %s has agent %s, want NULL", ev.kind, ev.agent.String)
 		}
 	}
 }

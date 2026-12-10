@@ -3,7 +3,6 @@ package safety_test
 import (
 	"context"
 	"errors"
-	"fmt"
 	"reflect"
 	"testing"
 	"time"
@@ -33,10 +32,10 @@ func newFakeFleet() *fakeFleet {
 	return &fakeFleet{answer: fleetclient.CheckResult{Allowed: true}}
 }
 
-// errDown is what a fleet that cannot be reached returns.
-var errDown = fmt.Errorf("fleet /api/v1/check: %w: connection refused", fleetclient.ErrUnreachable)
+// errDown is what a registry that cannot answer returns.
+var errDown = errors.New("checking a send: database is locked")
 
-// down makes every call fail as an unreachable fleet does.
+// down makes every call fail as a registry that cannot answer does.
 func (f *fakeFleet) down() { f.fail = func(string) error { return errDown } }
 
 func (f *fakeFleet) err(value string) error {
@@ -146,7 +145,7 @@ func TestHeldWithLapseRetriesThen(t *testing.T) {
 	e := newFleetEnv(t, f)
 	l := e.lead(t, "Example Dental", "example.com", "US")
 	lapse := t0.Add(20 * 24 * time.Hour)
-	f.answer = fleetclient.CheckResult{Reason: "held", HolderSlot: 2, HeldUntil: lapse}
+	f.answer = fleetclient.CheckResult{Reason: "held", HolderAgentID: "ag_cccccccccccc", HeldUntil: lapse}
 
 	d := e.authorize(t, e.send(t, l, "email", "first_contact", to))
 
@@ -163,7 +162,7 @@ func TestHeldForGoodEndsTheEnrolment(t *testing.T) {
 	f := newFakeFleet()
 	e := newFleetEnv(t, f)
 	l := e.lead(t, "Example Dental", "example.com", "US")
-	f.answer = fleetclient.CheckResult{Reason: "held", HolderSlot: 2}
+	f.answer = fleetclient.CheckResult{Reason: "held", HolderAgentID: "ag_cccccccccccc"}
 
 	d := e.authorize(t, e.send(t, l, "email", "first_contact", to))
 
@@ -178,7 +177,7 @@ func TestHeldForGoodEndsTheEnrolment(t *testing.T) {
 }
 
 func TestFleetUnreachableBlocksWithRetryInFiveMinutes(t *testing.T) {
-	errs := []error{errDown, fleetclient.ErrUnauthorized, errors.New("fleet /api/v1/check: refused: 400 Bad Request")}
+	errs := []error{errDown, errors.New(`checking a send for agent "": invalid request`)}
 	for _, fleetErr := range errs {
 		t.Run(fleetErr.Error(), func(t *testing.T) {
 			f := newFakeFleet()
@@ -229,7 +228,9 @@ func TestBeginRechecksFleet(t *testing.T) {
 		after func(f *fakeFleet)
 	}{
 		{"suppressed", func(f *fakeFleet) { f.answer = fleetclient.CheckResult{Reason: "suppressed"} }},
-		{"held", func(f *fakeFleet) { f.answer = fleetclient.CheckResult{Reason: "held", HolderSlot: 3} }},
+		{"held", func(f *fakeFleet) {
+			f.answer = fleetclient.CheckResult{Reason: "held", HolderAgentID: "ag_dddddddddddd"}
+		}},
 		{"unreachable", func(f *fakeFleet) { f.down() }},
 	}
 	for _, r := range refusals {

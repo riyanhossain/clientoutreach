@@ -92,18 +92,17 @@ func mustURL(t *testing.T, raw string) *url.URL {
 	return u
 }
 
-// Only /fleet/v1/ and /healthz answer for any Host; a path that merely looks
-// like them keeps the loopback-host rule.
-func TestHostRuleExemptsOnlyFleetPrefixAndHealth(t *testing.T) {
-	f := newFleetFixture(t)
-	for _, path := range []string{"/fleet/v1", "/fleet/v2/summary", "/fleetv1/summary", "/settings"} {
-		resp := f.fleetCall(t, http.MethodGet, path, "Bearer "+fleetToken, "bot-1:7878", "")
-		if resp.StatusCode != http.StatusForbidden {
-			t.Errorf("GET %s for Host bot-1:7878: status %d, want 403", path, resp.StatusCode)
+// Only /healthz answers for any Host. The fleet's /fleet/v1/ calls are gone
+// (architecture-web §12), so their paths keep the loopback-host rule too.
+func TestHostRuleExemptsOnlyHealth(t *testing.T) {
+	srv := gated(t, "")
+	for path, want := range map[string]int{"/fleet/v1/summary": http.StatusForbidden,
+		"/fleet/v1/connections/model": http.StatusForbidden, "/settings": http.StatusForbidden, "/healthz": http.StatusOK} {
+		req := newRequest(t, srv, http.MethodGet, path)
+		req.Host = "bot-1:7878"
+		if resp, _ := do(t, srv, req); resp.StatusCode != want {
+			t.Errorf("GET %s for Host bot-1:7878: status %d, want %d", path, resp.StatusCode, want)
 		}
-	}
-	if resp := f.fleetCall(t, http.MethodGet, "/healthz", "", "bot-1:7878", ""); resp.StatusCode != http.StatusOK {
-		t.Errorf("GET /healthz for Host bot-1:7878: status %d, want 200", resp.StatusCode)
 	}
 }
 
@@ -235,7 +234,7 @@ func TestGateRefusesARequestWithoutTheKey(t *testing.T) {
 		{"the key on a change from this dashboard", http.MethodPost, "/pause", "", srv.URL, owner, http.StatusOK},
 		{"the key beside a planted cookie of the same name", http.MethodGet, "/", "", "", web.OwnerCookie + "=planted; " + owner, http.StatusOK},
 		{"health without the key", http.MethodGet, "/healthz", "", "", "", http.StatusOK},
-		{"the fleet API without the key", http.MethodGet, "/fleet/v1/summary", "", "", "", http.StatusOK},
+		{"the fleet's old API without the key", http.MethodGet, "/fleet/v1/summary", "", "", "", http.StatusForbidden},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

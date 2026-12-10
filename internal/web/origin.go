@@ -36,13 +36,11 @@ const withoutKey = "This page opens only in the browser of the person who set up
 // match itself as the origin. A POST, and any protocol upgrade such as a
 // websocket, must also come from a page of this dashboard, so another site
 // open in the browser cannot trigger an action (architecture §8) or open the
-// remote view (architecture-fleet §16.6). /healthz and /fleet/v1/ skip the
-// gate, so Docker and the fleet can reach them by the container's name:
-// /healthz reveals only the version, and every /fleet/v1/ call needs the
-// bot's own token instead (architecture-fleet §7).
+// remote view (architecture-fleet §16.6). /healthz skips the gate, so Docker
+// can reach it by the container's name: it reveals only the version.
 func Gate(key string, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/healthz" || strings.HasPrefix(r.URL.Path, "/fleet/v1/") {
+		if r.URL.Path == "/healthz" {
 			next.ServeHTTP(w, r)
 			return
 		}

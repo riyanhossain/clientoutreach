@@ -80,9 +80,8 @@ func TestKeptKeyIsNeverSentToANewAddress(t *testing.T) {
 	f.setSecret(t, "model_key", knownKey) // kept for OpenRouter, the saved address
 
 	okBody(t, f.postForm(t, "/settings/connections/model/test", f.modelForm("")))
-	f.connect(t, "/fleet/v1/connections/model", `{"base_url":"`+f.provider.url()+`","test":true}`, http.StatusOK)
 
-	if auth, _ := f.provider.seen(); len(auth) != 4 || strings.Join(auth, "") != "" {
+	if auth, _ := f.provider.seen(); len(auth) != 2 || strings.Join(auth, "") != "" {
 		t.Errorf("the new address was sent %q, want no key at all", auth)
 	}
 }

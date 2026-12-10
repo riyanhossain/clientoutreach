@@ -107,9 +107,6 @@ func clearPublishEnv(t *testing.T, dataDir, postizAPI string) {
 	t.Setenv("OUTREACH_DATA_DIR", dataDir)
 	t.Setenv("OUTREACH_SECRETS", "")
 	t.Setenv("OUTREACH_POSTIZ_API", postizAPI)
-	t.Setenv("OUTREACH_FLEET_URL", "")
-	t.Setenv("OUTREACH_FLEET_TOKEN", "")
-	t.Setenv("OUTREACH_BOT_SLOT", "")
 	t.Setenv("OUTREACH_OWNER_KEY", "")
 }
 

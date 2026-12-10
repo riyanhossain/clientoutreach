@@ -22,7 +22,7 @@ func (w *world) browsers() {
 // there is none.
 func (f *browserFleet) accountState(t *testing.T) string {
 	t.Helper()
-	accounts, err := app.Store(f.app).Accounts(context.Background(), 1)
+	accounts, err := f.store.Accounts(context.Background(), 1)
 	if err != nil {
 		t.Fatalf("Accounts: %v", err)
 	}
@@ -61,18 +61,18 @@ func TestArchiveRefusedWhileInUse(t *testing.T) {
 	if _, err := a.CreateEnvironment(ctx, "Work"); err != nil {
 		t.Fatalf("CreateEnvironment: %v", err)
 	}
-	if err := a.UseEnvironment(ctx, 2, 1); err != nil {
+	if err := a.UseEnvironment(ctx, w.ids[2], 1); err != nil {
 		t.Fatalf("UseEnvironment: %v", err)
 	}
 
 	if err := a.ArchiveEnvironment(ctx, 1); !errors.Is(err, fleet.ErrInUse) {
-		t.Errorf("ArchiveEnvironment while bot 2 uses it = %v, want ErrInUse", err)
+		t.Errorf("ArchiveEnvironment while agent 2 uses it = %v, want ErrInUse", err)
 	}
 	if w.engine.state("browser-1") != "running" {
 		t.Error("a refused archive stopped the browser")
 	}
 
-	if err := a.UseEnvironment(ctx, 2, 0); err != nil {
+	if err := a.UseEnvironment(ctx, w.ids[2], 0); err != nil {
 		t.Fatalf("UseEnvironment(none): %v", err)
 	}
 	if err := a.ArchiveEnvironment(ctx, 1); err != nil {
@@ -90,7 +90,7 @@ func TestPrepareStopsEmptyBrowserSlots(t *testing.T) {
 		w.engine.set(name, "running")
 	}
 	a := w.newApp()
-	if err := app.Store(a).SaveEnvironment(ctx, fleet.Environment{Slot: 2, Name: "Work"}); err != nil {
+	if err := w.store.SaveEnvironment(ctx, fleet.Environment{Slot: 2, Name: "Work"}); err != nil {
 		t.Fatalf("SaveEnvironment: %v", err)
 	}
 
@@ -125,7 +125,7 @@ func TestAddAccountNeedsTheTerms(t *testing.T) {
 	if err := f.app.AddAccount(ctx, 1, "linkedin", true); err != nil {
 		t.Fatalf("AddAccount with the terms: %v", err)
 	}
-	accounts, err := app.Store(f.app).Accounts(ctx, 1)
+	accounts, err := f.store.Accounts(ctx, 1)
 	if err != nil || len(accounts) != 1 || accounts[0].State != "signed_out" || !accounts[0].TermsAcceptedAt.Equal(f.clk.Now()) {
 		t.Errorf("accounts = %+v, %v; want LinkedIn signed out, terms accepted now", accounts, err)
 	}
@@ -140,7 +140,7 @@ func TestSignInCheckMovesToReadOnly(t *testing.T) {
 		t.Errorf("CheckSignIn while signed out = %v, %v; state %s, want false and signed_out", ok, err, f.accountState(t))
 	}
 
-	// The check runs under the owner's hold, so a bot is refused meanwhile.
+	// The check runs under the owner's hold, so an agent is refused meanwhile.
 	var during error
 	f.nw.set(func() {
 		f.nw.signedIn = true
@@ -149,13 +149,13 @@ func TestSignInCheckMovesToReadOnly(t *testing.T) {
 	if ok, err := f.app.CheckSignIn(ctx, 1, "linkedin"); !ok || err != nil || f.accountState(t) != "read_only" {
 		t.Errorf("CheckSignIn once signed in = %v, %v; state %s, want true and read_only", ok, err, f.accountState(t))
 	}
-	if ref := wantRefusal(t, during, "lease_held"); ref != nil && ref.HolderSlot != 0 {
-		t.Errorf("a bot's lease during the check = %+v, want the owner holding", ref)
+	if ref := wantRefusal(t, during, "lease_held"); ref != nil && ref.HolderAgentID != "" {
+		t.Errorf("an agent's lease during the check = %+v, want the owner holding", ref)
 	}
 	f.nw.set(func() { f.nw.during = nil })
 
 	// A stopped account comes back through read_only too.
-	if err := app.Store(f.app).SetAccountState(ctx, 1, "linkedin", "stopped", "login"); err != nil {
+	if err := f.store.SetAccountState(ctx, 1, "linkedin", "stopped", "login"); err != nil {
 		t.Fatalf("stopping the account: %v", err)
 	}
 	if ok, err := f.app.CheckSignIn(ctx, 1, "linkedin"); !ok || err != nil || f.accountState(t) != "read_only" {
@@ -197,7 +197,7 @@ func TestGoLiveOnlyFromReadOnly(t *testing.T) {
 	}
 }
 
-func TestEnvironmentsShowTheirBotsAccountsAndHolder(t *testing.T) {
+func TestEnvironmentsShowTheirAgentsAccountsAndHolder(t *testing.T) {
 	ctx := context.Background()
 	f := newBrowserFleet(t, "live", 1, 2)
 	f.lease(t, 2)
@@ -207,8 +207,8 @@ func TestEnvironmentsShowTheirBotsAccountsAndHolder(t *testing.T) {
 		t.Fatalf("Environments = %+v, %v; want one", states, err)
 	}
 	s := states[0]
-	if !slices.Equal(s.Bots, []int{1, 2}) || !s.Held || s.Holder != 2 || s.Container != "running" ||
-		len(s.Accounts) != 1 || s.Accounts[0].State != "live" {
-		t.Errorf("environment 1 = %+v, want bots 1 and 2, held by bot 2, running, its account live", s)
+	if !slices.Equal(s.Agents, []string{f.ids[1], f.ids[2]}) || !s.Held || s.Holder != f.ids[2] ||
+		s.Container != "running" || len(s.Accounts) != 1 || s.Accounts[0].State != "live" {
+		t.Errorf("environment 1 = %+v, want agents 1 and 2, held by agent 2, running, its account live", s)
 	}
 }

@@ -8,12 +8,12 @@ import (
 
 func TestHolderIsTheContactRegistersHolder(t *testing.T) {
 	s, _ := newStore(t)
-	claim(t, s, fleetclient.Claim{Slot: 2, Email: "info@example.com", At: start})
+	claim(t, s, fleetclient.Claim{AgentID: agent(2), Email: "info@example.com", At: start})
 
-	if slot, ok, err := s.Holder(t.Context(), "email", "info@example.com"); slot != 2 || !ok || err != nil {
-		t.Errorf("Holder(a claimed address) = %d, %v, %v, want slot 2", slot, ok, err)
+	if id, ok, err := s.Holder(t.Context(), "email", "info@example.com"); id != agent(2) || !ok || err != nil {
+		t.Errorf("Holder(a claimed address) = %q, %v, %v, want agent 2", id, ok, err)
 	}
-	if slot, ok, err := s.Holder(t.Context(), "handle", "in/example"); ok || err != nil {
-		t.Errorf("Holder(an unknown handle) = %d, %v, %v, want none", slot, ok, err)
+	if id, ok, err := s.Holder(t.Context(), "handle", "in/example"); ok || err != nil {
+		t.Errorf("Holder(an unknown handle) = %q, %v, %v, want none", id, ok, err)
 	}
 }

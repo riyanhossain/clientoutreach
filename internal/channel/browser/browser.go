@@ -1,5 +1,5 @@
 // Package browser implements channel.Sender and channel.Fetcher for a browser
-// network reached through the fleet's internal API (architecture-fleet §16.4,
+// network reached through the fleet's browser service (architecture-fleet §16.4,
 // §16.5, §16.7 and §16.8). Every send, inbox read and search leases the
 // environment, runs one operation and releases the lease on every outcome.
 package browser
@@ -24,7 +24,7 @@ const releaseTimeout = 5 * time.Second
 // with its RetryAt.
 var ErrBusy = fmt.Errorf("browser environment is busy: %w", channel.ErrNotSent)
 
-// Fleet is the part of *fleetclient.Client that a browser channel calls.
+// Fleet is the part of fleetclient.Client that a browser channel calls.
 type Fleet interface {
 	Lease(ctx context.Context) (fleetclient.Lease, error)
 	Release(ctx context.Context, id string) error
@@ -40,7 +40,7 @@ type Channel struct {
 }
 
 var (
-	_ Fleet           = (*fleetclient.Client)(nil)
+	_ Fleet           = fleetclient.Client(nil)
 	_ channel.Sender  = (*Channel)(nil)
 	_ channel.Fetcher = (*Channel)(nil)
 )
@@ -55,18 +55,15 @@ func (c *Channel) Name() string { return c.network }
 
 // Health reports the network's account state from the fleet: ok while the
 // account is live, stopped with a plain reason when it is stopped or the fleet
-// cannot be reached, and disabled otherwise.
+// cannot answer, and disabled otherwise.
 func (c *Channel) Health(ctx context.Context) channel.Health {
 	accounts, err := c.fleet.Accounts(ctx)
 	switch {
 	case errors.Is(err, fleetclient.ErrNoEnvironment):
 		return channel.Health{Status: "disabled", Reason: "this bot uses no browser environment"}
-	case errors.Is(err, fleetclient.ErrUnreachable):
-		return channel.Health{Status: "stopped", Reason: "the fleet cannot be reached"}
-	case errors.Is(err, fleetclient.ErrUnauthorized):
-		return channel.Health{Status: "stopped", Reason: "the fleet refused this bot's token"}
 	case err != nil:
-		return channel.Health{Status: "stopped", Reason: err.Error()}
+		// The error is the registry's own; the owner needs only that it failed.
+		return channel.Health{Status: "stopped", Reason: "the fleet cannot answer"}
 	}
 	for _, a := range accounts {
 		if a.Network != c.network {
@@ -90,7 +87,7 @@ func (c *Channel) Health(ctx context.Context) channel.Health {
 
 // Send leases the environment, runs the action through the fleet, and releases
 // the lease on every outcome. A lease_held refusal wraps ErrBusy (and therefore
-// channel.ErrNotSent) with its *fleetclient.Refusal; any other 409 refusal, or
+// channel.ErrNotSent) with its *fleetclient.Refusal; any other refusal, or
 // no environment before acting, wraps channel.ErrNotSent. Any other failure
 // leaves the outcome unknown and never wraps channel.ErrNotSent.
 func (c *Channel) Send(ctx context.Context, o channel.Outbound) (string, error) {

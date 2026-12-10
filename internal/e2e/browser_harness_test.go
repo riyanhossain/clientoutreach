@@ -1,48 +1,34 @@
 package e2e
 
 import (
-	"bufio"
 	"bytes"
 	"context"
 	"database/sql"
 	"fmt"
-	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/riyanhossain/clientoutreach/internal/app"
-	"github.com/riyanhossain/clientoutreach/internal/channel/email/emailtest"
-	"github.com/riyanhossain/clientoutreach/internal/clock"
-	"github.com/riyanhossain/clientoutreach/internal/config"
 	fleetapp "github.com/riyanhossain/clientoutreach/internal/fleet/app"
 	"github.com/riyanhossain/clientoutreach/internal/fleet/browser"
 	"github.com/riyanhossain/clientoutreach/internal/fleet/browser/linkedin"
-	fleetweb "github.com/riyanhossain/clientoutreach/internal/fleet/web"
 	"github.com/riyanhossain/clientoutreach/internal/message"
-	"github.com/riyanhossain/clientoutreach/internal/notify"
-	"github.com/riyanhossain/clientoutreach/internal/web"
 )
 
-// browserHarness runs the real fleet service and real bot instances with
-// LinkedIn's browser network, a fake browser dialer over browsertest pages,
-// and a fake remote-view server on browser-1:6080.
+// browserHarness is the fleet harness with LinkedIn's browser network, a
+// fake browser dialer over browsertest pages, and a check that every act and
+// read runs under its agent's lease.
 type browserHarness struct {
 	*fleetHarness
-	bEngine          *browserEngine
 	dialer           *browserDialer
-	bAPI             *browserAPI
+	leases           *leaseCheck
 	model            *browserModel
-	view             *fakeBrowserView
-	viewSrv          *httptest.Server
-	viewDone         chan struct{}
 	allowInboxErrors bool
 }
 
@@ -63,95 +49,36 @@ func closeOnCleanup(t *testing.T, what string, fn func() error) {
 
 func newBrowserHarness(t *testing.T) *browserHarness {
 	t.Helper()
-	eng, view, dialer, clk, dataDir := newBrowserEngine(), &fakeBrowserView{key: browserKey(1)}, newBrowserDialer(t), clock.NewFake(start), t.TempDir()
-	net := &network{engine: eng.engine, addrs: map[string]string{
-		dockerHost:       startServer(t, eng).Listener.Addr().String(),
-		"browser-1:6080": startServer(t, view).Listener.Addr().String(),
-	}}
-	var tokens, bKeys [5]string
-	keys := fleetweb.Keys{Fleet: fleetKey}
-	for i := range tokens {
-		tokens[i], keys.Bots[i] = botToken(i+1), botKey(i+1)
-		keys.Browsers[i], bKeys[i] = browserKey(i+1), browserKey(i+1)
+	eng, dialer, model := newEngine(), newBrowserDialer(t), newBrowserModel()
+	for env := 1; env <= 5; env++ {
+		eng.set(fmt.Sprintf("browser-%d", env), "exited")
 	}
-	a, err := fleetapp.New(t.Context(), fleetapp.Config{
-		Addr: "127.0.0.1:7878", APIAddr: "127.0.0.1:7870", DataDir: dataDir,
-		Tokens: tokens, DockerHost: "tcp://" + dockerHost, BrowserKeys: bKeys,
-		Networks: []browser.Network{linkedin.New()}, Dialer: dialer,
-	}, clk, net.client())
-	if err != nil {
-		t.Fatalf("building fleet: %v", err)
-	}
-	closeOnCleanup(t, "fleet", a.Close)
-	bAPI, model, viewDone := newBrowserAPI(t, a.API()), newBrowserModel(), make(chan struct{}, 4)
-	fAPI := &fleetAPI{next: bAPI}
-	apiSrv, provider := startServer(t, fAPI), startServer(t, model)
-	baseScreen := fleetweb.New(a, clk, keys, net.client().Transport)
-	screen := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		baseScreen.ServeHTTP(w, r)
-		if r.Header.Get("Upgrade") != "" && strings.HasPrefix(r.URL.Path, "/environments/") {
-			viewDone <- struct{}{}
-		}
-	})
-	fh := &fleetHarness{
-		t: t, ctx: t.Context(), clock: clk, fleet: a, screen: screen,
-		api: fAPI, apiURL: apiSrv.URL, engine: eng.engine, net: net,
-		provider: provider, bots: map[int]*bot{}, dataDir: dataDir,
-	}
-	return &browserHarness{
-		fleetHarness: fh, bEngine: eng, dialer: dialer, bAPI: bAPI,
-		model: model, view: view, viewSrv: startServer(t, screen), viewDone: viewDone,
-	}
-}
-
-// addBrowserInstance builds a real instance for slot using our custom job
-// check so tests that exercise stopped or busy browser accounts can opt in.
-func (bh *browserHarness) addBrowserInstance(slot int, bs ...business) *bot {
-	t := bh.t
-	t.Helper()
-	dir := t.TempDir()
-	b := &bot{slot: slot, harness: &harness{t: t, ctx: bh.ctx, clock: bh.clock, mail: emailtest.NewServers(t),
-		cfg: config.Config{DataDir: dir, DBPath: filepath.Join(dir, "outreach.db"),
-			SecretsPath: filepath.Join(dir, "secrets.env"), Addr: "127.0.0.1:7878"},
-		places: &places{list: bs}}}
-	mapData, site := startServer(t, b.places), startServer(t, http.HandlerFunc(serveSite))
-	mailConfig := b.mail.Config
-	b.opts = app.Options{Clock: bh.clock, Email: &mailConfig, OverpassURL: mapData.URL, NominatimURL: mapData.URL,
-		SiteClient: siteClient(site), Notify: []notify.Option{notify.WithRunner(noDesktop)}}
-
-	t.Setenv("OUTREACH_FLEET_URL", bh.apiURL)
-	t.Setenv("OUTREACH_FLEET_TOKEN", botToken(slot))
-	t.Setenv("OUTREACH_BOT_SLOT", strconv.Itoa(slot))
-	t.Setenv("OUTREACH_OWNER_KEY", botKey(slot))
-	b.build()
-	closeOnCleanup(t, fmt.Sprintf("bot %d", slot), b.app.Close)
-	t.Cleanup(func() { bh.requireNoUnexpectedJobs(b) })
-
-	srv := startServer(t, b.recordCookies(b.app.Handler()))
-	bh.net.add(fmt.Sprintf("bot-%d:7878", slot), srv.Listener.Addr().String())
-	bh.engine.set(fmt.Sprintf("bot-%d", slot), "running")
-	bh.bots[slot] = b
-	return b
+	fh := newFleetHarnessWith(t, fleetapp.Config{DockerHost: "tcp://" + startServer(t, eng).Listener.Addr().String(),
+		Networks: []browser.Network{linkedin.New()}, Dialer: dialer}, model)
+	fh.check(fh.fleet.Prepare(fh.ctx), "the fleet's start steps")
+	bh := &browserHarness{fleetHarness: fh, dialer: dialer, leases: newLeaseCheck(t, fh.fleet), model: model}
+	fh.browsers, fh.checkJobs = bh.leases, bh.requireNoUnexpectedJobs
+	return bh
 }
 
 func (bh *browserHarness) requireNoUnexpectedJobs(b *bot) {
 	rows, err := b.db().QueryContext(context.WithoutCancel(b.ctx),
 		`SELECT kind, last_error FROM jobs WHERE last_error != '' ORDER BY id`)
 	if err != nil {
-		b.t.Errorf("reading bot %d's jobs: %v", b.slot, err)
+		b.t.Errorf("reading agent %d's jobs: %v", b.slot, err)
 		return
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var kind, lastErr string
 		if err := rows.Scan(&kind, &lastErr); err != nil {
-			b.t.Errorf("reading bot %d's jobs: %v", b.slot, err)
+			b.t.Errorf("reading agent %d's jobs: %v", b.slot, err)
 			return
 		}
 		if bh.allowInboxErrors && kind == "inbox.browser" && isExpectedBrowserRefusal(lastErr) {
 			continue
 		}
-		b.t.Errorf("bot %d job %s failed: %s", b.slot, kind, lastErr)
+		b.t.Errorf("agent %d job %s failed: %s", b.slot, kind, lastErr)
 	}
 }
 
@@ -164,52 +91,62 @@ func isExpectedBrowserRefusal(msg string) bool {
 	return false
 }
 
-// newSharedBrowserFleet creates two bots sharing environment 1 with LinkedIn
-// live, turns LinkedIn on for both bots, and puts the clock in working hours.
+// newSharedBrowserFleet creates two agents sharing environment 1 with
+// LinkedIn live, turns LinkedIn on for both, and puts the clock in working
+// hours.
 func newSharedBrowserFleet(t *testing.T) (*browserHarness, *bot, *bot) {
 	t.Helper()
 	bh := newBrowserHarness(t)
-	bh.addBrowserInstance(1)
-	bh.addBrowserInstance(2)
-	bh.prepare()
 	bot1, bot2 := bh.createBot("Clinic east"), bh.createBot("Clinic west")
-	bh.setupEnvironment("Shared browser", "live", 1, 2)
+	bh.setupEnvironment("Shared browser", "live", bot1, bot2)
 	bh.turnOnLinkedIn(bot1, bot2)
 	bh.clock.Advance(2 * time.Hour)
 	return bh, bot1, bot2
 }
 
-func (bh *browserHarness) setupEnvironment(name, state string, slots ...int) {
+// setupEnvironment creates environment 1 called name for bots, and takes its
+// LinkedIn account to state as the owner does: accept the terms, sign in, go
+// live. state "" adds no account.
+func (bh *browserHarness) setupEnvironment(name, state string, bots ...*bot) {
 	bh.t.Helper()
-	bh.mustRedirect(bh.post("/environments", url.Values{"name": {name}}), "creating environment")
-	for _, slot := range slots {
-		bh.mustRedirect(bh.post(fmt.Sprintf("/bots/%d/environment", slot), url.Values{"environment": {"1"}}), "assigning environment")
+	_, err := bh.fleet.CreateEnvironment(bh.ctx, name)
+	bh.check(err, "creating environment")
+	for _, b := range bots {
+		bh.check(bh.fleet.UseEnvironment(bh.ctx, b.id, 1), "assigning environment")
 	}
 	if state == "" {
 		return
 	}
-	bh.mustRedirect(bh.post("/environments/1/accounts", url.Values{"network": {"linkedin"}, "accept_terms": {"yes"}}), "adding LinkedIn")
+	bh.check(bh.fleet.AddAccount(bh.ctx, 1, "linkedin", true), "adding LinkedIn")
 	if state == "signed_out" {
 		return
 	}
-	bh.mustRedirect(bh.post("/environments/1/accounts/linkedin/check", nil), "checking sign-in")
+	bh.checkSignIn()
 	if state == "read_only" {
 		return
 	}
-	bh.mustRedirect(bh.post("/environments/1/accounts/linkedin/live", nil), "moving live")
+	bh.check(bh.fleet.GoLive(bh.ctx, 1, "linkedin"), "moving live")
+}
+
+// checkSignIn is the owner's "I've signed in" for environment 1's LinkedIn.
+func (bh *browserHarness) checkSignIn() {
+	bh.t.Helper()
+	if ok, err := bh.fleet.CheckSignIn(bh.ctx, 1, "linkedin"); !ok || err != nil {
+		bh.t.Fatalf("checking sign-in = %v, %v; want signed in", ok, err)
+	}
 }
 
 func (bh *browserHarness) turnOnLinkedIn(bots ...*bot) {
 	bh.t.Helper()
 	for _, b := range bots {
-		bh.mustRedirect(bh.botPost(b.slot, "/channels/linkedin/resume", nil), fmt.Sprintf("bot %d linkedin resume", b.slot))
+		bh.mustRedirect(b.post("/channels/linkedin/resume", nil), fmt.Sprintf("agent %d linkedin resume", b.slot))
 	}
 }
 
 func (bh *browserHarness) mustRedirect(resp *http.Response, what string) {
 	bh.t.Helper()
 	if resp.StatusCode != http.StatusSeeOther {
-		bh.t.Fatalf("%s answered %s:\n%s", what, resp.Status, bh.body(resp))
+		bh.t.Fatalf("%s answered %s", what, resp.Status)
 	}
 }
 
@@ -232,7 +169,7 @@ func (bh *browserHarness) createLinkedInCampaign(b *bot, name, phrase string) {
 		"phrase": {phrase}, "variant_name": {"Helpful note"},
 		"variant_brief": {"Answer the question in their post briefly."}, "variant_active": {"0"},
 	}
-	bh.mustRedirect(bh.botPost(b.slot, "/campaigns", form), fmt.Sprintf("bot %d saving LinkedIn campaign", b.slot))
+	bh.mustRedirect(b.post("/campaigns", form), fmt.Sprintf("agent %d saving LinkedIn campaign", b.slot))
 }
 
 func (bh *browserHarness) setInboxThreads(threads ...liThread) {
@@ -326,36 +263,6 @@ func (bh *browserHarness) fleetEvents() []string {
 	}
 	bh.check(rows.Err(), "iterating fleet events")
 	return kinds
-}
-
-func (bh *browserHarness) openViewSocket() *http.Response {
-	bh.t.Helper()
-	req, err := http.NewRequestWithContext(bh.ctx, http.MethodGet, bh.viewSrv.URL+"/environments/1/view/websockify", nil)
-	bh.check(err, "building view websocket request")
-	req.Header.Set("Connection", "Upgrade")
-	req.Header.Set("Upgrade", "websocket")
-	req.Header.Set("Origin", bh.viewSrv.URL)
-	req.Header.Set("Referer", bh.viewSrv.URL+"/?key="+fleetKey)
-	req.AddCookie(&http.Cookie{Name: web.OwnerCookie, Value: fleetKey})
-	resp, err := bh.viewSrv.Client().Do(req)
-	bh.check(err, "opening view websocket")
-	if resp.StatusCode != http.StatusSwitchingProtocols {
-		bh.t.Fatalf("view websocket status = %s, want 101", resp.Status)
-	}
-	bh.t.Cleanup(func() { resp.Body.Close() })
-	return resp
-}
-
-func echoLine(t *testing.T, rw io.ReadWriter, line string) string {
-	t.Helper()
-	if _, err := io.WriteString(rw, line+"\n"); err != nil {
-		t.Fatalf("writing to view socket: %v", err)
-	}
-	got, err := bufio.NewReader(rw).ReadString('\n')
-	if err != nil {
-		t.Fatalf("reading from view socket: %v", err)
-	}
-	return strings.TrimSuffix(got, "\n")
 }
 
 func (bh *browserHarness) assertClean(logText string, forbidden []string) {

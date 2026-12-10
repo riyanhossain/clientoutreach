@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"strings"
@@ -147,7 +148,7 @@ func TestBusyEnvironmentRetriesAtRetryAt(t *testing.T) {
 	e := newEnv(t, func(_ context.Context, _ string) ([]fleetclient.ReadItem, error) {
 		calls++
 		if calls == 1 {
-			ref := &fleetclient.Refusal{Reason: "lease_held", HolderSlot: 2, RetryAt: retryAt}
+			ref := &fleetclient.Refusal{Reason: "lease_held", HolderAgentID: "ag_cccccccccccc", RetryAt: retryAt}
 			return nil, fmt.Errorf("browser linkedin lease: %w: %w", browser.ErrBusy, ref)
 		}
 		return []fleetclient.ReadItem{{
@@ -275,14 +276,14 @@ func TestLeaseRefusalWithoutRetryAtAndTransientErrors(t *testing.T) {
 		}
 	})
 
-	t.Run("unreachable fleet returns error for backoff", func(t *testing.T) {
+	t.Run("a fleet error returns error for backoff", func(t *testing.T) {
 		e := newEnv(t, func(_ context.Context, _ string) ([]fleetclient.ReadItem, error) {
-			return nil, fleetclient.ErrUnreachable
+			return nil, errors.New("reading the registry: database is locked")
 		})
 		camp := e.postsCampaign(t, "Unreachable", "need a dev")
 
 		if err := e.source.HandleSearch(t.Context(), payloadOf(t, camp.ID, "need a dev")); err == nil {
-			t.Fatal("HandleSearch on ErrUnreachable = nil, want error")
+			t.Fatal("HandleSearch on a fleet error = nil, want error")
 		}
 	})
 

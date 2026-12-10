@@ -2,7 +2,6 @@ package e2e
 
 import (
 	"errors"
-	"io"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -46,8 +45,8 @@ func TestTwoBotsShareOneEnvironmentWithoutOverlap(t *testing.T) {
 	if n1, n2 := bot1.sentSocialCount("linkedin"), bot2.sentSocialCount("linkedin"); n1 != 1 || n2 != 1 {
 		t.Errorf("sent counts = (%d, %d), want (1, 1)", n1, n2)
 	}
-	if actsOK, leaseHeld := bh.bAPI.stats(); actsOK != 2 || leaseHeld == 0 {
-		t.Errorf("browser API stats = (actsOK=%d, leaseHeld=%d), want 2 acts and >=1 lease_held", actsOK, leaseHeld)
+	if actsOK, leaseHeld := bh.leases.stats(); actsOK != 2 || leaseHeld == 0 {
+		t.Errorf("browser call stats = (actsOK=%d, leaseHeld=%d), want 2 acts and >=1 lease_held", actsOK, leaseHeld)
 	}
 }
 
@@ -109,7 +108,7 @@ func TestChallengeStopsBothBots(t *testing.T) {
 	}
 
 	bh.dialer.setPage(linkedInPostURL(post1.urn), linkedInPostHTML(post1))
-	bh.mustRedirect(bh.post("/environments/1/accounts/linkedin/check", nil), "owner sign-in check")
+	bh.checkSignIn()
 	if state, _ := bh.accountState(1, "linkedin"); state != "read_only" {
 		t.Fatalf("account after sign-in check = %q, want read_only", state)
 	}
@@ -120,7 +119,7 @@ func TestChallengeStopsBothBots(t *testing.T) {
 			bot2.sentSocialCount("linkedin"), bot2.blocked("fleet_account_not_live"))
 	}
 
-	bh.mustRedirect(bh.post("/environments/1/accounts/linkedin/live", nil), "owner Go live")
+	bh.check(bh.fleet.GoLive(bh.ctx, 1, "linkedin"), "owner Go live")
 	bh.turnOnLinkedIn(bot1)
 	bh.runUntilSocialSent(bot2, 1)
 	bh.runUntilSocialSent(bot1, 1)
@@ -182,29 +181,19 @@ func assertOwnInbox(t *testing.T, b *bot, wantHandle string, forbiddenHandles []
 }
 
 func TestOwnerViewHoldsTheEnvironment(t *testing.T) {
-	bh, bot1, _ := newSharedBrowserFleet(t)
+	bh, bot1, bot2 := newSharedBrowserFleet(t)
 	bh.allowInboxErrors = true
 	bh.seedCampaignPosts(bot1, "View test", "view test",
 		liPost{"urn:li:activity:7400000000000000501", "in/ana-example", "Ana Example", "Need a faster website.", bh.clock.Now().Add(-time.Hour)})
 	bh.searchAndDraft(bot1)
 	bot1.approveAll()
 
-	resp := bh.openViewSocket()
-	if got := echoLine(t, resp.Body.(io.ReadWriter), "ping"); got != "ping" {
-		t.Fatalf("view echo = %q, want ping", got)
-	}
-	if len(resp.Header.Values("Set-Cookie")) != 0 {
-		t.Errorf("view response carried Set-Cookie %q", resp.Header.Values("Set-Cookie"))
-	}
-	for _, h := range bh.view.seenHeaders() {
-		if h.Get(viewKeyHeader) != browserKey(1) || len(h.Values("Cookie")) != 0 || len(h.Values("Referer")) != 0 {
-			t.Errorf("browser-1 view saw key=%q cookie=%q referer=%q", h.Get(viewKeyHeader), h.Values("Cookie"), h.Values("Referer"))
-		}
-	}
+	release, err := bh.fleet.OpenView(bh.ctx, 1)
+	bh.check(err, "opening the view")
 
 	var ref *fleetclient.Refusal
-	if _, err := bh.asBot(2).Lease(bh.ctx); !errors.As(err, &ref) || ref.Reason != "lease_held" || ref.HolderSlot != 0 {
-		t.Fatalf("bot 2 Lease while view open = %v, want lease_held by holder 0", err)
+	if _, err := bot2.cfg.Registry.Lease(bh.ctx); !errors.As(err, &ref) || ref.Reason != "lease_held" || ref.HolderAgentID != "" {
+		t.Fatalf("agent 2 Lease while view open = %v, want lease_held by the owner", err)
 	}
 	opensWhileOpen := bh.dialer.openCount()
 	bh.clock.Advance(tick)
@@ -216,12 +205,7 @@ func TestOwnerViewHoldsTheEnvironment(t *testing.T) {
 		t.Errorf("fleet events = %v, want view.opened", bh.fleetEvents())
 	}
 
-	resp.Body.Close()
-	select {
-	case <-bh.viewDone:
-	case <-time.After(5 * time.Second):
-		t.Fatal("timed out waiting for view to close")
-	}
+	release()
 	if !slices.Contains(bh.fleetEvents(), "view.closed") {
 		t.Errorf("fleet events = %v, want view.closed", bh.fleetEvents())
 	}
@@ -261,30 +245,27 @@ func TestStopOnLinkedInReachesEveryBot(t *testing.T) {
 
 func TestBotOutsideTheEnvironmentCannotLease(t *testing.T) {
 	bh := newBrowserHarness(t)
-	bh.addBrowserInstance(1)
-	bh.addBrowserInstance(2)
-	bh.prepare()
 	bot1, bot2 := bh.createBot("With browser"), bh.createBot("Without browser")
-	bh.setupEnvironment("Env one", "live", 1)
+	bh.setupEnvironment("Env one", "live", bot1)
 	bh.turnOnLinkedIn(bot1)
 	bh.clock.Advance(2 * time.Hour)
 
-	c2 := bh.asBot(2)
+	c2 := bot2.cfg.Registry
 	if _, err := c2.Lease(bh.ctx); !errors.Is(err, fleetclient.ErrNoEnvironment) {
-		t.Errorf("bot 2 Lease = %v, want ErrNoEnvironment", err)
+		t.Errorf("agent 2 Lease = %v, want ErrNoEnvironment", err)
 	}
-	if _, err := c2.Act(bh.ctx, fleetclient.Act{Slot: 2, LeaseID: "none", Network: "linkedin",
+	if _, err := c2.Act(bh.ctx, fleetclient.Act{LeaseID: "none", Network: "linkedin",
 		Action: "connect", Handle: "in/ana-example", Target: "in/ana-example", Text: "Hello.", MessageID: 1}); !errors.Is(err, fleetclient.ErrNoEnvironment) {
-		t.Errorf("bot 2 Act = %v, want ErrNoEnvironment", err)
+		t.Errorf("agent 2 Act = %v, want ErrNoEnvironment", err)
 	}
-	if _, err := c2.Read(bh.ctx, fleetclient.Read{Slot: 2, LeaseID: "none", Network: "linkedin", Kind: "inbox"}); !errors.Is(err, fleetclient.ErrNoEnvironment) {
+	if _, err := c2.Read(bh.ctx, fleetclient.Read{LeaseID: "none", Network: "linkedin", Kind: "inbox"}); !errors.Is(err, fleetclient.ErrNoEnvironment) {
 		t.Errorf("bot 2 Read = %v, want ErrNoEnvironment", err)
 	}
 	if accs, err := c2.Accounts(bh.ctx); err != nil || len(accs) != 0 {
 		t.Errorf("bot 2 Accounts = %+v, %v; want empty", accs, err)
 	}
 
-	bh.botPost(2, "/channels/linkedin/resume", nil)
+	bot2.post("/channels/linkedin/resume", nil)
 	if st, err := bot2.app.Guard().ChannelState(bh.ctx, "linkedin"); err != nil || st.Status == "ok" {
 		t.Errorf("bot 2 linkedin state = %+v, %v; want not ok", st, err)
 	}
@@ -296,10 +277,8 @@ func TestBotOutsideTheEnvironmentCannotLease(t *testing.T) {
 	}
 }
 
+// An agent built without a registry works alone, as in version 1.
 func TestStandaloneUnchanged(t *testing.T) {
-	for _, v := range []string{"OUTREACH_FLEET_URL", "OUTREACH_FLEET_TOKEN", "OUTREACH_BOT_SLOT", "OUTREACH_OWNER_KEY"} {
-		t.Setenv(v, "")
-	}
 	h := newHarness(t, brightSmile)
 	req := httptest.NewRequestWithContext(h.ctx, http.MethodGet, "http://"+h.cfg.Addr+"/channels", nil)
 	rec := httptest.NewRecorder()
@@ -343,15 +322,14 @@ func TestFleetKeepsNoTextOrAddresses(t *testing.T) {
 		liThread{"/messaging/thread/2-canary-own/", "in/owner-friend", "Sam Friend", msgAt, []liMsg{{"urn:li:msg_message:(own,772)", privCanary, msgAt, false}}},
 	)
 	bh.advance(30 * time.Minute)
-	resp := bh.openViewSocket()
-	echoLine(t, resp.Body.(io.ReadWriter), "hello")
-	resp.Body.Close()
-	<-bh.viewDone
+	release, err := bh.fleet.OpenView(bh.ctx, 1)
+	bh.check(err, "opening the view")
+	release()
 
 	bh.assertClean(logs.String(), []string{
 		postCanary, commentCanary, replyCanary, privCanary,
 		linkedInPostURL(postURN), "https://www.linkedin.com/messaging/thread/",
-		"https://www.linkedin.com/in/", browserKey(1), fleetKey,
+		"https://www.linkedin.com/in/",
 	})
 }
 
@@ -382,10 +360,8 @@ func TestCommentOnWrongAuthorPostRefusedBeforeTyping(t *testing.T) {
 
 func TestChallengeDuringReadStopsReadOnlyAccount(t *testing.T) {
 	bh := newBrowserHarness(t)
-	bh.addBrowserInstance(1)
-	bh.prepare()
 	bot1 := bh.createBot("Read only bot")
-	bh.setupEnvironment("Read only env", "read_only", 1)
+	bh.setupEnvironment("Read only env", "read_only", bot1)
 	bh.clock.Advance(2 * time.Hour)
 
 	bh.dialer.setPage(linkedInSearchFor("clinic redesign"), linkedInWarningHTML)

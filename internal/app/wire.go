@@ -12,7 +12,6 @@ import (
 	"fmt"
 	"net/http"
 	"os"
-	"strconv"
 	"time"
 
 	"github.com/riyanhossain/clientoutreach/internal/actionlog"
@@ -125,10 +124,8 @@ func build(ctx context.Context, cfg config.Config, o Options) (a *App, err error
 	}
 	osmSource := osm.New(leads.New(db, a.log, c), a.jobs, c, o.osmOptions()...)
 	a.leads = leads.New(db, a.log, c)
-	fleet, fleetOpts, err := fleetOptions(signals.New(db, a.log, c))
-	if err != nil {
-		return nil, err
-	}
+	fleet := cfg.Registry
+	fleetOpts := fleetOptions(fleet, signals.New(db, a.log, c))
 	guard := safety.New(db, a.settings, a.log, a.notify, c, append(fleetOpts, safety.WithPool(mailboxes))...)
 	if len(fleetOpts) > 0 {
 		scheduleFleetSync(a.jobs, guard)
@@ -178,19 +175,6 @@ func build(ctx context.Context, cfg config.Config, o Options) (a *App, err error
 
 	a.approvals, a.guard = approvals, guard
 	fleetSummary := summary.New(db, a.settings, guard, c, file, sec)
-	botSlot := 0
-	if v := os.Getenv("OUTREACH_BOT_SLOT"); v != "" {
-		if botSlot, err = strconv.Atoi(v); err != nil {
-			return nil, fmt.Errorf("OUTREACH_BOT_SLOT %q is not a slot number: %w", v, err)
-		}
-	}
-	// In a fleet, the frame links back to the fleet's main screen.
-	fleetPublicURL := ""
-	if os.Getenv("OUTREACH_FLEET_URL") != "" {
-		if fleetPublicURL = os.Getenv("OUTREACH_FLEET_PUBLIC_URL"); fleetPublicURL == "" {
-			fleetPublicURL = "http://127.0.0.1:7878/"
-		}
-	}
 	mailChecker := mailcheck.New(o.resolver())
 	a.jobs.Register("mailbox.preflight", mailboxes.HandlePreflight(mailChecker))
 	a.jobs.Register("mailserver.check", mailboxes.HandleServerCheck(mailChecker))
@@ -261,10 +245,8 @@ func build(ctx context.Context, cfg config.Config, o Options) (a *App, err error
 	a.web = web.New(web.Deps{DB: db, Settings: a.settings, Log: a.log, Jobs: a.jobs, Clock: c,
 		Leads: a.leads, Guard: guard, Approvals: approvals, Notifier: a.notify, Messages: messages,
 		Campaigns: campaigns, OSM: osmSource, Email: emailChannel,
-		Container: cfg.Container, Version: cfg.Version,
-		FleetToken: os.Getenv("OUTREACH_FLEET_TOKEN"), BotSlot: botSlot, Summary: fleetSummary,
-		FleetPublicURL: fleetPublicURL,
-		Secrets:        sec, SecretsFile: file, Mailbox: emailChannel,
+		Container: cfg.Container, Version: cfg.Version, Summary: fleetSummary,
+		Secrets: sec, SecretsFile: file, Mailbox: emailChannel,
 		Model:    a.llm,
 		OwnerKey: os.Getenv("OUTREACH_OWNER_KEY"),
 		Pool:     mailboxes, Sequences: sequences,

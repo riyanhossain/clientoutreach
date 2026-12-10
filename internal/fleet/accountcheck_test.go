@@ -13,10 +13,10 @@ import (
 // jane is a person's LinkedIn handle, normalised as a lead identity holds it.
 const jane = "in/jane-doe"
 
-// connect is a check for a LinkedIn connection request from the bot in slot
+// connect is a check for a LinkedIn connection request from agent(slot)
 // to jane.
 func connect(slot int) fleetclient.CheckRequest {
-	return fleetclient.CheckRequest{Slot: slot, Channel: "linkedin", To: jane, Action: "connect"}
+	return fleetclient.CheckRequest{AgentID: agent(slot), Channel: "linkedin", To: jane, Action: "connect"}
 }
 
 // botsOnLiveAccount puts the bots in slots on environment env, which gets a
@@ -25,7 +25,7 @@ func botsOnLiveAccount(t *testing.T, s *fleet.Store, env int, slots ...int) {
 	t.Helper()
 	liveAccount(t, s, env)
 	for _, slot := range slots {
-		saveBot(t, s, botIn(slot))
+		addAgent(t, s, slot)
 		useEnv(t, s, slot, env)
 	}
 }
@@ -47,7 +47,7 @@ func TestCheckRefusesAStoppedAccount(t *testing.T) {
 
 	for _, slot := range []int{1, 2} {
 		if got := reasonFor(t, s, connect(slot)); got != "account_stopped" {
-			t.Errorf("slot %d's check = %q, want account_stopped", slot, got)
+			t.Errorf("agent %d's check = %q, want account_stopped", slot, got)
 		}
 	}
 	e := events(t, s)
@@ -63,21 +63,21 @@ func TestCheckRefusesAnAccountNotLive(t *testing.T) {
 		setup func(t *testing.T, s *fleet.Store)
 	}{
 		{"no environment", func(t *testing.T, s *fleet.Store) {
-			saveBot(t, s, botIn(1))
+			addAgent(t, s, 1)
 		}},
 		{"no account", func(t *testing.T, s *fleet.Store) {
-			saveBot(t, s, botIn(1))
+			addAgent(t, s, 1)
 			saveEnv(t, s, 1)
 			useEnv(t, s, 1, 1)
 		}},
 		{"signed out", func(t *testing.T, s *fleet.Store) {
-			saveBot(t, s, botIn(1))
+			addAgent(t, s, 1)
 			saveEnv(t, s, 1)
 			useEnv(t, s, 1, 1)
 			addAccount(t, s, 1)
 		}},
 		{"read only", func(t *testing.T, s *fleet.Store) {
-			saveBot(t, s, botIn(1))
+			addAgent(t, s, 1)
 			saveEnv(t, s, 1)
 			useEnv(t, s, 1, 1)
 			addAccount(t, s, 1)
@@ -102,7 +102,7 @@ func TestCheckRefusesAtTheSharedCap(t *testing.T) {
 	wantReason := func(r fleetclient.CheckRequest, want string) {
 		t.Helper()
 		if got := reasonFor(t, s, r); got != want {
-			t.Errorf("slot %d's %s check = %q, want %q", r.Slot, r.Action, got, want)
+			t.Errorf("%s's %s check = %q, want %q", r.AgentID, r.Action, got, want)
 		}
 	}
 	message := connect(1)
@@ -131,7 +131,7 @@ func TestCheckRefusesAtTheSharedCap(t *testing.T) {
 func TestBrowserCheckSkipsTheMailServerRules(t *testing.T) {
 	s, _ := newStore(t)
 	botsOnLiveAccount(t, s, 1, 1)
-	if err := s.PauseServer(t.Context(), fleetclient.ServerPause{Slot: 1, ServerIPv4: serverIP, Reason: "blocklisted"}); err != nil {
+	if err := s.PauseServer(t.Context(), fleetclient.ServerPause{AgentID: agent(1), ServerIPv4: serverIP, Reason: "blocklisted"}); err != nil {
 		t.Fatalf("PauseServer: %v", err)
 	}
 	r := connect(1)
@@ -150,8 +150,8 @@ func TestEmailCheckUnchanged(t *testing.T) {
 			setState(t, s, 1, "stopped", "warning")
 			suppress(t, s, "handle", "info@example.com")
 			suppress(t, s, "email", "stop@example.com")
-			claim(t, s, fleetclient.Claim{Slot: 2, Channel: channel, Email: "held@example.com", At: clk.Now()})
-			if err := s.PauseServer(t.Context(), fleetclient.ServerPause{Slot: 2, ServerIPv4: serverIP, Reason: "blocklisted"}); err != nil {
+			claim(t, s, fleetclient.Claim{AgentID: agent(2), Channel: channel, Email: "held@example.com", At: clk.Now()})
+			if err := s.PauseServer(t.Context(), fleetclient.ServerPause{AgentID: agent(2), ServerIPv4: serverIP, Reason: "blocklisted"}); err != nil {
 				t.Fatalf("PauseServer: %v", err)
 			}
 
@@ -164,7 +164,7 @@ func TestEmailCheckUnchanged(t *testing.T) {
 				{fleetclient.CheckRequest{To: "held@example.com"}, "held"},
 				{ownServer(1, "info@example.com", "first_contact", serverIP, today), "server_paused"},
 			} {
-				c.req.Slot, c.req.Channel = 1, channel
+				c.req.AgentID, c.req.Channel = agent(1), channel
 				if got := reasonFor(t, s, c.req); got != c.want {
 					t.Errorf("Check(%+v) = %q, want %q", c.req, got, c.want)
 				}
@@ -191,11 +191,11 @@ func TestFirstBotHoldsAHandle(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			s, clk := newStore(t)
 			botsOnLiveAccount(t, s, 1, 1, 2)
-			first := fleetclient.Claim{Slot: 2, Channel: "linkedin", Handle: " @IN/Jane-Doe ", At: clk.Now(), Replied: c.replied}
+			first := fleetclient.Claim{AgentID: agent(2), Channel: "linkedin", Handle: " @IN/Jane-Doe ", At: clk.Now(), Replied: c.replied}
 			if res := claim(t, s, first); !res.Allowed {
 				t.Fatalf("first claim = %+v, want allowed", res)
 			}
-			wantContact(t, s, "handle", jane, contact{holder: 2, firstAt: start, lastAt: start, replied: c.replied})
+			wantContact(t, s, "handle", jane, contact{holder: agent(2), firstAt: start, lastAt: start, replied: c.replied})
 			if n := count(t, s, "contacts"); n != 1 {
 				t.Errorf("%d contacts, want the handle only", n)
 			}
@@ -205,17 +205,17 @@ func TestFirstBotHoldsAHandle(t *testing.T) {
 				t.Errorf("the holder's own check = %q, want allowed", got)
 			}
 			if got, err := s.Check(t.Context(), connect(1)); err != nil || got != c.want {
-				t.Errorf("slot 1's check = %+v, %v, want %+v", got, err, c.want)
+				t.Errorf("agent 1's check = %+v, %v, want %+v", got, err, c.want)
 			}
-			if got := claim(t, s, fleetclient.Claim{Slot: 1, Channel: "linkedin", Handle: jane, At: clk.Now()}); got != c.want {
-				t.Errorf("slot 1's claim = %+v, want %+v", got, c.want)
+			if got := claim(t, s, fleetclient.Claim{AgentID: agent(1), Channel: "linkedin", Handle: jane, At: clk.Now()}); got != c.want {
+				t.Errorf("agent 1's claim = %+v, want %+v", got, c.want)
 			}
 			wantHolder := 2
 			if c.want.Allowed {
 				wantHolder = 1
 			}
-			if got, _ := contactOf(t, s, "handle", jane); got.holder != wantHolder {
-				t.Errorf("holder = %d, want %d", got.holder, wantHolder)
+			if got, _ := contactOf(t, s, "handle", jane); got.holder != agent(wantHolder) {
+				t.Errorf("holder = %s, want %s", got.holder, agent(wantHolder))
 			}
 			wantNoHandleInEvents(t, s)
 		})
@@ -226,17 +226,17 @@ func TestHandleRequestsNeedAHandle(t *testing.T) {
 	s, _ := newStore(t)
 
 	for _, r := range []fleetclient.CheckRequest{
-		{Slot: 1, Channel: "linkedin", To: " @ "},
-		{Slot: 1, Channel: "linkedin", To: "in/jane doe"},
-		{Slot: 0, Channel: "linkedin", To: jane},
+		{AgentID: agent(1), Channel: "linkedin", To: " @ "},
+		{AgentID: agent(1), Channel: "linkedin", To: "in/jane doe"},
+		{AgentID: "", Channel: "linkedin", To: jane},
 	} {
 		if res, err := s.Check(t.Context(), r); !errors.Is(err, fleet.ErrInvalid) || res.Allowed {
 			t.Errorf("Check(%+v) = %+v, %v, want ErrInvalid", r, res, err)
 		}
 	}
 	for _, c := range []fleetclient.Claim{
-		{Slot: 1, Channel: "linkedin", Email: "info@example.com", At: start},
-		{Slot: 1, Channel: "linkedin", Handle: jane},
+		{AgentID: agent(1), Channel: "linkedin", Email: "info@example.com", At: start},
+		{AgentID: agent(1), Channel: "linkedin", Handle: jane},
 	} {
 		if res, err := s.Claim(t.Context(), c); !errors.Is(err, fleet.ErrInvalid) || res.Allowed {
 			t.Errorf("Claim(%+v) = %+v, %v, want ErrInvalid", c, res, err)

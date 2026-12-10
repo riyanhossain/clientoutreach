@@ -4,11 +4,11 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"html"
 	"io"
 	"net/http"
-	"net/http/httptest"
 	"net/url"
 	"slices"
 	"strings"
@@ -26,53 +26,15 @@ const (
 	linkedInSearchURL        = "https://www.linkedin.com/search/results/content/"
 	linkedInNotificationsURL = "https://www.linkedin.com/notifications/"
 	linkedInMessagingURL     = "https://www.linkedin.com/messaging/"
-	viewKeyHeader            = "X-Outreach-View-Key"
 	defaultSocialDraftBody   = "Happy to share what helps with site speed and layout at Example Studio."
 	navHead                  = `<!doctype html><html><body><header class="global-nav"><ul><li class="global-nav__me"><button>Me</button></li></ul></header><main>`
 	linkedInCheckpointHTML   = `<!doctype html><html><body><main><form id="email-pin-challenge" method="post"><input name="pin"></form></main></body></html>`
 	linkedInWarningHTML      = `<!doctype html><html><body><main><div class="unusual-activity-notice">Unusual activity detected.</div></main></body></html>`
 )
 
-func browserKey(env int) string         { return fmt.Sprintf("fleet-e2e-browser-%d-view-key", env) }
 func linkedInPostURL(urn string) string { return "https://www.linkedin.com/feed/update/" + urn + "/" }
 func linkedInSearchFor(phrase string) string {
 	return linkedInSearchURL + "?" + url.Values{"keywords": {phrase}}.Encode()
-}
-
-// browserEngine wraps the R2 Docker engine fake to define browser-1..browser-5
-// with their outreach.role=env and outreach.env labels.
-type browserEngine struct{ *engine }
-
-func newBrowserEngine() *browserEngine {
-	eng := newEngine()
-	for env := 1; env <= 5; env++ {
-		eng.set(fmt.Sprintf("browser-%d", env), "exited")
-	}
-	return &browserEngine{engine: eng}
-}
-
-func (e *browserEngine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet || r.URL.Path != "/v1.44/containers/json" {
-		e.engine.ServeHTTP(w, r)
-		return
-	}
-	rec := httptest.NewRecorder()
-	e.engine.ServeHTTP(rec, r)
-	var rows []map[string]any
-	if err := json.Unmarshal(rec.Body.Bytes(), &rows); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	for _, row := range rows {
-		if names, _ := row["Names"].([]any); len(names) > 0 {
-			name, _ := names[0].(string)
-			if env, ok := strings.CutPrefix(strings.TrimPrefix(name, "/"), "browser-"); ok {
-				row["Labels"] = map[string]string{"outreach.role": "env", "outreach.env": env}
-			}
-		}
-	}
-	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(rows)
 }
 
 // browserDialer is a thread-safe browser.Dialer over browsertest pages that
@@ -169,121 +131,83 @@ func (p *e2ePage) Type(ctx context.Context, css, text string) error {
 	return p.Page.Type(ctx, css, text)
 }
 
-// browserAPI wraps the fleet's internal API to verify every browser Act and
-// Read runs inside its calling bot's currently granted, unreleased lease.
-type browserAPI struct {
-	t             *testing.T
-	next          http.Handler
-	mu            sync.Mutex
-	activeLeaseID map[int]string
-	actsOK        int
-	leaseHeld     int
+// leaseCheck is the fleet's browser calls as agents reach them, checking
+// that every Act and Read runs inside its calling agent's granted, unreleased
+// lease, and counting the acts that went out and the leases refused as held.
+type leaseCheck struct {
+	t         *testing.T
+	next      fleetclient.Browsers
+	mu        sync.Mutex
+	active    map[string]string // agent ID → its lease
+	actsOK    int
+	leaseHeld int
 }
 
-func newBrowserAPI(t *testing.T, next http.Handler) *browserAPI {
-	t.Helper()
-	return &browserAPI{t: t, next: next, activeLeaseID: map[int]string{}}
+func newLeaseCheck(t *testing.T, next fleetclient.Browsers) *leaseCheck {
+	return &leaseCheck{t: t, next: next, active: map[string]string{}}
 }
 
-func (a *browserAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if !strings.HasPrefix(r.URL.Path, "/api/v1/browser/") {
-		a.next.ServeHTTP(w, r)
-		return
+func (c *leaseCheck) Lease(ctx context.Context, agentID string) (fleetclient.Lease, error) {
+	l, err := c.next.Lease(ctx, agentID)
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	var ref *fleetclient.Refusal
+	switch {
+	case err == nil:
+		c.active[agentID] = l.ID
+	case errors.As(err, &ref) && ref.Reason == "lease_held":
+		c.leaseHeld++
 	}
-	body, err := io.ReadAll(r.Body)
-	if err != nil {
-		http.Error(w, "reading body", http.StatusBadRequest)
-		return
-	}
-	r.Body = io.NopCloser(bytes.NewReader(body))
-	rec := httptest.NewRecorder()
-	a.next.ServeHTTP(rec, r)
-	a.observe(r.URL.Path, body, rec.Code, rec.Body.Bytes())
-	for k, v := range rec.Header() {
-		w.Header()[k] = v
-	}
-	w.WriteHeader(rec.Code)
-	_, _ = w.Write(rec.Body.Bytes())
+	return l, err
 }
 
-func (a *browserAPI) observe(path string, reqBody []byte, code int, respBody []byte) {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	switch path {
-	case "/api/v1/browser/lease":
-		var l fleetclient.Lease
-		var ref fleetclient.Refusal
-		if code == http.StatusOK && json.Unmarshal(respBody, &l) == nil {
-			a.activeLeaseID[l.Slot] = l.ID
-		} else if code == http.StatusConflict && json.Unmarshal(respBody, &ref) == nil && ref.Reason == "lease_held" {
-			a.leaseHeld++
-		}
-	case "/api/v1/browser/release":
-		var l fleetclient.Lease
-		if code == http.StatusNoContent && json.Unmarshal(reqBody, &l) == nil && a.activeLeaseID[l.Slot] == l.ID {
-			delete(a.activeLeaseID, l.Slot)
-		}
-	case "/api/v1/browser/act":
-		var act fleetclient.Act
-		if code == http.StatusOK && json.Unmarshal(reqBody, &act) == nil {
-			a.actsOK++
-			if act.LeaseID == "" || a.activeLeaseID[act.Slot] != act.LeaseID {
-				a.t.Errorf("slot %d act used lease %q, active is %q", act.Slot, act.LeaseID, a.activeLeaseID[act.Slot])
-			}
-		}
-	case "/api/v1/browser/read":
-		var rd fleetclient.Read
-		if code == http.StatusOK && json.Unmarshal(reqBody, &rd) == nil && (rd.LeaseID == "" || a.activeLeaseID[rd.Slot] != rd.LeaseID) {
-			a.t.Errorf("slot %d read used lease %q, active is %q", rd.Slot, rd.LeaseID, a.activeLeaseID[rd.Slot])
-		}
+func (c *leaseCheck) Release(ctx context.Context, agentID, id string) error {
+	err := c.next.Release(ctx, agentID, id)
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if err == nil && c.active[agentID] == id {
+		delete(c.active, agentID)
 	}
+	return err
 }
 
-func (a *browserAPI) stats() (actsOK, leaseHeld int) {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	return a.actsOK, a.leaseHeld
+func (c *leaseCheck) Act(ctx context.Context, a fleetclient.Act) (fleetclient.ActResult, error) {
+	res, err := c.next.Act(ctx, a)
+	if err == nil {
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		c.actsOK++
+		c.underLease(a.AgentID, a.LeaseID, "act")
+	}
+	return res, err
 }
 
-// fakeBrowserView plays browser-1's remote view on port 6080.
-type fakeBrowserView struct {
-	key     string
-	mu      sync.Mutex
-	headers []http.Header
+func (c *leaseCheck) Read(ctx context.Context, r fleetclient.Read) ([]fleetclient.ReadItem, error) {
+	items, err := c.next.Read(ctx, r)
+	if err == nil {
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		c.underLease(r.AgentID, r.LeaseID, "read")
+	}
+	return items, err
 }
 
-func (v *fakeBrowserView) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	v.mu.Lock()
-	v.headers = append(v.headers, r.Header.Clone())
-	v.mu.Unlock()
-	if r.Header.Get(viewKeyHeader) != v.key {
-		http.Error(w, "Forbidden", http.StatusForbidden)
-		return
-	}
-	http.SetCookie(w, &http.Cookie{Name: "view", Value: v.key, Path: "/"})
-	if r.Header.Get("Upgrade") != "websocket" {
-		fmt.Fprintf(w, "view %s", r.URL.Path)
-		return
-	}
-	conn, brw, err := http.NewResponseController(w).Hijack()
-	if err != nil {
-		return
-	}
-	defer conn.Close()
-	_, _ = brw.WriteString("HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n")
-	for brw.Flush() == nil {
-		line, err := brw.ReadString('\n')
-		if err != nil || line == "close\n" {
-			return
-		}
-		_, _ = brw.WriteString(line)
+func (c *leaseCheck) Accounts(ctx context.Context, agentID string) ([]fleetclient.Account, error) {
+	return c.next.Accounts(ctx, agentID)
+}
+
+// underLease fails the test unless leaseID is agentID's active lease. c.mu
+// must be held.
+func (c *leaseCheck) underLease(agentID, leaseID, what string) {
+	if leaseID == "" || c.active[agentID] != leaseID {
+		c.t.Errorf("agent %s %s used lease %q, active is %q", agentID, what, leaseID, c.active[agentID])
 	}
 }
 
-func (v *fakeBrowserView) seenHeaders() []http.Header {
-	v.mu.Lock()
-	defer v.mu.Unlock()
-	return append([]http.Header(nil), v.headers...)
+func (c *leaseCheck) stats() (actsOK, leaseHeld int) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.actsOK, c.leaseHeld
 }
 
 // browserModel answers social draft prompts and forwards everything else to serveModel.

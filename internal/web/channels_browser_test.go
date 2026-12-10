@@ -2,8 +2,7 @@ package web_test
 
 import (
 	"context"
-	"encoding/json"
-	"net/http"
+	"errors"
 	"net/http/httptest"
 	"strings"
 	"sync"
@@ -187,7 +186,7 @@ func TestChannelsOffersTurnOnOnlyWhileLive(t *testing.T) {
 		},
 		{
 			name:      "fleet unreachable",
-			err:       fleetclient.ErrUnreachable,
+			err:       errors.New("reading the registry: database is locked"),
 			wantState: "Fleet unreachable",
 		},
 	}
@@ -270,37 +269,18 @@ func TestChannelsOffersTurnOnOnlyWhileLive(t *testing.T) {
 }
 
 func TestChannelsNeverNamesTheOtherBot(t *testing.T) {
-	// Serve the fleet's /api/v1/browser/accounts over httptest through real fleetclient.Client + browser.Channel.
-	const token = "bot-1-secret-token"
-	var shared bool
-	var mu sync.Mutex
-	fleetSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/api/v1/browser/accounts" {
-			http.NotFound(w, r)
-			return
-		}
-		mu.Lock()
-		sh := shared
-		mu.Unlock()
-		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode([]fleetclient.Account{{
-			Network: "linkedin",
-			State:   "live",
-			Shared:  sh,
-		}})
-	}))
-	t.Cleanup(fleetSrv.Close)
+	ff := &fakeBrowserFleet{}
+	ff.set(nil, fleetclient.Account{Network: "linkedin", State: "live"})
 
 	f := newCampaignFixture(t)
-	fc := fleetclient.New(fleetSrv.URL, token, 1, fleetSrv.Client())
-	bc := browser.New("linkedin", fc)
+	bc := browser.New("linkedin", ff)
 	cfg := f.mail.Config
 	cfg.Clock = f.clk
 	srv := httptest.NewServer(web.New(web.Deps{
 		DB: f.db, Settings: f.settings, Log: f.log, Jobs: f.jobs, Clock: f.clk,
 		Leads: f.leads, Campaigns: f.campaigns, Email: email.New(cfg), Guard: f.guard,
 		Messages: f.messages, Approvals: f.approvals,
-		Browsers: []*browser.Channel{bc}, Fleet: fc,
+		Browsers: []*browser.Channel{bc}, Fleet: ff,
 	}).Handler())
 	t.Cleanup(srv.Close)
 	f.srv = srv
@@ -312,9 +292,7 @@ func TestChannelsNeverNamesTheOtherBot(t *testing.T) {
 	}
 
 	// Shared: says "Shared with another bot", and never names another bot, slot, or container.
-	mu.Lock()
-	shared = true
-	mu.Unlock()
+	ff.set(nil, fleetclient.Account{Network: "linkedin", State: "live", Shared: true})
 
 	rawShared := f.get(t, "/channels")
 	sharedPage := text(rawShared)

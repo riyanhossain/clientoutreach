@@ -66,7 +66,7 @@ type Services struct {
 	Publishers  map[string]channel.Publisher
 	Signals     *signals.Store
 	Browsers    []*browser.Channel
-	Fleet       *fleetclient.Client // nil for an agent outside a fleet
+	Fleet       fleetclient.Client // nil for an agent without a registry
 	Results     *results.Service
 	Improve     *improve.Service
 	Experiments *experiment.Service
