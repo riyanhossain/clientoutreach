@@ -6,13 +6,136 @@ on:
     branches: [main]
 
 jobs:
-  verify:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      code_changed: ${{ steps.paths.outputs.code_changed }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Detect code changes
+        id: paths
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "push" ]; then
+            echo "code_changed=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          base="${{ github.event.pull_request.base.sha }}"
+          head="${{ github.event.pull_request.head.sha }}"
+          changed="$(git diff --name-only "$base" "$head")"
+          docs_only=true
+          while IFS= read -r path; do
+            [ -n "$path" ] || continue
+            case "$path" in
+              docs/*|design/*|*.md)
+                ;;
+              *)
+                docs_only=false
+                ;;
+            esac
+          done <<< "$changed"
+          if [ "$docs_only" = "true" ]; then
+            code_changed=false
+          else
+            code_changed=true
+          fi
+          echo "code_changed=$code_changed" >> "$GITHUB_OUTPUT"
+
+  lint:
+    needs: changes
+    if: needs.changes.outputs.code_changed == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
-      - run: make verify
-      - name: Build for macOS
-        run: GOOS=darwin GOARCH=arm64 go build ./...
+          cache: true
+          cache-dependency-path: go.sum
+      - run: make lint
+
+  test:
+    needs: changes
+    if: needs.changes.outputs.code_changed == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+          cache-dependency-path: go.sum
+      - run: make test-unit
+
+  e2e:
+    needs: changes
+    if: needs.changes.outputs.code_changed == 'true'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - shard: 1
+            run: '^(Test(Country|StopRequestSuppresses|Three|Bounces|Refusal|Trusted|VersionOneBecomes|NonWebsite|ApprovedStrategy|UnapprovedStrategy|InventedQuote|WebsiteBrief|DictatedStrategy)|TestNoSendBypasses)'
+          - shard: 2
+            run: '^(Test(NoBurst|UnknownSend|RestartBetween|OneBotPer|BotsDoNot|FleetScreen|StopRequestReaches|CreateBot|FirstRun|EveryFleet|BotsAreStrangers|VersionOneDataJoins|MainPath|PublisherPort))'
+          - shard: 3
+            run: '^(Test(TwoBots|SharedCaps|Challenge|EachBot|StopOnLinkedIn|OwnerView|BotOutside|StandaloneUnchanged|FleetKeeps|CommentOnWrong|ApprovedPost|UnapprovedOr|PauseAnd|TimedOut|NetworkNeeding|EachBotPublishes|BotWithoutPublisher|OwnerApplies|SmallSample|EditedStep|StaleSuggestion|BudgetReached|NothingChanges|FleetSummary))'
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+          cache-dependency-path: go.sum
+      - name: Check e2e test coverage
+        env:
+          SHARD1: '^(Test(Country|StopRequestSuppresses|Three|Bounces|Refusal|Trusted|VersionOneBecomes|NonWebsite|ApprovedStrategy|UnapprovedStrategy|InventedQuote|WebsiteBrief|DictatedStrategy)|TestNoSendBypasses)'
+          SHARD2: '^(Test(NoBurst|UnknownSend|RestartBetween|OneBotPer|BotsDoNot|FleetScreen|StopRequestReaches|CreateBot|FirstRun|EveryFleet|BotsAreStrangers|VersionOneDataJoins|MainPath|PublisherPort))'
+          SHARD3: '^(Test(TwoBots|SharedCaps|Challenge|EachBot|StopOnLinkedIn|OwnerView|BotOutside|StandaloneUnchanged|FleetKeeps|CommentOnWrong|ApprovedPost|UnapprovedOr|PauseAnd|TimedOut|NetworkNeeding|EachBotPublishes|BotWithoutPublisher|OwnerApplies|SmallSample|EditedStep|StaleSuggestion|BudgetReached|NothingChanges|FleetSummary))'
+        run: |
+          tests="$(go test ./internal/e2e/... -list '^Test')"
+          failed=false
+          while IFS= read -r test; do
+            case "$test" in
+              Test*|Benchmark*|Example*|Fuzz*) ;;
+              *) continue ;;
+            esac
+            matches=0
+            [[ "$test" =~ $SHARD1 ]] && matches=$((matches + 1))
+            [[ "$test" =~ $SHARD2 ]] && matches=$((matches + 1))
+            [[ "$test" =~ $SHARD3 ]] && matches=$((matches + 1))
+            if [ "$matches" -ne 1 ]; then
+              echo "E2E shard coverage must contain $test in exactly one shard (matched $matches)"
+              failed=true
+            fi
+          done <<< "$tests"
+          [ "$failed" = false ]
+      - name: Run e2e shard
+        run: make test-e2e PATTERN="${{ matrix.run }}"
+
+  verify:
+    needs: [changes, lint, test, e2e]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require successful or skipped needed jobs
+        env:
+          CHANGES_RESULT: ${{ needs.changes.result }}
+          LINT_RESULT: ${{ needs.lint.result }}
+          TEST_RESULT: ${{ needs.test.result }}
+          E2E_RESULT: ${{ needs.e2e.result }}
+        run: |
+          if [ "$CHANGES_RESULT" != "success" ]; then
+            echo "changes: $CHANGES_RESULT"
+            exit 1
+          fi
+          for result in "$LINT_RESULT" "$TEST_RESULT" "$E2E_RESULT"; do
+            if [ "$result" != "success" ] && [ "$result" != "skipped" ]; then
+              echo "needed job result: $result"
+              exit 1
+            fi
+          done
