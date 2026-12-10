@@ -148,7 +148,7 @@ Unchanged: five environment slots, `browser-1` … `browser-5`, each linked to a
 ## 7. Sign-in
 
 - **One owner account,** with an email (used as the username, never sent anything) and a password.
-- **First run.** `install.sh` prints a one-time setup link: `http(s)://<address>/setup?code=<32 random bytes>`. Only that link can create the owner account, so a stranger who finds a fresh server first cannot claim it. The code is single-use and is cleared when the account exists. `scripts/fleet/open.sh` prints the link again while no account exists.
+- **First run.** The service makes a one-time setup link, `<address>/setup?code=<32 random bytes>`, while no owner account exists (§8 says where it appears). Only that link can create the owner account, so a stranger who finds a fresh server first cannot claim it. The code is single-use and is cleared when the account exists.
 - **Passwords:** at least 12 characters. Stored as PBKDF2-HMAC-SHA256 with 600,000 iterations and a 16-byte salt, using the standard library's `crypto/pbkdf2` (Go 1.24 and later), so no new dependency.
 - **Sessions:** a random 32-byte token in a cookie `outreach_session`: `HttpOnly`, `SameSite=Lax`, `Secure` on HTTPS, `Path=/`, 30 days. Only its SHA-256 is stored. Signing out deletes it. Changing the password ends every other session.
 - **Throttling:** after 5 failed sign-ins from one address in 15 minutes, that address waits 15 minutes. The response never says whether the email or the password was wrong.
@@ -158,12 +158,21 @@ Unchanged: five environment slots, `browser-1` … `browser-5`, each linked to a
 
 ## 8. HTTPS on a server
 
-- `sh install.sh --domain outreach.example.com` writes `OUTREACH_DOMAIN` to `.env` and starts the `server` profile. Caddy gets and renews a Let's Encrypt certificate itself and passes everything to `outreach:7878`.
-- The domain's DNS must point at the server before the install. The guide says how, in plain words.
-- **Postiz on a server** needs its own host name for its cookies, as on a computer (R5-7). Caddy serves it on `postiz.<domain>` and lets a request through only after `outreach` confirms the session (Caddy's `forward_auth` to `/api/auth/check`), so Postiz's open sign-up still reaches only the owner.
+The service never handles certificates itself. Something in front of it does, and two setups are supported:
+
+- **A plain server:** `sh install.sh --domain <name>` writes `OUTREACH_PUBLIC_URL=https://<name>` to `.env` and starts the Compose profile `server`. Caddy gets and renews a Let's Encrypt certificate itself and passes everything to `outreach:7878`. The domain's DNS must point at the server first; the guide says how, in plain words.
+- **A server that already runs a reverse proxy,** such as Dokploy with Traefik. This is the owner's own VPS, where Traefik already holds 80 and 443. The stack is deployed as a Compose app, without the `server` profile. The proxy routes the domain to `outreach:7878` and issues the certificate. `OUTREACH_PUBLIC_URL` is set in the app's environment. The guide has a section for Dokploy.
+
+In both setups:
+- **`OUTREACH_PUBLIC_URL`** is the one origin the same-origin check accepts. Its scheme decides the session cookie's `Secure` flag. Unset, the service is on a computer: `http://127.0.0.1:7878`.
+- **The client address** for sign-in throttling is the proxy's `X-Forwarded-For` hop, taken only when the request comes from the proxy's private network. Otherwise it is the connection's address.
+- **The setup code** (§7) is made by the service on its first start while no owner account exists. It writes the setup link to its log and prints it again on `outreach setup-link`. `install.sh` runs that command, and on Dokploy the link is in the app's logs.
+- **Postiz** needs its own host name for its cookies, as on a computer (R5-7). Use a one-level subdomain such as `<name>-postiz.<domain>`, so a Cloudflare certificate for `*.<domain>` covers it. The proxy lets a request through only after `outreach` confirms the session: Caddy's `forward_auth`, or Traefik's ForwardAuth middleware, to `/api/auth/check`. Postiz's open sign-up therefore still reaches only the owner.
 - **The browser remote view** (noVNC) keeps going through `outreach`, behind the session.
+
+On a computer nothing changes: `127.0.0.1:7878`, plain HTTP, and the session cookie without `Secure`.
+
 - **Postiz on a computer** stays on `localhost:7809` (R5-7). The one-time hand-off (`fleet/web/handoff.go` today) moves to `internal/api`. It now creates a session of its own for the `localhost` host name, tied to the same owner account and ended by sign-out or a password change, instead of setting the owner key.
-- On a computer nothing changes: `127.0.0.1:7878`, plain HTTP, and the session cookie without `Secure`.
 
 ## 9. The JSON API
 
@@ -274,7 +283,7 @@ The slices in waves 50 and 51 then bring the screens back on the new API. Nobody
 | 51 | Slice: Browsers, one browser, remote view, the Postiz hand-off | D3 | Claude (high) |
 | 51 | Slice: Publishing, Resources, account Settings | D2 | Copilot |
 | 52 | Remove `internal/web` (templates, htmx, render helpers) once every slice has landed | D2 | Copilot |
-| 52 | Server install: Caddy profile, `install.sh --domain`, Postiz behind `forward_auth`, the guide and runbooks | D2 | Copilot |
+| 52 | Server install: Caddy profile, `install.sh --domain`, `OUTREACH_PUBLIC_URL`, Postiz behind forward auth (Caddy and Traefik), the guide with a Dokploy section, the runbooks | D3 | Claude (high) |
 | 52 | e2e on the JSON API: the form-posting files | D3 | Claude (high) |
 | 53 | R8 exit e2e (§16) | D3 | Claude (high) |
 
@@ -291,7 +300,7 @@ The slices in waves 50 and 51 then bring the screens back on the new API. Nobody
 5. Agent six is deleted. Its data dir is gone, and its do-not-contact entries are still in the shared list.
 6. A request without a session gets 401, and a change from another origin gets 403.
 
-A second check, by hand and with screenshots: the install on a Linux server with `--domain`, signed in over HTTPS.
+A second check, by hand and with screenshots: the stack deployed on the owner's VPS through Dokploy on a subdomain of the owner's domain, set up and signed in over HTTPS. The owner adds the DNS record; the PM deploys only with the owner's go-ahead, and nothing sends.
 
 ## 17. Calls made while writing this, for the owner to check
 
