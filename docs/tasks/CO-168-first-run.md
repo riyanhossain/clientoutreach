@@ -42,6 +42,7 @@ May edit the paths in `owns`, and append to `internal/api/routes.go`, `web/src/r
 
 ## Acceptance
 - [ ] `TestWelcomeStepsAsToday`, `TestStartingPointFillsTheBrief`, `TestSkippedStepIsOfferedAgain`.
+- [ ] `TestFirstRunNeverReturnsASecret`: the key and password typed during the walkthrough never appear in any response (replaces the e2e `TestFirstRunProducesAConnectedBotWithoutLeakingSecrets`, removed by CO-154).
 - [ ] A cross-agent test for every agent route (`internal/api` helper from CO-153).
 - [ ] Vitest tests for any screen logic that is easy to get wrong (grouping, totals, formatting).
 - [ ] Screenshots in the PR of every screen at 1440 px (light and dark) and 390 px (light), with the sample data the tests use.
