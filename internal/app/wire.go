@@ -73,6 +73,7 @@ type App struct {
 	approvals *approval.Service
 	guard     *safety.Guard
 	linkedin  *browser.Channel
+	services  Services
 }
 
 // build opens the database and constructs every package. On error the
@@ -250,6 +251,13 @@ func build(ctx context.Context, cfg config.Config, o Options) (a *App, err error
 	a.jobs.Schedule("experiment.watch", "experiment.watch", time.Hour)
 	a.jobs.Register("improve.weekly", improvements.HandleWeekly(experiments))
 	a.jobs.Schedule("improve.weekly", "improve.weekly", 24*time.Hour)
+	a.services = Services{DB: db, Settings: a.settings, Log: a.log, Jobs: a.jobs, Clock: c,
+		Leads: a.leads, Guard: guard, Approvals: approvals, Notifier: a.notify, Campaigns: campaigns,
+		OSM: osmSource, Email: emailChannel, Messages: messages, Version: cfg.Version, Summary: fleetSummary,
+		Secrets: sec, Mailbox: emailChannel, Model: a.llm, Pool: mailboxes, Sequences: sequences,
+		Strategy: strategies, Posts: postStore, PostizAPI: cfg.PostizAPI, Publishers: publishers,
+		Signals: signalStore, Browsers: browserChannels, Fleet: fleet,
+		Results: results.New(db, a.settings, c), Improve: improvements, Experiments: experiments}
 	a.web = web.New(web.Deps{DB: db, Settings: a.settings, Log: a.log, Jobs: a.jobs, Clock: c,
 		Leads: a.leads, Guard: guard, Approvals: approvals, Notifier: a.notify, Messages: messages,
 		Campaigns: campaigns, OSM: osmSource, Email: emailChannel,
