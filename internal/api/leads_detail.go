@@ -20,22 +20,25 @@ import (
 
 // leadDetail is everything the lead screen shows: the conversation and the
 // drafted answer, everything that happened, the sequence strip, why it
-// qualified, the evidence, how to reach them and the LinkedIn signals.
+// qualified, the evidence, how to reach them, the LinkedIn signals, its
+// verdict and whether a first email may go to it.
 type leadDetail struct {
-	Lead          leadInfo        `json:"lead"`
-	Stages        []stageOption   `json:"stages"`
-	Conversation  []convoMessage  `json:"conversation"`
-	Answer        *draftedAnswer  `json:"answer"` // null when no answer waits
-	Timeline      []timelineEntry `json:"timeline"`
-	Strip         *leadStrip      `json:"strip"` // null before the first step
-	Checked       bool            `json:"checked"`
-	Findings      []finding       `json:"findings"`
-	Quotes        []quote         `json:"quotes"`
-	EvidenceFrom  string          `json:"evidence_from"`
-	Contacts      []contact       `json:"contacts"`
-	Signals       []leadSignal    `json:"signals"`
-	SignalNetwork string          `json:"signal_network"` // set when every signal is on one network
-	SignalRules   []signalRule    `json:"signal_rules"`
+	Lead          leadInfo          `json:"lead"`
+	Stages        []stageOption     `json:"stages"`
+	Conversation  []convoMessage    `json:"conversation"`
+	Answer        *draftedAnswer    `json:"answer"` // null when no answer waits
+	Timeline      []timelineEntry   `json:"timeline"`
+	Strip         *leadStrip        `json:"strip"` // null before the first step
+	Checked       bool              `json:"checked"`
+	Findings      []finding         `json:"findings"`
+	Quotes        []quote           `json:"quotes"`
+	EvidenceFrom  string            `json:"evidence_from"`
+	Contacts      []contact         `json:"contacts"`
+	Signals       []leadSignal      `json:"signals"`
+	SignalNetwork string            `json:"signal_network"` // set when every signal is on one network
+	SignalRules   []signalRule      `json:"signal_rules"`
+	Verification  *verificationJSON `json:"verification"` // null before the lead's first verdict
+	Contact       contactJSON       `json:"contact"`
 }
 
 type leadInfo struct {
@@ -153,6 +156,9 @@ func buildLead(ctx context.Context, svc app.Services, l leads.Lead) (leadDetail,
 		return d, err
 	}
 	if err := addSignals(ctx, svc, l.ID, &d); err != nil {
+		return d, err
+	}
+	if err := addVerdict(ctx, svc, l.ID, &d); err != nil {
 		return d, err
 	}
 	actions, err := svc.Log.List(ctx, actionlog.Filter{LeadID: l.ID, Limit: timelineLimit})

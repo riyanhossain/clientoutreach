@@ -14,6 +14,7 @@ import { classTone, replyStart, shortDate, stageTone, stripSteps } from "./forma
 import type { LeadDetail } from "./types";
 import { StopContact, WriteMyOwn } from "./LeadActions";
 import { Evidence, MarkIcon, Timeline } from "./LeadEvidence";
+import { Verification, type VerdictFields } from "./LeadVerdict";
 import { selectClass } from "./Leads";
 
 const tabs = ["Conversation", "Everything that happened", "Evidence"] as const;
@@ -28,7 +29,7 @@ export function Lead() {
   const [tab, setTab] = useState<(typeof tabs)[number]>("Conversation");
   const { data, error } = useQuery({
     queryKey: ["lead", agent, lead],
-    queryFn: () => api<LeadDetail>(`/api/agents/${agent}/leads/${lead}`),
+    queryFn: () => api<LeadDetail & VerdictFields>(`/api/agents/${agent}/leads/${lead}`),
     enabled: agent !== "" && lead !== "",
   });
   if (error instanceof ApiError && error.status === 404) return <Empty>There is no such lead.</Empty>;
@@ -175,11 +176,12 @@ function DraftedAnswer({
   );
 }
 
-function Rail({ data, agent }: { data: LeadDetail; agent: string }) {
+function Rail({ data, agent }: { data: LeadDetail & VerdictFields; agent: string }) {
   const l = data.lead;
   const need = data.quotes.find((q) => q.bears_on === "need") ?? data.quotes[0];
   return (
     <aside className="grid content-start gap-4">
+      <Verification leadID={l.id} verdict={data.verification} agent={agent} />
       {data.strip && (
         <Panel title="Sequence">
           <SequenceStrip days={data.strip.days} today={data.strip.today ?? undefined} steps={stripSteps(data.strip)} />
@@ -232,7 +234,7 @@ function Rail({ data, agent }: { data: LeadDetail; agent: string }) {
             </>
           )}
         </dl>
-        {data.contacts.length === 0 && <p className="mt-2 text-muted">No address or handle yet.</p>}
+        {!data.contact.contactable && <p className="mt-2 text-muted">{data.contact.sentence}</p>}
       </Panel>
       <StageForm data={data} agent={agent} />
     </aside>

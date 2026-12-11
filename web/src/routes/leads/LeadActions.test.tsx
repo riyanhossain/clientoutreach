@@ -5,6 +5,7 @@ import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { replyStart } from "./format";
 import { Lead } from "./Lead";
+import type { VerdictFields } from "./LeadVerdict";
 import type { LeadDetail } from "./types";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -26,7 +27,7 @@ const reply = {
   class_label: "Interested",
 };
 
-function detail(answer: LeadDetail["answer"], stage = "replied"): LeadDetail {
+function detail(answer: LeadDetail["answer"], stage = "replied"): LeadDetail & VerdictFields {
   return {
     lead: {
       id: 7,
@@ -53,12 +54,14 @@ function detail(answer: LeadDetail["answer"], stage = "replied"): LeadDetail {
     signals: [],
     signal_network: "",
     signal_rules: [],
+    verification: null,
+    contact: { contactable: true, reason: "", sentence: "" },
   };
 }
 
 const drafted = { item_id: 41, message_id: 9, subject: "Re: Booking from a phone", body: "Friday at 9:30 works.", since: "2026-12-10T11:05:00Z" };
 
-function open(data: LeadDetail) {
+function open(data: LeadDetail & VerdictFields) {
   const fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const path = String(input);
     if (path === leadPath && !init?.method) return json(data);

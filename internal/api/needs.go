@@ -13,17 +13,19 @@ import (
 
 // needJSON is one thing waiting on the owner across agents. Like the fleet
 // screens before R8 it carries counts only; the items themselves are one
-// click away, at Href, in the agent's own screens or the browser's.
+// click away, at Href, in the agent's own screens or the browser's. Leads to
+// check also link each lead.
 type needJSON struct {
-	What    string `json:"what"`
-	Count   int    `json:"count"`
-	AgentID string `json:"agent_id,omitempty"` // empty for a browser several agents share
-	Where   string `json:"where"`
-	Note    string `json:"note"`
-	Action  string `json:"action"`
-	Href    string `json:"href"`
-	Stopped bool   `json:"stopped,omitempty"`
-	rank    int    // lower is more urgent
+	What    string     `json:"what"`
+	Count   int        `json:"count"`
+	AgentID string     `json:"agent_id,omitempty"` // empty for a browser several agents share
+	Where   string     `json:"where"`
+	Note    string     `json:"note"`
+	Action  string     `json:"action"`
+	Href    string     `json:"href"`
+	Stopped bool       `json:"stopped,omitempty"`
+	Leads   []needLead `json:"leads,omitempty"`
+	rank    int        // lower is more urgent
 }
 
 // listNeeds answers every waiting item across agents, most urgent first.
@@ -45,15 +47,19 @@ func (s *server) listNeeds(w http.ResponseWriter, r *http.Request) {
 
 // needsOf lists every waiting item, most urgent first: a stopped browser
 // account or agent, replies, sends to check and paused mailboxes, spot
-// checks, sequences, posts, strategies, alerts, then suggestions. Items of
-// equal urgency keep the agents' order.
+// checks, sequences and leads to check, posts, strategies, alerts, then
+// suggestions. Items of equal urgency keep the agents' order.
 func (s *server) needsOf(ctx context.Context, agents []agentNow) ([]needJSON, error) {
 	items, err := s.browserNeeds(ctx, agents)
 	if err != nil {
 		return nil, err
 	}
 	for _, a := range agents {
-		items = append(items, agentNeeds(a)...)
+		check, err := leadsToCheck(ctx, a)
+		if err != nil {
+			return nil, err
+		}
+		items = append(append(items, agentNeeds(a)...), check...)
 	}
 	slices.SortStableFunc(items, func(a, b needJSON) int { return cmp.Compare(a.rank, b.rank) })
 	return items, nil

@@ -1,14 +1,13 @@
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../../api/client";
 import { Empty } from "../../components/Empty";
-import type { Need } from "../overview/figures";
-import { NeedRow } from "./NeedRow";
+import { NeedRow, type NeedItem } from "./NeedRow";
 
 /** Needs lists everything waiting on the owner across agents, most urgent first. */
 export function Needs() {
   const { data, isError } = useQuery({
     queryKey: ["needs"],
-    queryFn: () => api<{ needs?: Need[] | null }>("/api/needs"),
+    queryFn: () => api<{ needs?: NeedItem[] | null }>("/api/needs"),
     refetchInterval: 30_000,
   });
   if (isError) return <p role="alert" className="text-negative">What needs you could not be read. Try again.</p>;

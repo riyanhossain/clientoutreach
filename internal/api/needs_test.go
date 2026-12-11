@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"slices"
 	"strings"
@@ -107,5 +108,52 @@ func TestNeedsIsAnEmptyListWhenNothingNeedsYou(t *testing.T) {
 		if string(v.Needs) != "[]" {
 			t.Errorf("with %d agents the overview's needs = %s, want []", agents, v.Needs)
 		}
+	}
+}
+
+// verdictOf stores lead.verify's verdict on lead in agent id.
+func (f *fixture) verdictOf(id string, lead int64, verdict string, at time.Time) {
+	f.t.Helper()
+	f.exec(id, `INSERT INTO verifications (lead_id, verdict, decided_by, reason, signals_json, sources_json, model,
+		checked_at) VALUES (?, ?, 'agent', 'A reason.', '{}', '[]', '', ?)`, lead, verdict, store.Ms(at))
+}
+
+func TestNeedsListsUnsureLeads(t *testing.T) {
+	f := newFixture(t)
+	a, b := f.create("Web clients, Austin"), f.create("Clients for the pet clinic")
+	found := func(id, name string) int64 {
+		lead := f.lead(id, name)
+		f.exec(id, `UPDATE leads SET stage = 'found' WHERE id = ?`, lead)
+		return lead
+	}
+	// None of these waits on the owner: decided since, moved on by hand, or verified.
+	decided := found(a.ID, "Mesa Verde Landscaping")
+	f.verdictOf(a.ID, decided, "unsure", t0.Add(-3*time.Hour))
+	f.verdictOf(a.ID, decided, "verified", t0.Add(-time.Hour))
+	f.verdictOf(a.ID, f.lead(a.ID, "Brightside Physio"), "unsure", t0.Add(-time.Hour))
+	f.verdictOf(b.ID, found(b.ID, "Paws and Claws"), "verified", t0.Add(-time.Hour))
+	if body := strings.TrimSpace(f.do(http.MethodGet, "/api/needs", "").Body.String()); body != `{"needs":[]}` {
+		t.Fatalf("with no lead to check GET /api/needs = %s, want {\"needs\":[]}", body)
+	}
+
+	lakeside, harbour := found(a.ID, "Lakeside Bakery"), found(a.ID, "Harbour Dental")
+	f.verdictOf(a.ID, lakeside, "unsure", t0.Add(-time.Hour))
+	f.verdictOf(a.ID, harbour, "unsure", t0.Add(-2*time.Hour))
+
+	var got struct {
+		Needs []needJSON `json:"needs"`
+	}
+	f.getJSON("/api/needs", &got)
+	if len(got.Needs) != 1 {
+		t.Fatalf("GET /api/needs = %+v, want one item", got.Needs)
+	}
+	n, lead := got.Needs[0], func(id int64) string { return fmt.Sprintf("/agents/%s/leads/%d", a.ID, id) }
+	if n.What != "2 leads to check" || n.Count != 2 || n.AgentID != a.ID || n.Where != "Web clients, Austin" ||
+		n.Href != lead(harbour) {
+		t.Errorf("need = %+v, want 2 leads to check in agent A, opening the oldest", n)
+	}
+	want := []needLead{{Name: "Harbour Dental", Href: lead(harbour)}, {Name: "Lakeside Bakery", Href: lead(lakeside)}}
+	if !slices.Equal(n.Leads, want) {
+		t.Errorf("leads = %+v, want a link to each, oldest verdict first: %+v", n.Leads, want)
 	}
 }
