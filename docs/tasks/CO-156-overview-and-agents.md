@@ -10,7 +10,7 @@ difficulty: D3
 profile: claude-high
 reviewers: []
 depends_on: [CO-155]
-owns: [internal/api/overview*.go, internal/api/agents*.go, internal/api/needs*.go, web/src/routes/overview/**, web/src/routes/agents/**, web/src/routes/needs/**, web/src/routes/agent-overview/**, internal/api/server.go, cmd/outreach/serve.go, internal/fleet/agents.go, internal/fleet/agents_test.go]
+owns: [internal/api/overview*.go, internal/api/agents*.go, internal/api/needs*.go, web/src/routes/overview/**, web/src/routes/agents/**, web/src/routes/needs/**, web/src/routes/agent-overview/**, internal/api/server.go, cmd/outreach/serve.go, internal/fleet/agents.go, internal/fleet/agents_test.go, cmd/outreach/serve_test.go]
 ---
 
 ## Context
