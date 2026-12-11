@@ -74,7 +74,7 @@ There are no review agents. Check each line yourself and say so in the PR.
 
 The screens are a React app over the JSON API ([architecture-web.md](../architecture-web.md) §9, §10). The same spirit holds: the smallest plain change that meets Acceptance.
 
-- **Stack, and nothing else without an `ask`:** Vite, React, TypeScript (strict), Tailwind CSS, shadcn/ui, TanStack Query, React Router, `lucide-react`, Vitest with Testing Library. No state library, no chart library, no CSS-in-JS, no form library.
+- **Stack, and nothing else without an `ask`:** Vite, React, TypeScript (strict), Tailwind CSS, shadcn/ui, TanStack Query, React Router, `lucide-react`, Vitest with Testing Library, and `@novnc/novnc` for the browser remote view only. No state library, no chart library, no CSS-in-JS, no form library.
 - **Data comes from the API only,** through `web/src/api/client.ts` and TanStack Query. No business rule is decided in the browser: the server validates, and the screen shows its field errors.
 - **One screen, one folder:** `web/src/routes/<area>/`. Shared pieces live in `web/src/components/` only when two screens use them.
 - **Tokens, not values:** colours, type, radii and spacing come from `web/src/styles/tokens.css`. No hex colour or pixel size inside a component unless the design names it.
