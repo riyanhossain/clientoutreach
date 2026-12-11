@@ -22,6 +22,9 @@ import { StrategyVersion } from "./routes/strategy/StrategyVersion";
 import { Browsers } from "./routes/browsers/Browsers";
 import { Browser } from "./routes/browsers/Browser";
 import { BrowserView } from "./routes/browsers/BrowserView";
+import { Experiments } from "./routes/experiments/Experiments";
+import { Quality } from "./routes/quality/Quality";
+import { Suggestions } from "./routes/suggestions/Suggestions";
 
 function NotFound() {
   return (
@@ -63,6 +66,9 @@ export const routes: RouteObject[] = [
       { path: "browsers", element: <Browsers /> },
       { path: "browsers/:slot", element: <Browser /> },
       { path: "browsers/:slot/view", element: <BrowserView /> },
+      { path: "agents/:agent/experiments", element: <Experiments /> },
+      { path: "agents/:agent/quality", element: <Quality /> },
+      { path: "agents/:agent/suggestions", element: <Suggestions /> },
       { path: "*", element: <NotFound /> },
     ],
   },

@@ -82,4 +82,10 @@ func (s *server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/environments/{slot}/accounts/{network}/live", s.goLive)
 	mux.HandleFunc("GET /api/environments/{slot}/view/websockify", s.passView)
 	mux.Handle("PUT /api/agents/{id}/environment", s.agent(s.useEnvironment))
+	// CO-165 Experiments, Quality and Suggestions
+	mux.HandleFunc("GET /api/agents/{id}/experiments", s.agent(s.getExperiments))
+	mux.HandleFunc("GET /api/agents/{id}/quality", s.agent(s.getQuality))
+	mux.HandleFunc("GET /api/agents/{id}/suggestions", s.agent(s.getSuggestions))
+	mux.HandleFunc("POST /api/agents/{id}/suggestions/{sid}/apply", s.agent(s.applySuggestion))
+	mux.HandleFunc("POST /api/agents/{id}/suggestions/{sid}/dismiss", s.agent(s.dismissSuggestion))
 }
