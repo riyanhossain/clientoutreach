@@ -101,6 +101,9 @@ There are no automatic backups today, and R8 adds none.
 
 The fleet database gains a migration that replaces every `slot` and `holder_slot` column with `agent_id TEXT` (`bots`, `server_claims`, `leases`, the browser link `env_slot`, events). Exported names in `internal/fleet` move from `Slot int` to `AgentID string`, and `Bot` becomes `Agent`. No install has data that must be carried over (decision 8), so the migration rebuilds the tables empty.
 
+- **Agents are listed oldest first,** by `created_at` and then by insertion order (`rowid`). The random ID never decides the order.
+- **Event kinds for agents** are `agent.created`, `agent.paused`, `agent.resumed` and `agent.deleted`. They replace `bot.created`, `bot.updated`, `bot.started`, `bot.stopped` and `bot.archived` (architecture-fleet §5). The other kinds keep their names.
+
 ### 6.3 The host
 
 A new package, `internal/host`, owns the running agents:
