@@ -18,6 +18,33 @@ export function classTone(cls: string): Tone {
   return "neutral";
 }
 
+/** contactLabels name each reason campaign.Service.Contactable gives for a lead no first email may go to. */
+const contactLabels: Record<string, string> = {
+  do_not_contact: "On the do-not-contact list",
+  no_address: "No email address",
+  unattended_address: "Only addresses no one reads",
+  no_mail_server: "No mail server",
+  not_checked: "Mail server not checked yet",
+};
+
+/**
+ * contactNote is the Leads list's short note on why a lead cannot be contacted, and that a found lead with no
+ * website waits for the owner, since it is never site-checked or scored. "" when there is nothing to say.
+ */
+export function contactNote(lead: {
+  stage: string;
+  domain: string;
+  contact: { contactable: boolean; reason?: string };
+}): string {
+  const notes: string[] = [];
+  const reason = lead.contact.reason ?? "";
+  if (!lead.contact.contactable && lead.stage !== "do_not_contact" && contactLabels[reason]) {
+    notes.push(contactLabels[reason]);
+  }
+  if (lead.stage === "found" && !lead.domain) notes.push("No website, so qualify it by hand");
+  return notes.join(". ");
+}
+
 /** plural is "1 lead" or "3 leads", with separators. */
 export const plural = (n: number, one: string, many: string) => `${count(n)} ${n === 1 ? one : many}`;
 
@@ -28,7 +55,11 @@ export function pageRange(page: number, perPage: number, shown: number, total: n
   return `${count(first)} to ${count(first + shown - 1)} of ${count(total)}`;
 }
 
-const day = new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short" });
+const day = new Intl.DateTimeFormat("en-GB", {
+  weekday: "short",
+  day: "numeric",
+  month: "short",
+});
 
 /** shortDate is a day as the strip names it: "Mon 30 Nov". */
 export const shortDate = (at: string | Date) => day.format(new Date(at));
@@ -68,5 +99,8 @@ export function replyStart(data: LeadDetail): { subject: string; body: string } 
   if (data.answer) return { subject: data.answer.subject, body: data.answer.body };
   const last = data.conversation.findLast((m) => m.direction === "in" && m.channel === "email");
   if (!last) return null;
-  return { subject: /^re:/i.test(last.subject) ? last.subject : `Re: ${last.subject}`, body: "" };
+  return {
+    subject: /^re:/i.test(last.subject) ? last.subject : `Re: ${last.subject}`,
+    body: "",
+  };
 }

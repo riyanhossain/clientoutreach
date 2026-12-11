@@ -142,3 +142,41 @@ func (f *leadsFixture) post(path, contentType, body string) *httptest.ResponseRe
 
 // leadsURL is agent id's API path for rest.
 func leadsURL(id, rest string) string { return "/api/agents/" + id + rest }
+
+// queued lists the dedupe keys of agent id's jobs of kind, oldest first.
+func (f *leadsFixture) queued(id, kind string) []string {
+	f.t.Helper()
+	rows, err := f.svc(id).DB.QueryContext(f.t.Context(),
+		`SELECT coalesce(dedupe_key, '') FROM jobs WHERE kind = ? ORDER BY id`, kind)
+	if err != nil {
+		f.t.Fatalf("listing %s jobs: %v", kind, err)
+	}
+	defer rows.Close()
+	var keys []string
+	for rows.Next() {
+		var k string
+		if err := rows.Scan(&k); err != nil {
+			f.t.Fatalf("listing %s jobs: %v", kind, err)
+		}
+		keys = append(keys, k)
+	}
+	return keys
+}
+
+// leadNamed is agent id's lead called name.
+func (f *leadsFixture) leadNamed(id, name string) leads.Lead {
+	f.t.Helper()
+	list, err := f.svc(id).Leads.List(f.t.Context(), leads.Filter{Query: name})
+	if err != nil || len(list) != 1 {
+		f.t.Fatalf("finding lead %q: %d leads, %v", name, len(list), err)
+	}
+	return list[0]
+}
+
+// address gives agent id's lead leadID the email identity value, stored as a
+// row from before R9 could be, so an unattended one too.
+func (f *leadsFixture) address(id string, leadID int64, value string) {
+	f.t.Helper()
+	f.exec(id, `INSERT INTO lead_identities (lead_id, channel, kind, value, normalized, published)
+		VALUES (?, 'email', 'email', ?, ?, 1)`, leadID, value, value)
+}

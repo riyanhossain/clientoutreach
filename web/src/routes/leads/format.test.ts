@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { pageRange, plural, stageTone, stripSteps } from "./format";
+import { contactNote, pageRange, plural, stageTone, stripSteps } from "./format";
 
 describe("pageRange", () => {
   it("counts from the page's first lead to its last, out of every match", () => {
@@ -45,5 +45,53 @@ describe("stripSteps", () => {
       "Email 3 cancelled, was planned for Mon 21 Dec",
     ]);
     expect(steps.map((s) => s.tag)).toEqual(["Mon 30 Nov", "Thu 10 Dec", undefined, "Mon 21 Dec"]);
+  });
+});
+
+describe("contactNote", () => {
+  const lead = {
+    stage: "found",
+    domain: "harbourdental.example",
+    contact: { contactable: false, reason: "" },
+  };
+  it.each([
+    ["do_not_contact", "On the do-not-contact list"],
+    ["no_address", "No email address"],
+    ["unattended_address", "Only addresses no one reads"],
+    ["no_mail_server", "No mail server"],
+    ["not_checked", "Mail server not checked yet"],
+  ])("names why a lead with reason %s cannot be contacted", (reason, label) => {
+    expect(contactNote({ ...lead, contact: { contactable: false, reason } })).toBe(label);
+  });
+
+  it("is empty for a lead that can be contacted", () => {
+    expect(contactNote({ ...lead, contact: { contactable: true } })).toBe("");
+  });
+
+  it("does not repeat a do-not-contact stage", () => {
+    expect(
+      contactNote({
+        ...lead,
+        stage: "do_not_contact",
+        contact: { contactable: false, reason: "do_not_contact" },
+      }),
+    ).toBe("");
+  });
+
+  it("says a found lead with no website waits for the owner", () => {
+    expect(
+      contactNote({
+        stage: "found",
+        domain: "",
+        contact: { contactable: false, reason: "not_checked" },
+      }),
+    ).toBe("Mail server not checked yet. No website, so qualify it by hand");
+    expect(
+      contactNote({
+        stage: "found",
+        domain: "",
+        contact: { contactable: true },
+      }),
+    ).toBe("No website, so qualify it by hand");
   });
 });

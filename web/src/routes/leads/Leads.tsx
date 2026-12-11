@@ -9,10 +9,15 @@ import { Button } from "../../components/ui/button";
 import { Label } from "../../components/ui/label";
 import { count, relativeTime } from "../../lib/format";
 import { agentOf } from "../../nav";
-import { pageRange, plural, stageTone } from "./format";
+import { contactNote, pageRange, plural, stageTone } from "./format";
 
 interface LeadsPage {
-  summary: { total: number; qualified: number; contacted: number; replied: number };
+  summary: {
+    total: number;
+    qualified: number;
+    contacted: number;
+    replied: number;
+  };
   total: number;
   page: number;
   per_page: number;
@@ -30,6 +35,7 @@ interface LeadsPage {
     stage_label: string;
     score: number | null;
     updated_at: string;
+    contact: { contactable: boolean; reason?: string };
   }[];
 }
 
@@ -52,7 +58,8 @@ export function Leads() {
   const base = `/api/agents/${agent}/leads`;
   const { data } = useQuery({
     queryKey: ["leads", agent, params.toString()],
-    queryFn: () => api<LeadsPage>(`${base}?${params}`),
+    // a bare "?" fails api's same-path check, so no filters means no query string
+    queryFn: () => api<LeadsPage>(params.size ? `${base}?${params}` : base),
     enabled: agent !== "",
   });
   const page = data?.page ?? 1;
@@ -160,26 +167,30 @@ function LeadsTable({ leads }: { leads: LeadsPage["leads"] }) {
           </tr>
         </thead>
         <tbody>
-          {leads.map((l) => (
-            <tr key={l.id} className="border-b last:border-0">
-              <td className="px-4 py-2.5">
-                <Link to={String(l.id)} className="font-medium hover:underline">
-                  {l.name}
-                </Link>
-                {l.domain && <span className="block text-small text-muted">{l.domain}</span>}
-              </td>
-              <td className="hidden px-4 py-2.5 frame:table-cell">{l.country}</td>
-              <td className="hidden px-4 py-2.5 frame:table-cell">{l.segment}</td>
-              <td className="px-4 py-2.5">
-                <Pill tone={stageTone(l.stage)}>{l.stage_label}</Pill>
-              </td>
-              <td className="px-4 py-2.5 text-right tabular-nums">{l.score ?? "–"}</td>
-              <td className="hidden px-4 py-2.5 text-muted frame:table-cell">{l.source}</td>
-              <td className="hidden px-4 py-2.5 text-right text-muted tabular-nums frame:table-cell">
-                {relativeTime(l.updated_at, new Date())}
-              </td>
-            </tr>
-          ))}
+          {leads.map((l) => {
+            const note = contactNote(l);
+            return (
+              <tr key={l.id} className="border-b last:border-0">
+                <td className="px-4 py-2.5">
+                  <Link to={String(l.id)} className="font-medium hover:underline">
+                    {l.name}
+                  </Link>
+                  {l.domain && <span className="block text-small text-muted">{l.domain}</span>}
+                </td>
+                <td className="hidden px-4 py-2.5 frame:table-cell">{l.country}</td>
+                <td className="hidden px-4 py-2.5 frame:table-cell">{l.segment}</td>
+                <td className="px-4 py-2.5">
+                  <Pill tone={stageTone(l.stage)}>{l.stage_label}</Pill>
+                  {note && <span className="mt-1 block text-small text-muted">{note}</span>}
+                </td>
+                <td className="px-4 py-2.5 text-right tabular-nums">{l.score ?? "–"}</td>
+                <td className="hidden px-4 py-2.5 text-muted frame:table-cell">{l.source}</td>
+                <td className="hidden px-4 py-2.5 text-right text-muted tabular-nums frame:table-cell">
+                  {relativeTime(l.updated_at, new Date())}
+                </td>
+              </tr>
+            );
+          })}
         </tbody>
       </table>
     </div>
@@ -257,7 +268,11 @@ function ImportLeads({ base }: { base: string }) {
   const upload = useMutation({
     // the file goes as the body itself, so the server reads it as one CSV
     mutationFn: (file: File) =>
-      api<ImportAnswer>(`${base}/import`, { method: "POST", body: file, headers: { "Content-Type": "text/csv" } }),
+      api<ImportAnswer>(`${base}/import`, {
+        method: "POST",
+        body: file,
+        headers: { "Content-Type": "text/csv" },
+      }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["leads"] }),
   });
   const res = upload.data;
@@ -304,7 +319,9 @@ function ImportLeads({ base }: { base: string }) {
           )}
           {res.errors.length > 0 && (
             <table className="w-full text-left text-small">
-              <caption className="text-left text-muted">Skipped rows. Line 1 is the header.</caption>
+              <caption className="text-left text-muted">
+                Rows skipped, or imported without an address. Line 1 is the header.
+              </caption>
               <tbody>
                 {res.errors.map((e) => (
                   <tr key={e.line} className="border-b last:border-0">
