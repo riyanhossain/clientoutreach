@@ -10,7 +10,7 @@ difficulty: D2
 profile: claude-high
 reviewers: []
 depends_on: [CO-157]
-owns: [internal/store/migrations/0007_message_built_on.sql, internal/drafting/**, internal/message/**, internal/api/approvals*.go, web/src/routes/approvals/**]
+owns: [internal/store/migrations/0007_message_built_on.sql, internal/drafting/**, internal/message/**, internal/api/approvals*.go, web/src/routes/approvals/**, internal/store/schema_test.go]
 ---
 
 ## Context

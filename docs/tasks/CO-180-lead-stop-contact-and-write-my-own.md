@@ -10,7 +10,7 @@ difficulty: D3
 profile: claude-high
 reviewers: []
 depends_on: [CO-158]
-owns: [internal/inbox/**, internal/api/leads*.go, web/src/routes/leads/**]
+owns: [internal/inbox/**, internal/api/leads*.go, web/src/routes/leads/**, internal/app/services.go, internal/app/wire.go]
 ---
 
 ## Context
