@@ -12,6 +12,7 @@ import { Lead } from "./routes/leads/Lead";
 import { Leads } from "./routes/leads/Leads";
 import { Campaigns } from "./routes/campaigns/Campaigns";
 import { Campaign } from "./routes/campaigns/Campaign";
+import { Posts } from "./routes/posts/Posts";
 
 function NotFound() {
   return (
@@ -43,6 +44,7 @@ export const routes: RouteObject[] = [
       { path: "/agents/:agent/leads/:lead", element: <Lead /> },
       { path: "agents/:id/campaigns", element: <Campaigns /> },
       { path: "agents/:id/campaigns/:cid", element: <Campaign /> },
+      { path: "agents/:agent/posts", element: <Posts /> },
       { path: "*", element: <NotFound /> },
     ],
   },
