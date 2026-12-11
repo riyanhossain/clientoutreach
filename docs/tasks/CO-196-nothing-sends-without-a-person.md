@@ -10,7 +10,7 @@ difficulty: D4
 profile: claude-xhigh
 reviewers: []
 depends_on: [CO-181]
-owns: [internal/approval/**, internal/drafting/factcheck*.go, internal/settings/settings*.go, internal/api/approvals*.go, internal/api/settings.go, internal/api/settings_json.go, internal/api/campaigns*.go, web/src/routes/settings/Settings.tsx, web/src/routes/settings/types.ts, web/src/routes/approvals/**, web/src/routes/campaigns/Campaign.tsx, internal/e2e/improve_test.go, internal/e2e/improve_harness_test.go, internal/e2e/pool_test.go]
+owns: [internal/approval/**, internal/drafting/factcheck*.go, internal/settings/settings*.go, internal/api/approvals*.go, internal/api/settings.go, internal/api/settings_json.go, internal/api/campaigns*.go, web/src/routes/settings/Settings.tsx, web/src/routes/settings/types.ts, web/src/routes/approvals/**, web/src/routes/campaigns/Campaign.tsx, internal/e2e/improve_test.go, internal/e2e/improve_harness_test.go, internal/e2e/pool_test.go, internal/api/costs_test.go, internal/improve/apply_test.go]
 ---
 
 ## Context
