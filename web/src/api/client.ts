@@ -24,6 +24,9 @@ interface ErrorBody {
  * password is the one 401 the sign-in screen answers itself.
  */
 export async function api<T = void>(path: string, init?: RequestInit): Promise<T> {
+  const url = new URL(path, location.origin);
+  if (`${url.pathname}${url.search}` !== path) throw new ApiError(0, "bad_path");
+
   const res = await fetch(path, {
     ...init,
     credentials: "same-origin",

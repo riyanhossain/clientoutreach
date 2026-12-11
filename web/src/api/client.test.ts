@@ -13,7 +13,7 @@ function answer(status: number, body?: unknown) {
 
 beforeEach(() => {
   assign.mockReset();
-  vi.stubGlobal("location", { pathname: "/agents", assign });
+  vi.stubGlobal("location", { origin: "http://localhost", pathname: "/agents", assign });
 });
 afterEach(() => vi.unstubAllGlobals());
 
@@ -38,7 +38,7 @@ test("a wrong password is answered by the screen, not a redirect", async () => {
 });
 
 test("a 401 on the screen it would go to does not reload it", async () => {
-  vi.stubGlobal("location", { pathname: "/sign-in", assign });
+  vi.stubGlobal("location", { origin: "http://localhost", pathname: "/sign-in", assign });
   answer(401, { error: { code: "signed_out" }, setup_needed: false });
   await expect(api("/api/auth/me")).rejects.toBeInstanceOf(ApiError);
   expect(assign).not.toHaveBeenCalled();
@@ -62,6 +62,19 @@ test("sends JSON with same-origin credentials and reads JSON back", async () => 
   expect(path).toBe("/api/auth/me");
   expect(init.credentials).toBe("same-origin");
   expect(new Headers(init.headers).get("Content-Type")).toBe("application/json");
+});
+
+test("rejects paths that normalize and still accepts ordinary paths", async () => {
+  const fetch = answer(200, { agents: [] });
+
+  await expect(api("/api/agents/ag_aaaaaaaaaaaa/../ag_bbbbbbbbbbbb/approvals")).rejects.toMatchObject({
+    status: 0,
+    code: "bad_path",
+  });
+  expect(fetch).not.toHaveBeenCalled();
+
+  await expect(api("/api/agents/ag_aaaaaaaaaaaa/approvals")).resolves.toEqual({ agents: [] });
+  expect(fetch).toHaveBeenCalledOnce();
 });
 
 test("an empty answer resolves to undefined", async () => {
