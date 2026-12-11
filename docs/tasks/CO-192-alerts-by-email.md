@@ -10,7 +10,7 @@ difficulty: D4
 profile: claude-xhigh
 reviewers: []
 depends_on: [CO-185, CO-186, CO-188, CO-189]
-owns: [internal/notify/**, internal/sequence/owneralert*.go, internal/api/system*.go, web/src/routes/system/**]
+owns: [internal/notify/**, internal/sequence/owneralert*.go, internal/api/system*.go, web/src/routes/system/**, internal/app/build.go, cmd/outreach/serve.go]
 ---
 
 ## Context
