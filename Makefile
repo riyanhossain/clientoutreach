@@ -1,7 +1,6 @@
 VERSION := $(shell git describe --always --dirty)
-PATTERN := .
 
-.PHONY: verify lint test-unit test-e2e build run image
+.PHONY: verify lint build run image
 
 lint:
 	@unformatted="$$(gofmt -l .)"; if [ -n "$$unformatted" ]; then echo "gofmt needed:"; echo "$$unformatted"; exit 1; fi
@@ -9,13 +8,8 @@ lint:
 	go build ./...
 	GOOS=darwin GOARCH=arm64 go build ./...
 
-test-unit:
-	go test -race -timeout 20m $$(go list ./... | grep -v '/internal/e2e$$')
-
-test-e2e:
-	go test -race -timeout 20m ./internal/e2e/... -run "$(PATTERN)"
-
-verify: lint test-unit test-e2e
+verify: lint
+	go test -race -timeout 20m ./...
 
 build:
 	go build -ldflags "-X main.version=$(VERSION)" -o bin/outreach ./cmd/outreach

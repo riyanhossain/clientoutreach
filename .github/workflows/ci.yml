@@ -60,24 +60,16 @@ jobs:
   test:
     needs: changes
     if: needs.changes.outputs.code_changed == 'true'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
-        with:
-          go-version-file: go.mod
-          cache: true
-          cache-dependency-path: go.sum
-      - run: make test-unit
-
-  e2e:
-    needs: changes
-    if: needs.changes.outputs.code_changed == 'true'
+    name: test (${{ matrix.name }})
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        shard: [0, 1, 2]
+        include:
+          - { name: e2e, match: 'e2e' }
+          - { name: improve-auth, match: 'improve|auth' }
+          - { name: web-safety, match: 'web|safety|drafting|sequence|inbox' }
+          - { name: rest, skip: 'e2e|improve|auth|web|safety|drafting|sequence|inbox' }
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
@@ -85,13 +77,18 @@ jobs:
           go-version-file: go.mod
           cache: true
           cache-dependency-path: go.sum
-      - name: Run e2e shard
+      - name: Run package group
         run: |
-          tests="$(go test ./internal/e2e -list '^Test' | grep '^Test' | sort | awk -v s=${{ matrix.shard }} 'NR % 3 == s')"
-          make test-e2e PATTERN="^($(echo $tests | tr ' ' '|'))\$"
+          if [ -n "${{ matrix.match }}" ]; then
+            pkgs="$(go list ./... | grep -E "/internal/(${{ matrix.match }})$" || true)"
+          else
+            pkgs="$(go list ./... | grep -vE "/internal/(${{ matrix.skip }})$")"
+          fi
+          [ -n "$pkgs" ] || { echo "no packages in this leg"; exit 0; }
+          go test -race -timeout 20m $pkgs
 
   verify:
-    needs: [changes, lint, test, e2e]
+    needs: [changes, lint, test]
     if: always()
     runs-on: ubuntu-latest
     steps:
@@ -100,13 +97,12 @@ jobs:
           CHANGES_RESULT: ${{ needs.changes.result }}
           LINT_RESULT: ${{ needs.lint.result }}
           TEST_RESULT: ${{ needs.test.result }}
-          E2E_RESULT: ${{ needs.e2e.result }}
         run: |
           if [ "$CHANGES_RESULT" != "success" ]; then
             echo "changes: $CHANGES_RESULT"
             exit 1
           fi
-          for result in "$LINT_RESULT" "$TEST_RESULT" "$E2E_RESULT"; do
+          for result in "$LINT_RESULT" "$TEST_RESULT"; do
             if [ "$result" != "success" ] && [ "$result" != "skipped" ]; then
               echo "needed job result: $result"
               exit 1
