@@ -189,11 +189,16 @@ The DNS records are the same as in step 1 of [On a server](#10-on-a-server), and
    ```
 
 3. **Add the two domains.** Under **Domains**, add `outreach.example.com` for the service `outreach`, path `/`, container port `7878`, **HTTPS** on, certificate **Let's Encrypt**. Then add `outreach-postiz.example.com` the same way, for the same service `outreach`, with container port `7809`. Dokploy writes Traefik's routes itself; **Preview Compose** shows them.
-4. **Deploy.** When `outreach` is running, open its **Logs** and find the line `No owner account yet. Open the setup link to create it.`, whose `setup_link` is your link. Open it and create the account as in step 4.
+4. **Set the deploy command.** Under **Advanced → Run Command**, paste this line into **Command** and save:
 
-Dokploy starts the stack without the `server` profile, so Caddy stays off and Traefik does its job. To upgrade, deploy again from Dokploy.
+   ```
+   compose up -d --build --remove-orphans && docker compose --profile publishing create --no-recreate postiz-postgres postiz-redis temporal-postgresql temporal postiz
+   ```
 
-Social publishing is not ready on Dokploy yet: `sh install.sh` creates the publisher's containers once, and Dokploy does not. Everything else works.
+   The first half is what Dokploy runs anyway. The second half, the same step `sh install.sh` takes on a computer, gets the social publisher ready without starting it: publishing stays off until you turn it on in Outreach.
+5. **Deploy.** When `outreach` is running, open its **Logs** and find the line `No owner account yet. Open the setup link to create it.`, whose `setup_link` is your link. Open it and create the account as in [step 4](#4-create-your-account-and-sign-in).
+
+Dokploy starts the stack without the `server` profile, so Caddy stays off and Traefik does its job. To upgrade, deploy again from Dokploy; the publisher keeps its data, and stays on or off as you left it.
 
 ## If something does not start
 
