@@ -10,7 +10,7 @@ difficulty: D3
 profile: claude-high
 reviewers: []
 depends_on: [CO-181]
-owns: [internal/store/backup*.go, internal/store/migrate*.go, internal/fleet/migrate*.go, internal/auth/migrate*.go, internal/host/**, internal/app/backup*.go, internal/api/suppressions*.go, web/src/routes/account/**]
+owns: [internal/store/backup*.go, internal/store/migrate*.go, internal/fleet/migrate*.go, internal/auth/migrate*.go, internal/host/**, internal/app/backup*.go, internal/api/suppressions*.go, web/src/routes/account/**, internal/fleet/suppressions_csv.go, internal/fleet/suppressions_csv_test.go]
 ---
 
 ## Context
