@@ -119,4 +119,6 @@ func (s *server) routes(mux *http.ServeMux) {
 	mux.Handle("GET /api/agents/{id}/system/alerts", s.agent(s.systemAlerts))
 	mux.Handle("PUT /api/agents/{id}/system/alerts", s.agent(s.saveSystemAlerts))
 	mux.Handle("POST /api/agents/{id}/system/alerts/test", s.agent(s.testSystemAlert))
+	// CO-198 the owner decides a lead verification was unsure about
+	mux.Handle("POST /api/agents/{id}/leads/{lid}/verdict", s.agent(s.decideLead))
 }
