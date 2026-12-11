@@ -14,4 +14,16 @@ func (s *server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/agents/{id}/approvals/{aid}/reject", s.agent(s.rejectItem))
 	mux.HandleFunc("POST /api/agents/{id}/approvals/{aid}/snooze", s.agent(s.snoozeItem))
 	mux.HandleFunc("POST /api/agents/{id}/messages/{mid}", s.agent(s.editMessage))
+	// CO-156: Overview, Needs you and Agents.
+	mux.HandleFunc("GET /api/overview", s.overview)
+	mux.HandleFunc("GET /api/needs", s.listNeeds)
+	mux.HandleFunc("GET /api/agents", s.listAgents)
+	mux.HandleFunc("POST /api/agents", s.createAgent)
+	mux.HandleFunc("PATCH /api/agents/{id}", s.renameAgent)
+	mux.HandleFunc("DELETE /api/agents/{id}", s.deleteAgent)
+	mux.Handle("POST /api/agents/{id}/pause", s.agent(s.pauseAgent))
+	mux.Handle("POST /api/agents/{id}/resume", s.agent(s.resumeAgent))
+	mux.HandleFunc("POST /api/pause-all", s.pauseAll)
+	mux.HandleFunc("POST /api/resume-all", s.resumeAll)
+	mux.Handle("GET /api/agents/{id}/overview", s.agent(s.agentOverview))
 }
