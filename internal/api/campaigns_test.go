@@ -181,6 +181,37 @@ func TestTrustOnlyAsToday(t *testing.T) {
 	}
 }
 
+func TestCampaignSaysWhetherTrustSendsAlone(t *testing.T) {
+	a := campaignTestApp(t, "ag_trust_b")
+	c, err := a.Services().Campaigns.Save(t.Context(), campaign.Campaign{
+		Name: "Example clinics", Segment: "A", Source: "manual", Channel: "email",
+		Countries: []string{"US"}, DailyCap: 5, MinScore: 50, Status: "active",
+	}, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := a.Services().Approvals.SetTrust(t.Context(), c.ID, "trusted", "owner"); err != nil {
+		t.Fatal(err)
+	}
+	h := campaignTestHandler(t, apitest.Agents{"ag_trust_b": a})
+	for _, on := range []bool{false, true} {
+		if err := a.Services().Settings.Set(t.Context(), "send_without_review", on); err != nil {
+			t.Fatal(err)
+		}
+		rec := campaignRequest(t, h, http.MethodGet, "/api/agents/ag_trust_b/campaigns/"+strconv.FormatInt(c.ID, 10), nil)
+		var got struct {
+			Trust struct {
+				Level             string `json:"level"`
+				SendWithoutReview bool   `json:"send_without_review"`
+			} `json:"trust"`
+		}
+		apitest.JSON(t, rec, &got)
+		if got.Trust.Level != "trusted" || got.Trust.SendWithoutReview != on {
+			t.Errorf("trust with the setting %v = %+v, want trusted and send_without_review %v", on, got.Trust, on)
+		}
+	}
+}
+
 func TestCampaignRoutesDoNotCrossAgents(t *testing.T) {
 	a := campaignTestApp(t, "ag_campaign_a")
 	b := campaignTestApp(t, "ag_campaign_b")

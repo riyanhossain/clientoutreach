@@ -4,7 +4,7 @@ import { Link } from "react-router";
 import { api, ApiError } from "../../api/client";
 import { Pill } from "../../components/Pill";
 import { Button } from "../../components/ui/button";
-import { approveLabel, type Item, tabDate } from "./items";
+import { approveLabel, type Item, sequenceLine, tabDate } from "./items";
 import { Aside } from "./Aside";
 import { Context, RejectRow, SnoozeMenu } from "./Context";
 import { Email } from "./Email";
@@ -72,22 +72,27 @@ export function Detail({ agent, id, next }: { agent: string; id: number; next: s
           <p className="mt-0.5 text-muted">{sub}</p>
         </div>
         {v.pending && (
-          <div className="flex flex-wrap gap-2">
-            <Button variant="ghost" className="text-negative" onClick={() => setRejecting(!rejecting)}>
-              Reject
-            </Button>
-            {v.kind !== "spot" && <SnoozeMenu onSnooze={(length) => decide.mutate({ action: "snooze", for: length })} />}
-            <Button disabled={m.read_only || m.locked} onClick={() => setEditing(!editing)}>
-              Edit
-            </Button>
-            <Button
-              variant="primary"
-              disabled={v.blocked || decide.isPending}
-              title={v.blocked ? "Fix the problems first" : undefined}
-              onClick={() => decide.mutate({ action: "approve" })}
-            >
-              {approveLabel(v.kind)}
-            </Button>
+          <div className="grid justify-items-start gap-2 frame:justify-items-end">
+            <div className="flex flex-wrap gap-2">
+              <Button variant="ghost" className="text-negative" onClick={() => setRejecting(!rejecting)}>
+                Reject
+              </Button>
+              {v.kind !== "spot" && <SnoozeMenu onSnooze={(length) => decide.mutate({ action: "snooze", for: length })} />}
+              <Button disabled={m.read_only || m.locked} onClick={() => setEditing(!editing)}>
+                Edit
+              </Button>
+              <Button
+                variant="primary"
+                disabled={v.blocked || decide.isPending}
+                title={v.blocked ? "Fix the problems first" : undefined}
+                onClick={() => decide.mutate({ action: "approve" })}
+              >
+                {approveLabel(v)}
+              </Button>
+            </div>
+            {v.kind === "sequence" && (
+              <p className="max-w-[440px] text-small text-muted frame:text-right">{sequenceLine(v)}</p>
+            )}
           </div>
         )}
       </div>

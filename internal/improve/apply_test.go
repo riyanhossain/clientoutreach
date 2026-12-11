@@ -265,7 +265,7 @@ func TestApplyChangesNoGuardrail(t *testing.T) {
 		"llm_daily_budget_micros": int64(250_000),
 		"working_hours": settings.WorkingHours{Timezone: "UTC", StartHour: 8, EndHour: 16,
 			Weekdays: []time.Weekday{time.Monday, time.Wednesday}},
-		"auto_mode": map[string]bool{"email": true},
+		"send_without_review": true,
 	} {
 		if err := f.settings.Set(ctx, key, value); err != nil {
 			t.Fatalf("setting %s: %v", key, err)

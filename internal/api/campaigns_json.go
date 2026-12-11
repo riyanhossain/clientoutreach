@@ -84,6 +84,9 @@ type campaignTrustJSON struct {
 	SpotChecks       int    `json:"spot_checks"`
 	FirstSpotCheckID int64  `json:"first_spot_check_id,omitempty"`
 	Since            string `json:"since,omitempty"`
+	// SendWithoutReview is the agent's setting: without it, trust sends
+	// nothing alone.
+	SendWithoutReview bool `json:"send_without_review"`
 }
 type campaignDetailCountsJSON struct {
 	Enrolled  int `json:"enrolled"`
@@ -302,7 +305,11 @@ func addCampaignDetailTrust(ctx context.Context, svc app.Services, campaignID in
 	if err != nil {
 		return err
 	}
-	out.Trust = campaignTrustJSON{Level: level, Streak: streak, StreakLeft: 20 - streak}
+	on, err := svc.Settings.SendWithoutReview(ctx)
+	if err != nil {
+		return err
+	}
+	out.Trust = campaignTrustJSON{Level: level, Streak: streak, StreakLeft: 20 - streak, SendWithoutReview: on}
 	if streak > 20 {
 		out.Trust.StreakLeft = 0
 	}

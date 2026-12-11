@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { type Item, type Message, plan, type Queue, summary, tabDate } from "./items";
+import { approveLabel, type Item, type Message, plan, type Queue, sequenceLine, summary, tabDate } from "./items";
 
 const queue = (counts: Partial<Queue["counts"]>, total: number): Queue => ({
   total,
@@ -65,4 +65,26 @@ test("a reply's single answer is one email, not a span of days", () => {
   const p = plan({ today: 0, messages: [msg({})] } as Item);
   expect(p.note).toBe("1 email");
   expect(p.days).toBe(1);
+});
+
+const sequence = (...days: number[]) =>
+  ({ kind: "sequence", messages: days.map((day, i) => msg({ id: i + 1, day })) }) as Item;
+
+test("a three-step sequence's button and line say when each email goes", () => {
+  const v = sequence(0, 4, 10);
+  expect(approveLabel(v)).toBe("Approve all 3 emails");
+  expect(sequenceLine(v)).toBe(
+    "Email 1 goes at the next free time, email 2 on day 4 and email 3 on day 10, unless they reply or ask to stop.",
+  );
+});
+
+test("a one-step sequence's button and line name its one email", () => {
+  const v = sequence(0);
+  expect(approveLabel(v)).toBe("Approve 1 email");
+  expect(sequenceLine(v)).toBe("Email 1 goes at the next free time, unless they reply or ask to stop.");
+});
+
+test("other kinds keep their own button", () => {
+  expect(approveLabel({ kind: "reply", messages: [msg({})] } as Item)).toBe("Approve reply");
+  expect(approveLabel({ kind: "spot", messages: [msg({})] } as Item)).toBe("Looks right");
 });

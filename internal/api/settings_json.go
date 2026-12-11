@@ -6,6 +6,19 @@ import (
 	"github.com/riyanhossain/clientoutreach/internal/settings"
 )
 
+type settingChange struct {
+	key   string
+	value any
+}
+
+type invalidSetting struct {
+	field string
+	err   error
+}
+
+func (e invalidSetting) Error() string { return e.err.Error() }
+func (e invalidSetting) Unwrap() error { return e.err }
+
 type workingHoursResponse struct {
 	Timezone  string         `json:"timezone"`
 	StartHour int            `json:"start_hour"`
@@ -32,6 +45,15 @@ type settingsResponse struct {
 	DailyBudgetMicros  int64                `json:"llm_daily_budget_micros"`
 	FollowUpNotNowDays int                  `json:"follow_up_not_now_days"`
 	Models             map[string]string    `json:"llm_models"`
+	SendWithoutReview  bool                 `json:"send_without_review"`
+	// WillStart are the campaigns that send without review at once when it
+	// is turned on.
+	WillStart []willStartCampaign `json:"will_start"`
+}
+
+type willStartCampaign struct {
+	ID   int64  `json:"id"`
+	Name string `json:"name"`
 }
 
 type workingHoursInput struct {
@@ -54,6 +76,7 @@ type settingsPatch struct {
 	DailyBudgetMicros  *int64             `json:"llm_daily_budget_micros"`
 	FollowUpNotNowDays *int               `json:"follow_up_not_now_days"`
 	Models             *map[string]string `json:"llm_models"`
+	SendWithoutReview  *bool              `json:"send_without_review"`
 }
 
 type ownerProfilePayload struct {

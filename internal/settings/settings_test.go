@@ -3,7 +3,11 @@ package settings_test
 import (
 	"database/sql"
 	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -41,7 +45,7 @@ func TestGetReturnsDefaultWhenUnset(t *testing.T) {
 		{"ramp_started_at", new(time.Time), time.Time{}},
 		{"llm_models", new(map[string]string), map[string]string{}},
 		{"llm_daily_budget_micros", new(int64), int64(1_000_000)},
-		{"auto_mode", new(map[string]bool), map[string]bool{}},
+		{"send_without_review", new(bool), false},
 		{"follow_up_not_now_days", new(int), 60},
 		{"owner_profile", new(settings.OwnerProfile), settings.OwnerProfile{}},
 		{"inbox_cursor_at", new(time.Time), time.Time{}},
@@ -169,24 +173,72 @@ func TestCapForFallsBackToTheDefaultForLinkedIn(t *testing.T) {
 	}
 }
 
-func TestAutoModeIsOffUntilSet(t *testing.T) {
+func TestANewAgentHasItOff(t *testing.T) {
 	s := newStore(t)
-	on, err := s.AutoMode(t.Context(), "email", "follow_up")
+	on, err := s.SendWithoutReview(t.Context())
 	if err != nil {
-		t.Fatalf("AutoMode: %v", err)
+		t.Fatalf("SendWithoutReview: %v", err)
 	}
 	if on {
-		t.Fatal("AutoMode is on by default, want off")
+		t.Fatal("send_without_review is on for a new agent, want off")
 	}
-	if err := s.Set(t.Context(), "auto_mode", map[string]bool{"email/follow_up": true}); err != nil {
+	if err := s.Set(t.Context(), "send_without_review", true); err != nil {
 		t.Fatalf("Set: %v", err)
 	}
-	on, err = s.AutoMode(t.Context(), "email", "follow_up")
-	if err != nil {
-		t.Fatalf("AutoMode: %v", err)
+	if on, err := s.SendWithoutReview(t.Context()); err != nil || !on {
+		t.Errorf("SendWithoutReview after setting it on = %v, %v; want true", on, err)
 	}
-	if !on {
-		t.Error("AutoMode(email, follow_up) is off after setting it on")
+}
+
+func TestAutoModeIsNoLongerASetting(t *testing.T) {
+	var modes map[string]bool
+	if err := newStore(t).Get(t.Context(), "auto_mode", &modes); err == nil {
+		t.Error("Get(auto_mode) returned no error, want an unknown setting")
+	}
+}
+
+// TestNoJobOrRouteButTheOwnersTurnsItOn reads the module's code and
+// migrations: only the settings package and the owner's settings route name
+// the key, and only Set writes the settings table, so no job, migration or
+// import can turn it on.
+func TestNoJobOrRouteButTheOwnersTurnsItOn(t *testing.T) {
+	root := filepath.Join("..", "..")
+	var naming, writing []string
+	err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() && (d.Name() == "web" || d.Name() == "docs" || strings.HasPrefix(d.Name(), ".")) && p != root {
+			return filepath.SkipDir
+		}
+		if d.IsDir() || strings.HasSuffix(p, "_test.go") || (filepath.Ext(p) != ".go" && filepath.Ext(p) != ".sql") {
+			return nil
+		}
+		b, err := os.ReadFile(p)
+		if err != nil {
+			return err
+		}
+		rel, _ := filepath.Rel(root, p)
+		for line := range strings.Lines(string(b)) {
+			// A JSON tag names the field the route reads, not a write.
+			if strings.Contains(line, `"send_without_review"`) && !strings.Contains(line, `json:"`) {
+				naming = append(naming, filepath.ToSlash(rel))
+			}
+			if strings.Contains(strings.ToUpper(line), "INTO SETTINGS") || strings.Contains(strings.ToUpper(line), "UPDATE SETTINGS") {
+				writing = append(writing, filepath.ToSlash(rel))
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("reading the module: %v", err)
+	}
+	wantNaming := []string{"internal/api/approvals_setting.go", "internal/settings/defaults.go", "internal/settings/settings.go"}
+	if !reflect.DeepEqual(naming, wantNaming) {
+		t.Errorf("files naming send_without_review = %v, want %v", naming, wantNaming)
+	}
+	if want := []string{"internal/settings/settings.go"}; !reflect.DeepEqual(writing, want) {
+		t.Errorf("files writing the settings table = %v, want %v", writing, want)
 	}
 }
 

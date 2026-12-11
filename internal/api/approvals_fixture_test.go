@@ -121,6 +121,19 @@ func (f approvalsFixture) addMessage(m message.Message) int64 {
 // each body ending with the footer, and returns the item and message IDs.
 func (f approvalsFixture) addSequenceItem(lead leads.Lead) (int64, []int64) {
 	f.t.Helper()
+	_, enrollmentID, ids := f.addSequenceDrafts(lead)
+	itemID, err := f.svc.Approvals.Submit(f.t.Context(), approval.Item{Kind: "sequence", EnrollmentID: enrollmentID,
+		LeadID: lead.ID}, ids)
+	if err != nil {
+		f.t.Fatalf("submitting sequence: %v", err)
+	}
+	return itemID, ids
+}
+
+// addSequenceDrafts stores a campaign of its own for lead and the drafts of
+// a three-step sequence, and returns the campaign, enrolment and message IDs.
+func (f approvalsFixture) addSequenceDrafts(lead leads.Lead) (int64, int64, []int64) {
+	f.t.Helper()
 	now := store.Ms(f.clk.Now())
 	campaignID := f.exec(`INSERT INTO campaigns (name, segment, source, source_config_json, channel,
 		countries_json, daily_cap, min_score, status, created_at)
@@ -140,12 +153,7 @@ func (f approvalsFixture) addSequenceItem(lead leads.Lead) (int64, []int64) {
 			Subject: fmt.Sprintf("Step %d subject", step),
 			Body:    fmt.Sprintf("Drafted step %d.", step) + message.Footer(approvalsProfile), Status: message.StatusDraft}))
 	}
-	itemID, err := f.svc.Approvals.Submit(f.t.Context(), approval.Item{Kind: "sequence", EnrollmentID: enrollmentID,
-		LeadID: lead.ID}, ids)
-	if err != nil {
-		f.t.Fatalf("submitting sequence: %v", err)
-	}
-	return itemID, ids
+	return campaignID, enrollmentID, ids
 }
 
 // addReplyItem stores an inbound reply from lead, classified as the inbox

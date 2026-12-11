@@ -18,19 +18,6 @@ import (
 	"github.com/riyanhossain/clientoutreach/internal/store"
 )
 
-type settingChange struct {
-	key   string
-	value any
-}
-
-type invalidSetting struct {
-	field string
-	err   error
-}
-
-func (e invalidSetting) Error() string { return e.err.Error() }
-func (e invalidSetting) Unwrap() error { return e.err }
-
 func (s *server) getSettings(w http.ResponseWriter, r *http.Request, _ *app.App, svc app.Services) {
 	var hours settings.WorkingHours
 	var caps []settings.Cap
@@ -64,6 +51,10 @@ func (s *server) getSettings(w http.ResponseWriter, r *http.Request, _ *app.App,
 	for _, cap := range caps {
 		response.Caps = append(response.Caps, capResponse{Channel: cap.Channel, Action: cap.Action, PerDay: cap.PerDay})
 	}
+	if err := addSendWithoutReview(r.Context(), svc, &response); err != nil {
+		internalError(w, r, err)
+		return
+	}
 	writeJSON(w, http.StatusOK, response)
 }
 
@@ -80,6 +71,10 @@ func (s *server) patchSettings(w http.ResponseWriter, r *http.Request, _ *app.Ap
 	}
 	if len(fields) > 0 {
 		invalid(w, fields)
+		return
+	}
+	if err := saveSendWithoutReview(r.Context(), svc, input.SendWithoutReview); err != nil {
+		internalError(w, r, err)
 		return
 	}
 	if err := saveSettingChanges(r.Context(), svc, changes); err != nil {

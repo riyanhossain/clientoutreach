@@ -1,10 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useLocation } from "react-router";
-import type { FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { api, ApiError } from "../../api/client";
 import { Field } from "../../components/Field";
 import { Panel } from "../../components/Panel";
 import { Button } from "../../components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } from "../../components/ui/dialog";
 import { agentOf } from "../../nav";
 import { capLabel, taskLabels, weekdays, type SettingsData } from "./types";
 
@@ -49,7 +50,8 @@ export function Settings() {
         <h1 className="text-title font-semibold">Sending</h1>
         <p className="mt-1 text-muted">
           Sends between {String(data.working_hours.start_hour).padStart(2, "0")}:00 and{" "}
-          {String(data.working_hours.end_hour).padStart(2, "0")}:00. Replies and untrusted sequences wait for you.
+          {String(data.working_hours.end_hour).padStart(2, "0")}:00.{" "}
+          {data.send_without_review ? "Replies and untrusted sequences wait for you." : "Every email waits for you in Approvals."}
         </p>
       </header>
       <SettingsTabs id={id} current="settings" />
@@ -170,22 +172,65 @@ export function Settings() {
           </form>
         </Panel>
       </section>
-      <section className="grid gap-3 border-t border-border pt-5 frame:grid-cols-[minmax(220px,340px)_minmax(0,1fr)] frame:gap-8">
-        <div>
-          <h2 className="text-section font-semibold">Approval</h2>
-          <p className="mt-1 text-muted">There are no switches here. Campaign trust decides whether sequences wait for you, and replies always do.</p>
-        </div>
-        <Panel>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <p>First emails and follow-ups <span className="block text-small text-muted">Wait for you until the campaign is trusted.</span></p>
-            <p>Replies <span className="block text-small text-muted">Always wait for you.</span></p>
-          </div>
-        </Panel>
-      </section>
+      <Review data={data} saving={save.isPending} onSave={(on) => save.mutate({ send_without_review: on })} />
       <p className="text-small text-muted">
         Model keys and mailbox passwords are set under Connections. The dashboard never shows them again.
       </p>
     </div>
+  );
+}
+
+/** Review is the one switch that lets trusted campaigns send without the owner. Turning it on asks first, naming the campaigns that start at once; turning it off saves at once. */
+function Review({ data, saving, onSave }: { data: SettingsData; saving: boolean; onSave: (on: boolean) => void }) {
+  const [asking, setAsking] = useState(false);
+  const starting = data.will_start;
+  return (
+    <section className="grid gap-3 border-t border-border pt-5 frame:grid-cols-[minmax(220px,340px)_minmax(0,1fr)] frame:gap-8">
+      <div>
+        <h2 className="text-section font-semibold">Approval</h2>
+        <p className="mt-1 text-muted">Who presses send. Your caps, working hours and do-not-contact list hold either way.</p>
+      </div>
+      <Panel>
+        <div className="flex items-start gap-3">
+          <input
+            id="send_without_review"
+            type="checkbox"
+            role="switch"
+            aria-describedby="send_without_review_help"
+            checked={data.send_without_review}
+            disabled={saving}
+            onChange={() => (data.send_without_review ? onSave(false) : setAsking(true))}
+            className="relative mt-0.5 h-5 w-8 shrink-0 cursor-pointer appearance-none rounded-full bg-control transition-colors after:absolute after:top-0.5 after:left-0.5 after:size-4 after:rounded-full after:bg-surface after:transition-transform after:content-[''] checked:bg-ink checked:after:translate-x-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-default disabled:opacity-60"
+          />
+          <div>
+            <label htmlFor="send_without_review" className="font-medium">Send without my review</label>
+            <p id="send_without_review_help" className="mt-1 text-muted">
+              Off: every email waits for you in Approvals. On: once a campaign has had 20 sequences in a row approved without an edit, its emails go out without waiting for you. Replies always wait for you.
+            </p>
+          </div>
+        </div>
+      </Panel>
+      <Dialog open={asking} onOpenChange={setAsking}>
+        <DialogContent>
+          <DialogTitle>Send without your review?</DialogTitle>
+          <DialogDescription>
+            {starting.length > 0
+              ? `${starting.length === 1 ? "This campaign has" : "These campaigns have"} already earned trust, so ${starting.length === 1 ? "its" : "their"} emails start going out without waiting for you at once.`
+              : "No campaign has earned trust yet, so nothing goes out without you at once."}{" "}
+            Replies always wait for you.
+          </DialogDescription>
+          {starting.length > 0 && (
+            <ul className="list-disc pl-5">
+              {starting.map((c) => <li key={c.id}>{c.name}</li>)}
+            </ul>
+          )}
+          <DialogFooter>
+            <Button variant="ghost" onClick={() => setAsking(false)}>Keep reviewing</Button>
+            <Button onClick={() => { setAsking(false); onSave(true); }}>Turn on</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </section>
   );
 }
 

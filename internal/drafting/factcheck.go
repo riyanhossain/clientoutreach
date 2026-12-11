@@ -96,11 +96,17 @@ type factCheckReply struct {
 }
 
 // checkFacts reports whether a trusted campaign's sequence may send without
-// waiting: true only when the fact check matched every statement. Every way
-// the check can fail leaves it false, so the draft waits for the owner
-// rather than being drafted, and paid for, again. Only errors reading trust
-// or recording the outcome are returned.
+// waiting: true only when the owner turned send_without_review on and the
+// fact check matched every statement. With the setting off it returns
+// before the model is called, so no check is paid for. Every way the check
+// can fail leaves it false, so the draft waits for the owner rather than
+// being drafted, and paid for, again. Only errors reading the setting or
+// trust, or recording the outcome, are returned.
 func (s *Service) checkFacts(ctx context.Context, seq sequence, reply draftReply) (bool, error) {
+	on, err := s.settings.SendWithoutReview(ctx)
+	if err != nil || !on {
+		return false, err
+	}
 	level, _, err := s.approvals.Trust(ctx, seq.en.CampaignID)
 	if err != nil || level != trusted {
 		return false, err

@@ -73,6 +73,7 @@ func TestStreakCountsOnlySinceTheLastChange(t *testing.T) {
 func TestTrustedDraftWithFactsMatchedIsApproved(t *testing.T) {
 	f := newFixture(t)
 	f.setTrusted(t, f.campaignID)
+	f.sendWithoutReview(t, true)
 
 	itemID, ids := f.newSequence(t, true)
 
@@ -93,10 +94,11 @@ func TestTrustedDraftWithFactsMatchedIsApproved(t *testing.T) {
 	}
 }
 
-func TestTrustedWithoutFactsMatchedWaits(t *testing.T) {
-	cases := map[string]struct{ trusted, factsMatched bool }{
-		"trusted campaign, facts not matched": {trusted: true},
-		"review all, facts matched":           {factsMatched: true},
+func TestSequenceWaitsUnlessTrustedMatchedAndSettingOn(t *testing.T) {
+	cases := map[string]struct{ trusted, factsMatched, on bool }{
+		"trusted campaign, facts not matched":             {trusted: true, on: true},
+		"review all, facts matched":                       {factsMatched: true, on: true},
+		"trusted, facts matched, send_without_review off": {trusted: true, factsMatched: true},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -104,6 +106,7 @@ func TestTrustedWithoutFactsMatchedWaits(t *testing.T) {
 			if c.trusted {
 				f.setTrusted(t, f.campaignID)
 			}
+			f.sendWithoutReview(t, c.on)
 
 			itemID, ids := f.newSequence(t, c.factsMatched)
 
@@ -123,6 +126,7 @@ func TestTrustedWithoutFactsMatchedWaits(t *testing.T) {
 func TestEveryTenthGetsSpotCheck(t *testing.T) {
 	f := newFixture(t)
 	f.setTrusted(t, f.campaignID)
+	f.sendWithoutReview(t, true)
 	var items []int64
 	var messages [][]int64
 	for i := range 21 {
@@ -291,28 +295,29 @@ func TestSpotCheckDecisionsAreNotInTheStreak(t *testing.T) {
 }
 
 func TestRepliesAlwaysWait(t *testing.T) {
-	f := newFixture(t)
-	f.setTrusted(t, f.campaignID)
-	if err := f.settings.Set(t.Context(), "auto_mode", map[string]bool{
-		"email/first_contact": true, "email/follow_up": true, "email/reply": true}); err != nil {
-		t.Fatalf("setting auto_mode: %v", err)
-	}
-	id := f.draft(t, 0, "A reply.")
+	for _, on := range []bool{false, true} {
+		t.Run(map[bool]string{false: "send_without_review off", true: "send_without_review on"}[on], func(t *testing.T) {
+			f := newFixture(t)
+			f.setTrusted(t, f.campaignID)
+			f.sendWithoutReview(t, on)
+			id := f.draft(t, 0, "A reply.")
 
-	itemID, err := f.svc.Submit(t.Context(),
-		approval.Item{Kind: "reply", LeadID: f.leadID, Urgent: true, FactsMatched: true}, []int64{id})
-	if err != nil {
-		t.Fatalf("Submit: %v", err)
-	}
+			itemID, err := f.svc.Submit(t.Context(),
+				approval.Item{Kind: "reply", LeadID: f.leadID, Urgent: true, FactsMatched: true}, []int64{id})
+			if err != nil {
+				t.Fatalf("Submit: %v", err)
+			}
 
-	if got := f.item(t, itemID).Status; got != "pending" {
-		t.Errorf("item status = %q, want pending", got)
-	}
-	if got := f.message(t, id).Status; got != "draft" {
-		t.Errorf("message status = %q, want draft", got)
-	}
-	if n := len(f.actions(t, actionlog.ApprovalApproved)); n != 0 {
-		t.Errorf("approval.approved actions = %d, want 0", n)
+			if got := f.item(t, itemID).Status; got != "pending" {
+				t.Errorf("item status = %q, want pending", got)
+			}
+			if got := f.message(t, id).Status; got != "draft" {
+				t.Errorf("message status = %q, want draft", got)
+			}
+			if n := len(f.actions(t, actionlog.ApprovalApproved)); n != 0 {
+				t.Errorf("approval.approved actions = %d, want 0", n)
+			}
+		})
 	}
 }
 

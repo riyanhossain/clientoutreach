@@ -22,7 +22,7 @@ interface CampaignDetail {
   status: string;
   steps: { step_no: number; offset_days: number; brief: string }[];
   variants: (VariantRow & { id?: number; counts?: { enrolled: number; sent: number; replied: number; positive: number } })[];
-  trust: { level: string; streak: number; streak_left: number; sent_alone: number; waited_for_you: number; spot_checks: number; first_spot_check_id?: number; since?: string };
+  trust: { level: string; streak: number; streak_left: number; sent_alone: number; waited_for_you: number; spot_checks: number; first_spot_check_id?: number; since?: string; send_without_review: boolean };
   counts: { enrolled: number; contacted: number; replied: number; waiting: number };
   warnings: string[];
 }
@@ -164,6 +164,9 @@ function Trust({ agent, detail }: { agent: string; detail: CampaignDetail }) {
           <span className={trusted ? "rounded-[4px] bg-pill-positive px-2 py-1 text-small text-pill-positive-ink" : "rounded-[4px] bg-pill-neutral px-2 py-1 text-small text-pill-neutral-ink"}>{trusted ? "Trusted" : "Review all"}</span>
           {t.since && <span className="ml-auto text-small text-muted">since {t.since}</span>}
         </div>
+        {trusted && !t.send_without_review && (
+          <p className="mt-3">Trusted, but every email still waits for you. You can change that in <Link className="underline" to={`/agents/${agent}/settings`}>Settings</Link>.</p>
+        )}
         {trusted ? (
           <dl className="mt-4 grid grid-cols-[180px_1fr] gap-2 text-small">
             <dt className="text-muted">Sent on their own</dt><dd className="tabular-nums">{t.sent_alone} sequences</dd>

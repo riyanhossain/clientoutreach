@@ -61,23 +61,23 @@ type Item struct {
 // Service reads and decides approval items.
 type Service struct {
 	db       *sql.DB
+	settings *settings.Store
 	log      *actionlog.Log
 	messages *message.Store
 	clock    clock.Clock
 }
 
-// New returns a Service over db. It no longer reads settings, since trust
-// replaced auto mode (architecture-fleet §13.3); the parameter keeps the
-// constructor architecture §3.1 names.
-func New(db *sql.DB, _ *settings.Store, l *actionlog.Log, c clock.Clock) *Service {
-	return &Service{db: db, log: l, messages: message.New(db, c), clock: c}
+// New returns a Service over db. It reads send_without_review from st.
+func New(db *sql.DB, st *settings.Store, l *actionlog.Log, c clock.Clock) *Service {
+	return &Service{db: db, settings: st, log: l, messages: message.New(db, c), clock: c}
 }
 
 // Submit queues it with its messages, which must all be outbound drafts, and
 // returns the new item's id. it.ID and it.Status are ignored. A sequence
 // whose FactsMatched is true is approved at once when its campaign is
-// trusted; anything else waits for the owner, and replies and social items
-// always wait (invariant 17, R6-5).
+// trusted and the owner turned send_without_review on; anything else waits
+// for the owner, and replies and social items always wait (invariant 17,
+// R6-5, R9-6).
 func (s *Service) Submit(ctx context.Context, it Item, messageIDs []int64) (int64, error) {
 	var id int64
 	err := store.InTx(ctx, s.db, func(tx *sql.Tx) error {
@@ -141,13 +141,21 @@ func (s *Service) approve(ctx context.Context, tx *sql.Tx, itemID int64, cause s
 		return err
 	}
 	// A spot check's messages were approved with its sequence and may have
-	// gone out; setting them approved again would send them again.
-	if it.Kind != kindSpotCheck {
+	// gone out; setting them approved again would send them again. A
+	// sequence whose enrolment ended while it waited, as when the lead
+	// replied, sends nothing: its messages stay as the stop left them.
+	live := it.Kind != kindSpotCheck
+	if it.Kind == kindSequence {
+		if live, err = enrollmentLive(ctx, tx, it.EnrollmentID); err != nil {
+			return err
+		}
+	}
+	if live {
 		if err := setMessages(ctx, tx, itemID, message.StatusApproved); err != nil {
 			return err
 		}
 	}
-	if it.Kind == kindSequence {
+	if live && it.Kind == kindSequence {
 		if err := s.setEnrollment(ctx, tx, it.EnrollmentID, "active", ""); err != nil {
 			return err
 		}
@@ -365,6 +373,16 @@ func (s *Service) setEnrollment(ctx context.Context, tx *sql.Tx, id int64, statu
 		return fmt.Errorf("enrollment %d: %w", id, sql.ErrNoRows)
 	}
 	return nil
+}
+
+// enrollmentLive reports whether enrolment id has neither stopped nor
+// completed. A missing enrolment is an error, so the decision rolls back.
+func enrollmentLive(ctx context.Context, tx *sql.Tx, id int64) (bool, error) {
+	var status string
+	if err := tx.QueryRowContext(ctx, `SELECT status FROM enrollments WHERE id = ?`, id).Scan(&status); err != nil {
+		return false, fmt.Errorf("reading enrollment %d: %w", id, err)
+	}
+	return status != "stopped" && status != "completed", nil
 }
 
 func nullID(id int64) any {

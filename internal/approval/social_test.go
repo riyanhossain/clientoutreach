@@ -27,13 +27,7 @@ func (f fixture) socialDraft(t *testing.T, channel, action, to, body string) int
 
 func TestSocialItemIsNeverAutoApproved(t *testing.T) {
 	f := newFixture(t)
-	if err := f.settings.Set(t.Context(), "auto_mode", map[string]bool{
-		"linkedin/comment": true,
-		"linkedin/connect": true,
-		"linkedin/message": true,
-	}); err != nil {
-		t.Fatalf("setting auto_mode: %v", err)
-	}
+	f.sendWithoutReview(t, true)
 	msgID := f.socialDraft(t, "linkedin", "comment",
 		"https://www.linkedin.com/feed/update/urn:li:activity:1",
 		"Happy to share how we structure that.")
@@ -57,6 +51,7 @@ func TestSocialItemIsNeverAutoApproved(t *testing.T) {
 func TestSocialItemIsNeverTrustedOrSpotChecked(t *testing.T) {
 	f := newFixture(t)
 	f.setTrusted(t, f.campaignID)
+	f.sendWithoutReview(t, true)
 
 	// Even with a trusted campaign, an enrolment id and FactsMatched set,
 	// social items never auto-approve and never create spot checks.
