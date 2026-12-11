@@ -108,8 +108,8 @@ func (s *Service) draft(ctx context.Context, id int64) error {
 }
 
 // load gathers the lead, its recipient address, the campaign steps, its
-// evidence and the prompt. It reports false when the lead has no email
-// address to write to.
+// evidence and the prompt. It reports false when the lead has no address a
+// first email may go to.
 func (s *Service) load(ctx context.Context, en campaign.Enrollment, p settings.OwnerProfile,
 	brief string) (sequence, bool, error) {
 	lead, err := s.leads.Get(ctx, en.LeadID)
@@ -120,7 +120,11 @@ func (s *Service) load(ctx context.Context, en campaign.Enrollment, p settings.O
 	if err != nil {
 		return sequence{}, false, err
 	}
-	to, ok := recipient(lead, ids)
+	contactable, _, err := s.campaigns.Contactable(ctx, lead.ID)
+	if err != nil {
+		return sequence{}, false, err
+	}
+	to, ok := recipient(lead, ids, contactable)
 	if !ok {
 		return sequence{}, false, nil
 	}
@@ -150,13 +154,13 @@ func (s *Service) load(ctx context.Context, en campaign.Enrollment, p settings.O
 		profile: p, user: user}, true, nil
 }
 
-// recipient picks the lead's email address to write to: a published one
-// before an unpublished one, and among those, one at the lead's own domain
-// before one elsewhere, such as free mail.
-func recipient(lead leads.Lead, ids []leads.Identity) (string, bool) {
+// recipient picks, among the contactable addresses, the lead's email address
+// to write to: a published one before an unpublished one, and among those,
+// one at the lead's own domain before one elsewhere, such as free mail.
+func recipient(lead leads.Lead, ids []leads.Identity, contactable []string) (string, bool) {
 	best, bestRank := "", -1
 	for _, id := range ids {
-		if id.Kind != "email" {
+		if id.Kind != "email" || !slices.Contains(contactable, id.Value) {
 			continue
 		}
 		rank := 0

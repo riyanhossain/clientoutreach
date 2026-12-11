@@ -61,6 +61,9 @@ var architectureColumns = map[string][]string{
 	"reviews":     {"id", "week_at", "body_json", "created_at"},
 	"suggestions": {"id", "review_id NULL", "kind", "campaign_id", "variant_id NULL", "step_no NULL", "new_name", "new_brief", "before_json", "evidence_json", "status", "created_at", "decided_at NULL"},
 
+	// architecture-r9 §10, migration 0008.
+	"recipient_domains": {"domain", "receives_mail", "checked_at"},
+
 	// Not in §4: the migration runner's own table, from the CO-002 task spec.
 	"schema_migrations": {"version", "applied_at"},
 }

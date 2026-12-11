@@ -12,6 +12,7 @@ import (
 	"github.com/riyanhossain/clientoutreach/internal/campaign"
 	"github.com/riyanhossain/clientoutreach/internal/clock"
 	"github.com/riyanhossain/clientoutreach/internal/leads"
+	"github.com/riyanhossain/clientoutreach/internal/mailcheck"
 	"github.com/riyanhossain/clientoutreach/internal/message"
 	"github.com/riyanhossain/clientoutreach/internal/notify"
 	"github.com/riyanhossain/clientoutreach/internal/safety"
@@ -30,11 +31,13 @@ type env struct {
 	log      *actionlog.Log
 	guard    *safety.Guard
 	messages *message.Store
+	dns      *fakeDNS
 	svc      *campaign.Service
 }
 
 // newEnv returns an env whose clock starts at t0, with the countries seeded,
-// working hours in UTC and variant choice drawn from a fixed seed.
+// working hours in UTC, variant choice drawn from a fixed seed, and the
+// recipient check reading DNS from a fake.
 func newEnv(t *testing.T) env {
 	t.Helper()
 	db := storetest.New(t)
@@ -51,8 +54,10 @@ func newEnv(t *testing.T) env {
 	if err != nil {
 		t.Fatalf("setting working hours: %v", err)
 	}
-	svc := campaign.New(db, st, leads.New(db, l, c), g, l, c, campaign.WithRand(rand.New(rand.NewPCG(1, 2))))
-	return env{db: db, clock: c, log: l, guard: g, messages: message.New(db, c), svc: svc}
+	dns := &fakeDNS{}
+	svc := campaign.New(db, st, leads.New(db, l, c), g, l, c, campaign.WithRand(rand.New(rand.NewPCG(1, 2))),
+		campaign.WithRecipientCheck(mailcheck.New(dns)))
+	return env{db: db, clock: c, log: l, guard: g, messages: message.New(db, c), dns: dns, svc: svc}
 }
 
 // validCampaign is an active Segment A email campaign that Save accepts.
@@ -77,9 +82,11 @@ type leadSpec struct {
 	name, segment, stage, country string
 	score                         int
 	noEmail                       bool
+	email                         string // "": info@<name>.example.com
 }
 
-// lead stores s and returns its id. Its address is info@<name>.example.com.
+// lead stores s and returns its id. Its address is s.email, or else
+// info@<name>.example.com.
 func (e env) lead(t *testing.T, s leadSpec) int64 {
 	t.Helper()
 	if s.segment == "" {
@@ -100,9 +107,12 @@ func (e env) lead(t *testing.T, s leadSpec) int64 {
 		score_reason, source, source_ref, created_at, updated_at)
 		VALUES ('business', ?, ?, ?, ?, '', ?, ?, ?, '', 'manual', ?, ?, ?)`,
 		s.name, "https://"+domain, domain, s.country, s.segment, s.stage, s.score, s.name, now, now)
+	if s.email == "" {
+		s.email = emailOf(s.name)
+	}
 	if !s.noEmail {
 		e.exec(t, `INSERT INTO lead_identities (lead_id, channel, kind, value, normalized, published)
-			VALUES (?, 'email', 'email', ?, ?, 1)`, id, emailOf(s.name), emailOf(s.name))
+			VALUES (?, 'email', 'email', ?, ?, 1)`, id, s.email, s.email)
 	}
 	return id
 }

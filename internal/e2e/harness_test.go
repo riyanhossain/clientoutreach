@@ -84,7 +84,8 @@ func newHarness(t *testing.T, bs ...business) *harness {
 	t.Cleanup(site.Close)
 	mailConfig := h.mail.Config
 	h.opts = app.Options{Clock: h.clock, Model: h.models, Email: &mailConfig, OverpassURL: mapData.URL,
-		NominatimURL: mapData.URL, SiteClient: siteClient(site), Notify: []notify.Option{notify.WithRunner(noDesktop)}}
+		NominatimURL: mapData.URL, SiteClient: siteClient(site), Resolver: fakeDNS{},
+		Notify: []notify.Option{notify.WithRunner(noDesktop)}}
 
 	h.build()
 	t.Cleanup(func() {

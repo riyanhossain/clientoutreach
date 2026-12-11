@@ -43,7 +43,8 @@ func newWebApp(t *testing.T, bs ...business) *webApp {
 	t.Cleanup(site.Close)
 	mailConfig := h.mail.Config
 	h.opts = app.Options{Clock: h.clock, Model: h.models, Email: &mailConfig, OverpassURL: mapData.URL,
-		NominatimURL: mapData.URL, SiteClient: siteClient(site), Notify: []notify.Option{notify.WithRunner(noDesktop)}}
+		NominatimURL: mapData.URL, SiteClient: siteClient(site), Resolver: fakeDNS{},
+		Notify: []notify.Option{notify.WithRunner(noDesktop)}}
 
 	w := &webApp{harness: h, root: t, dir: t.TempDir()}
 	reg, err := fleet.Open(h.ctx, filepath.Join(w.dir, "outreach.db"), h.clock)

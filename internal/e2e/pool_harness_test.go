@@ -42,8 +42,9 @@ const (
 var poolAddresses = []string{"anna@" + poolDomain, "ben@" + poolDomain, "cara@" + poolDomain}
 
 // fakeDNS answers the preflight's lookups as a correctly set up domain and
-// server would, and every other name, each blocklist query among them, as
-// not found: the server is listed nowhere.
+// server would, and gives every name under one reserved for examples, as
+// each fixture's lead domain is, a mail server. Every other name, each
+// blocklist query among them, is not found: the server is listed nowhere.
 type fakeDNS struct{}
 
 var dnsTXT = map[string][]string{
@@ -57,8 +58,12 @@ func notFound(name string) error {
 }
 
 func (fakeDNS) LookupMX(_ context.Context, name string) ([]*net.MX, error) {
-	if name == poolDomain {
+	switch {
+	case name == poolDomain:
 		return []*net.MX{{Host: serverHost + ".", Pref: 10}}, nil
+	case slices.ContainsFunc([]string{".example", ".example.com", ".example.net", ".example.org"},
+		func(suffix string) bool { return strings.HasSuffix("."+name, suffix) }):
+		return []*net.MX{{Host: "mx." + name + ".", Pref: 10}}, nil
 	}
 	return nil, notFound(name)
 }
