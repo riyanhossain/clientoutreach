@@ -10,6 +10,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/riyanhossain/clientoutreach/internal/store"
 )
 
 //go:embed migrations/*.sql
@@ -43,6 +45,11 @@ func (s *Store) migrate(ctx context.Context) error {
 	}
 	if newest := migrations[len(migrations)-1].version; current > newest {
 		return fmt.Errorf("fleet database schema version %d is newer than this binary's %d; run a newer outreach", current, newest)
+	}
+	if newest := migrations[len(migrations)-1].version; current > 0 && current < newest {
+		if err := store.BackupBeforeMigration(ctx, s.db, current); err != nil {
+			return fmt.Errorf("copying the fleet database before migrating it: %w", err)
+		}
 	}
 
 	for _, m := range migrations {

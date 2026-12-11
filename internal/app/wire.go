@@ -233,6 +233,8 @@ func build(ctx context.Context, cfg config.Config, o Options) (a *App, err error
 		}
 	})
 	a.jobs.Schedule("jobs.prune", "jobs.prune", 24*time.Hour)
+	a.jobs.Register("system.backup", backupHandler(db, cfg.DataDir))
+	a.jobs.Schedule("system.backup", "system.backup", 24*time.Hour)
 	a.services = Services{DB: db, Settings: a.settings, Log: a.log, Jobs: a.jobs, Clock: c,
 		Leads: a.leads, Guard: guard, Approvals: approvals, Notifier: a.notify, Campaigns: campaigns,
 		OSM: osmSource, Email: emailChannel, Messages: messages, Version: cfg.Version, Summary: fleetSummary,

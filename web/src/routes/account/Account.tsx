@@ -86,6 +86,17 @@ export function Account() {
         </form>
       </Panel>
 
+      <Panel title="Do-not-contact list">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <p className="max-w-prose text-muted">
+            Everyone who asked not to be contacted, shared by every agent. A copy is also kept each night in the data folder.
+          </p>
+          <Button variant="outline" asChild>
+            <a href="/api/suppressions.csv" download="do-not-contact.csv">Download the do-not-contact list</a>
+          </Button>
+        </div>
+      </Panel>
+
       <Panel title="Sign out">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <p className="text-muted">End this session on this device.</p>
