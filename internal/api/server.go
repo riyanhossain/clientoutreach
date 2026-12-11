@@ -22,14 +22,15 @@ type Agents interface {
 // Deps are what the API serves from. Gate is auth.Gate, Auth is the
 // auth.Service whose sign-in routes stay outside it, and UI is the built app.
 type Deps struct {
-	Agents   Agents
-	Host     Lifecycle
-	Registry *fleet.Store
-	Gate     func(http.Handler) http.Handler
-	Auth     interface{ Routes(*http.ServeMux) }
-	UI       fs.FS
-	Clock    clock.Clock
-	Version  string
+	Agents     Agents
+	Host       Lifecycle
+	Publishing Publishing
+	Registry   *fleet.Store
+	Gate       func(http.Handler) http.Handler
+	Auth       interface{ Routes(*http.ServeMux) }
+	UI         fs.FS
+	Clock      clock.Clock
+	Version    string
 
 	// The browser environments (CO-166). BrowserKeys[n-1] is browser-n's view
 	// key, which never leaves the server; a nil ViewTransport is the default.
