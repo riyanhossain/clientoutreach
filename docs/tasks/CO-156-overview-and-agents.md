@@ -10,7 +10,7 @@ difficulty: D3
 profile: claude-high
 reviewers: []
 depends_on: [CO-155]
-owns: [internal/api/overview*.go, internal/api/agents*.go, internal/api/needs*.go, web/src/routes/overview/**, web/src/routes/agents/**, web/src/routes/needs/**, web/src/routes/agent-overview/**]
+owns: [internal/api/overview*.go, internal/api/agents*.go, internal/api/needs*.go, web/src/routes/overview/**, web/src/routes/agents/**, web/src/routes/needs/**, web/src/routes/agent-overview/**, internal/api/server.go, cmd/outreach/serve.go, internal/fleet/agents.go, internal/fleet/agents_test.go]
 ---
 
 ## Context
@@ -21,8 +21,9 @@ The install-wide Overview (mocked: `design/web/fleet.html`), Needs you, the Agen
 
 ## Change
 1. **Install-wide routes:**
-   - `GET /api/overview`: the KPIs (waiting on you, emails sent today of today's caps, replies today, model spend today of the daily budgets), one row per agent (name, goal, state, emails today of its cap, leads ready, spend of budget, needs-you count), emails sent per day over 14 days across agents, the five most urgent needs-you items, and the service's memory, processor and disk from the sampler. Totals are sums of the rows.
+   - `GET /api/overview`: the KPIs (waiting on you, emails sent today of today's caps, replies today, model spend today of the daily budgets), one row per agent (name, goal, state, emails today of its cap, leads ready, spend of budget, needs-you count), emails sent per day over 14 days across agents, the five most urgent needs-you items, and the service's memory and processor from the sampler (its latest `outreach` sample in the last 5 minutes, null when none). Totals are sums of the rows.
    - `GET /api/needs`: every waiting item across agents, most urgent first (replies asking for a call, stopped browsers, replies, spot checks, sequences, posts, strategies), as today's `/needs-you`.
+   - The API reaches the host's `Create`, `Pause`, `Resume` and `Delete` through one field on `api.Deps`, `Host Lifecycle` (a small interface defined in `internal/api/agents.go`), set in `cmd/outreach/serve.go`. A rename uses `fleet.Store.RenameAgent` (new; records no event).
    - `GET /api/agents` (for the switcher and the list) answers `{"agents": [{"id", "name", ...}]}`, oldest first; the shell's switcher (CO-152) reads `agents[].id` and `agents[].name`, `POST /api/agents` `{name, goal}` → 201 with the new agent (through `host.Create`; the full first-run wizard is CO-168), `PATCH /api/agents/{id}` `{name}`, `POST /api/agents/{id}/pause` and `/resume`, `POST /api/pause-all` and `/api/resume-all`, `DELETE /api/agents/{id}` with `{confirm_name}` that must equal the name (422 otherwise).
 2. **One agent's Overview:** `GET /api/agents/{id}/overview`, everything today's `/` shows for a bot (pipeline, sequences in flight with their strips, today's work, replies, spend, R7's suggestions count).
 3. **Screens:** Overview as mocked; Needs you; Agents with a delete dialog that asks for the name typed; one agent's Overview; the sidebar's agent switcher reads `GET /api/agents`. Counts come from the agents in-process (the registry reads counts only, R8-1).

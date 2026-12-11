@@ -10,7 +10,7 @@ difficulty: D3
 profile: claude-high
 reviewers: []
 depends_on: [CO-155]
-owns: [docker-compose.yml, install.sh, deploy/caddy/**, docs/guide/**, docs/runbooks/**, scripts/fleet/open.sh, internal/api/handoff*.go, internal/api/postiz*.go]
+owns: [docker-compose.yml, install.sh, deploy/caddy/**, docs/guide/**, docs/runbooks/**, scripts/fleet/open.sh, internal/api/handoff*.go, internal/api/postiz*.go, internal/api/server.go, cmd/outreach/serve.go, deploy/compose_test.go, deploy/install_test.go]
 ---
 
 ## Context
