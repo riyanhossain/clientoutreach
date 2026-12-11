@@ -32,6 +32,9 @@ type Options struct {
 	SiteClient         *http.Client       // nil: sitecheck.NewSafeClient
 	Resolver           mailcheck.Resolver // nil: net.DefaultResolver
 	Notify             []notify.Option
+	// CompanyDomain is the owner's company domain, from config.Config: the
+	// guard refuses every send from it. "": none is set.
+	CompanyDomain string
 }
 
 func (o Options) osmOptions() []osm.Option {

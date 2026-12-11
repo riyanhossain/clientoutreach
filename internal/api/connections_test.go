@@ -137,3 +137,13 @@ func TestConnectionsListEachNetworkUntested(t *testing.T) {
 		t.Errorf("publishing = %+v, want on, no key and the three networks", v.Publishing)
 	}
 }
+
+// The company domain is fixed at install, so the screen only shows it.
+func TestConnectionsShowTheCompanyDomain(t *testing.T) {
+	f := newChannelsFixture(t)
+	var v connectionsView
+	f.get(f.a, "/connections", &v)
+	if v.CompanyDomain != "company.example" {
+		t.Errorf("company_domain = %q, want the install's", v.CompanyDomain)
+	}
+}

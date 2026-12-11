@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/riyanhossain/clientoutreach/internal/app"
@@ -28,6 +29,7 @@ type mailboxRow struct {
 	SentNote string      `json:"sent_note"`
 	Paused   bool        `json:"paused"` // offers Resume, the only way out of a pause
 	Password SecretState `json:"password"`
+	Warning  string      `json:"warning"` // a missing SPF or DMARC record; it does not stop the mailbox
 }
 
 // mailboxCounts are a mailbox's first contacts today and its bounces and
@@ -49,12 +51,17 @@ func addMailboxes(ctx context.Context, svc app.Services, v *connectionsView, oc 
 	if err := svc.Settings.Get(ctx, "email_ramp", &ramp); err != nil {
 		return err
 	}
+	warnings, err := senderWarnings(ctx, svc)
+	if err != nil {
+		return err
+	}
 	connected, paused, waiting := 0, 0, 0
 	for _, m := range mailboxes {
 		row, err := readMailboxRow(ctx, svc, oc, m, counts[m.ID], ramp.Days)
 		if err != nil {
 			return err
 		}
+		row.Warning = warnings[m.Domain]
 		v.Mailboxes = append(v.Mailboxes, row)
 		if row.Password.Set {
 			connected++
@@ -111,6 +118,29 @@ func readMailboxRow(ctx context.Context, svc app.Services, oc ownerClock, m pool
 		row.State, row.Tone = "Healthy", "positive"
 	}
 	return row, nil
+}
+
+// senderWarnings are the records CheckSender found missing, by domain. A row
+// with a selector is an own_server preflight, not a sender check.
+func senderWarnings(ctx context.Context, svc app.Services) (map[string]string, error) {
+	domains, err := svc.Pool.Domains(ctx)
+	if err != nil {
+		return nil, err
+	}
+	warnings := map[string]string{}
+	for _, d := range domains {
+		if d.DKIMSelector != "" {
+			continue
+		}
+		var missing []string
+		for _, c := range d.Result.Checks {
+			if !c.OK {
+				missing = append(missing, c.Problem)
+			}
+		}
+		warnings[d.Domain] = strings.Join(missing, " ")
+	}
+	return warnings, nil
 }
 
 // readMailboxCounts reads every mailbox's counts in one query.
@@ -203,7 +233,8 @@ func pauseText(reason string) string {
 }
 
 // testMailbox signs in to one mailbox of the pool over IMAP with its kept
-// password, sending nothing. A paused mailbox stays paused.
+// password, sending nothing, and reads its domain's SPF and DMARC records
+// again. A paused mailbox stays paused.
 func testMailbox(w http.ResponseWriter, r *http.Request, _ *app.App, svc app.Services) {
 	m, ok := poolMailbox(w, r, svc)
 	if !ok {
@@ -213,6 +244,7 @@ func testMailbox(w http.ResponseWriter, r *http.Request, _ *app.App, svc app.Ser
 	if h := svc.Mailbox.HealthMailbox(r.Context(), m.ID); h.Status != "ok" {
 		res = testFailed("Could not sign in to " + m.Address + ": " + h.Reason + ".")
 	}
+	res.Lines = append(res.Lines, checkSender(r.Context(), svc, m)...)
 	writeJSON(w, http.StatusOK, res)
 }
 

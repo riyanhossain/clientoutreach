@@ -11,7 +11,9 @@ func TestBuildSetsEveryService(t *testing.T) {
 	// An agent with publishing set up has every optional service.
 	cfg := testConfig(t)
 	cfg.PostizAPI, cfg.Version = "http://postiz.example.com", "v-test"
-	a, err := Build(t.Context(), cfg, testOptions(clock.NewFake(t0)))
+	o := testOptions(clock.NewFake(t0))
+	o.CompanyDomain = "example.org"
+	a, err := Build(t.Context(), cfg, o)
 	if err != nil {
 		t.Fatalf("Build: %v", err)
 	}

@@ -118,3 +118,15 @@ func TestR7ActionTypesAreKnown(t *testing.T) {
 		t.Errorf("actions has %d rows, want %d", n, len(names))
 	}
 }
+
+// The R9 names, copied from architecture-r9 §10 as literals for the same
+// reason.
+func TestR9ActionTypesAreKnown(t *testing.T) {
+	l, db, _ := newLog(t)
+	if _, err := l.Record(t.Context(), actionlog.Entry{Type: "alert.emailed"}); err != nil {
+		t.Errorf("Record(Type %q): %v", "alert.emailed", err)
+	}
+	if n := countRows(t, db); n != 1 {
+		t.Errorf("actions has %d rows, want 1", n)
+	}
+}

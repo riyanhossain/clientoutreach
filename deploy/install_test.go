@@ -289,6 +289,9 @@ func TestInstallRefusesABadDomain(t *testing.T) {
 		{"--domain", "outreach.example.com", "--postiz-domain", "a b.example.com"},
 		{"--postiz-domain", "social.example.com"},
 		{"--uninstall", "--domain", "outreach.example.com"},
+		{"--company-domain"},
+		{"--company-domain", "https://example.org"},
+		{"--company-domain", "Example.org"},
 	} {
 		s := newScript(t, "install.sh", "Linux", true)
 		if out, ok := s.run(args...); ok || !strings.Contains(out, "usage: sh install.sh") {
@@ -297,5 +300,32 @@ func TestInstallRefusesABadDomain(t *testing.T) {
 		if _, err := os.Stat(filepath.Join(s.repo, ".env")); !os.IsNotExist(err) {
 			t.Errorf("install.sh %v wrote .env", args)
 		}
+	}
+}
+
+func TestInstallWritesTheCompanyDomain(t *testing.T) {
+	s := newScript(t, "install.sh", "Linux", true)
+	if out, ok := s.run("--company-domain", "company.example"); !ok {
+		t.Fatalf("install.sh --company-domain failed:\n%s", out)
+	}
+	env := s.read(".env")
+	if got, _ := envLine(env, "OUTREACH_COMPANY_DOMAIN"); got != "company.example" {
+		t.Errorf(".env = %q, want OUTREACH_COMPANY_DOMAIN=company.example", env)
+	}
+	if got := s.mode(".env"); got != 0o600 {
+		t.Errorf(".env mode = %o, want 600", got)
+	}
+
+	// A later run without it keeps it; a new one replaces it.
+	if out, ok := s.run(); !ok || s.read(".env") != env {
+		t.Fatalf("re-run: ok %v, .env %q; want it unchanged\n%s", ok, s.read(".env"), out)
+	}
+	if out, ok := s.run("--domain", "outreach.example.com", "--company-domain", "other.example"); !ok {
+		t.Fatalf("second install failed:\n%s", out)
+	}
+	env = s.read(".env")
+	if strings.Count(env, "OUTREACH_COMPANY_DOMAIN=") != 1 || !strings.Contains(env, "OUTREACH_COMPANY_DOMAIN=other.example\n") ||
+		!strings.Contains(env, "OUTREACH_PUBLIC_URL=https://outreach.example.com\n") {
+		t.Errorf(".env = %q, want only the new company domain, beside the server's address", env)
 	}
 }

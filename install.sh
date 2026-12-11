@@ -6,9 +6,12 @@
 #   sh install.sh               install, or rebuild and restart in place
 #   sh install.sh --domain outreach.example.com [--postiz-domain social.example.com]
 #                               install on a server, with HTTPS through Caddy
+#   sh install.sh --company-domain example.com
+#                               never send from the company's own domain;
+#                               combines with the lines above
 #   sh install.sh --uninstall   stop and remove the containers, keep the data
 #
-# It never deletes a volume and changes no line of .env but the domain's, so
+# It never deletes a volume and changes no line of .env but the domains', so
 # it is safe to run any number of times.
 
 set -eu
@@ -43,7 +46,7 @@ if ! docker info >/dev/null 2>&1; then
 	die "Docker is installed but not answering: start it (or ask whoever manages this machine to let you use it), then run this line again."
 fi
 
-usage="usage: sh install.sh [--domain <name> [--postiz-domain <name>]] | [--uninstall]"
+usage="usage: sh install.sh [--domain <name> [--postiz-domain <name>]] [--company-domain <name>] | [--uninstall]"
 if [ "${1:-}" = --uninstall ] && [ $# -eq 1 ]; then
 	docker compose --profile publishing --profile server down
 	say "The containers are removed. Your data is still in these Docker volumes:"
@@ -53,9 +56,10 @@ if [ "${1:-}" = --uninstall ] && [ $# -eq 1 ]; then
 fi
 domain=
 postiz_domain=
+company_domain=
 while [ $# -gt 0 ]; do
 	case $1 in
-	--domain | --postiz-domain) [ $# -ge 2 ] || die "$usage" ;;
+	--domain | --postiz-domain | --company-domain) [ $# -ge 2 ] || die "$usage" ;;
 	*) die "$usage" ;;
 	esac
 	# A lowercase host name with at least one dot, such as outreach.example.com.
@@ -64,7 +68,11 @@ while [ $# -gt 0 ]; do
 	*.*) ;;
 	*) die "$usage" ;;
 	esac
-	if [ "$1" = --domain ]; then domain=$2; else postiz_domain=$2; fi
+	case $1 in
+	--domain) domain=$2 ;;
+	--postiz-domain) postiz_domain=$2 ;;
+	*) company_domain=$2 ;;
+	esac
 	shift 2
 done
 if [ -n "$postiz_domain" ] && [ -z "$domain" ]; then
@@ -112,6 +120,17 @@ if [ -n "$domain" ]; then
 	)
 	say "Outreach will answer at https://$domain and the publisher at https://$postiz_domain."
 	say "Both names must point at this server, and ports 80 and 443 must be open, for the certificates."
+fi
+# The company's own domain, which no agent ever sends from (architecture-r9
+# §8.1). It replaces any an earlier --company-domain wrote; later runs keep it.
+if [ -n "$company_domain" ]; then
+	(
+		umask 077
+		grep -v '^OUTREACH_COMPANY_DOMAIN=' .env >.env.new || true
+		printf 'OUTREACH_COMPANY_DOMAIN=%s\n' "$company_domain" >>.env.new
+		mv .env.new .env
+	)
+	say "Outreach will never send from $company_domain or its subdomains."
 fi
 # Caddy runs whenever .env holds the server's address.
 if grep -q '^OUTREACH_PUBLIC_URL=.' .env; then

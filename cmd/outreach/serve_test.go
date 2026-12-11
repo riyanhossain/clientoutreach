@@ -220,3 +220,54 @@ func (b *syncBuffer) Reset() {
 	defer b.mu.Unlock()
 	b.buf.Reset()
 }
+
+// decode sends a request as do does and decodes the JSON answer into v.
+func (s *service) decode(t *testing.T, method, path string, body any, cookie *http.Cookie, v any) {
+	t.Helper()
+	var r io.Reader
+	if body != nil {
+		b, err := json.Marshal(body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r = bytes.NewReader(b)
+	}
+	req, err := http.NewRequestWithContext(t.Context(), method, s.url+path, r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Origin", "http://127.0.0.1:7878")
+	req.AddCookie(cookie)
+	resp, err := (&http.Client{Timeout: 5 * time.Second}).Do(req)
+	if err != nil {
+		t.Fatalf("%s %s: %v", method, path, err)
+	}
+	defer resp.Body.Close()
+	if err := json.NewDecoder(resp.Body).Decode(v); err != nil {
+		t.Fatalf("%s %s = %d, not JSON: %v", method, path, resp.StatusCode, err)
+	}
+}
+
+func TestServeHandsTheCompanyDomainToEveryAgent(t *testing.T) {
+	logs := captureLogs(t)
+	cfg := serveConfig(t)
+	cfg.CompanyDomain = "company.example"
+	s := startService(t, cfg)
+	m := setupLinkLine.FindStringSubmatch(logs.String())
+	if m == nil {
+		t.Fatalf("the log holds no setup link:\n%s", logs)
+	}
+	session := s.createOwner(t, m[1])
+
+	for _, name := range []string{"Clinics, Austin", "Clinics, Leeds"} {
+		var agent struct{ ID string }
+		s.decode(t, http.MethodPost, "/api/agents", map[string]string{"name": name, "goal": "book_calls"}, session, &agent)
+		var v struct {
+			CompanyDomain string `json:"company_domain"`
+		}
+		s.decode(t, http.MethodGet, "/api/agents/"+agent.ID+"/connections", nil, session, &v)
+		if v.CompanyDomain != "company.example" {
+			t.Errorf("agent %q: company_domain = %q, want the service's", name, v.CompanyDomain)
+		}
+	}
+}

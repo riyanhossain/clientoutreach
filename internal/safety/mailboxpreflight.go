@@ -21,16 +21,17 @@ import (
 // harmless.
 const actionPreflightTest = "preflight_test"
 
-// testInterval is the shortest time between two tests of one domain.
+// testInterval is the shortest time between two tests of one domain, and
+// between two owner alerts of the agent.
 const testInterval = time.Hour
 
-// testReason checks preflight test s from sd's mailbox. It goes only to an
-// address that is no lead's and at no lead's domain, and not on the
-// do-not-contact list; the fleet must allow it; and its mailbox's domain has
-// one test an hour, refused with cap_reached until the hour is up. The
-// caps, ramps, gap, working hours and country rule govern messages to leads,
-// so they do not apply.
-func (g *Guard) testReason(ctx context.Context, sd sender, s Send) (string, time.Time, error) {
+// ownerReason checks owner-only send s from sd's mailbox (ownerOnly). It
+// goes only to an address that is no lead's and at no lead's domain, and not
+// on the do-not-contact list; the fleet must allow it; and it is refused
+// with cap_reached until its hour is up (nextOwnerSend). The caps, ramps,
+// gap, working hours and country rule govern messages to leads, so they do
+// not apply.
+func (g *Guard) ownerReason(ctx context.Context, sd sender, s Send) (string, time.Time, error) {
 	lead, err := g.leadAddress(ctx, s.To)
 	if err != nil {
 		return "", time.Time{}, err
@@ -46,7 +47,7 @@ func (g *Guard) testReason(ctx context.Context, sd sender, s Send) (string, time
 	if err != nil || reason != "" {
 		return reason, retryAt, err
 	}
-	next, err := nextTest(ctx, g.db, sd.mailbox.Domain)
+	next, err := nextOwnerSend(ctx, g.db, s.Action, sd.mailbox.Domain)
 	if err != nil {
 		return "", time.Time{}, err
 	}
@@ -71,15 +72,20 @@ func (g *Guard) leadAddress(ctx context.Context, to string) (bool, error) {
 	return found, nil
 }
 
-// nextTest returns when domain may next be tested: an hour after the newest
-// preflight.test_sent for it, or the zero time when there is none. q is the
-// pool or Begin's transaction.
-func nextTest(ctx context.Context, q querier, domain string) (time.Time, error) {
+// nextOwnerSend returns when owner-only action may next go from a mailbox on
+// domain: an hour after the newest preflight.test_sent for that domain, or
+// after the agent's newest alert.emailed from any mailbox, or the zero time
+// when there is none. q is the pool or Begin's transaction.
+func nextOwnerSend(ctx context.Context, q querier, action, domain string) (time.Time, error) {
+	if action == actionOwnerAlert {
+		domain = "" // the hour is the agent's
+	}
 	var last sql.NullInt64
 	err := q.QueryRowContext(ctx, `SELECT MAX(at) FROM actions
-		WHERE type = ? AND json_extract(detail_json, '$.domain') = ?`, actionlog.PreflightTestSent, domain).Scan(&last)
+		WHERE type = ? AND (? = '' OR json_extract(detail_json, '$.domain') = ?)`,
+		ownerType(action), domain, domain).Scan(&last)
 	if err != nil {
-		return time.Time{}, fmt.Errorf("reading the last test of %s: %w", domain, err)
+		return time.Time{}, fmt.Errorf("reading the last %s from %s: %w", action, domain, err)
 	}
 	if !last.Valid {
 		return time.Time{}, nil
@@ -87,13 +93,13 @@ func nextTest(ctx context.Context, q querier, domain string) (time.Time, error) 
 	return store.FromMs(last.Int64).Add(testInterval), nil
 }
 
-// beginTest is Begin for preflight test s from sd's mailbox: it asks the
-// fleet again before its transaction, as Begin does, then checks the
-// domain's hour and records preflight.test_sent with the mailbox and its
+// beginOwner is Begin for owner-only send s from sd's mailbox: it asks the
+// fleet again before its transaction, as Begin does, then checks the hour
+// and records preflight.test_sent or alert.emailed with the mailbox and its
 // domain, never the address. It returns that action's id negated, which
-// Confirm and Fail take in place of a ledger id, so a caller handles a test
-// as any other send.
-func (g *Guard) beginTest(ctx context.Context, sd sender, s Send) (int64, error) {
+// Confirm and Fail take in place of a ledger id, so a caller handles it as
+// any other send.
+func (g *Guard) beginOwner(ctx context.Context, sd sender, s Send) (int64, error) {
 	reason, _, err := g.fleetReason(ctx, leadInfo{}, s)
 	if err != nil {
 		return 0, err
@@ -103,37 +109,38 @@ func (g *Guard) beginTest(ctx context.Context, sd sender, s Send) (int64, error)
 	}
 	var id int64
 	err = store.InTx(ctx, g.db, func(tx *sql.Tx) error {
-		next, err := nextTest(ctx, tx, sd.mailbox.Domain)
+		next, err := nextOwnerSend(ctx, tx, s.Action, sd.mailbox.Domain)
 		if err != nil {
 			return err
 		}
 		if g.clock.Now().Before(next) {
-			return fmt.Errorf("%w: %s was tested under %v ago", ErrNotNow, sd.mailbox.Domain, testInterval)
+			return fmt.Errorf("%w: the last %s from %s went under %v ago", ErrNotNow, s.Action, sd.mailbox.Domain, testInterval)
 		}
-		id, err = g.log.RecordTx(ctx, tx, actionlog.Entry{Type: actionlog.PreflightTestSent, Channel: "email",
+		id, err = g.log.RecordTx(ctx, tx, actionlog.Entry{Type: ownerType(s.Action), Channel: "email",
 			Detail: map[string]any{"mailbox_id": sd.mailbox.ID, "domain": sd.mailbox.Domain}})
 		return err
 	})
 	return -id, err
 }
 
-// resolveTest records e, send.succeeded or send.failed, as the outcome of
-// the preflight test whose preflight.test_sent action is actionID, with the
-// test's mailbox and domain. A test has no ledger row to close, claims
-// nothing with the fleet and starts no ramp.
-func (g *Guard) resolveTest(ctx context.Context, actionID int64, e actionlog.Entry) error {
+// resolveOwner records e, send.succeeded or send.failed, as the outcome of
+// the owner-only send whose preflight.test_sent or alert.emailed action is
+// actionID, with its action, mailbox and domain. It has no ledger row to
+// close, claims nothing with the fleet and starts no ramp.
+func (g *Guard) resolveOwner(ctx context.Context, actionID int64, e actionlog.Entry) error {
+	var typ, domain string
 	var mailboxID int64
-	var domain string
-	err := g.db.QueryRowContext(ctx, `SELECT json_extract(detail_json, '$.mailbox_id'),
+	err := g.db.QueryRowContext(ctx, `SELECT type, json_extract(detail_json, '$.mailbox_id'),
 			json_extract(detail_json, '$.domain')
-		FROM actions WHERE id = ? AND type = ?`, actionID, actionlog.PreflightTestSent).Scan(&mailboxID, &domain)
+		FROM actions WHERE id = ? AND type IN (?, ?)`, actionID, actionlog.PreflightTestSent, actionlog.AlertEmailed).
+		Scan(&typ, &mailboxID, &domain)
 	if err != nil {
-		return fmt.Errorf("reading preflight test %d: %w", actionID, err)
+		return fmt.Errorf("reading owner-only send %d: %w", actionID, err)
 	}
 	e.Channel = "email"
-	e.Detail = map[string]any{"action": actionPreflightTest, "mailbox_id": mailboxID, "domain": domain}
+	e.Detail = map[string]any{"action": ownerAction(typ), "mailbox_id": mailboxID, "domain": domain}
 	if _, err := g.log.Record(ctx, e); err != nil {
-		return fmt.Errorf("recording the outcome of preflight test %d: %w", actionID, err)
+		return fmt.Errorf("recording the outcome of owner-only send %d: %w", actionID, err)
 	}
 	return nil
 }

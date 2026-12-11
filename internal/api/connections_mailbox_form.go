@@ -30,13 +30,23 @@ type mailboxInput struct {
 	TestOnly bool   `json:"test_only"`
 }
 
+// companyDomainProblem answers a mailbox at the company domain, which the
+// guard would refuse every send from (architecture-r9 §8.1).
+const companyDomainProblem = "This is your company's domain. Outreach never sends from it. " +
+	"Use a mailbox on a separate outreach domain."
+
 // saveMailbox tests the form and, unless TestOnly, keeps it once the test
 // passes: a new address joins the pool, and one already in it gets the new
-// password.
+// password. A mailbox at the company domain is refused before anything signs
+// in. A kept mailbox then has its domain's SPF and DMARC records read.
 func saveMailbox(w http.ResponseWriter, r *http.Request, _ *app.App, svc app.Services) {
 	var in mailboxInput
 	if err := readJSON(r, &in); err != nil {
 		badRequest(w, "bad_json", err.Error())
+		return
+	}
+	if svc.Guard.IsCompanyDomain(in.Address) {
+		invalid(w, map[string]string{"address": companyDomainProblem})
 		return
 	}
 	if in.Cap < 0 || in.Cap > 50 {
@@ -57,12 +67,25 @@ func saveMailbox(w http.ResponseWriter, r *http.Request, _ *app.App, svc app.Ser
 	}
 	res := testMailboxConnection(r.Context(), svc, m, password)
 	if res.OK && !in.TestOnly {
-		if err := storeMailbox(r.Context(), svc, m, password, in.Cap); err != nil {
+		kept, err := storeMailbox(r.Context(), svc, m, password, in.Cap)
+		if err != nil {
 			internalError(w, r, err)
 			return
 		}
+		res.Lines = append(res.Lines, checkSender(r.Context(), svc, kept)...)
 	}
 	writeJSON(w, http.StatusOK, res)
+}
+
+// checkSender reads the SPF and DMARC records of m's domain, for the warning
+// on its row, and returns a line for the answer when they could not be read.
+// It never stops the mailbox.
+func checkSender(ctx context.Context, svc app.Services, m pool.Mailbox) []string {
+	if err := svc.Pool.CheckSender(ctx, svc.MailCheck, m); err != nil {
+		return []string{"Could not read the SPF and DMARC records of " + m.Domain + ": " + err.Error() +
+			". Test sign-in reads them again."}
+	}
+	return nil
 }
 
 // checkMailbox fills in the servers and login a way implies, and returns why
@@ -151,20 +174,23 @@ func testMailboxConnection(ctx context.Context, svc app.Services, m settings.Mai
 	return testFailed("Could not connect: " + detail + ". Check the server addresses.")
 }
 
-// storeMailbox keeps m once its test passed: the password in the secrets
-// store under the address, and an address new to the pool in the pool. A
-// mailbox already there keeps its state: a paused one stays paused until the
-// owner resumes it.
-func storeMailbox(ctx context.Context, svc app.Services, m settings.Mailbox, password string, capPerDay int) error {
+// storeMailbox keeps m once its test passed, and returns the pool's
+// mailbox: the password in the secrets store under the address, and an
+// address new to the pool in the pool. A mailbox already there keeps its
+// state: a paused one stays paused until the owner resumes it.
+func storeMailbox(ctx context.Context, svc app.Services, m settings.Mailbox, password string, capPerDay int) (pool.Mailbox, error) {
 	if password != "" {
 		if err := storeSecret(ctx, svc, secrets.Name("mailbox:"+m.Address), "mailbox_password", password); err != nil {
-			return err
+			return pool.Mailbox{}, err
 		}
 	}
-	if _, found, err := findMailbox(ctx, svc, m.Address); err != nil || found {
-		return err
+	if saved, found, err := findMailbox(ctx, svc, m.Address); err != nil || found {
+		return saved, err
 	}
-	_, err := svc.Pool.Add(ctx, pool.Mailbox{Way: m.Way, Address: m.Address, Login: m.Login,
+	id, err := svc.Pool.Add(ctx, pool.Mailbox{Way: m.Way, Address: m.Address, Login: m.Login,
 		IMAPAddr: m.IMAPAddr, SMTPAddr: m.SMTPAddr, CapPerDay: capPerDay})
-	return err
+	if err != nil {
+		return pool.Mailbox{}, err
+	}
+	return svc.Pool.Get(ctx, id)
 }

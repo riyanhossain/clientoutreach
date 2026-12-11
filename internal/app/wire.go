@@ -126,7 +126,8 @@ func build(ctx context.Context, cfg config.Config, o Options) (a *App, err error
 	a.leads = leads.New(db, a.log, c)
 	fleet := cfg.Registry
 	guard := safety.New(db, a.settings, a.log, a.notify, c,
-		safety.WithFleet(fleet), safety.WithSignals(signals.New(db, a.log, c)), safety.WithPool(mailboxes))
+		safety.WithFleet(fleet), safety.WithSignals(signals.New(db, a.log, c)), safety.WithPool(mailboxes),
+		safety.WithCompanyDomain(o.CompanyDomain))
 	scheduleFleetSync(a.jobs, guard)
 	campaigns := campaign.New(db, a.settings, a.leads, guard, a.log, c)
 
@@ -239,6 +240,6 @@ func build(ctx context.Context, cfg config.Config, o Options) (a *App, err error
 		Strategy: strategies, Posts: postStore, PostizAPI: cfg.PostizAPI, Publishers: publishers,
 		Signals: signalStore, Browsers: browserChannels, Fleet: fleet,
 		Results: results.New(db, a.settings, c), Improve: improvements, Experiments: experiments,
-		Inbox: inboxService}
+		Inbox: inboxService, MailCheck: mailChecker, CompanyDomain: o.CompanyDomain}
 	return a, nil
 }

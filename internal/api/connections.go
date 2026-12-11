@@ -33,6 +33,9 @@ type connectionsView struct {
 	Server     mailServer      `json:"server"`
 	Domains    []domainPanel   `json:"domains"`
 	Publishing publishingPanel `json:"publishing"`
+	// CompanyDomain is the install's company domain, which no mailbox may
+	// send from; "" when none is set. Nothing on the screen changes it.
+	CompanyDomain string `json:"company_domain"`
 }
 
 // modelPanel is the model provider. BaseURL is "" for OpenRouter.
@@ -66,7 +69,7 @@ func readConnections(ctx context.Context, svc app.Services) (connectionsView, er
 		return connectionsView{}, err
 	}
 	v := connectionsView{Model: modelPanel{Provider: "other", Key: secretStateOf(svc.Secrets, "model_key")},
-		Mailboxes: []mailboxRow{}, Domains: []domainPanel{}}
+		Mailboxes: []mailboxRow{}, Domains: []domainPanel{}, CompanyDomain: svc.CompanyDomain}
 	if err := svc.Settings.Get(ctx, "llm_base_url", &v.Model.BaseURL); err != nil {
 		return connectionsView{}, err
 	}
