@@ -230,3 +230,13 @@ func TestSuppressIsIdempotent(t *testing.T) {
 		t.Errorf("suppression.added actions = %+v, want one email entry for lead %d with reason stop", added, l.ID)
 	}
 }
+
+func TestGuardRefusesAnAddressThatNoLongerNormalizes(t *testing.T) {
+	e := newEnv(t)
+	l := e.lead(t, "Example Dental", "example.com", "US")
+
+	checkReason(t, e.authorize(t, e.send(t, l, "email", "first_contact", "jane..doe@example.com")), "suppressed")
+	if m := e.suppressed(t, l, "@example_dental"); m != safety.MatchNone {
+		t.Errorf("Suppressed(@example_dental) = %q, want none: a handle is not an address", m)
+	}
+}

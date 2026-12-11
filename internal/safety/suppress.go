@@ -141,6 +141,12 @@ func (g *Guard) suppressed(ctx context.Context, l leadInfo, to string) (Match, e
 		return MatchExact, nil
 	}
 	email := leads.NormalizeEmail(to)
+	// An address NormalizeEmail refuses (one stored under an older, looser
+	// rule) cannot be compared with the list, so it fails closed. A handle
+	// has "@" only at its start.
+	if email == "" && strings.Contains(strings.TrimPrefix(strings.TrimSpace(to), "@"), "@") {
+		return MatchExact, nil
+	}
 	_, domain, _ := strings.Cut(email, "@")
 	var exact bool
 	err := g.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM suppressions
