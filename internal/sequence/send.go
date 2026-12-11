@@ -2,7 +2,6 @@ package sequence
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -12,10 +11,8 @@ import (
 	"github.com/riyanhossain/clientoutreach/internal/channel/browser"
 	"github.com/riyanhossain/clientoutreach/internal/fleetclient"
 	"github.com/riyanhossain/clientoutreach/internal/jobs"
-	"github.com/riyanhossain/clientoutreach/internal/leads"
 	"github.com/riyanhossain/clientoutreach/internal/message"
 	"github.com/riyanhossain/clientoutreach/internal/safety"
-	"github.com/riyanhossain/clientoutreach/internal/store"
 )
 
 // HandleSend runs message.send {message_id}: it re-reads the message's
@@ -137,7 +134,7 @@ func (r *Runner) enrolled(ctx context.Context, m message.Message) (bool, error) 
 }
 
 // refused handles a send the guard refused. A refusal with a retry time,
-// such as a full cap, the server-wide ramp (server_cap, or the fleet's
+// such as a full cap, the mail server's full day (server_cap, or the fleet's
 // fleet_server_cap), a full account cap (fleet_account_cap) or the end of
 // working hours, waits for it. A do-not-contact match, here or on the fleet's
 // list, a contact another bot holds, or the lead's country ends the
@@ -209,41 +206,13 @@ func (r *Runner) deliver(ctx context.Context, m message.Message, sender channel.
 	return nil
 }
 
-// sent records that m went out with externalID. The message and, for the
-// last step, the enrolment change in one transaction; a first contact or a
-// browser action moves the lead to contacted.
+// sent confirms m's send in ledger row ledgerID with externalID, then
+// records m as sent (recordSent).
 func (r *Runner) sent(ctx context.Context, m message.Message, ledgerID int64, externalID string) error {
 	if err := r.guard.Confirm(ctx, ledgerID, externalID); err != nil {
 		return err
 	}
-	last, err := r.lastStep(ctx, m)
-	if err != nil {
-		return err
-	}
-	now := r.clock.Now()
-	err = store.InTx(ctx, r.db, func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(ctx, `UPDATE messages SET status = 'sent', sent_at = ?, external_id = ? WHERE id = ?`,
-			store.Ms(now), externalID, m.ID)
-		if err != nil || !last {
-			return err
-		}
-		return complete(ctx, tx, m.EnrollmentID, now)
-	})
-	if err != nil {
-		return fmt.Errorf("recording message %d as sent: %w", m.ID, err)
-	}
-	if m.Channel != "email" {
-		// A lead already further along, such as one who wrote back, stays there.
-		err := r.leads.SetStage(ctx, m.LeadID, leads.StageContacted, action(m))
-		if errors.Is(err, leads.ErrIllegalStage) {
-			return nil
-		}
-		return err
-	}
-	if action(m) != "first_contact" {
-		return nil
-	}
-	return r.leads.SetStage(ctx, m.LeadID, leads.StageContacted, "first_contact")
+	return r.recordSent(ctx, m, externalID, r.clock.Now())
 }
 
 // lastStep reports whether m is the last step of its campaign. A reply is

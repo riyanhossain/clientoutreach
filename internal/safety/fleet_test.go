@@ -347,3 +347,32 @@ func TestSuppressWhileFleetDownIsSentBySync(t *testing.T) {
 		t.Errorf("the fleet received %+v, want %+v", f.suppressions, want)
 	}
 }
+
+func TestBeginReservesTheMessagesPlaceAndAuthorizeDoesNot(t *testing.T) {
+	f := newFakeFleet()
+	e, own, gmail := newFleetPoolEnv(t, f)
+	l := e.lead(t, "Example Dental", "example.com", "US")
+	reply, first := e.mailSend(t, l, own, "reply"), e.mailSend(t, l, gmail, "first_contact")
+
+	for _, s := range []safety.Send{reply, first} {
+		checkReason(t, e.authorize(t, s), "")
+		e.begin(t, s)
+	}
+
+	type reserve struct {
+		ServerIPv4 string
+		MessageID  int64
+		Reserve    bool
+	}
+	var got []reserve
+	for _, c := range f.checks {
+		got = append(got, reserve{c.ServerIPv4, c.MessageID, c.Reserve})
+	}
+	want := []reserve{
+		{mailServerIP, 0, false}, {mailServerIP, reply.MessageID, true}, // Authorize, then Begin
+		{}, {}, // a gmail mailbox names no server, so it reserves nothing
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("checks' server, message and reserve = %+v\nwant %+v", got, want)
+	}
+}

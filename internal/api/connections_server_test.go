@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/riyanhossain/clientoutreach/internal/settings"
 	"github.com/riyanhossain/clientoutreach/internal/store"
@@ -41,7 +42,7 @@ func TestSaveMailServerRefusesWhatItCannotUse(t *testing.T) {
 	}
 	var v connectionsView
 	f.get(f.a, "/connections", &v)
-	if v.Server != (mailServer{Host: "mail.example.net", IPv4: "203.0.113.25"}) {
+	if v.Server != (mailServer{Host: "mail.example.net", IPv4: "203.0.113.25", Ceiling: 20}) {
 		t.Errorf("server = %+v", v.Server)
 	}
 }
@@ -106,5 +107,37 @@ func TestDomainTestGoesOnlyToAnAddressTheOwnerTyped(t *testing.T) {
 	f.get(f.a, "/connections", &v)
 	if d := v.Domains[0]; !d.Arrived || d.State != "Ready" || d.Tone != "positive" {
 		t.Errorf("domain after the test arrived = %+v, want ready", d)
+	}
+}
+
+func TestMailServerPanelShowsTodaysCount(t *testing.T) {
+	f := newChannelsFixture(t)
+	f.addOwnServer(f.a)
+	var own int64
+	if err := f.svc(f.a).DB.QueryRowContext(t.Context(), `SELECT id FROM mailboxes WHERE way = 'own_server'`).Scan(&own); err != nil {
+		t.Fatalf("finding the own-server mailbox: %v", err)
+	}
+	for i, s := range []struct {
+		intent time.Time
+		failed any
+	}{
+		{t0.Add(-time.Hour), nil},
+		{t0.Add(-2 * time.Hour), nil},
+		{t0.Add(-time.Hour), store.Ms(t0.Add(-time.Hour))}, // failed: it did not go out
+		{t0.Add(-24 * time.Hour), nil},                     // yesterday
+	} {
+		ledgerID, _ := f.unresolvedSend(f.a, i)
+		_, err := f.svc(f.a).DB.ExecContext(t.Context(), `UPDATE send_ledger SET mailbox_id = ?, intent_at = ?,
+			failed_at = ? WHERE id = ?`, own, store.Ms(s.intent), s.failed, ledgerID)
+		if err != nil {
+			t.Fatalf("moving send %d to the own-server mailbox: %v", ledgerID, err)
+		}
+	}
+
+	var v connectionsView
+	f.get(f.a, "/connections", &v)
+
+	if v.Server.SentToday != 2 || v.Server.Ceiling != 20 {
+		t.Errorf("server = %+v, want 2 of today's 20 sent", v.Server)
 	}
 }

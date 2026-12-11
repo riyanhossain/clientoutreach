@@ -45,7 +45,7 @@ const (
 	reasonCountryUnknown      = "country_unknown"
 	reasonCountryMode         = "country_mode"
 	reasonCapReached          = "cap_reached"
-	reasonServerCap           = "server_cap" // own_server first contacts reached the server-wide ramp today
+	reasonServerCap           = "server_cap" // own_server mailboxes sent ServerCeiling messages today
 	reasonOutsideHours        = "outside_hours"
 )
 
@@ -116,8 +116,8 @@ func New(db *sql.DB, s *settings.Store, l *actionlog.Log, n *notify.Notifier, c 
 // (WithCompanyDomain); the do-not-contact list; with signals, on a browser
 // channel, the person's signals (WithSignals); in a fleet, the fleet's
 // answer; for email, the lead's country and that country's email mode;
-// today's cap; with a pool, the server-wide ramp for own_server first
-// contacts; and working hours. A preflight test and an owner alert take
+// today's cap; with a pool, ServerCeiling for own_server mailboxes; and
+// working hours. A preflight test and an owner alert take
 // ownerReason's checks after the mailbox's, and a preflight test skips
 // Ready, since it is what makes a mailbox Ready. A post takes only the
 // pause, its network's state, its network's post cap and working hours, and

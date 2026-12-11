@@ -62,7 +62,8 @@ export interface ConnectionsView {
   model: { provider: "openrouter" | "other"; base_url: string; key: SecretState; note: string };
   mailboxes: MailboxRow[];
   ramp_note: string;
-  server: { host: string; ipv4: string };
+  /** sent_today counts this agent's own-server messages to leads today, against the server's fixed ceiling. */
+  server: { host: string; ipv4: string; sent_today: number; ceiling: number };
   domains: DomainPanel[];
   publishing: PublishingPanel;
   /** company_domain is fixed at install; no mailbox may send from it. Empty when none is set. */

@@ -19,8 +19,8 @@ var ErrAlreadySent = errors.New("message already sent or its send is unresolved"
 
 // ErrNotNow is returned by Begin, which then writes nothing, when today's cap
 // for the channel and action, or with a pool for the mailbox and action, is
-// already full, another of its sends began under 90 seconds ago, the
-// server-wide ramp is full, the mailbox has since paused, a preflight test's
+// already full, another of its sends began under 90 seconds ago, the mail
+// server's ServerCeiling is reached, the mailbox has since paused, a preflight test's
 // domain was tested under an hour ago, the agent emailed an owner alert
 // under an hour ago, or, in a fleet, the fleet no longer
 // allows the send. Authorize passed the send on an earlier read, and
@@ -48,10 +48,11 @@ type LedgerEntry struct {
 // send succeeded or has an unknown outcome gets ErrAlreadySent. Otherwise,
 // when today's cap is full or another send on the channel and action began
 // under 90 seconds ago, Begin writes nothing and returns ErrNotNow; with a
-// pool those count the mailbox's own sends, the server-wide ramp is checked
-// again, and a mailbox paused since Authorize gets ErrNotNow too. In a fleet
-// it first asks the fleet again, and returns ErrNotNow unless the fleet
-// still allows the send. A preflight test or an owner alert has no ledger
+// pool those count the mailbox's own sends, ServerCeiling is checked again,
+// and a mailbox paused since Authorize gets ErrNotNow too. In a fleet it
+// first asks the fleet again, which for an own_server send takes the
+// message's place in the server's day, and returns ErrNotNow unless the
+// fleet still allows the send. A preflight test or an owner alert has no ledger
 // row: see beginOwner.
 // A post's row is its post target's, its cap and gap are its network's, and
 // it never asks the fleet; a malformed one is an error (checkPost).

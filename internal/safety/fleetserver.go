@@ -15,7 +15,7 @@ import (
 // from a guard built WithFleet.
 const (
 	reasonFleetServerPaused = "fleet_server_paused" // a bot saw the server refused or blocklisted; only the owner lifts it
-	reasonFleetServerCap    = "fleet_server_cap"    // every bot's own_server first contacts reached the server-wide ramp today
+	reasonFleetServerCap    = "fleet_server_cap"    // every agent's own_server mailboxes sent the server's 20 today
 )
 
 // serverOf returns the owner's mail server's IPv4 address when mailboxID is
@@ -55,7 +55,7 @@ func (g *Guard) localDay(ctx context.Context, at time.Time) (string, error) {
 
 // nameServer adds to r the server, action and local day of s when s goes
 // from an own_server mailbox, so the fleet holds it to the server's pause and
-// ramp. Any other send names no server, and nor does a preflight test or an
+// its 20 a day. Any other send names no server, and nor does a preflight test or an
 // owner alert: it reaches the owner, not a person, so it is not counted in
 // the server's day, and the registry refuses any action but a send's named
 // with a server.
@@ -75,8 +75,8 @@ func (g *Guard) nameServer(ctx context.Context, r *fleetclient.CheckRequest, s S
 	return nil
 }
 
-// serverCapRetry returns when a send the fleet's server-wide ramp refused
-// may try again: the first working window of the next local day, as for the
+// serverCapRetry returns when a send the fleet's server_cap or account_cap
+// refused may try again: the first working window of the next local day, as for the
 // bot's own server_cap.
 func (g *Guard) serverCapRetry(ctx context.Context) (time.Time, error) {
 	h, err := loadHours(ctx, g.settings)
@@ -88,8 +88,10 @@ func (g *Guard) serverCapRetry(ctx context.Context) (time.Time, error) {
 
 // countOnServer adds to c what lets the fleet count, once, the send of
 // message messageID from mailbox mailboxID at at: the server and the send's
-// local day, when it was an own_server first contact, the only sends the
-// server-wide ramp counts.
+// local day, when it was an own_server first contact. Every own_server
+// message, first contacts included, already took its place at Begin
+// (recheckFleet), so the fleet counts this claim only for a send it missed
+// there, such as one made before reserving existed.
 func (g *Guard) countOnServer(ctx context.Context, c *fleetclient.Claim, mailboxID, messageID int64, action string, at time.Time) error {
 	if action != "first_contact" {
 		return nil

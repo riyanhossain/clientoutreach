@@ -1,4 +1,5 @@
 import { Field } from "../../components/Field";
+import { Meter } from "../../components/Meter";
 import { Panel } from "../../components/Panel";
 import { Pill } from "../../components/Pill";
 import { Button } from "../../components/ui/button";
@@ -17,7 +18,10 @@ export function MailServer({ agent, v }: { agent: string; v: ConnectionsView }) 
         desc={
           <>
             <p>Only for mailboxes on your own server. You set it up from the mail server guide. Nothing in this product ever logs in to it.</p>
-            <p>All its mailboxes share one address, so together they also warm up: 20 new contacts a day at first, rising to 300 over 42 days, across all your agents.</p>
+            <p>
+              All its mailboxes share one address, so together they send at most {v.server.ceiling} emails to leads a day,
+              replies included, across all your agents. Past that, an email waits for the next day.
+            </p>
           </>
         }
       >
@@ -43,6 +47,11 @@ export function MailServer({ agent, v }: { agent: string; v: ConnectionsView }) 
               </Button>
             </div>
           </form>
+          {v.domains.length > 0 && (
+            <div className="mt-4 border-t pt-4">
+              <Meter label="Emails to leads today" value={v.server.sent_today} max={v.server.ceiling} />
+            </div>
+          )}
         </Panel>
       </Section>
       {v.domains.length > 0 && (

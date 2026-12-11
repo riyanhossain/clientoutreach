@@ -23,15 +23,17 @@ const holdFor = 30 * 24 * time.Hour
 //  2. r.To or r.Domain is held by another agent whose lead replied or whose
 //     last_at is under 30 days ago: "held", with that agent.
 //  3. r names its mail server and the server is paused: "server_paused";
-//     or r is a first contact and the server's day is full: "server_cap"
-//     (serverReason, architecture-fleet §13.4).
+//     or the server's day is full: "server_cap" (serverReason,
+//     architecture-fleet §13.4).
 //  4. Otherwise allowed.
 //
 // When r.Channel names a browser network, r.To is the person's handle there
 // and r.Domain is ignored: rules 1 and 2 apply to the handle, and the account
 // rules (accountReason, architecture-fleet §16.5) take the place of rule 3.
 //
-// A refusal records send.refused; Check writes nothing else. r.Name is ignored.
+// A refusal records send.refused; Check writes nothing else, except that an
+// allowed check with Reserve takes its message's place in the server's day.
+// r.Name is ignored.
 func (s *Store) Check(ctx context.Context, r fleetclient.CheckRequest) (fleetclient.CheckResult, error) {
 	email, domain, handle := leads.NormalizeEmail(r.To), leads.NormalizeDomain(r.Domain), ""
 	if browserNetwork(r.Channel) {

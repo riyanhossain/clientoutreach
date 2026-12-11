@@ -24,8 +24,14 @@ type Suppression struct {
 // An email from an own_server mailbox also names the owner's mail server by
 // ServerIPv4, with the send's Action ("first_contact", "follow_up" or
 // "reply") and the agent's local Day ("2006-01-02"), so the fleet can hold
-// every agent to the one server's pause and ramp. ServerIPv4 is empty for any
-// other send, and the server rules are then skipped.
+// every agent to the one server's pause and its 20 messages a day.
+// ServerIPv4 is empty for any other send, and the server rules are then
+// skipped.
+//
+// Reserve, with the agent's MessageID, asks the fleet to take the message's
+// place in the server's Day when it allows the send, as the check at Begin
+// does, so two agents can never both take the twentieth. A check without
+// Reserve, as Authorize makes, counts nothing.
 //
 // Channel names a browser network ("linkedin"), and To is then the person's
 // handle there. "" or "email" is an email, as before.
@@ -33,6 +39,8 @@ type CheckRequest struct {
 	AgentID                   string
 	To, Domain, Name, Country string
 	ServerIPv4, Action, Day   string
+	MessageID                 int64
+	Reserve                   bool
 	Channel                   string
 }
 
@@ -54,8 +62,9 @@ type CheckResult struct {
 //
 // The claim for a confirmed own_server first contact also names the server
 // by ServerIPv4, the agent's local Day of the send, and its MessageID, so the
-// fleet counts the send toward the server-wide ramp once, however often the
-// claim repeats. ServerIPv4 is empty for every other claim.
+// fleet counts the send toward the server's day once, however often the
+// claim repeats, and not at all when a reserving check already counted it.
+// ServerIPv4 is empty for every other claim.
 //
 // A claim on a browser network names it by Channel and the person by Handle;
 // Email may then be empty.
