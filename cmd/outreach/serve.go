@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/riyanhossain/clientoutreach/internal/api"
+	"github.com/riyanhossain/clientoutreach/internal/app"
 	"github.com/riyanhossain/clientoutreach/internal/auth"
 	"github.com/riyanhossain/clientoutreach/internal/clock"
 	"github.com/riyanhossain/clientoutreach/internal/config"
@@ -86,8 +87,10 @@ func runService(ctx context.Context, cfg config.Config, publicURL string, ln net
 	}
 
 	browsers := newFleetApp(reg, keys)
+	// Every agent's guard refuses its mailboxes at the install's company domain.
+	agentOptions := func(string) app.Options { return app.Options{CompanyDomain: cfg.CompanyDomain} }
 	agents := host.New(host.Config{DataDir: cfg.DataDir, Version: cfg.Version, PostizAPI: cfg.PostizAPI}, reg,
-		host.Deps{Local: fleetclient.LocalDeps{Registry: reg, Browsers: browsers}}, clock.Real{})
+		host.Deps{Local: fleetclient.LocalDeps{Registry: reg, Browsers: browsers}, Options: agentOptions}, clock.Real{})
 	ui, err := fs.Sub(webui.Dist, "dist")
 	if err != nil {
 		return fmt.Errorf("reading the app's files: %w", err)

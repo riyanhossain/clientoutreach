@@ -20,6 +20,8 @@ export interface MailboxRow {
   sent_note: string;
   paused: boolean;
   password: SecretState;
+  /** warning names a missing SPF or DMARC record; the mailbox still sends. */
+  warning: string;
 }
 
 export interface DomainPanel {
@@ -63,6 +65,8 @@ export interface ConnectionsView {
   server: { host: string; ipv4: string };
   domains: DomainPanel[];
   publishing: PublishingPanel;
+  /** company_domain is fixed at install; no mailbox may send from it. Empty when none is set. */
+  company_domain: string;
 }
 
 /** PublishingAnswer is a publishing test's or save's result, with the panel as it stands after it. */

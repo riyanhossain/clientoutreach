@@ -3,7 +3,6 @@ package safety
 import (
 	"context"
 	"database/sql"
-	"errors"
 	"fmt"
 	"time"
 
@@ -47,12 +46,12 @@ func (sd sender) String() string {
 // senderOf returns whose sends s counts with: its mailbox when the guard has
 // a pool and s is an email, else its channel. An email that names no mailbox
 // of the pool is an error, so none sends past a paused one. A preflight test
-// is always an email from a mailbox of the pool.
+// and an owner alert are always emails from a mailbox of the pool.
 func (g *Guard) senderOf(ctx context.Context, s Send) (sender, error) {
 	perMailbox := g.pool != nil && s.Channel == "email"
 	switch {
-	case s.Action == actionPreflightTest && !perMailbox:
-		return sender{}, errors.New("a preflight test must be an email from a mailbox of the pool")
+	case ownerOnly(s.Action) && !perMailbox:
+		return sender{}, fmt.Errorf("%s must be an email from a mailbox of the pool", s.Action)
 	case !perMailbox:
 		return sender{channel: s.Channel}, nil
 	}
@@ -71,22 +70,29 @@ func (g *Guard) mailboxSender(ctx context.Context, id int64) (sender, error) {
 }
 
 // mailboxReason refuses a send from sd's mailbox while it is paused or
-// removed and, except for the preflight test that makes it ready, before it
-// is Ready. Neither refusal has a retry time: only the owner lifts it.
+// removed; except for the preflight test that makes it ready, before it is
+// Ready; and when its address is at the company domain. No refusal has a
+// retry time: only the owner lifts the first two, and the install the last.
 func (g *Guard) mailboxReason(ctx context.Context, sd sender, action string) (string, error) {
 	switch {
 	case sd.mailbox == nil:
 		return "", nil
 	case sd.mailbox.Status != "ok":
 		return reasonMailboxPaused, nil
-	case action == actionPreflightTest:
-		return "", nil
 	}
-	ready, _, err := g.pool.Ready(ctx, sd.mailbox.ID)
-	if err != nil || ready {
-		return "", err
+	if action != actionPreflightTest {
+		ready, _, err := g.pool.Ready(ctx, sd.mailbox.ID)
+		if err != nil {
+			return "", err
+		}
+		if !ready {
+			return reasonMailboxNotReady, nil
+		}
 	}
-	return reasonMailboxNotReady, nil
+	if g.IsCompanyDomain(sd.mailbox.Address) {
+		return reasonCompanyDomain, nil
+	}
+	return "", nil
 }
 
 // MailboxCap returns mailbox id's cap for action on at's local day, and

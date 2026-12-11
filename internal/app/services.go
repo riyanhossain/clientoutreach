@@ -17,6 +17,7 @@ import (
 	"github.com/riyanhossain/clientoutreach/internal/jobs"
 	"github.com/riyanhossain/clientoutreach/internal/leads"
 	"github.com/riyanhossain/clientoutreach/internal/llm"
+	"github.com/riyanhossain/clientoutreach/internal/mailcheck"
 	"github.com/riyanhossain/clientoutreach/internal/message"
 	"github.com/riyanhossain/clientoutreach/internal/notify"
 	"github.com/riyanhossain/clientoutreach/internal/pool"
@@ -70,6 +71,10 @@ type Services struct {
 	Results     *results.Service
 	Improve     *improve.Service
 	Experiments *experiment.Service
+	// MailCheck reads a mailbox domain's SPF and DMARC records.
+	MailCheck *mailcheck.Checker
+	// CompanyDomain is shown on Connections, read-only; "" when none is set.
+	CompanyDomain string
 }
 
 // Services returns the agent's services for the JSON API.

@@ -10,16 +10,18 @@ import (
 
 	"github.com/riyanhossain/clientoutreach/internal/actionlog"
 	"github.com/riyanhossain/clientoutreach/internal/jobs"
+	"github.com/riyanhossain/clientoutreach/internal/leads"
 	"github.com/riyanhossain/clientoutreach/internal/mailcheck"
 	"github.com/riyanhossain/clientoutreach/internal/settings"
 	"github.com/riyanhossain/clientoutreach/internal/store"
 )
 
 // Domain is one row of mail_domains: the preflight of a domain that
-// own_server mailboxes send from. Zero times are unset.
+// own_server mailboxes send from or, with no selector, CheckSender's result
+// for a domain other mailboxes send from. Zero times are unset.
 type Domain struct {
 	Domain       string
-	DKIMSelector string // the selector the owner typed for the domain's RSA key
+	DKIMSelector string // the selector the owner typed for the domain's RSA key; "" for a sender check
 	CheckedAt    time.Time
 	DNSOK        bool
 	Result       mailcheck.Result // each record's outcome at the last check
@@ -94,6 +96,45 @@ func (s *Service) HandlePreflight(c *mailcheck.Checker) jobs.Handler {
 			return err
 		})
 	}
+}
+
+// CheckSender reads with c whether mailbox m's domain publishes SPF and
+// DMARC records, when m is a gmail or other mailbox at a domain that is not
+// a free-mail provider's, and keeps the result in mail_domains.result_json
+// (architecture-r9 §8.1). It is a warning, never a gate: the row keeps
+// dns_ok 0 and no selector, so it can never make an own_server mailbox
+// Ready, and a domain that has an own_server preflight keeps it untouched.
+// A lookup that fails keeps nothing and is returned.
+func (s *Service) CheckSender(ctx context.Context, c *mailcheck.Checker, m Mailbox) error {
+	if m.Way == "own_server" || leads.IsFreeMail(m.Domain) {
+		return nil
+	}
+	spf, dmarc, err := c.Sender(ctx, m.Domain)
+	if err != nil {
+		return err
+	}
+	result, err := json.Marshal(mailcheck.Result{Checks: []mailcheck.Check{
+		senderCheck(mailcheck.SPF, spf, "No SPF record for "+m.Domain+", so receivers cannot tell its provider may send for it."),
+		senderCheck(mailcheck.DMARC, dmarc, "No DMARC record for "+m.Domain+", so receivers may treat its mail as suspect."),
+	}})
+	if err != nil {
+		return fmt.Errorf("encoding the sender check of %s: %w", m.Domain, err)
+	}
+	_, err = s.db.ExecContext(ctx, `INSERT INTO mail_domains (domain, dkim_selector, checked_at, dns_ok, result_json)
+		VALUES (?, '', ?, 0, ?)
+		ON CONFLICT (domain) DO UPDATE SET checked_at = excluded.checked_at, result_json = excluded.result_json
+			WHERE mail_domains.dkim_selector = ''`, m.Domain, store.Ms(s.clock.Now()), string(result))
+	if err != nil {
+		return fmt.Errorf("storing the sender check of %s: %w", m.Domain, err)
+	}
+	return nil
+}
+
+func senderCheck(record string, found bool, problem string) mailcheck.Check {
+	if found {
+		problem = ""
+	}
+	return mailcheck.Check{Record: record, OK: found, Problem: problem}
 }
 
 // RecordTestSent notes that a preflight test message for domain has left.

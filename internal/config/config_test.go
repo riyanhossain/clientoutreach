@@ -104,3 +104,31 @@ func TestLoadRejectsNonLoopbackAddr(t *testing.T) {
 		})
 	}
 }
+
+func TestLoadReadsTheCompanyDomain(t *testing.T) {
+	for set, want := range map[string]string{"Example.ORG": "example.org", "www.example.org.": "example.org", "": ""} {
+		t.Setenv("OUTREACH_DATA_DIR", t.TempDir())
+		t.Setenv("OUTREACH_ADDR", "")
+		t.Setenv("OUTREACH_COMPANY_DOMAIN", set)
+
+		cfg, err := config.Load()
+		if err != nil {
+			t.Fatalf("Load with %q: %v", set, err)
+		}
+		if cfg.CompanyDomain != want {
+			t.Errorf("CompanyDomain from %q = %q, want %q", set, cfg.CompanyDomain, want)
+		}
+	}
+}
+
+// A company domain that is set but unreadable stops the start, rather than
+// running as if none were set.
+func TestLoadRefusesACompanyDomainThatIsNotADomain(t *testing.T) {
+	t.Setenv("OUTREACH_DATA_DIR", t.TempDir())
+	t.Setenv("OUTREACH_ADDR", "")
+	t.Setenv("OUTREACH_COMPANY_DOMAIN", "not a domain")
+
+	if _, err := config.Load(); err == nil || !strings.Contains(err.Error(), "OUTREACH_COMPANY_DOMAIN") {
+		t.Errorf("Load = %v, want an error naming OUTREACH_COMPANY_DOMAIN", err)
+	}
+}

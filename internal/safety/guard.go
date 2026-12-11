@@ -31,7 +31,8 @@ const (
 	reasonChannelStopped      = "channel_stopped"
 	reasonMailboxPaused       = "mailbox_paused"    // its mailbox is paused or removed; only the owner resumes it
 	reasonMailboxNotReady     = "mailbox_not_ready" // an own_server mailbox whose domain has not passed its preflight
-	reasonPreflightToLead     = "preflight_to_lead" // a preflight test to a lead's address or domain
+	reasonCompanyDomain       = "company_domain"    // a mailbox at the company domain (WithCompanyDomain); only the install changes it
+	reasonPreflightToLead     = "preflight_to_lead" // a preflight test or owner alert to a lead's address or domain
 	reasonSuppressed          = "suppressed"
 	reasonSuppressedPossible  = "suppressed_possible"
 	reasonNoSignal            = "no_signal"              // a browser action the person's signals don't allow
@@ -53,7 +54,8 @@ const (
 // Action is comment, connect or message, and To is its target: the post's
 // address for a comment, the person's handle otherwise. With a pool, an email
 // names the mailbox it goes from. Action preflight_test is the owner's test
-// of a mailbox: it has no lead and no message, so LeadID and MessageID are 0.
+// of a mailbox, and owner_alert the owner's alert email: neither has a lead
+// or a message, so LeadID and MessageID are 0.
 // Action post hands post target PostTargetID to the social network Channel,
 // and To is the network's name: it has no lead, message or mailbox.
 type Send struct {
@@ -84,6 +86,8 @@ type Guard struct {
 	fleet    Fleet          // nil when the bot runs alone
 	pool     *pool.Service  // nil when email is counted per channel, as in version 1
 	signals  *signals.Store // nil when the guard knows no browser channel
+
+	companyDomain string // "" when none is set; see WithCompanyDomain
 }
 
 // Option changes how a Guard is built.
@@ -108,14 +112,16 @@ func New(db *sql.DB, s *settings.Store, l *actionlog.Log, n *notify.Notifier, c 
 
 // Authorize decides whether s may go out now. It checks, in order: the global
 // pause; the channel's state; with a pool, that the email's mailbox is
-// neither paused nor removed and is Ready; the do-not-contact list; with
-// signals, on a browser channel, the person's signals (WithSignals); in a
-// fleet, the fleet's answer; for email, the lead's country and that
-// country's email mode; today's cap; with a pool, the server-wide ramp for
-// own_server first contacts; and working hours. A preflight test takes
-// testReason's checks after the mailbox's. A post takes only the pause, its
-// network's state, its network's post cap and working hours, and a malformed
-// one is an error (checkPost). The first check that fails refuses the send
+// neither paused nor removed, is Ready, and is not at the company domain
+// (WithCompanyDomain); the do-not-contact list; with signals, on a browser
+// channel, the person's signals (WithSignals); in a fleet, the fleet's
+// answer; for email, the lead's country and that country's email mode;
+// today's cap; with a pool, the server-wide ramp for own_server first
+// contacts; and working hours. A preflight test and an owner alert take
+// ownerReason's checks after the mailbox's, and a preflight test skips
+// Ready, since it is what makes a mailbox Ready. A post takes only the
+// pause, its network's state, its network's post cap and working hours, and
+// a malformed one is an error (checkPost). The first check that fails refuses the send
 // and records send.blocked with its reason; a possible do-not-contact match
 // also raises a needs_review alert. An error means the checks did not
 // finish, and the send must not go out.
@@ -169,8 +175,8 @@ func (g *Guard) check(ctx context.Context, s Send) (string, time.Time, error) {
 	if err != nil || reason != "" {
 		return reason, time.Time{}, err
 	}
-	if s.Action == actionPreflightTest {
-		return g.testReason(ctx, sd, s)
+	if ownerOnly(s.Action) {
+		return g.ownerReason(ctx, sd, s)
 	}
 	l, err := g.lead(ctx, s.LeadID)
 	if err != nil {

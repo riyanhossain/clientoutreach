@@ -21,7 +21,8 @@ var ErrAlreadySent = errors.New("message already sent or its send is unresolved"
 // for the channel and action, or with a pool for the mailbox and action, is
 // already full, another of its sends began under 90 seconds ago, the
 // server-wide ramp is full, the mailbox has since paused, a preflight test's
-// domain was tested under an hour ago, or, in a fleet, the fleet no longer
+// domain was tested under an hour ago, the agent emailed an owner alert
+// under an hour ago, or, in a fleet, the fleet no longer
 // allows the send. Authorize passed the send on an earlier read, and
 // something since changed; schedule it again with NextSlot or NextSlotFor,
 // and Authorize gives the exact reason.
@@ -50,7 +51,8 @@ type LedgerEntry struct {
 // pool those count the mailbox's own sends, the server-wide ramp is checked
 // again, and a mailbox paused since Authorize gets ErrNotNow too. In a fleet
 // it first asks the fleet again, and returns ErrNotNow unless the fleet
-// still allows the send. A preflight test has no ledger row: see beginTest.
+// still allows the send. A preflight test or an owner alert has no ledger
+// row: see beginOwner.
 // A post's row is its post target's, its cap and gap are its network's, and
 // it never asks the fleet; a malformed one is an error (checkPost).
 func (g *Guard) Begin(ctx context.Context, s Send) (int64, error) {
@@ -72,8 +74,8 @@ func (g *Guard) begin(ctx context.Context, s Send) (int64, error) {
 	if sd.mailbox != nil && sd.mailbox.Status != "ok" {
 		return 0, fmt.Errorf("%w: %s is paused", ErrNotNow, sd)
 	}
-	if s.Action == actionPreflightTest {
-		return g.beginTest(ctx, sd, s)
+	if ownerOnly(s.Action) {
+		return g.beginOwner(ctx, sd, s)
 	}
 	if err := g.recheckFleet(ctx, s); err != nil {
 		return 0, err
@@ -132,11 +134,11 @@ func insertIntent(ctx context.Context, tx *sql.Tx, s Send, nowMs int64) (int64, 
 // claims its address and the lead's business with the fleet, after the
 // commit, so a claim the fleet misses never undoes the send. A post's row
 // notes only its network's last success: no ramp, no mailbox, no claim. A
-// negative ledgerID is a preflight test's, as Begin returned it: see
-// resolveTest.
+// negative ledgerID is a preflight test's or an owner alert's, as Begin
+// returned it: see resolveOwner.
 func (g *Guard) Confirm(ctx context.Context, ledgerID int64, externalID string) error {
 	if ledgerID < 0 {
-		return g.resolveTest(ctx, -ledgerID, actionlog.Entry{Type: actionlog.SendSucceeded})
+		return g.resolveOwner(ctx, -ledgerID, actionlog.Entry{Type: actionlog.SendSucceeded})
 	}
 	var row ledgerRow
 	var now time.Time
@@ -194,10 +196,11 @@ func startRamp(ctx context.Context, s *settings.Store, now time.Time) error {
 // Fail records that the send in ledger row ledgerID did not go out, with the
 // reason, and records send.failed. Begin may then reuse the row for another
 // attempt. The row must be open: neither confirmed nor failed. A negative
-// ledgerID is a preflight test's, as Begin returned it: see resolveTest.
+// ledgerID is a preflight test's or an owner alert's, as Begin returned it:
+// see resolveOwner.
 func (g *Guard) Fail(ctx context.Context, ledgerID int64, reason string) error {
 	if ledgerID < 0 {
-		return g.resolveTest(ctx, -ledgerID,
+		return g.resolveOwner(ctx, -ledgerID,
 			actionlog.Entry{Type: actionlog.SendFailed, Result: actionlog.ResultFailed, Reason: reason})
 	}
 	err := store.InTx(ctx, g.db, func(tx *sql.Tx) error {

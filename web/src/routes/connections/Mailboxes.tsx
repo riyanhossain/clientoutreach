@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { ApiError } from "../../api/client";
 import { Empty } from "../../components/Empty";
 import { Field } from "../../components/Field";
 import { Panel } from "../../components/Panel";
@@ -66,6 +67,7 @@ export function Mailboxes({ agent, rows }: { agent: string; rows: MailboxRow[] }
                 <span className="min-w-0">
                   <Pill tone={m.tone}>{m.state}</Pill>
                   <span className="mt-1 block text-small text-muted">{m.note}</span>
+                  {m.warning && <span className="mt-1 block text-small text-warning">{m.warning}</span>}
                 </span>
                 <span className="tabular-nums md:text-right">
                   {count(m.sent)} <span className="text-muted">
@@ -133,6 +135,8 @@ export function AddMailbox({ agent, v }: { agent: string; v: ConnectionsView }) 
   const send = usePost(agent);
   const kept = v.mailboxes.some((m) => m.address === address.trim() && m.password.set);
   const host = v.server.host;
+  // A refusal the server gives a field for shows under that field, not as a failed post.
+  const addressError = send.error instanceof ApiError ? send.error.fields.address : undefined;
   return (
     <Section
       title="Add a mailbox"
@@ -141,6 +145,16 @@ export function AddMailbox({ agent, v }: { agent: string; v: ConnectionsView }) 
           <p>Pick the way that fits; you can mix them in one agent. The connection is tested before it is saved, and the password is never shown again.</p>
           <p>{v.ramp_note}</p>
           <p>To replace a mailbox's password, add it again with the same details and the new password.</p>
+          <p>
+            {v.company_domain ? (
+              <>
+                Your company's domain is <b className="font-medium text-ink">{v.company_domain}</b>, set at install.
+                Outreach never sends from it or its subdomains.
+              </>
+            ) : (
+              "No company domain is set at install, so nothing stops a mailbox at your company's own domain."
+            )}
+          </p>
         </>
       }
     >
@@ -184,7 +198,7 @@ export function AddMailbox({ agent, v }: { agent: string; v: ConnectionsView }) 
           </fieldset>
           <div className="grid gap-4 md:grid-cols-3">
             <Field id="address" label="Address" type="email" autoComplete="off" spellCheck={false} placeholder="you@example.com"
-              value={address} onChange={(e) => setAddress(e.target.value)} />
+              value={address} onChange={(e) => setAddress(e.target.value)} error={addressError} />
             <div className="grid gap-2">
               <Label htmlFor="password">
                 Password <span className="text-small font-normal text-muted">for Gmail, an app password</span>
@@ -203,7 +217,7 @@ export function AddMailbox({ agent, v }: { agent: string; v: ConnectionsView }) 
                 placeholder={host ? `${host}:587` : "smtp.example.com:587"} />
             </div>
           )}
-          <Result result={send.isError ? failure : send.data} />
+          <Result result={send.isError ? (addressError ? undefined : failure) : send.data} />
           <div className="flex flex-wrap items-center justify-between gap-3">
             <span className="text-small text-muted">
               {host

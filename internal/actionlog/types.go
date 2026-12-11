@@ -88,6 +88,10 @@ const (
 	SuggestionStale     = "suggestion.stale"
 )
 
+// R9 action types, from architecture-r9 §10. An alert.emailed row names
+// its mailbox and domain, never the owner's address or the alerts.
+const AlertEmailed = "alert.emailed"
+
 // Results an action can have.
 const (
 	ResultSuccess Result = "success"
@@ -112,7 +116,8 @@ func knownType(t string) bool {
 		PostDrafted, PostApproved, PostEdited, PostRejected, PostCancelled, PostPublished, PostFailed,
 		SignalRecorded,
 		ExperimentStarted, ExperimentEnded, ReviewWritten,
-		SuggestionMade, SuggestionApplied, SuggestionDismissed, SuggestionStale:
+		SuggestionMade, SuggestionApplied, SuggestionDismissed, SuggestionStale,
+		AlertEmailed:
 		return true
 	}
 	return false

@@ -133,6 +133,7 @@ type channelsFixture struct {
 	mail     *emailtest.Servers
 	postiz   *postiztest.Server
 	provider *fakeProvider
+	dns      *senderDNS
 }
 
 func newChannelsFixture(t *testing.T) *channelsFixture {
@@ -144,14 +145,15 @@ func newChannelsFixture(t *testing.T) *channelsFixture {
 	}
 	t.Cleanup(func() { reg.Close() })
 	f := &channelsFixture{t: t, clk: clk, browsers: &fakeBrowsers{accounts: map[string][]fleetclient.Account{}},
-		mail: emailtest.NewServers(t), postiz: postiztest.New(t), provider: newFakeProvider(t)}
+		mail: emailtest.NewServers(t), postiz: postiztest.New(t), provider: newFakeProvider(t), dns: &senderDNS{}}
 	// No address, so no agent adopts a mailbox, but each trusts the fake servers.
 	mailCfg := email.Config{OwnerName: f.mail.Config.OwnerName, RootCAs: f.mail.Config.RootCAs}
 	f.host = host.New(host.Config{DataDir: dir, PostizAPI: f.postiz.URL}, reg, host.Deps{
 		Local: fleetclient.LocalDeps{Registry: reg, Browsers: f.browsers},
 		Options: func(string) app.Options {
 			cfg := mailCfg
-			return app.Options{Email: &cfg, Notify: []notify.Option{notify.WithRunner(noDesktop)}}
+			return app.Options{Email: &cfg, Notify: []notify.Option{notify.WithRunner(noDesktop)},
+				Resolver: f.dns, CompanyDomain: "company.example"}
 		},
 	}, clk)
 	f.a, f.b = f.create("Web clients, Austin"), f.create("Clinics, Leeds")
