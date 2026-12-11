@@ -20,7 +20,7 @@ R8 rebuilds every screen as React over a JSON API ([architecture-web.md](../arch
 One agent's Costs, System, and Settings (general, profile, countries).
 
 ## Change
-1. **Routes:** `GET /api/agents/{id}/costs`, `GET .../system`, `GET`/`PATCH .../settings`, `GET`/`PATCH .../settings/profile`, `GET .../settings/countries`, `PATCH .../settings/countries/{code}`, as today. Guardrails stay out of reach (invariant 15): no route changes the opt-out line, the caps' floors, the country rules' `off` without the evidence the old screen required, or stop-on-challenge.
+1. **Routes:** `GET /api/agents/{id}/costs`, `GET .../system`, `GET`/`PATCH .../settings`, `GET`/`PATCH .../settings/profile`, `GET .../settings/countries`, `PATCH .../settings/countries/{code}`, as today. Guardrails stay out of reach (invariant 15): no route changes the opt-out line, a cap's existence (each cap stays a whole number, 0 or more, for the agent's existing channel and action pairs, checked as today's form does; none can be added, deleted or made unlimited), the country rules' `off` without the evidence the old screen required, or stop-on-challenge.
 2. **Screens:** Costs, System and the three Settings views as in `design/out/costs.html`, `system.html`, `settings*.html`.
 
 ## Interfaces

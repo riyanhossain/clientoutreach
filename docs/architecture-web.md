@@ -178,6 +178,7 @@ In both setups:
 
 On a computer nothing changes: `127.0.0.1:7878`, plain HTTP, and the session cookie without `Secure`.
 
+- **`OUTREACH_POSTIZ_PUBLIC_URL`** is Postiz's public origin. The default is `http://localhost:7809`; `install.sh --domain` writes the Postiz domain. Compose uses it for Postiz's `MAIN_URL`, `FRONTEND_URL` and `NEXT_PUBLIC_BACKEND_URL`, and passes it, with `OUTREACH_PUBLIC_URL`, to `outreach`.
 - **Postiz on a computer** stays on `localhost:7809` (R5-7). The one-time hand-off (`fleet/web/handoff.go` today) moves to `internal/api`. It now creates a session of its own for the `localhost` host name, tied to the same owner account and ended by sign-out or a password change, instead of setting the owner key.
 
 ## 9. The JSON API
