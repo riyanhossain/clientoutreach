@@ -1,12 +1,15 @@
 VERSION := $(shell git describe --always --dirty)
 
-.PHONY: verify build run image
+.PHONY: verify lint build run image
 
-verify:
+lint:
 	@unformatted="$$(gofmt -l .)"; if [ -n "$$unformatted" ]; then echo "gofmt needed:"; echo "$$unformatted"; exit 1; fi
 	go vet ./...
-	go test -race -timeout 20m ./...
 	go build ./...
+	GOOS=darwin GOARCH=arm64 go build ./...
+
+verify: lint
+	go test -race -timeout 20m ./...
 
 build:
 	go build -ldflags "-X main.version=$(VERSION)" -o bin/outreach ./cmd/outreach

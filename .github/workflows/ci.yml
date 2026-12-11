@@ -6,13 +6,105 @@ on:
     branches: [main]
 
 jobs:
-  verify:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      code_changed: ${{ steps.paths.outputs.code_changed }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Detect code changes
+        id: paths
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "push" ]; then
+            echo "code_changed=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          base="${{ github.event.pull_request.base.sha }}"
+          head="${{ github.event.pull_request.head.sha }}"
+          changed="$(git diff --name-only "$base" "$head")"
+          docs_only=true
+          while IFS= read -r path; do
+            [ -n "$path" ] || continue
+            case "$path" in
+              docs/*|design/*|*.md)
+                ;;
+              *)
+                docs_only=false
+                ;;
+            esac
+          done <<< "$changed"
+          if [ "$docs_only" = "true" ]; then
+            code_changed=false
+          else
+            code_changed=true
+          fi
+          echo "code_changed=$code_changed" >> "$GITHUB_OUTPUT"
+
+  lint:
+    needs: changes
+    if: needs.changes.outputs.code_changed == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
-      - run: make verify
-      - name: Build for macOS
-        run: GOOS=darwin GOARCH=arm64 go build ./...
+          cache: true
+          cache-dependency-path: go.sum
+      - run: make lint
+
+  test:
+    needs: changes
+    if: needs.changes.outputs.code_changed == 'true'
+    name: test (${{ matrix.name }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: e2e, match: 'e2e' }
+          - { name: improve-auth, match: 'improve|auth' }
+          - { name: web-safety, match: 'web|safety|drafting|sequence|inbox' }
+          - { name: rest, skip: 'e2e|improve|auth|web|safety|drafting|sequence|inbox' }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+          cache-dependency-path: go.sum
+      - name: Run package group
+        run: |
+          if [ -n "${{ matrix.match }}" ]; then
+            pkgs="$(go list ./... | grep -E "/internal/(${{ matrix.match }})$" || true)"
+          else
+            pkgs="$(go list ./... | grep -vE "/internal/(${{ matrix.skip }})$")"
+          fi
+          [ -n "$pkgs" ] || { echo "no packages in this leg"; exit 0; }
+          go test -race -timeout 20m $pkgs
+
+  verify:
+    needs: [changes, lint, test]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require successful or skipped needed jobs
+        env:
+          CHANGES_RESULT: ${{ needs.changes.result }}
+          LINT_RESULT: ${{ needs.lint.result }}
+          TEST_RESULT: ${{ needs.test.result }}
+        run: |
+          if [ "$CHANGES_RESULT" != "success" ]; then
+            echo "changes: $CHANGES_RESULT"
+            exit 1
+          fi
+          for result in "$LINT_RESULT" "$TEST_RESULT"; do
+            if [ "$result" != "success" ] && [ "$result" != "skipped" ]; then
+              echo "needed job result: $result"
+              exit 1
+            fi
+          done
