@@ -1,5 +1,5 @@
-import { useQuery } from "@tanstack/react-query";
-import { Link, useParams, useSearchParams } from "react-router";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link, useLocation, useSearchParams } from "react-router";
 import { api } from "../../api/client";
 import { Empty } from "../../components/Empty";
 import { Kpis } from "../../components/Kpis";
@@ -8,7 +8,8 @@ import { Pill } from "../../components/Pill";
 import { SequenceStrip } from "../../components/SequenceStrip";
 import { Button } from "../../components/ui/button";
 import { count, money } from "../../lib/format";
-import { scopePath } from "../../nav";
+import { agentOf, scopePath } from "../../nav";
+import type { Agent } from "../agents/agent";
 import { NeedRow } from "../needs/NeedRow";
 import { clock, dollars } from "../overview/figures";
 import { barWidth, channelName, conversion, type AgentOverviewData } from "./funnel";
@@ -21,22 +22,43 @@ const statusPills = {
 
 /** AgentOverview is one agent's own Overview: its pipeline, channels, spend, what waits on the owner and sequences in flight. */
 export function AgentOverview() {
-  const { id = "" } = useParams();
+  const id = agentOf(useLocation().pathname);
+  const agentID = id ?? "";
+  const client = useQueryClient();
   const [params, setParams] = useSearchParams();
   const days = params.get("days") === "7" ? 7 : 30;
   const { data, isError } = useQuery({
-    queryKey: ["agent-overview", id, days],
-    queryFn: () => api<AgentOverviewData>(`/api/agents/${id}/overview${days === 7 ? "?days=7" : ""}`),
+    queryKey: ["agent-overview", agentID, days],
+    queryFn: () => api<AgentOverviewData>(`/api/agents/${agentID}/overview${days === 7 ? "?days=7" : ""}`),
     refetchInterval: 30_000,
+    enabled: id !== null,
   });
+  const { data: agents, isError: agentsError } = useQuery({
+    queryKey: ["agents"],
+    queryFn: async () => (await api<{ agents: Agent[] }>("/api/agents")).agents,
+    enabled: id !== null,
+  });
+  const sending = useMutation({
+    mutationFn: (action: "pause" | "resume") => api(`/api/agents/${agentID}/${action}`, { method: "POST" }),
+    onSuccess: async () => {
+      await Promise.all([
+        client.invalidateQueries({ queryKey: ["agents"] }),
+        client.invalidateQueries({ queryKey: ["agent-overview", agentID] }),
+      ]);
+    },
+  });
+  if (id === null) return <p className="text-negative">There is no agent at this address.</p>;
   if (isError) return <p role="alert" className="text-negative">This agent's overview could not be read. Try again.</p>;
   if (!data) return null;
 
   const at = (to: string) => scopePath(id, to);
+  const state = agents?.find((agent) => agent.id === id)?.state;
   const replied = data.funnel[3];
 
   return (
     <>
+      {agentsError && <p role="alert" className="mb-4 text-negative">This agent's sending status could not be read. Try again.</p>}
+      {sending.isError && <p role="alert" className="mb-4 text-negative">That did not work. The service's log says why.</p>}
       <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-title font-semibold">Overview</h1>
@@ -51,12 +73,27 @@ export function AgentOverview() {
             )}
           </p>
         </div>
-        {data.pending > 0 && (
-          <Button asChild variant="primary">
-            <Link to={at("approvals")}>Review drafts</Link>
-          </Button>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          {state === "running" && (
+            <Button disabled={sending.isPending} onClick={() => sending.mutate("pause")}>
+              Pause sending
+            </Button>
+          )}
+          {data.pending > 0 && (
+            <Button asChild variant="primary">
+              <Link to={at("approvals")}>Review drafts</Link>
+            </Button>
+          )}
+        </div>
       </div>
+      {state === "paused" && (
+        <div role="status" className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-card border px-4 py-3">
+          <p>Paused: nothing new is drafted or sent; replies and opt-outs are still read</p>
+          <Button disabled={sending.isPending} onClick={() => sending.mutate("resume")}>
+            Resume
+          </Button>
+        </div>
+      )}
       <div className="mb-6 flex items-center gap-3">
         <div role="group" aria-label="Period" className="inline-flex rounded-control border p-0.5">
           {[7, 30].map((d) => (
