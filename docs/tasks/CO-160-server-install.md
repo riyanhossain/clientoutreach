@@ -20,12 +20,12 @@ R8 runs on the owner's computer or on a server ([architecture-web.md](../archite
 Compose, the install script, the Caddy configuration, the guide and runbooks, and Postiz access.
 
 ## Change
-1. **Caddy** under the Compose profile `server`, with `deploy/caddy/Caddyfile` built from the environment: the app's domain → `outreach:7878`; the Postiz domain → Postiz, after `forward_auth` to `outreach:7878/api/auth/check`, except `/__outreach/*`, which goes to `outreach`.
+1. **Caddy** under the Compose profile `server`, with `deploy/caddy/Caddyfile` built from the environment: the app's domain → `outreach:7878`; the Postiz domain → `outreach:7809`, which checks the host and the session itself (step 3). There is no `forward_auth`.
 2. **`sh install.sh --domain <name> [--postiz-domain <name>]`** writes `OUTREACH_PUBLIC_URL=https://<name>` (and the Postiz domain, defaulting to `<first label>-postiz.<rest>`) to `.env`, sets Postiz's `FRONTEND_URL`/`MAIN_URL`/`NEXT_PUBLIC_BACKEND_URL` to it, and starts the `server` profile. Without `--domain` nothing changes for a computer.
 3. **Postiz access through `outreach`:**
    - On a computer, `outreach` also listens on `127.0.0.1:7809` and passes requests to Postiz when the request's `localhost` session (CO-151's `IssueSession`) is valid.
    - The hand-off route `GET /api/publishing/open` (gated) issues a session for the Postiz host and redirects to `<postiz host>/__outreach/handoff?token=…`, which `outreach` answers by setting that host's cookie and redirecting to Postiz. The token is single-use and lives 60 seconds.
-4. **Behind an existing proxy:** the guide gets a Dokploy section: deploy the repository's Compose file as a Compose app without the `server` profile, set `OUTREACH_PUBLIC_URL`, route the app's domain to `outreach:7878`, and protect the Postiz domain with a Traefik ForwardAuth middleware to `http://outreach:7878/api/auth/check` (an example label set), with `/__outreach/` routed to `outreach`. The DNS records are "DNS only" so the proxy can issue certificates.
+4. **Behind an existing proxy:** the guide gets a Dokploy section. Deploy the repository's Compose file as a Compose app without the `server` profile, and set `OUTREACH_PUBLIC_URL` and `OUTREACH_POSTIZ_PUBLIC_URL`. In the Domains tab, route the app's domain to `outreach:7878` and the Postiz domain to `outreach:7809`, with no labels and no fork. The DNS records are "DNS only" so the proxy can issue certificates. For any other proxy, one sentence: route the Postiz domain to `outreach:7809`.
 5. **The guide** (`docs/guide/install.md`) is rewritten for R8: one line, the setup link, the sign-in, agents instead of bots, a server with `--domain`, and Dokploy. The runbooks rename bots to agents and drop slot numbers and the owner key.
 
 ## Interfaces
