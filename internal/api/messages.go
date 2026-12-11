@@ -1,9 +1,6 @@
 package api
 
 import (
-	"database/sql"
-	"errors"
-	"fmt"
 	"net/http"
 	"strings"
 
@@ -26,15 +23,12 @@ func (s *server) editMessage(w http.ResponseWriter, r *http.Request, _ *app.App,
 		badRequest(w, "bad_json", err.Error())
 		return
 	}
+	// Read-only, as the old screen's handler ran it: the newest item the message is queued in.
 	var itemID int64
 	err := svc.DB.QueryRowContext(ctx, `SELECT item_id FROM approval_messages WHERE message_id = ?
 		ORDER BY item_id DESC LIMIT 1`, msgID).Scan(&itemID)
-	if errors.Is(err, sql.ErrNoRows) {
-		notFound(w, "no_such_message", "There is no such message waiting for a decision.")
-		return
-	}
 	if err != nil {
-		internalError(w, r, fmt.Errorf("finding the item of message %d: %w", msgID, err))
+		approvalFailed(w, r, err)
 		return
 	}
 	m, err := svc.Messages.Get(ctx, msgID)

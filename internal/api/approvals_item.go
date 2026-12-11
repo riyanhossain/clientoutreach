@@ -140,24 +140,12 @@ func (rd approvalReader) item(ctx context.Context, id int64) (approvalItem, erro
 	if err != nil {
 		return approvalItem{}, err
 	}
-	check, checked, err := sitecheck.Latest(ctx, rd.svc.DB, lead.ID)
-	if err != nil {
-		return approvalItem{}, err
-	}
-	quotes, err := evidence.ForLead(ctx, rd.svc.DB, lead.ID)
-	if err != nil {
-		return approvalItem{}, err
-	}
 	v := approvalItem{ID: id, Kind: apiKind(it.Kind), Pending: it.Status == "pending", Name: lead.Name,
 		Place: joinPlace(cmp.Or(lead.Domain, lead.Website), lead.City, lead.Country), Score: lead.Score,
-		Scored: lead.Score > 0 || lead.ScoreReason != "", ScoreReason: lead.ScoreReason, Checked: checked,
-		Findings: []approvalFinding{}, Quotes: []approvalQuote{}, Messages: []approvalMessage{},
+		Scored: lead.Score > 0 || lead.ScoreReason != "", ScoreReason: lead.ScoreReason, Messages: []approvalMessage{},
 		RejectPicks: []string{"wrong tone", "wrong facts", "not a fit", "too long"}}
-	for _, f := range check.Findings {
-		v.Findings = append(v.Findings, approvalFinding{Code: f.Code, Label: siteFindingLabel(f.Code), Detail: f.Detail})
-	}
-	for _, q := range quotes {
-		v.Quotes = append(v.Quotes, approvalQuote{Quote: q.Quote, PageURL: q.PageURL, BearsOn: q.BearsOn})
+	if err := rd.addEvidence(ctx, &v, lead.ID); err != nil {
+		return approvalItem{}, err
 	}
 	if len(msgs) > 0 {
 		v.To = msgs[0].To
@@ -180,10 +168,18 @@ func (rd approvalReader) item(ctx context.Context, id int64) (approvalItem, erro
 	if err != nil {
 		return approvalItem{}, err
 	}
+	rd.addMessages(&v, msgs, offsets, start, p, lead.Website)
+	return v, nil
+}
+
+// addMessages adds the drafts as they will be sent: a sequence's steps on
+// their days counted from start, or a reply's one answer.
+func (rd approvalReader) addMessages(v *approvalItem, msgs []message.Message, offsets map[int]int, start time.Time,
+	p settings.OwnerProfile, leadWebsite string) {
 	for _, m := range msgs {
-		mv := newApprovalMessage(m, p, lead.Website)
+		mv := newApprovalMessage(m, p, leadWebsite)
 		mv.Heading = "Your answer"
-		if it.Kind != "reply" {
+		if v.Kind != "reply" {
 			mv.Heading, mv.Day = fmt.Sprintf("Step %d", m.StepNo), offsets[m.StepNo]
 			mv.Planned = rd.plannedDay(offsets[m.StepNo], start)
 		}
@@ -199,7 +195,27 @@ func (rd approvalReader) item(ctx context.Context, id int64) (approvalItem, erro
 		v.Blocked = v.Blocked || mv.Locked || len(mv.Problems) > 0
 		v.Messages = append(v.Messages, mv)
 	}
-	return v, nil
+}
+
+// addEvidence adds why the lead qualified: its latest site check's findings
+// and the quotes taken from its site.
+func (rd approvalReader) addEvidence(ctx context.Context, v *approvalItem, leadID int64) error {
+	check, checked, err := sitecheck.Latest(ctx, rd.svc.DB, leadID)
+	if err != nil {
+		return err
+	}
+	quotes, err := evidence.ForLead(ctx, rd.svc.DB, leadID)
+	if err != nil {
+		return err
+	}
+	v.Checked, v.Findings, v.Quotes = checked, []approvalFinding{}, []approvalQuote{}
+	for _, f := range check.Findings {
+		v.Findings = append(v.Findings, approvalFinding{Code: f.Code, Label: siteFindingLabel(f.Code), Detail: f.Detail})
+	}
+	for _, q := range quotes {
+		v.Quotes = append(v.Quotes, approvalQuote{Quote: q.Quote, PageURL: q.PageURL, BearsOn: q.BearsOn})
+	}
+	return nil
 }
 
 // newApprovalMessage shows the part of m the owner may edit, and what stops
