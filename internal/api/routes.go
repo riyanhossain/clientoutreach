@@ -61,4 +61,15 @@ func (s *server) routes(mux *http.ServeMux) {
 	mux.Handle("POST /api/agents/{id}/connections/domains/{domain}/arrived", s.agent(confirmDomainTest))
 	mux.Handle("POST /api/agents/{id}/connections/publishing", s.agent(savePublishing))
 	mux.Handle("POST /api/agents/{id}/connections/publishing/test", s.agent(testPublishing))
+
+	// CO-163 Brief and Strategy
+	mux.HandleFunc("GET /api/agents/{id}/brief", s.agent(s.getBrief))
+	mux.HandleFunc("PUT /api/agents/{id}/brief", s.agent(s.putBrief))
+	mux.HandleFunc("GET /api/agents/{id}/strategy", s.agent(s.getStrategy))
+	mux.HandleFunc("GET /api/agents/{id}/strategy/{sid}", s.agent(s.getStrategyVersion))
+	mux.HandleFunc("POST /api/agents/{id}/strategy/propose", s.agent(s.proposeStrategy))
+	mux.HandleFunc("POST /api/agents/{id}/strategy/dictate", s.agent(s.dictateStrategy))
+	mux.HandleFunc("POST /api/agents/{id}/strategy/{sid}/edit", s.agent(s.editStrategy))
+	mux.HandleFunc("POST /api/agents/{id}/strategy/{sid}/approve", s.agent(s.approveStrategy))
+	mux.HandleFunc("POST /api/agents/{id}/strategy/{sid}/discard", s.agent(s.discardStrategy))
 }
