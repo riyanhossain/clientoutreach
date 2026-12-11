@@ -55,7 +55,7 @@ type todaySends struct {
 // owner's words. It never carries a key, a password or a token.
 type testResult struct {
 	OK    bool     `json:"ok"`
-	Lines []string `json:"lines"`
+	Lines []string `json:"lines,omitempty"`
 }
 
 func testFailed(problem string) testResult { return testResult{Lines: []string{problem}} }
