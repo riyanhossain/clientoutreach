@@ -48,15 +48,7 @@ func (r *Runner) HandleSend(ctx context.Context, payload json.RawMessage) error 
 	}
 	// Only a mailbox is re-read here; inbox.browser reads a browser network.
 	if m.Channel == "email" {
-		if held, err := r.heldByPause(ctx, m); err != nil || held {
-			return err
-		}
-		if err := r.refresher.RefreshMailbox(ctx, m.MailboxID); err != nil {
-			return fmt.Errorf("re-reading mailbox %d before sending message %d: %w", m.MailboxID, m.ID, err)
-		}
-		// The refresh may have found a reply or the owner's own message, which
-		// stops the enrolment.
-		if ok, err := r.enrolled(ctx, m); err != nil || !ok {
+		if ok, err := r.reread(ctx, m); err != nil || !ok {
 			return err
 		}
 	}
@@ -86,6 +78,20 @@ func (r *Runner) HandleSend(ctx context.Context, payload json.RawMessage) error 
 		return err
 	}
 	return r.deliver(ctx, m, sender, o, ledgerID)
+}
+
+// reread re-reads m's mailbox and reports whether m may still go: the
+// refresh may have found a reply or the owner's own message, which stops the
+// enrolment. A message its paused mailbox already holds is left to
+// heldByPause, with no re-read.
+func (r *Runner) reread(ctx context.Context, m message.Message) (bool, error) {
+	if held, err := r.heldByPause(ctx, m); err != nil || held {
+		return false, err
+	}
+	if err := r.refresher.RefreshMailbox(ctx, m.MailboxID); err != nil {
+		return false, fmt.Errorf("re-reading mailbox %d before sending message %d: %w", m.MailboxID, m.ID, err)
+	}
+	return r.enrolled(ctx, m)
 }
 
 // outbound is m as its channel sends it. An email goes in the owner's name,
