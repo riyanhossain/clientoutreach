@@ -20,8 +20,8 @@ import (
 )
 
 // Options replaces what the application reaches outside the process with,
-// so tests run the real application against in-process fakes. Run sets only
-// Clock; every other field left empty keeps the real service.
+// so tests run the real application against in-process fakes. The host sets
+// only Clock; every other field left empty keeps the real service.
 type Options struct {
 	Clock              clock.Clock
 	Model              llm.Client         // nil: OpenRouter with the key in secrets.env
@@ -59,14 +59,14 @@ func (o Options) resolver() mailcheck.Resolver {
 	return net.DefaultResolver
 }
 
-// Build constructs the application on cfg's data directory without starting
-// the queue or the dashboard, for tests that drive the queue with RunOnce.
-// It takes no lock on the data directory. Close releases the database.
+// Build constructs the agent on cfg's data directory without running its
+// queue: Run runs it, or a test drives it with RunOnce. cfg must carry the
+// agent's registry client. Close releases the database.
 func Build(ctx context.Context, cfg config.Config, o Options) (*App, error) {
 	return build(ctx, cfg, o)
 }
 
-// Close closes the database of an App made by Build.
+// Close closes the agent's database, once Run has returned.
 func (a *App) Close() error { return a.db.Close() }
 
 // DB returns the application's database.

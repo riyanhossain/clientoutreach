@@ -139,6 +139,19 @@ func TestPreflightTestAsksTheFleetButClaimsNothing(t *testing.T) {
 	}
 }
 
+// The registry counts and pauses a mail server only for sends to people
+// (fleetclient.CheckRequest), and refuses any other action named with one.
+func TestPreflightTestAsksTheFleetWithoutNamingTheServer(t *testing.T) {
+	f := newFakeFleet()
+	e, own, _ := newFleetPoolEnv(t, f)
+
+	checkReason(t, e.authorize(t, testSend(own, owner)), "")
+
+	if len(f.checks) != 1 || f.checks[0].ServerIPv4 != "" || f.checks[0].Action != "" || f.checks[0].Day != "" {
+		t.Errorf("fleet checks = %+v, want one for the test that names no server", f.checks)
+	}
+}
+
 func TestPreflightTestFromAPausedMailboxRefused(t *testing.T) {
 	e, id := newTestEnv(t)
 	if err := e.pool.Pause(t.Context(), id, "login_rejected"); err != nil {

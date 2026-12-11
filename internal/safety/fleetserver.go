@@ -55,8 +55,13 @@ func (g *Guard) localDay(ctx context.Context, at time.Time) (string, error) {
 
 // nameServer adds to r the server, action and local day of s when s goes
 // from an own_server mailbox, so the fleet holds it to the server's pause and
-// ramp. Any other send names no server.
+// ramp. Any other send names no server, and nor does a preflight test: it
+// reaches the owner, not a person, and the registry refuses any action but a
+// send's named with a server.
 func (g *Guard) nameServer(ctx context.Context, r *fleetclient.CheckRequest, s Send) error {
+	if s.Action == actionPreflightTest {
+		return nil
+	}
 	ip, err := g.serverOf(ctx, s.MailboxID)
 	if err != nil || ip == "" {
 		return err

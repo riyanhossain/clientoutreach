@@ -21,7 +21,6 @@ import (
 	"github.com/riyanhossain/clientoutreach/internal/channel/email"
 	"github.com/riyanhossain/clientoutreach/internal/channel/email/emailtest"
 	"github.com/riyanhossain/clientoutreach/internal/clock"
-	"github.com/riyanhossain/clientoutreach/internal/config"
 	"github.com/riyanhossain/clientoutreach/internal/llm/llmtest"
 	"github.com/riyanhossain/clientoutreach/internal/notify"
 	"github.com/riyanhossain/clientoutreach/internal/pool"
@@ -134,17 +133,15 @@ func newPoolHarness(t *testing.T, bs ...business) *harness {
 // The owner profile and working hours are set; email is left as built.
 func bootHarness(t *testing.T, at time.Time, prepare func(h *harness) email.Config, bs ...business) *harness {
 	t.Helper()
-	dir := t.TempDir()
 	h := &harness{
-		t:     t,
-		ctx:   t.Context(),
-		clock: clock.NewFake(at),
-		mail:  emailtest.NewServers(t),
-		cfg: config.Config{DataDir: dir, DBPath: filepath.Join(dir, "outreach.db"),
-			SecretsPath: filepath.Join(dir, "secrets.env"), Addr: "127.0.0.1:7878"},
+		t:      t,
+		ctx:    t.Context(),
+		clock:  clock.NewFake(at),
+		mail:   emailtest.NewServers(t),
 		places: &places{list: bs},
 		models: poolModels(),
 	}
+	h.hostAgent(t.TempDir(), "")
 	mapData := httptest.NewServer(h.places)
 	t.Cleanup(mapData.Close)
 	site := httptest.NewServer(http.HandlerFunc(serveSite))

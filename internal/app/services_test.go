@@ -12,8 +12,8 @@ import (
 var oldScreensOnly = map[string]bool{"Container": true, "FleetPublicURL": true, "OwnerKey": true, "SecretsFile": true}
 
 func TestServicesMatchesWhatTheScreensUse(t *testing.T) {
-	// An agent with a registry and publishing set up has every optional service.
-	cfg := withRegistry(testConfig(t), &fakeRegistry{})
+	// An agent with publishing set up has every optional service.
+	cfg := testConfig(t)
 	cfg.PostizAPI, cfg.Version = "http://postiz.example.com", "v-test"
 	a, err := Build(t.Context(), cfg, testOptions(clock.NewFake(t0)))
 	if err != nil {

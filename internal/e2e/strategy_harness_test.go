@@ -3,14 +3,12 @@ package e2e
 import (
 	"encoding/json"
 	"net/url"
-	"path/filepath"
 	"strconv"
 	"testing"
 
 	"github.com/riyanhossain/clientoutreach/internal/app"
 	"github.com/riyanhossain/clientoutreach/internal/campaign"
 	"github.com/riyanhossain/clientoutreach/internal/clock"
-	"github.com/riyanhossain/clientoutreach/internal/config"
 	"github.com/riyanhossain/clientoutreach/internal/evidence"
 	"github.com/riyanhossain/clientoutreach/internal/leads"
 	"github.com/riyanhossain/clientoutreach/internal/notify"
@@ -72,15 +70,8 @@ func newStrategyHarness(t *testing.T, ownerProfile settings.OwnerProfile) *strat
 	sitesSrv := newFakeSites(t, defaultSitePages())
 	model := newPromptModels()
 
-	h := &harness{
-		t:     t,
-		ctx:   t.Context(),
-		clock: clock.NewFake(start),
-		cfg: config.Config{
-			DataDir: dir, DBPath: filepath.Join(dir, "outreach.db"),
-			SecretsPath: filepath.Join(dir, "secrets.env"), Addr: "127.0.0.1:7878",
-		},
-	}
+	h := &harness{t: t, ctx: t.Context(), clock: clock.NewFake(start)}
+	h.hostAgent(dir, "")
 	h.opts = app.Options{
 		Clock:              h.clock,
 		Model:              model,

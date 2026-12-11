@@ -295,7 +295,7 @@ func TestEachBotPublishesOnlyToItsOwnWorkspace(t *testing.T) {
 	acc1Bsky := shared.AddAccount(publishKey, "bluesky", "Studio One Bluesky")
 	acc1Masto := shared.AddAccount(publishKey, "mastodon", "Studio One Mastodon")
 	acc2Bsky := shared.AddAccount(publishKey2, "bluesky", "Studio Two Bluesky")
-	acc2LinkedIn := shared.AddAccount(publishKey2, "linkedin", "Studio Two LinkedIn")
+	acc2Masto := shared.AddAccount(publishKey2, "mastodon", "Studio Two Mastodon")
 
 	batch1 := postBatchJSON("Bot one shares a website tip.", "Bot one second tip.", "Bot one third tip.")
 	batch2 := postBatchJSON("Bot two shares an app tip.", "Bot two second tip.", "Bot two third tip.")
@@ -309,13 +309,13 @@ func TestEachBotPublishesOnlyToItsOwnWorkspace(t *testing.T) {
 		t.Fatalf("bot 1 saw wrong workspace accounts or leaked key:\n%s", page1)
 	}
 	_, page2 := bot2.postBody("/settings/connections/publishing/test", url.Values{"key": {publishKey2}})
-	if !strings.Contains(page2, "Studio Two Bluesky") || !strings.Contains(page2, "Studio Two LinkedIn") ||
+	if !strings.Contains(page2, "Studio Two Bluesky") || !strings.Contains(page2, "Studio Two Mastodon") ||
 		strings.Contains(page2, "Studio One") || strings.Contains(page2, publishKey2) {
 		t.Fatalf("bot 2 saw wrong workspace accounts or leaked key:\n%s", page2)
 	}
 
 	ps1 := bot1.setupAndDraft("bluesky", "mastodon")
-	ps2 := bot2.setupAndDraft("bluesky", "linkedin")
+	ps2 := bot2.setupAndDraft("bluesky", "mastodon")
 	bot1.approveWeek(publishWeek)
 	bot2.approveWeek(publishWeek)
 	bot1.advanceTo(ps1[0].ScheduledAt)
@@ -328,7 +328,7 @@ func TestEachBotPublishesOnlyToItsOwnWorkspace(t *testing.T) {
 	if !hasCreatedFor(created, publishKey, "bluesky", acc1Bsky, ps1[0].Body) ||
 		!hasCreatedFor(created, publishKey, "mastodon", acc1Masto, ps1[0].Body) ||
 		!hasCreatedFor(created, publishKey2, "bluesky", acc2Bsky, ps2[0].Body) ||
-		!hasCreatedFor(created, publishKey2, "linkedin", acc2LinkedIn, ps2[0].Body) {
+		!hasCreatedFor(created, publishKey2, "mastodon", acc2Masto, ps2[0].Body) {
 		t.Fatalf("created posts crossed workspace boundaries: %+v", created)
 	}
 }

@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -18,6 +19,10 @@ import (
 	"github.com/riyanhossain/clientoutreach/internal/channel/email/emailtest"
 	"github.com/riyanhossain/clientoutreach/internal/clock"
 	"github.com/riyanhossain/clientoutreach/internal/config"
+	"github.com/riyanhossain/clientoutreach/internal/fleet"
+	fleetapp "github.com/riyanhossain/clientoutreach/internal/fleet/app"
+	"github.com/riyanhossain/clientoutreach/internal/fleetclient"
+	"github.com/riyanhossain/clientoutreach/internal/host"
 	"github.com/riyanhossain/clientoutreach/internal/leads"
 	"github.com/riyanhossain/clientoutreach/internal/message"
 	"github.com/riyanhossain/clientoutreach/internal/notify"
@@ -43,13 +48,16 @@ var profile = settings.OwnerProfile{
 var workingHours = settings.WorkingHours{Timezone: "UTC", StartHour: 9, EndHour: 17,
 	Weekdays: []time.Weekday{time.Monday, time.Tuesday, time.Wednesday, time.Thursday, time.Friday}}
 
-// harness is the real application on a temporary data directory, with fakes
-// for everything outside the process.
+// harness is one real agent, run by the host as the service runs it, on a
+// temporary data directory, with fakes for everything outside the process.
+// The test drives its queue with RunOnce, since the host's Run never runs.
 type harness struct {
 	t      *testing.T
 	ctx    context.Context
-	cfg    config.Config
-	opts   app.Options
+	host   *host.Host
+	id     string        // the agent's ID
+	cfg    config.Config // the agent's own, as the host builds it
+	opts   app.Options   // the fakes the host builds the agent with
 	clock  *clock.Fake
 	app    *app.App
 	mail   *emailtest.Servers
@@ -62,17 +70,15 @@ type harness struct {
 // the dashboard's Test connection, as the go-live runbook has the owner do.
 func newHarness(t *testing.T, bs ...business) *harness {
 	t.Helper()
-	dir := t.TempDir()
 	h := &harness{
-		t:     t,
-		ctx:   t.Context(),
-		clock: clock.NewFake(start),
-		mail:  emailtest.NewServers(t),
-		cfg: config.Config{DataDir: dir, DBPath: filepath.Join(dir, "outreach.db"),
-			SecretsPath: filepath.Join(dir, "secrets.env"), Addr: "127.0.0.1:7878"},
+		t:      t,
+		ctx:    t.Context(),
+		clock:  clock.NewFake(start),
+		mail:   emailtest.NewServers(t),
 		places: &places{list: bs},
 		models: newModels(),
 	}
+	h.hostAgent(t.TempDir(), "")
 	mapData := httptest.NewServer(h.places)
 	t.Cleanup(mapData.Close)
 	site := httptest.NewServer(http.HandlerFunc(serveSite))
@@ -109,18 +115,48 @@ func newHarness(t *testing.T, bs ...business) *harness {
 
 func noDesktop(string, ...string) error { return nil }
 
-func (h *harness) build() {
+// hostAgent registers one agent in a new registry in dir and gives h the
+// host that runs it: the host builds the agent with h.opts, and h.cfg is set
+// to the agent's own config. postizAPI is where it publishes; "" when it
+// does not.
+func (h *harness) hostAgent(dir, postizAPI string) {
 	h.t.Helper()
-	a, err := app.Build(h.ctx, h.cfg, h.opts)
-	h.check(err, "building the app")
-	h.app = a
+	st, err := fleet.Open(h.ctx, filepath.Join(dir, "outreach.db"), h.clock)
+	h.check(err, "opening the registry")
+	closeOnCleanup(h.t, "the registry", st.Close)
+	a, err := st.CreateAgent(h.ctx, "Example agent", "book_calls")
+	h.check(err, "registering the agent")
+	local := fleetclient.LocalDeps{Registry: st, Browsers: fleetapp.New(fleetapp.Config{}, st, h.clock, &http.Client{})}
+	hst := host.New(host.Config{DataDir: dir, PostizAPI: postizAPI}, st,
+		host.Deps{Local: local, Options: func(string) app.Options { return h.opts }}, h.clock)
+	h.useHost(hst, dir, a.ID, local, postizAPI)
 }
 
-// restart stops the application and builds it again on the same data
-// directory, as a quit and relaunch would.
+// useHost makes h the agent id of hst, whose data directory is dir: h.cfg is
+// set to the config the host builds the agent with, and the agent's
+// directory is made, so a test may write to it before the first build.
+func (h *harness) useHost(hst *host.Host, dir, id string, local fleetclient.LocalDeps, postizAPI string) {
+	h.t.Helper()
+	agentDir := filepath.Join(dir, "agents", id)
+	h.host, h.id = hst, id
+	h.cfg = config.Config{DataDir: agentDir, DBPath: filepath.Join(agentDir, "outreach.db"),
+		SecretsPath: filepath.Join(agentDir, "secrets.env"), Addr: "127.0.0.1:7878", PostizAPI: postizAPI,
+		Registry: fleetclient.Local(local, id)}
+	h.check(os.MkdirAll(agentDir, 0o700), "making the agent's data directory")
+}
+
+// build starts the agent through the host.
+func (h *harness) build() {
+	h.t.Helper()
+	h.check(h.host.Start(h.ctx, h.id), "starting the agent")
+	h.app, _ = h.host.Agent(h.id)
+}
+
+// restart stops the agent and starts it again on the same data directory,
+// as a restart of the service would.
 func (h *harness) restart() {
 	h.t.Helper()
-	h.check(h.app.Close(), "closing the app")
+	h.check(h.host.Stop(h.ctx, h.id), "stopping the agent")
 	h.build()
 }
 

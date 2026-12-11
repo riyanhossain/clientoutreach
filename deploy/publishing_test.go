@@ -1,7 +1,6 @@
 package deploy
 
 import (
-	"fmt"
 	"maps"
 	"os"
 	"path/filepath"
@@ -46,8 +45,8 @@ func TestPublishingIsCreatedNotStarted(t *testing.T) {
 		if _, ok := base.Services[name]; ok {
 			t.Errorf("publishing service %s appears without --profile publishing", name)
 		}
-		if _, ok := base.Services["fleet"].DependsOn[name]; ok {
-			t.Errorf("fleet depends_on includes publishing service %s", name)
+		if _, ok := base.Services["outreach"].DependsOn[name]; ok {
+			t.Errorf("outreach depends_on includes publishing service %s", name)
 		}
 	}
 
@@ -120,21 +119,18 @@ func TestPublishingServicesCarryRoleAndGroupLabels(t *testing.T) {
 
 func checkPublishingEnvAndVolumes(t *testing.T, cfg composeConfig) {
 	t.Helper()
-	fleet := cfg.Services["fleet"]
-	if got := fleet.Environment["OUTREACH_POSTIZ_UI"]; got != "http://postiz:5000" {
-		t.Errorf("fleet OUTREACH_POSTIZ_UI = %q, want http://postiz:5000", got)
-	}
-	if got := fleet.Environment["OUTREACH_PUBLISHING_DIR"]; got != "/publishing" {
-		t.Errorf("fleet OUTREACH_PUBLISHING_DIR = %q, want /publishing", got)
-	}
-	if !hasVolume(fleet.Volumes, "publishing-config", "/publishing", false) {
-		t.Errorf("fleet volumes %+v missing read-write publishing-config:/publishing", fleet.Volumes)
-	}
-	for slot := 1; slot <= 5; slot++ {
-		bot := cfg.Services[fmt.Sprintf("bot-%d", slot)]
-		if got := bot.Environment["OUTREACH_POSTIZ_API"]; got != "http://postiz:5000/api/public/v1" {
-			t.Errorf("bot-%d OUTREACH_POSTIZ_API = %q, want http://postiz:5000/api/public/v1", slot, got)
+	outreach := cfg.Services["outreach"]
+	for key, want := range map[string]string{
+		"OUTREACH_POSTIZ_UI":      "http://postiz:5000",
+		"OUTREACH_POSTIZ_API":     "http://postiz:5000/api/public/v1",
+		"OUTREACH_PUBLISHING_DIR": "/publishing",
+	} {
+		if got := outreach.Environment[key]; got != want {
+			t.Errorf("outreach %s = %q, want %s", key, got, want)
 		}
+	}
+	if !hasVolume(outreach.Volumes, "publishing-config", "/publishing", false) {
+		t.Errorf("outreach volumes %+v missing read-write publishing-config:/publishing", outreach.Volumes)
 	}
 	postiz := cfg.Services["postiz"]
 	if !hasVolume(postiz.Volumes, "publishing-config", "/config", true) {
@@ -193,54 +189,27 @@ func TestNoPublishingServicePublishesAPort(t *testing.T) {
 			t.Errorf("publishing service %s publishes ports %+v, want none", name, s.Ports)
 		}
 	}
-	found7809 := false
-	for _, name := range slices.Sorted(maps.Keys(cfg.Services)) {
-		for _, p := range cfg.Services[name].Ports {
-			if p.Published == "7809" {
-				if name != "fleet" || p.HostIP != "127.0.0.1" || p.Target != 7878 {
-					t.Errorf("port 7809 published by %s as %+v, want fleet 127.0.0.1:7809:7878", name, p)
-				}
-				found7809 = true
-			}
-		}
-	}
-	if !found7809 {
-		t.Error("fleet does not publish 127.0.0.1:7809:7878")
-	}
 }
 
-func TestNoBotSharesANetworkWithAnotherBot(t *testing.T) {
+// Postiz meets outreach on publish-net only, and its backing services stay
+// on postiz-net (architecture-web §6.5).
+func TestPostizMeetsOutreachOnlyOnPublishNet(t *testing.T) {
 	cfg := loadCompose(t, "publishing")
 	if p := problems(cfg); len(p) > 0 {
 		t.Errorf("docker-compose.yml (publishing profile):\n%s", strings.Join(p, "\n"))
 	}
-	wantPostizNets := []string{"bot-1-net", "bot-2-net", "bot-3-net", "bot-4-net", "bot-5-net", "postiz-net", "publish-net"}
-	if got := slices.Sorted(maps.Keys(cfg.Services["postiz"].Networks)); !slices.Equal(got, wantPostizNets) {
-		t.Errorf("postiz networks = %v, want %v", got, wantPostizNets)
+	if got := slices.Sorted(maps.Keys(cfg.Services["postiz"].Networks)); !slices.Equal(got, []string{"postiz-net", "publish-net"}) {
+		t.Errorf("postiz networks = %v, want [postiz-net publish-net]", got)
 	}
-	if _, ok := cfg.Services["fleet"].Networks["publish-net"]; !ok {
-		t.Error("fleet is not on publish-net")
+	if _, ok := cfg.Services["outreach"].Networks["publish-net"]; !ok {
+		t.Error("outreach is not on publish-net")
 	}
-	if _, ok := cfg.Services["fleet"].Networks["postiz-net"]; ok {
-		t.Error("fleet should not be on postiz-net")
+	if _, ok := cfg.Services["outreach"].Networks["postiz-net"]; ok {
+		t.Error("outreach should not be on postiz-net")
 	}
 	for _, name := range []string{"postiz-postgres", "postiz-redis", "temporal-postgresql", "temporal"} {
 		if got := slices.Sorted(maps.Keys(cfg.Services[name].Networks)); !slices.Equal(got, []string{"postiz-net"}) {
 			t.Errorf("%s networks = %v, want [postiz-net]", name, got)
-		}
-	}
-	for i := 1; i <= 5; i++ {
-		botI := fmt.Sprintf("bot-%d", i)
-		if got := slices.Sorted(maps.Keys(cfg.Services[botI].Networks)); !slices.Equal(got, []string{fmt.Sprintf("bot-%d-net", i)}) {
-			t.Errorf("%s networks = %v, want [%s-net]", botI, got, botI)
-		}
-		for j := i + 1; j <= 5; j++ {
-			botJ := fmt.Sprintf("bot-%d", j)
-			for net := range cfg.Services[botI].Networks {
-				if _, shared := cfg.Services[botJ].Networks[net]; shared {
-					t.Errorf("%s and %s share network %s", botI, botJ, net)
-				}
-			}
 		}
 	}
 }

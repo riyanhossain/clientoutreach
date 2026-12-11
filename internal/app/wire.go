@@ -11,7 +11,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"os"
 	"time"
 
 	"github.com/riyanhossain/clientoutreach/internal/actionlog"
@@ -56,7 +55,6 @@ import (
 
 // App holds every constructed package that serve runs.
 type App struct {
-	addr   string
 	clock  clock.Clock
 	db     *sql.DB
 	spanID int64 // this run's uptime span, set by start
@@ -78,6 +76,9 @@ type App struct {
 // build opens the database and constructs every package. On error the
 // database is closed again.
 func build(ctx context.Context, cfg config.Config, o Options) (a *App, err error) {
+	if cfg.Registry == nil {
+		return nil, errNoRegistry
+	}
 	c := o.Clock
 	file, err := config.LoadSecrets(cfg.SecretsPath)
 	if err != nil {
@@ -96,7 +97,7 @@ func build(ctx context.Context, cfg config.Config, o Options) (a *App, err error
 			db.Close()
 		}
 	}()
-	a = &App{addr: cfg.Addr, clock: c, db: db}
+	a = &App{clock: c, db: db}
 
 	a.log = actionlog.New(db, c)
 	a.settings = settings.New(db)
@@ -125,11 +126,9 @@ func build(ctx context.Context, cfg config.Config, o Options) (a *App, err error
 	osmSource := osm.New(leads.New(db, a.log, c), a.jobs, c, o.osmOptions()...)
 	a.leads = leads.New(db, a.log, c)
 	fleet := cfg.Registry
-	fleetOpts := fleetOptions(fleet, signals.New(db, a.log, c))
-	guard := safety.New(db, a.settings, a.log, a.notify, c, append(fleetOpts, safety.WithPool(mailboxes))...)
-	if len(fleetOpts) > 0 {
-		scheduleFleetSync(a.jobs, guard)
-	}
+	guard := safety.New(db, a.settings, a.log, a.notify, c,
+		safety.WithFleet(fleet), safety.WithSignals(signals.New(db, a.log, c)), safety.WithPool(mailboxes))
+	scheduleFleetSync(a.jobs, guard)
 	campaigns := campaign.New(db, a.settings, a.leads, guard, a.log, c)
 
 	a.jobs.Register("system.heartbeat", a.heartbeat)
@@ -210,25 +209,16 @@ func build(ctx context.Context, cfg config.Config, o Options) (a *App, err error
 		a.jobs.Register("posts.check", func(ctx context.Context, _ json.RawMessage) error { return postChecker.Check(ctx) })
 		a.jobs.Schedule("posts.check", "posts.check", 15*time.Minute)
 	}
-	var linkedinChannel *browser.Channel
-	if fleet != nil {
-		linkedinChannel = linkedin
-		a.linkedin = linkedinChannel
-		postsSource := postssource.New(a.leads, signals.New(db, a.log, c), campaigns, a.jobs, a.log, c, linkedinChannel)
-		a.jobs.Register("source.posts.search", postsSource.HandleSearch)
-		a.jobs.Register("inbox.browser", inboxService.HandleBrowserPoll)
-		a.jobs.Schedule("inbox.browser", "inbox.browser", 30*time.Minute)
-	}
+	a.linkedin = linkedin
+	postsSource := postssource.New(a.leads, signals.New(db, a.log, c), campaigns, a.jobs, a.log, c, linkedin)
+	a.jobs.Register("source.posts.search", postsSource.HandleSearch)
+	a.jobs.Register("inbox.browser", inboxService.HandleBrowserPoll)
+	a.jobs.Schedule("inbox.browser", "inbox.browser", 30*time.Minute)
 	socialDrafts := drafting.NewSocial(db, a.llm, a.settings, signals.New(db, a.log, c), a.leads, campaigns, messages, approvals, a.log, c)
 	a.jobs.Register("draft.social", socialDrafts.HandleSocial)
 	a.jobs.Schedule("draft.social", "draft.social", 15*time.Minute)
 	signalStore := signals.New(db, a.log, c)
-	var browserChannels []*browser.Channel
-	var browserFleet web.BrowserFleet
-	if linkedinChannel != nil {
-		browserChannels = []*browser.Channel{linkedinChannel}
-		browserFleet = fleet
-	}
+	browserChannels := []*browser.Channel{linkedin}
 	improvements := improve.New(db, campaigns, results.New(db, a.settings, c), strategies, a.llm, a.settings, a.log, c)
 	experiments := experiment.New(db, results.New(db, a.settings, c), a.log, c)
 	a.jobs.Register("experiment.watch", experiments.HandleWatch)
@@ -247,13 +237,12 @@ func build(ctx context.Context, cfg config.Config, o Options) (a *App, err error
 		Campaigns: campaigns, OSM: osmSource, Email: emailChannel,
 		Container: cfg.Container, Version: cfg.Version, Summary: fleetSummary,
 		Secrets: sec, SecretsFile: file, Mailbox: emailChannel,
-		Model:    a.llm,
-		OwnerKey: os.Getenv("OUTREACH_OWNER_KEY"),
-		Pool:     mailboxes, Sequences: sequences,
+		Model: a.llm,
+		Pool:  mailboxes, Sequences: sequences,
 		Strategy:  strategies,
 		Posts:     postStore,
 		PostizAPI: cfg.PostizAPI, Publishers: publishers,
-		Signals: signalStore, Browsers: browserChannels, Fleet: browserFleet,
+		Signals: signalStore, Browsers: browserChannels, Fleet: fleet,
 		Results: results.New(db, a.settings, c), Improve: improvements,
 		Experiments: experiments})
 	return a, nil

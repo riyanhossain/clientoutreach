@@ -2,8 +2,6 @@ package e2e
 
 import (
 	"errors"
-	"net/http"
-	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
@@ -274,30 +272,6 @@ func TestBotOutsideTheEnvironmentCannotLease(t *testing.T) {
 	bh.searchAndDraft(bot2)
 	if bh.dialer.openCount() != opensBefore {
 		t.Errorf("bot 2 without an environment opened %d tabs, want 0", bh.dialer.openCount()-opensBefore)
-	}
-}
-
-// An agent built without a registry works alone, as in version 1.
-func TestStandaloneUnchanged(t *testing.T) {
-	h := newHarness(t, brightSmile)
-	req := httptest.NewRequestWithContext(h.ctx, http.MethodGet, "http://"+h.cfg.Addr+"/channels", nil)
-	rec := httptest.NewRecorder()
-	h.app.Handler().ServeHTTP(rec, req)
-	if strings.Contains(rec.Body.String(), "/channels/linkedin/") {
-		t.Error("standalone Channels page offers a LinkedIn browser channel")
-	}
-	var browserJobs int
-	h.check(h.db().QueryRowContext(h.ctx,
-		`SELECT COUNT(*) FROM schedules WHERE kind IN ('inbox.browser', 'source.posts.search')`).Scan(&browserJobs), "counting schedules")
-	if browserJobs != 0 {
-		t.Errorf("standalone scheduled %d browser jobs, want 0", browserJobs)
-	}
-	h.findAndDraft("5")
-	if n := h.approveAll(); n != 1 {
-		t.Fatalf("standalone email approvals = %d, want 1", n)
-	}
-	if sent := h.runUntilSent(1); !slices.Equal(sent[0].To, []string{brightSmile.address()}) {
-		t.Errorf("standalone sent to %v, want %s", sent[0].To, brightSmile.address())
 	}
 }
 
