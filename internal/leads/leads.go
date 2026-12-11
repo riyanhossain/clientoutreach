@@ -149,6 +149,16 @@ func (s *Service) List(ctx context.Context, f Filter) ([]Lead, error) {
 	return leads, nil
 }
 
+// Count returns how many leads match f, ignoring its Limit and Offset.
+func (s *Service) Count(ctx context.Context, f Filter) (int, error) {
+	where, args := f.where()
+	var n int
+	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM leads`+where, args...).Scan(&n); err != nil {
+		return 0, fmt.Errorf("counting leads: %w", err)
+	}
+	return n, nil
+}
+
 // where returns the WHERE clause for f, or "" when f matches everything,
 // and its arguments. Only placeholders are written into the SQL.
 func (f Filter) where() (string, []any) {

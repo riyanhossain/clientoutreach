@@ -411,3 +411,17 @@ func TestListDefaultsToFiftyLeads(t *testing.T) {
 		t.Errorf("List = %d leads, %v; want 50", len(got), err)
 	}
 }
+
+func TestCountIgnoresLimitAndOffset(t *testing.T) {
+	e := newEnv(t)
+	for i := range 3 {
+		e.upsert(t, business(fmt.Sprintf("Dental %d", i), "", fmt.Sprintf("osm:node/%d", i)))
+	}
+	e.upsert(t, business("Bakery", "", "osm:node/9"))
+
+	got, err := e.svc.Count(t.Context(), leads.Filter{Query: "dental", Limit: 1, Offset: 2})
+
+	if err != nil || got != 3 {
+		t.Errorf("Count = %d, %v; want 3", got, err)
+	}
+}
