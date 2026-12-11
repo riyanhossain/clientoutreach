@@ -15,6 +15,10 @@ import { Leads } from "./routes/leads/Leads";
 import { Campaigns } from "./routes/campaigns/Campaigns";
 import { Campaign } from "./routes/campaigns/Campaign";
 import { Posts } from "./routes/posts/Posts";
+import { Brief } from "./routes/brief/Brief";
+import { Strategy } from "./routes/strategy/Strategy";
+import { StrategyEdit } from "./routes/strategy/StrategyEdit";
+import { StrategyVersion } from "./routes/strategy/StrategyVersion";
 
 function NotFound() {
   return (
@@ -49,6 +53,10 @@ export const routes: RouteObject[] = [
       { path: "agents/:agent/posts", element: <Posts /> },
       { path: "agents/:agent/channels", element: <Channels /> },
       { path: "agents/:agent/connections", element: <Connections /> },
+      { path: "agents/:agent/brief", element: <Brief /> },
+      { path: "agents/:agent/strategy", element: <Strategy /> },
+      { path: "agents/:agent/strategy/:sid", element: <StrategyVersion /> },
+      { path: "agents/:agent/strategy/:sid/edit", element: <StrategyEdit /> },
       { path: "*", element: <NotFound /> },
     ],
   },
