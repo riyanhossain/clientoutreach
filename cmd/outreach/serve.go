@@ -97,7 +97,7 @@ func runService(ctx context.Context, cfg config.Config, publicURL string, ln net
 	}
 	srv := &http.Server{ReadHeaderTimeout: 10 * time.Second, Handler: api.New(api.Deps{Agents: agents, Host: agents, Publishing: browsers, Registry: reg,
 		Gate: signIn.Gate, Auth: signIn, UI: ui, Clock: clock.Real{}, Version: cfg.Version,
-		Browsers: browsers, BrowserKeys: keys, Sessions: signIn,
+		Browsers: browsers, BrowserKeys: keys, Sessions: signIn, PublicURL: publicURL,
 		PostizURL: envOr("OUTREACH_POSTIZ_PUBLIC_URL", "http://localhost:7809"), PostizUI: os.Getenv("OUTREACH_POSTIZ_UI")})}
 
 	runCtx, cancel := context.WithCancel(ctx)
