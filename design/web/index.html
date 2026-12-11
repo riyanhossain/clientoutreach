@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Outreach redesign · mockups for approval</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="outreach.css">
+<style>
+  .wrap { max-width: 760px; margin: 48px auto; padding: 0 24px; display: grid; gap: 16px; }
+  .wrap h1 { font-size: 22px; font-weight: 600; }
+  .wrap .sub { color: var(--muted); }
+  .list a { display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: 16px; padding: 14px 16px; border-bottom: 1px solid var(--rule); }
+  .list a:hover { background: var(--raised); }
+  .list a b { font-weight: 500; }
+  .list a span { color: var(--muted); }
+</style>
+</head>
+<body>
+<main class="wrap">
+  <h1>Outreach redesign: five screens for approval</h1>
+  <p class="sub">Static mockups with sample data. Open each, resize the window to see the tablet and phone layouts.</p>
+  <div class="panel list" style="padding:0">
+    <a href="fleet.html"><b>Overview</b><span>Every bot at a glance, what waits on you, today's sends against the caps, the server's load.</span></a>
+    <a href="approvals.html"><b>Approvals</b><span>Work through the queue. Each email shows which of its facts were found on the lead's own site.</span></a>
+    <a href="lead.html"><b>A lead</b><span>The conversation first: their reply and the drafted answer, with the sequence and the evidence beside it.</span></a>
+    <a href="welcome.html"><b>First run</b><span>Setting up the first bot, at the step that connects a model.</span></a>
+    <a href="signin.html"><b>Sign in</b><span>New, for running on a server: one owner account.</span></a>
+  </div>
+</main>
+</body>
+</html>

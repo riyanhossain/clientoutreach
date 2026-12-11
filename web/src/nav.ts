@@ -1,0 +1,32 @@
+import type { LucideIcon } from "lucide-react";
+
+/** A NavEntry is one sidebar link; to is relative to its scope's root ("" is the scope's overview). */
+export interface NavEntry {
+  to: string;
+  label: string;
+  icon: LucideIcon;
+}
+
+/**
+ * nav is the sidebar's entries by scope: "all" for every agent together,
+ * "agent" for one agent. Shared and append-only: each slice adds the entries
+ * for its screens and never reorders or removes another's.
+ */
+export const nav: { all: NavEntry[]; agent: NavEntry[] } = {
+  all: [],
+  agent: [],
+};
+
+// An agent ID is ag_ and 12 lowercase base32 characters (architecture-web §6.1).
+const agentPath = /^\/agents\/(ag_[a-z2-7]{12})(?:\/|$)/;
+
+/** agentOf returns the agent whose scope path is in, or null in the "All agents" scope. */
+export function agentOf(path: string): string | null {
+  return agentPath.exec(path)?.[1] ?? null;
+}
+
+/** scopePath is the address of an entry in the given scope. */
+export function scopePath(agent: string | null, to: string): string {
+  const root = agent ? `/agents/${agent}` : "";
+  return to ? `${root}/${to}` : root || "/";
+}

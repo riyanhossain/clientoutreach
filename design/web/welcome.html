@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Set up your first bot · Outreach</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="outreach.css">
+<style>
+  .model-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
+  .field .hint { line-height: 18px; }
+  .set { display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 12px; border: 1px solid var(--control); border-radius: var(--radius-control); color: var(--muted); }
+  .set b { color: var(--text); font-weight: 500; }
+  .set .btn { margin-left: auto; height: 28px; }
+</style>
+</head>
+<body>
+<div class="frame">
+  <aside class="sidebar" id="sidebar"></aside>
+  <header class="topbar" id="topbar"></header>
+  <main class="sheet">
+    <div class="title-row">
+      <div>
+        <h1>Set up your first bot</h1>
+        <p class="sub">About ten minutes in all. Any step can be skipped and finished later.</p>
+      </div>
+    </div>
+
+    <div class="setup">
+      <div>
+        <div class="progress-line">
+          <div class="meter"><div class="cell-line"><span>2 of 5 done</span><span class="of">Web clients, Austin</span></div><div class="track"><div class="fill" style="width:40%"></div></div></div>
+        </div>
+        <ol class="steps" aria-label="Setup">
+          <li class="done"><span class="st">${tick}</span>The rules every bot follows</li>
+          <li class="done"><span class="st">${tick}</span>Describe the job</li>
+          <li aria-current="step"><span class="st"></span>Connect a model</li>
+          <li><span class="st"></span>Connect a way to send</li>
+          <li><span class="st"></span>Read the proposed strategy</li>
+        </ol>
+        <section class="rules" aria-labelledby="rules-h">
+          <h2 id="rules-h">Always on, in every bot</h2>
+          <ul>
+            <li>${tick}<span>Every email says who it is from and how to stop it.</span></li>
+            <li>${tick}<span>Anyone who says stop is never contacted again, by any bot.</span></li>
+            <li>${tick}<span>Daily caps and each country’s rules are built in.</span></li>
+            <li>${tick}<span>Nothing is sent until you approve it.</span></li>
+          </ul>
+          <p>You answer for what your bots send. These rules can’t be switched off.</p>
+        </section>
+      </div>
+
+      <section class="form-panel" aria-labelledby="model-h">
+        <header>
+          <h2 id="model-h">Connect a model</h2>
+          <p>The model plans the strategy, scores leads and writes drafts for this bot. You pay the provider directly, and the bot stops for the day when its budget is spent.</p>
+        </header>
+
+        <div class="fields">
+          <div class="field wide">
+            <label for="provider">Provider</label>
+            <select class="input" id="provider"><option>OpenRouter</option><option>A model on this server (Ollama)</option><option>Another compatible provider</option></select>
+            <span class="hint">Any provider that speaks the same interface works, including a model running on this server, which costs nothing.</span>
+          </div>
+          <div class="field wide">
+            <label for="key">Key</label>
+            <div class="set" id="key"><b>Key saved</b><span>· added 11:38</span><button class="btn">Replace</button></div>
+            <span class="hint">Stored on this server, inside this bot only. It is never shown again, not even to you.</span>
+          </div>
+          <div class="field">
+            <label for="m1">For sorting and scoring</label>
+            <select class="input" id="m1"><option>deepseek/deepseek-chat</option></select>
+            <span class="hint">Sorts leads, reads replies, picks quotes.</span>
+          </div>
+          <div class="field">
+            <label for="m2">For planning and writing</label>
+            <select class="input" id="m2"><option>anthropic/claude-haiku-5.5</option></select>
+            <span class="hint">Proposes strategies, writes emails, checks facts.</span>
+          </div>
+          <div class="field">
+            <label for="budget">Daily budget for this bot</label>
+            <div class="money"><span>$</span><input class="input num" id="budget" value="1.00" inputmode="decimal"></div>
+            <span class="hint">The bot stops for the day when it reaches this.</span>
+          </div>
+        </div>
+
+        <div class="ok" role="status">${tick}<div><b>Connected.</b> Both models answered, in 1.2 s and 2.1 s. The test cost less than a cent.</div></div>
+
+        <div class="form-foot">
+          <a class="btn ghost" href="#">Back</a>
+          <div class="right"><button class="btn">Skip for now</button><a class="btn primary" href="#">Continue</a></div>
+        </div>
+      </section>
+    </div>
+  </main>
+</div>
+<script src="data.js"></script>
+<script>
+  document.body.innerHTML = document.body.innerHTML.replaceAll('${tick}', I.tick);
+  document.getElementById('sidebar').innerHTML = `
+    <div class="brand">${MARK}<span>Outreach</span></div>
+    <button class="scope" aria-label="Switch bot"><span class="who"><b>All bots</b><span>0 of 5 in use</span></span>${I.chev}</button>
+    <nav aria-label="Main">
+      <a class="nav-item" aria-current="page" href="#">${I.plus}<span>Set up your first bot</span></a>
+      <a class="nav-item" href="#">${I.globe}<span>Browsers</span></a>
+      <a class="nav-item" href="#">${I.share}<span>Publishing</span></a>
+      <a class="nav-item" href="#">${I.cpu}<span>Resources</span></a>
+    </nav>
+    <div class="bottom"><a class="nav-item" href="#">${I.gear}<span>Settings</span></a>
+      <a class="nav-item" href="signin.html"><span class="avatar" style="width:20px;height:20px;font-size:10px">SR</span><span>Sam Rivera</span></a></div>`;
+  document.getElementById('topbar').innerHTML = topbar('Set up');
+</script>
+</body>
+</html>

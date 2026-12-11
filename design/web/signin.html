@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sign in · Outreach</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="outreach.css">
+</head>
+<body>
+<main class="signin">
+  <form class="signin-card" action="fleet.html">
+    <div class="brand" style="padding:0;margin:0" id="brand"></div>
+    <div>
+      <h1>Sign in to your bots</h1>
+      <p class="sub">One owner account. You stay signed in on this device for 30 days.</p>
+    </div>
+    <div class="field">
+      <label for="email">Email</label>
+      <input class="input" id="email" type="email" autocomplete="username" value="sam@riverawebstudio.example">
+    </div>
+    <div class="field">
+      <label for="pw">Password</label>
+      <input class="input" id="pw" type="password" autocomplete="current-password" value="correct-horse-battery">
+    </div>
+    <button class="btn primary" type="submit">Sign in</button>
+    <p class="signin-foot">Forgot it? On the server, run <code>outreach reset-password</code>. There is no reset email, so nobody else can take over your bots from a mailbox.</p>
+  </form>
+</main>
+<script src="data.js"></script>
+<script>document.getElementById('brand').innerHTML = `${MARK}<span>Outreach</span>`;</script>
+</body>
+</html>
