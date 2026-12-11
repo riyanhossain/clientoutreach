@@ -7,4 +7,8 @@ package api
 import "net/http"
 
 func (s *server) routes(mux *http.ServeMux) {
+	mux.HandleFunc("GET /api/agents/{id}/campaigns", s.agent(s.getCampaigns))
+	mux.HandleFunc("POST /api/agents/{id}/campaigns", s.agent(s.createCampaign))
+	mux.HandleFunc("GET /api/agents/{id}/campaigns/{cid}", s.agent(s.getCampaign))
+	mux.HandleFunc("PATCH /api/agents/{id}/campaigns/{cid}", s.agent(s.patchCampaign))
 }

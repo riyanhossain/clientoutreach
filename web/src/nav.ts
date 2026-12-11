@@ -1,4 +1,5 @@
 import type { LucideIcon } from "lucide-react";
+import { Megaphone } from "lucide-react";
 
 /** A NavEntry is one sidebar link; to is relative to its scope's root ("" is the scope's overview). */
 export interface NavEntry {
@@ -14,7 +15,9 @@ export interface NavEntry {
  */
 export const nav: { all: NavEntry[]; agent: NavEntry[] } = {
   all: [],
-  agent: [],
+  agent: [
+    { to: "campaigns", label: "Campaigns", icon: Megaphone },
+  ],
 };
 
 // An agent ID is ag_ and 12 lowercase base32 characters (architecture-web §6.1).
