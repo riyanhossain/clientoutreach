@@ -14,7 +14,9 @@ import (
 	"time"
 
 	"github.com/riyanhossain/clientoutreach/internal/app"
+	"github.com/riyanhossain/clientoutreach/internal/jobs"
 	"github.com/riyanhossain/clientoutreach/internal/leads"
+	"github.com/riyanhossain/clientoutreach/internal/verify"
 )
 
 // leadsPerPage is how many leads one page of the Leads screen lists.
@@ -52,16 +54,24 @@ type stageOption struct {
 }
 
 type leadRow struct {
-	ID         int64       `json:"id"`
-	Name       string      `json:"name"`
-	Domain     string      `json:"domain"`
-	Country    string      `json:"country"`
-	Segment    string      `json:"segment"`
-	Source     string      `json:"source"`
-	Stage      leads.Stage `json:"stage"`
-	StageLabel string      `json:"stage_label"`
-	Score      *int        `json:"score"` // null until the lead is scored
-	UpdatedAt  time.Time   `json:"updated_at"`
+	ID         int64         `json:"id"`
+	Name       string        `json:"name"`
+	Domain     string        `json:"domain"`
+	Country    string        `json:"country"`
+	Segment    string        `json:"segment"`
+	Source     string        `json:"source"`
+	Stage      leads.Stage   `json:"stage"`
+	StageLabel string        `json:"stage_label"`
+	Score      *int          `json:"score"` // null until the lead is scored
+	UpdatedAt  time.Time     `json:"updated_at"`
+	Contact    contactAnswer `json:"contact"`
+}
+
+// contactAnswer is campaign.Service.Contactable's answer: whether a first email
+// may go to the lead and, when not, why.
+type contactAnswer struct {
+	Contactable bool   `json:"contactable"`
+	Reason      string `json:"reason,omitempty"`
 }
 
 // listLeads answers one page of leads, newest first, for ?q= (name or
@@ -99,9 +109,14 @@ func (s *server) listLeads(w http.ResponseWriter, r *http.Request, _ *app.App, s
 	}
 	p.Stages = stageOptions(goal)
 	for _, l := range list {
+		addresses, reason, err := svc.Campaigns.Contactable(ctx, l.ID)
+		if err != nil {
+			internalError(w, r, err)
+			return
+		}
 		p.Leads = append(p.Leads, leadRow{ID: l.ID, Name: l.Name, Domain: l.Domain, Country: l.Country,
 			Segment: l.Segment, Source: l.Source, Stage: l.Stage, StageLabel: goalStageLabel(l.Stage, goal),
-			Score: score(l), UpdatedAt: l.UpdatedAt})
+			Score: score(l), UpdatedAt: l.UpdatedAt, Contact: contactAnswer{len(addresses) > 0, reason}})
 	}
 	writeJSON(w, http.StatusOK, p)
 }
@@ -172,7 +187,10 @@ func (s *server) addLead(w http.ResponseWriter, r *http.Request, _ *app.App, svc
 	if email != "" {
 		n.Identities = []leads.Identity{{Channel: "email", Kind: "email", Value: email}}
 	}
-	l, _, err := svc.Leads.Upsert(r.Context(), n)
+	l, created, err := svc.Leads.Upsert(r.Context(), n)
+	if err == nil && created && l.Website != "" {
+		err = queueSiteCheck(r.Context(), svc.Jobs, l.ID)
+	}
 	if err != nil {
 		// Under Upsert's wrapping, the leads package names the field it
 		// refused first: "country ...", "website ...", "email identity ...".
@@ -219,7 +237,16 @@ func (s *server) importLeads(w http.ResponseWriter, r *http.Request, _ *app.App,
 		invalid(w, map[string]string{"file": "Choose a CSV file to import."})
 		return
 	}
+	var last int64
+	if err := svc.DB.QueryRowContext(r.Context(), `SELECT coalesce(max(id), 0) FROM leads`).Scan(&last); err != nil {
+		internalError(w, r, err)
+		return
+	}
 	res, err := svc.Leads.ImportCSV(r.Context(), bytes.NewReader(data))
+	if qErr := queueImportedSiteChecks(r.Context(), svc, last); qErr != nil {
+		internalError(w, r, qErr)
+		return
+	}
 	a := importAnswer{Created: res.Created, Merged: res.Merged, Skipped: res.Skipped, Errors: []rowError{}}
 	for _, e := range res.Errors {
 		a.Errors = append(a.Errors, rowError{Line: e.Line, Message: e.Message})
@@ -228,6 +255,44 @@ func (s *server) importLeads(w http.ResponseWriter, r *http.Request, _ *app.App,
 		a.Problem = err.Error()
 	}
 	writeJSON(w, http.StatusOK, a)
+}
+
+// queueImportedSiteChecks queues the site check of each lead with a website
+// that an import created, which are the CSV leads after lead last.
+func queueImportedSiteChecks(ctx context.Context, svc app.Services, last int64) error {
+	rows, err := svc.DB.QueryContext(ctx, `SELECT id FROM leads WHERE id > ? AND source = 'csv' AND website != ''`, last)
+	if err != nil {
+		return fmt.Errorf("listing imported leads: %w", err)
+	}
+	var ids []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
+			return fmt.Errorf("listing imported leads: %w", err)
+		}
+		ids = append(ids, id)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("listing imported leads: %w", err)
+	}
+	for _, id := range ids {
+		if err := queueSiteCheck(ctx, svc.Jobs, id); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// queueSiteCheck queues sitecheck.run for a new lead, as the map source does;
+// scoring follows the check, and verification follows scoring. A lead with
+// no website is never queued: scoring disqualifies a lead whose site was not
+// checked, so it waits at found for the owner.
+func queueSiteCheck(ctx context.Context, q *jobs.Queue, leadID int64) error {
+	_, err := q.Enqueue(ctx, "sitecheck.run", map[string]int64{"lead_id": leadID},
+		jobs.DedupeKey("sitecheck:"+strconv.FormatInt(leadID, 10)))
+	return err
 }
 
 type stageInput struct {
@@ -253,6 +318,11 @@ func (s *server) setStage(w http.ResponseWriter, r *http.Request, _ *app.App, sv
 	}
 	cause := strings.TrimSpace("manual: " + strings.TrimSpace(in.Note))
 	err := svc.Leads.SetStage(r.Context(), id, in.To, cause)
+	if err == nil && in.To == leads.StageQualified {
+		// The owner saying the lead is real is a verdict, so drafting's
+		// "only a verified lead" has no side door.
+		err = svc.Verify.Decide(r.Context(), id, verify.Verified, in.Note)
+	}
 	switch {
 	case errors.Is(err, leads.ErrIllegalStage):
 		invalid(w, map[string]string{"to": err.Error()})

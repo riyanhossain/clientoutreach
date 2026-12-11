@@ -3,12 +3,16 @@ package api
 import (
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/riyanhossain/clientoutreach/internal/actionlog"
 	"github.com/riyanhossain/clientoutreach/internal/api/apitest"
 	"github.com/riyanhossain/clientoutreach/internal/leads"
+	"github.com/riyanhossain/clientoutreach/internal/safety"
+	"github.com/riyanhossain/clientoutreach/internal/store"
+	"github.com/riyanhossain/clientoutreach/internal/verify"
 )
 
 // leadsAnswer is the part of GET .../leads the tests read.
@@ -23,6 +27,10 @@ type leadsAnswer struct {
 		Name, Domain, Stage string
 		StageLabel          string `json:"stage_label"`
 		Score               *int
+		Contact             struct {
+			Contactable bool
+			Reason      string
+		}
 	}
 }
 
@@ -230,5 +238,162 @@ func TestLeadWritesStayInTheirAgent(t *testing.T) {
 	}
 	if n, _ := f.svc(f.b).Leads.Count(t.Context(), leads.Filter{}); n != 2 {
 		t.Errorf("agent B has %d leads, want its 2", n)
+	}
+}
+
+func TestImportedLeadWithAWebsiteIsSiteCheckedWithNoClick(t *testing.T) {
+	f := newLeadsFixture(t)
+	old := f.addLead(f.a, leads.NewLead{Name: "Harbour Dental Studio", Website: "https://harbourdental.example"})
+	csv := "name,website,email\n" +
+		"Harbour Dental Studio,https://harbourdental.example,\n" +
+		"Lakeside Bakery,https://lakeside.example,\n" +
+		"Northside Plumbing,https://pipes.example,owner@pipes.example\n"
+
+	if rec := f.post(leadsURL(f.a, "/leads/import"), "text/csv", csv); rec.Code != http.StatusOK {
+		t.Fatalf("import = %d %s, want 200", rec.Code, rec.Body)
+	}
+
+	want := []string{fmt.Sprintf("sitecheck:%d", f.leadNamed(f.a, "Lakeside Bakery").ID),
+		fmt.Sprintf("sitecheck:%d", f.leadNamed(f.a, "Northside Plumbing").ID)}
+	if got := f.queued(f.a, "sitecheck.run"); !slices.Equal(got, want) {
+		t.Errorf("site checks queued = %v, want %v: each new lead, not lead %d it merged into", got, want, old.ID)
+	}
+}
+
+func TestHandAddedLeadWithAWebsiteIsSiteCheckedWithNoClick(t *testing.T) {
+	f := newLeadsFixture(t)
+	rec := f.post(leadsURL(f.a, "/leads"), "application/json",
+		`{"name":"Harbour Dental Studio","website":"https://harbourdental.example"}`)
+	var added struct{ ID int64 }
+	apitest.JSON(t, rec, &added)
+
+	if got, want := f.queued(f.a, "sitecheck.run"), []string{fmt.Sprintf("sitecheck:%d", added.ID)}; !slices.Equal(got, want) {
+		t.Errorf("site checks queued = %v, want %v", got, want)
+	}
+}
+
+// Scoring disqualifies a lead whose site was never checked, so a lead with no
+// website gets no job and waits at found for the owner.
+func TestALeadWithNoWebsiteIsNotSiteChecked(t *testing.T) {
+	f := newLeadsFixture(t)
+	f.post(leadsURL(f.a, "/leads"), "application/json", `{"name":"Harbour Dental Studio","email":"owner@harbourdental.example"}`)
+	f.post(leadsURL(f.a, "/leads/import"), "text/csv", "name,email\nLakeside Bakery,owner@lakeside.example\n")
+
+	for _, kind := range []string{"sitecheck.run", "lead.score"} {
+		if got := f.queued(f.a, kind); len(got) != 0 {
+			t.Errorf("%s jobs = %v, want none for leads with no website", kind, got)
+		}
+	}
+	for _, name := range []string{"Harbour Dental Studio", "Lakeside Bakery"} {
+		if l := f.leadNamed(f.a, name); l.Stage != leads.StageFound {
+			t.Errorf("%s is %s, want found", name, l.Stage)
+		}
+	}
+}
+
+func TestLeadsListCarriesEachLeadsContactReason(t *testing.T) {
+	cases := map[string]struct {
+		address, suppressed string
+		contactable         bool
+		reason              string
+	}{
+		"an attended address at a domain that receives mail": {address: "owner@live.example.com", contactable: true},
+		"an address on the do-not-contact list": {address: "owner@live.example.com", suppressed: "owner@live.example.com",
+			reason: "do_not_contact"},
+		"no email address":                           {reason: "no_address"},
+		"only an address no person reads":            {address: "noreply@live.example.com", reason: "unattended_address"},
+		"an address at a domain with no mail server": {address: "owner@dead.example.com", reason: "no_mail_server"},
+		"an address at a domain not checked yet":     {address: "owner@new.example.com", reason: "not_checked"},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			f := newLeadsFixture(t)
+			f.exec(f.a, `INSERT INTO recipient_domains (domain, receives_mail, checked_at) VALUES
+				('live.example.com', 1, ?), ('dead.example.com', 0, ?)`, store.Ms(leadsT0), store.Ms(leadsT0))
+			l := f.addLead(f.a, leads.NewLead{Name: "Harbour Dental Studio"})
+			if c.address != "" {
+				f.address(f.a, l.ID, c.address)
+			}
+			if c.suppressed != "" {
+				err := f.svc(f.a).Guard.Suppress(t.Context(), safety.Suppression{Kind: "email", Value: c.suppressed, Reason: "stop"})
+				if err != nil {
+					t.Fatalf("suppressing: %v", err)
+				}
+			}
+
+			var got leadsAnswer
+			f.get(leadsURL(f.a, "/leads"), &got)
+			if len(got.Leads) != 1 {
+				t.Fatalf("leads = %v, want the one", got.names())
+			}
+			if ct := got.Leads[0].Contact; ct.Contactable != c.contactable || ct.Reason != c.reason {
+				t.Errorf("contact = %+v, want contactable %v, reason %q", ct, c.contactable, c.reason)
+			}
+		})
+	}
+}
+
+func TestImportAnswerNamesEachDroppedAddress(t *testing.T) {
+	f := newLeadsFixture(t)
+	csv := "name,website,email\n" +
+		"Harbour Dental Studio,https://harbourdental.example,noreply@harbourdental.example\n" +
+		"Lakeside Bakery,https://lakeside.example,owner@lakeside.example\n" +
+		"Northside Plumbing,https://pipes.example,jobs@pipes.example\n"
+
+	rec := f.post(leadsURL(f.a, "/leads/import"), "text/csv", csv)
+	var got struct {
+		Created, Skipped int
+		Errors           []struct {
+			Line    int
+			Message string
+		}
+	}
+	apitest.JSON(t, rec, &got)
+	if rec.Code != http.StatusOK || got.Created != 3 || got.Skipped != 0 {
+		t.Fatalf("import = %d %+v, want 3 created and none skipped", rec.Code, got)
+	}
+	want := map[int]string{2: "noreply@harbourdental.example", 4: "jobs@pipes.example"}
+	if len(got.Errors) != len(want) {
+		t.Fatalf("row messages = %+v, want one for each dropped address", got.Errors)
+	}
+	for _, e := range got.Errors {
+		if !strings.Contains(e.Message, want[e.Line]) || want[e.Line] == "" {
+			t.Errorf("line %d says %q, want it to name %q", e.Line, e.Message, want[e.Line])
+		}
+	}
+}
+
+func TestMovingALeadToQualifiedByHandRecordsTheOwnersVerdict(t *testing.T) {
+	f := newLeadsFixture(t)
+	l := f.addLead(f.a, leads.NewLead{Name: "Harbour Dental Studio"})
+
+	rec := f.post(leadsURL(f.a, fmt.Sprintf("/leads/%d/stage", l.ID)), "application/json",
+		`{"to":"qualified","note":"met them at the fair"}`)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("moving to qualified = %d %s, want 200", rec.Code, rec.Body)
+	}
+
+	v, ok, err := f.svc(f.a).Verify.Latest(t.Context(), l.ID)
+	if err != nil || !ok || v.Verdict != verify.Verified || v.DecidedBy != "owner" || v.Reason != "met them at the fair" {
+		t.Errorf("verdict = %+v, %v, %v; want the owner's verified, with the note", v, ok, err)
+	}
+	if got, _ := f.svc(f.a).Leads.Get(t.Context(), l.ID); got.Stage != leads.StageQualified {
+		t.Errorf("stage = %s, want qualified", got.Stage)
+	}
+}
+
+func TestLeadChecksStayInTheirAgent(t *testing.T) {
+	f := newLeadsFixture(t)
+	l := f.addLead(f.a, leads.NewLead{Name: "Harbour Dental Studio"})
+
+	f.post(leadsURL(f.b, fmt.Sprintf("/leads/%d/stage", l.ID)), "application/json", `{"to":"qualified"}`)
+	f.post(leadsURL(f.b, "/leads"), "application/json", `{"name":"Lakeside Bakery","website":"https://lakeside.example"}`)
+	f.post(leadsURL(f.b, "/leads/import"), "text/csv", "name,website\nNorthside Plumbing,https://pipes.example\n")
+
+	if a, b := f.queued(f.a, "sitecheck.run"), f.queued(f.b, "sitecheck.run"); len(a) != 0 || len(b) != 2 {
+		t.Errorf("site checks: A %v, B %v; want none in A and B's 2 in B", a, b)
+	}
+	if _, ok, _ := f.svc(f.a).Verify.Latest(t.Context(), l.ID); ok {
+		t.Error("A's lead has a verdict after B moved its id to qualified, want none")
 	}
 }
