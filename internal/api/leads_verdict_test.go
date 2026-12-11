@@ -148,14 +148,6 @@ func TestLeadPageCarriesItsContactReason(t *testing.T) {
 	}
 }
 
-// address gives lead leadID of agent id the email identity value, stored
-// as it could have been before R9, unattended or not.
-func (f *leadsFixture) address(id string, leadID int64, value string) {
-	f.t.Helper()
-	f.exec(id, `INSERT INTO lead_identities (lead_id, channel, kind, value, normalized, published)
-		VALUES (?, 'email', 'email', ?, ?, 1)`, leadID, value, value)
-}
-
 func TestOwnersItsRealQualifiesAnUnsureLead(t *testing.T) {
 	f := newLeadsFixture(t)
 	l := f.unsureHarbour(f.a)
