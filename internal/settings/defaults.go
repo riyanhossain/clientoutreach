@@ -59,6 +59,10 @@ func lookupKey(key string) (keySpec, bool) {
 		return keySpec{func() any { return new(map[string]time.Time) }, `{}`}, true
 	case "send_without_review":
 		return keySpec{func() any { return new(bool) }, `false`}, true
+	case "alert_email":
+		return keySpec{func() any { return new(string) }, `""`}, true
+	case "alerts_emailed_through":
+		return keySpec{func() any { return new(int64) }, `0`}, true
 	}
 	return keySpec{}, false
 }

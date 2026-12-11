@@ -269,6 +269,8 @@ func jobName(kind string) string {
 		return "Sort a reply"
 	case "inbox.followup":
 		return `Follow up after "not now"`
+	case "alerts.email":
+		return "Email alerts to you"
 	default:
 		return kind
 	}

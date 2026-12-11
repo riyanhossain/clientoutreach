@@ -35,6 +35,9 @@ type Options struct {
 	// CompanyDomain is the owner's company domain, from config.Config: the
 	// guard refuses every send from it. "": none is set.
 	CompanyDomain string
+	// PublicURL is OUTREACH_PUBLIC_URL, which alert emails link to. "": the
+	// app is on a computer.
+	PublicURL string
 }
 
 func (o Options) osmOptions() []osm.Option {

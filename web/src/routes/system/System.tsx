@@ -5,6 +5,7 @@ import { Empty } from "../../components/Empty";
 import { Kpis } from "../../components/Kpis";
 import { Panel } from "../../components/Panel";
 import { agentOf } from "../../nav";
+import { AlertEmail } from "./AlertEmail";
 
 interface SystemData {
   running_since: string;
@@ -112,35 +113,38 @@ export function System() {
             ) : <Empty>No job has failed.</Empty>}
           </Panel>
         </div>
-        <Panel title="When this agent was running" meta="14 days">
-          <div className="grid gap-1">
-            {data.days.map((day) => (
-              <div key={day.label} className="flex items-center gap-3 text-small">
-                <span className={`w-12 shrink-0 tabular-nums ${day.today ? "text-ink" : "text-muted"}`}>{day.label}</span>
-                <svg viewBox="0 0 250 8" className="h-2 w-full" aria-hidden="true">
-                  <rect width="250" height="8" rx="2" fill="var(--raised)" />
-                  {day.spans.map((span, index) => (
-                    <rect key={index} x={span.x} width={span.width} height="8" rx="2" fill="var(--chart-1)" />
-                  ))}
-                </svg>
-              </div>
-            ))}
-          </div>
-          <div className="ml-12 mt-1 flex justify-between text-small text-muted">
-            <span>00:00</span><span>12:00</span><span>24:00</span>
-          </div>
-          {data.gaps.length > 0 && (
-            <div className="mt-4 border-t border-rule pt-2">
-              {data.gaps.map((gap) => (
-                <div key={`${gap.period}-${gap.length}`} className="flex min-w-0 items-center gap-2 border-t border-rule py-2 first:border-0">
-                  <span className="shrink-0">Not running</span>
-                  <span className="min-w-0 truncate text-small text-muted">{gap.period}</span>
-                  <span className="ml-auto shrink-0 text-small tabular-nums">{gap.length}</span>
+        <div className="grid gap-4">
+          <Panel title="When this agent was running" meta="14 days">
+            <div className="grid gap-1">
+              {data.days.map((day) => (
+                <div key={day.label} className="flex items-center gap-3 text-small">
+                  <span className={`w-12 shrink-0 tabular-nums ${day.today ? "text-ink" : "text-muted"}`}>{day.label}</span>
+                  <svg viewBox="0 0 250 8" className="h-2 w-full" aria-hidden="true">
+                    <rect width="250" height="8" rx="2" fill="var(--raised)" />
+                    {day.spans.map((span, index) => (
+                      <rect key={index} x={span.x} width={span.width} height="8" rx="2" fill="var(--chart-1)" />
+                    ))}
+                  </svg>
                 </div>
               ))}
             </div>
-          )}
-        </Panel>
+            <div className="ml-12 mt-1 flex justify-between text-small text-muted">
+              <span>00:00</span><span>12:00</span><span>24:00</span>
+            </div>
+            {data.gaps.length > 0 && (
+              <div className="mt-4 border-t border-rule pt-2">
+                {data.gaps.map((gap) => (
+                  <div key={`${gap.period}-${gap.length}`} className="flex min-w-0 items-center gap-2 border-t border-rule py-2 first:border-0">
+                    <span className="shrink-0">Not running</span>
+                    <span className="min-w-0 truncate text-small text-muted">{gap.period}</span>
+                    <span className="ml-auto shrink-0 text-small tabular-nums">{gap.length}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </Panel>
+          <AlertEmail id={id} />
+        </div>
       </div>
     </div>
   );

@@ -87,8 +87,9 @@ func runService(ctx context.Context, cfg config.Config, publicURL string, ln net
 	}
 
 	browsers := newFleetApp(reg, keys)
-	// Every agent's guard refuses its mailboxes at the install's company domain.
-	agentOptions := func(string) app.Options { return app.Options{CompanyDomain: cfg.CompanyDomain} }
+	// Every agent's guard refuses its mailboxes at the install's company domain,
+	// and its alert emails link to the public address.
+	agentOptions := func(string) app.Options { return app.Options{CompanyDomain: cfg.CompanyDomain, PublicURL: publicURL} }
 	agents := host.New(host.Config{DataDir: cfg.DataDir, Version: cfg.Version, PostizAPI: cfg.PostizAPI}, reg,
 		host.Deps{Local: fleetclient.LocalDeps{Registry: reg, Browsers: browsers}, Options: agentOptions}, clock.Real{})
 	ui, err := fs.Sub(webui.Dist, "dist")
