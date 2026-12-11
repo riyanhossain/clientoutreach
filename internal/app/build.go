@@ -80,6 +80,3 @@ func (a *App) Approvals() *approval.Service { return a.approvals }
 
 // Guard returns the one safety guard every send passes through.
 func (a *App) Guard() *safety.Guard { return a.guard }
-
-// Handler returns the dashboard's HTTP handler.
-func (a *App) Handler() http.Handler { return a.web.Handler() }
