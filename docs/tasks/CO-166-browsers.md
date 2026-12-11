@@ -10,7 +10,7 @@ difficulty: D3
 profile: claude-high
 reviewers: []
 depends_on: [CO-155]
-owns: [internal/api/environments*.go, internal/api/view*.go, web/src/routes/browsers/**]
+owns: [internal/api/environments*.go, internal/api/view*.go, web/src/routes/browsers/**, internal/api/server.go, cmd/outreach/serve.go]
 ---
 
 ## Context
