@@ -40,9 +40,10 @@ func browserKeys(container bool) ([5]string, error) {
 // environment, with the defaults of architecture-fleet §2.
 func fleetConfig() fleetapp.Config {
 	return fleetapp.Config{
-		DockerHost:    envOr("DOCKER_HOST", "tcp://docker-proxy:2375"),
-		PostizUI:      os.Getenv("OUTREACH_POSTIZ_UI"),
-		PublishingDir: os.Getenv("OUTREACH_PUBLISHING_DIR"),
+		DockerHost:      envOr("DOCKER_HOST", "tcp://docker-proxy:2375"),
+		PostizUI:        os.Getenv("OUTREACH_POSTIZ_UI"),
+		PostizPublicURL: envOr("OUTREACH_POSTIZ_PUBLIC_URL", "http://localhost:7809"),
+		PublishingDir:   os.Getenv("OUTREACH_PUBLISHING_DIR"),
 	}
 }
 

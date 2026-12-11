@@ -20,9 +20,7 @@ import (
 // Mastodon app registration parameters confirmed in docs/runbooks/social-publishing.md F5.
 const (
 	mastodonClientName  = "Outreach"
-	mastodonRedirectURI = "http://localhost:7809/integrations/social/mastodon"
 	mastodonScopes      = "write:statuses profile write:media"
-	mastodonWebsite     = "http://localhost:7809"
 	registerTimeout     = 15 * time.Second
 	maxAppResponseBytes = 64 << 10
 )
@@ -147,9 +145,9 @@ func (s *Service) registerMastodonApp(ctx context.Context, server string) (clien
 
 	payload, err := json.Marshal(map[string]string{
 		"client_name":   mastodonClientName,
-		"redirect_uris": mastodonRedirectURI,
+		"redirect_uris": s.postizPublicURL + "/integrations/social/mastodon",
 		"scopes":        mastodonScopes,
-		"website":       mastodonWebsite,
+		"website":       s.postizPublicURL,
 	})
 	if err != nil {
 		return "", "", fmt.Errorf("registering mastodon app: %w", err)

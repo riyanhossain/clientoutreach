@@ -119,6 +119,8 @@ You do this once for all your agents (unless you later move all of your agents t
 2. In the **Mastodon** section, type your server's public `https://` address — such as `https://mastodon.example.com`, with no path at the end — into **Mastodon server address**, and click **Save Mastodon server**.
 3. Outreach registers an OAuth app on that Mastodon server automatically, stores the generated app secret write-only (never displayed on screen), and restarts the publisher so Mastodon is ready [S11, S17].
 
+The callback uses Outreach's `OUTREACH_POSTIZ_PUBLIC_URL` address (on a computer, its default is `http://localhost:7809`). If you registered Mastodon on a computer and later move Outreach to a server, the app you registered still has its `localhost` callback. Return to this screen and click **Save Mastodon server** again to register a new app with the server's public callback address.
+
 ### 5.3 Sign in from the agent's workspace
 
 1. On Outreach's **Publishing** screen, click **Open the publisher** and switch to **the agent's workspace** [S7].
@@ -313,7 +315,7 @@ All engineering facts below were verified on **1 December 2026** (`2026-12-01`) 
 
 - **Callback paths on `http://localhost:7809`:**
   - **Bluesky (`bluesky`):** **none** (no OAuth redirect). `BlueskyProvider` (`libraries/nestjs-libraries/src/integrations/social/bluesky.provider.ts`) uses `customFields` (`service`, `identifier`, `password`) submitted directly from Postiz's UI via `POST /api/integrations/social-connect/bluesky` (`com.atproto.server.createSession`) [S2, S10, S16].
-  - **Mastodon (`mastodon`):** `http://localhost:7809/integrations/social/mastodon` (`?code=<code>&state=<state>`) [S2, S11].
+  - **Mastodon (`mastodon`):** `OUTREACH_POSTIZ_PUBLIC_URL` plus `/integrations/social/mastodon` (`?code=<code>&state=<state>`); the default is `http://localhost:7809/integrations/social/mastodon` [S2, S11].
   - **LinkedIn (`linkedin`, personal profile):** `http://localhost:7809/integrations/social/linkedin` (`?code=<code>&state=<state>`) [S2, S13]. LinkedIn's Developer Portal accepts plain `http://localhost:7809/integrations/social/linkedin` in **Authorized redirect URLs** for local apps when matched character-for-character [S20].
 - **OAuth `state` handling (for CO-104):**
   - Postiz enforces one-time OAuth `state` verification in Redis [S2, S22]. Initiating **Add Channel** calls `GET /api/integrations/social/:integration` (`apps/backend/src/api/routes/integrations.controller.ts:1157-1226`), storing `login:${state}` and `organization:${state}` in Redis with `EX 3600` (not in a browser cookie) [S2].
@@ -323,9 +325,9 @@ All engineering facts below were verified on **1 December 2026** (`2026-12-01`) 
   - Endpoint: `POST https://<server>/api/v1/apps` (unauthenticated; `application/json` or `application/x-www-form-urlencoded`) [S11, S17].
   - Request fields:
     - `client_name`: `"Outreach"`
-    - `redirect_uris`: `"http://localhost:7809/integrations/social/mastodon"`
+    - `redirect_uris`: `OUTREACH_POSTIZ_PUBLIC_URL` plus `/integrations/social/mastodon` (default: `"http://localhost:7809/integrations/social/mastodon"`)
     - `scopes`: `"write:statuses profile write:media"` (space-separated; matches `MastodonProvider.scopes = ['write:statuses', 'profile', 'write:media']` in `mastodon.provider.ts:1060` [S2, S11])
-    - `website`: `"http://localhost:7809"` (optional) [S17]
+    - `website`: `OUTREACH_POSTIZ_PUBLIC_URL` (default: `"http://localhost:7809"`, optional) [S17]
   - Response (`200 OK`): JSON containing `"client_id"` and `"client_secret"` [S11, S17].
   - Single-server rule: `MastodonProvider` (`identifier = "mastodon"`) reads `process.env.MASTODON_URL` for authorize, token exchange, and status creation (`mastodon.provider.ts:1123,1186,1551`), limiting one Postiz installation to one Mastodon server [S2, S11].
 - **LinkedIn developer app products and scopes:**

@@ -70,12 +70,13 @@ type State struct {
 
 // Service manages the optional publishing stack and its network settings.
 type Service struct {
-	docker Docker
-	dir    string
-	uiURL  string
-	hc     *http.Client
-	store  *fleet.Store
-	clock  clock.Clock
+	docker          Docker
+	dir             string
+	uiURL           string
+	postizPublicURL string
+	hc              *http.Client
+	store           *fleet.Store
+	clock           clock.Clock
 
 	registerTimeout time.Duration
 	lookup          func(ctx context.Context, host string) ([]netip.Addr, error)
@@ -85,10 +86,11 @@ type Service struct {
 
 // New returns a publishing service using d for container control, dir for
 // postiz.env (OUTREACH_PUBLISHING_DIR), uiURL for Postiz's interface
-// (OUTREACH_POSTIZ_UI), hc for Mastodon app registration, st for fleet events,
-// and c for timestamps. Publishing is installed only when both dir and uiURL
-// are non-empty.
-func New(d Docker, dir, uiURL string, hc *http.Client, st *fleet.Store, c clock.Clock) *Service {
+// (OUTREACH_POSTIZ_UI), postizPublicURL for Postiz's public origin
+// (OUTREACH_POSTIZ_PUBLIC_URL), hc for Mastodon app registration, st for fleet
+// events, and c for timestamps. Publishing is installed only when both dir and
+// uiURL are non-empty.
+func New(d Docker, dir, uiURL, postizPublicURL string, hc *http.Client, st *fleet.Store, c clock.Clock) *Service {
 	if c == nil {
 		c = clock.Real{}
 	}
@@ -96,6 +98,7 @@ func New(d Docker, dir, uiURL string, hc *http.Client, st *fleet.Store, c clock.
 		docker:          d,
 		dir:             strings.TrimSpace(dir),
 		uiURL:           strings.TrimRight(strings.TrimSpace(uiURL), "/"),
+		postizPublicURL: strings.TrimRight(strings.TrimSpace(postizPublicURL), "/"),
 		hc:              hc,
 		store:           st,
 		clock:           c,

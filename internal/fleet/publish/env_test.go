@@ -25,7 +25,7 @@ func TestSettingsFileKeepsTheOtherNetwork(t *testing.T) {
 	_, hc := mastodonFake(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = io.WriteString(w, `{"client_id":"masto-id-1","client_secret":"masto-sec$1'with\"quotes"}`)
 	}))
-	svc := publish.New(dk, dir, "http://postiz:5000", hc, st, clk)
+	svc := publish.New(dk, dir, "http://postiz:5000", "http://localhost:7809", hc, st, clk)
 
 	if err := svc.SetNetwork(t.Context(), publish.Network{
 		Name:   "mastodon",
@@ -48,7 +48,7 @@ func TestSettingsFileKeepsTheOtherNetwork(t *testing.T) {
 	}
 
 	// Reopen a fresh Service to verify persistence across fleet restarts.
-	svc2 := publish.New(dk, dir, "http://postiz:5000", hc, st, clk)
+	svc2 := publish.New(dk, dir, "http://postiz:5000", "http://localhost:7809", hc, st, clk)
 	got, err := svc2.State(t.Context())
 	if err != nil {
 		t.Fatalf("State: %v", err)
@@ -128,7 +128,7 @@ func TestNetworkSecretsNeverInFleetDBOrEvents(t *testing.T) {
 	_, hc := mastodonFake(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		fmt.Fprintf(w, `{"client_id":%q,"client_secret":%q}`, mastoID, mastoSecret)
 	}))
-	svc := publish.New(dk, dir, "http://postiz:5000", hc, st, clk)
+	svc := publish.New(dk, dir, "http://postiz:5000", "http://localhost:7809", hc, st, clk)
 
 	if err := svc.SetNetwork(t.Context(), publish.Network{
 		Name:   "mastodon",
@@ -173,7 +173,7 @@ func TestNetworkSecretsNeverInFleetDBOrEvents(t *testing.T) {
 	_, hcMalformed := mastodonFake(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		fmt.Fprintf(w, `{"client_id":%q,"client_secret":%q`, mastoID, mastoSecret)
 	}))
-	svcMalformed := publish.New(dk, dir, "http://postiz:5000", hcMalformed, st, clk)
+	svcMalformed := publish.New(dk, dir, "http://postiz:5000", "http://localhost:7809", hcMalformed, st, clk)
 	errMalformed := svcMalformed.SetNetwork(t.Context(), publish.Network{
 		Name:   "mastodon",
 		Server: "https://mastodon.example.com",
@@ -211,7 +211,7 @@ func TestSetNetworkRefusesInvalidInputs(t *testing.T) {
 	clk := clock.NewFake(baseTime)
 	st, _ := openTestStore(t, clk)
 	dk := newFakeDocker(allContainers("exited")...)
-	svc := publish.New(dk, t.TempDir(), "http://postiz:5000", &http.Client{}, st, clk)
+	svc := publish.New(dk, t.TempDir(), "http://postiz:5000", "http://localhost:7809", &http.Client{}, st, clk)
 
 	cases := []struct {
 		name string

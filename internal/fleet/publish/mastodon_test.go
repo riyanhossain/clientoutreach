@@ -37,7 +37,7 @@ func TestMastodonAppIsRegisteredOnTheOwnersServer(t *testing.T) {
 		_, _ = io.WriteString(w, `{"client_id":"masto-id-example","client_secret":"masto-secret-example"}`)
 	}))
 
-	svc := publish.New(dk, dir, "http://postiz:5000", hc, st, clk)
+	svc := publish.New(dk, dir, "http://postiz:5000", "http://localhost:7809", hc, st, clk)
 	if err := svc.SetNetwork(t.Context(), publish.Network{
 		Name:   "mastodon",
 		Server: "https://mastodon.example.com",
@@ -102,28 +102,48 @@ func TestMastodonAppIsRegisteredOnTheOwnersServer(t *testing.T) {
 	}
 }
 
-// The publisher answers only on its own host name (invariant R5-7), so
-// Mastodon must send the owner back there.
-func TestMastodonRedirectURIUsesLocalhost(t *testing.T) {
-	clk := clock.NewFake(baseTime)
-	st, _ := openTestStore(t, clk)
-	var got map[string]string
-	_, hc := mastodonFake(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if err := json.NewDecoder(r.Body).Decode(&got); err != nil {
-			http.Error(w, err.Error(), http.StatusBadRequest)
-			return
-		}
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = io.WriteString(w, `{"client_id":"masto-id-example","client_secret":"masto-secret-example"}`)
-	}))
-
-	svc := publish.New(newFakeDocker(allContainers("running")...), t.TempDir(), "http://postiz:5000", hc, st, clk)
-	if err := svc.SetNetwork(t.Context(), publish.Network{Name: "mastodon", Server: "https://mastodon.example.com"}); err != nil {
-		t.Fatalf("SetNetwork(mastodon): %v", err)
+func TestMastodonAppUsesThePostizPublicURL(t *testing.T) {
+	tests := []struct {
+		name        string
+		publicURL   string
+		wantWebsite string
+	}{
+		{
+			name:        "configured server address",
+			publicURL:   "https://postiz.example.com",
+			wantWebsite: "https://postiz.example.com",
+		},
+		{
+			name:        "local default",
+			publicURL:   "http://localhost:7809",
+			wantWebsite: "http://localhost:7809",
+		},
 	}
-	if got["redirect_uris"] != "http://localhost:7809/integrations/social/mastodon" || got["website"] != "http://localhost:7809" {
-		t.Errorf("redirect_uris %q and website %q, want http://localhost:7809/integrations/social/mastodon and http://localhost:7809",
-			got["redirect_uris"], got["website"])
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			clk := clock.NewFake(baseTime)
+			st, _ := openTestStore(t, clk)
+			var got map[string]string
+			_, hc := mastodonFake(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if err := json.NewDecoder(r.Body).Decode(&got); err != nil {
+					http.Error(w, err.Error(), http.StatusBadRequest)
+					return
+				}
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = io.WriteString(w, `{"client_id":"masto-id-example","client_secret":"masto-secret-example"}`)
+			}))
+
+			svc := publish.New(newFakeDocker(allContainers("running")...), t.TempDir(), "http://postiz:5000", tc.publicURL, hc, st, clk)
+			if err := svc.SetNetwork(t.Context(), publish.Network{Name: "mastodon", Server: "https://mastodon.example.com"}); err != nil {
+				t.Fatalf("SetNetwork(mastodon): %v", err)
+			}
+			wantRedirect := tc.wantWebsite + "/integrations/social/mastodon"
+			if got["redirect_uris"] != wantRedirect || got["website"] != tc.wantWebsite {
+				t.Errorf("redirect_uris %q and website %q, want %q and %q",
+					got["redirect_uris"], got["website"], wantRedirect, tc.wantWebsite)
+			}
+		})
 	}
 }
 
@@ -138,7 +158,7 @@ func TestServerAddressMustBeHTTPSAndPublic(t *testing.T) {
 		hits++
 		_, _ = io.WriteString(w, `{"client_id":"bad","client_secret":"bad"}`)
 	}))
-	svc := publish.New(dk, dir, "http://postiz:5000", hc, st, clk)
+	svc := publish.New(dk, dir, "http://postiz:5000", "http://localhost:7809", hc, st, clk)
 
 	badServers := []struct {
 		name   string
@@ -190,7 +210,7 @@ func TestServerAddressMustBeHTTPSAndPublic(t *testing.T) {
 	for _, resolved := range []string{"127.0.0.1", "10.0.0.2", "169.254.169.254", "100.64.1.1", "fc00::1", "::ffff:127.0.0.1"} {
 		t.Run("dns_"+resolved, func(t *testing.T) {
 			ip := netip.MustParseAddr(resolved)
-			svcDNS := publish.New(dk, dir, "http://postiz:5000", &http.Client{}, st, clk)
+			svcDNS := publish.New(dk, dir, "http://postiz:5000", "http://localhost:7809", &http.Client{}, st, clk)
 			publish.SetLookup(svcDNS, func(context.Context, string) ([]netip.Addr, error) {
 				return []netip.Addr{ip}, nil
 			})
@@ -217,7 +237,7 @@ func TestMastodonRegistrationRefusesRedirectsOversizedAndSlowResponses(t *testin
 			}
 			http.Redirect(w, r, "/redirected", http.StatusFound)
 		}))
-		svc := publish.New(dk, t.TempDir(), "http://postiz:5000", hc, st, clk)
+		svc := publish.New(dk, t.TempDir(), "http://postiz:5000", "http://localhost:7809", hc, st, clk)
 		if err := svc.SetNetwork(t.Context(), publish.Network{Name: "mastodon", Server: "https://mastodon.example.com"}); err == nil {
 			t.Fatal("SetNetwork succeeded on 302 redirect, want error")
 		}
@@ -230,7 +250,7 @@ func TestMastodonRegistrationRefusesRedirectsOversizedAndSlowResponses(t *testin
 		_, hc := mastodonFake(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 			_, _ = io.WriteString(w, `{"client_id":"id","client_secret":"`+strings.Repeat("a", 70<<10)+`"}`)
 		}))
-		svc := publish.New(dk, t.TempDir(), "http://postiz:5000", hc, st, clk)
+		svc := publish.New(dk, t.TempDir(), "http://postiz:5000", "http://localhost:7809", hc, st, clk)
 		if err := svc.SetNetwork(t.Context(), publish.Network{Name: "mastodon", Server: "https://mastodon.example.com"}); err == nil {
 			t.Fatal("SetNetwork succeeded on oversized response, want error")
 		}
@@ -246,7 +266,7 @@ func TestMastodonRegistrationRefusesRedirectsOversizedAndSlowResponses(t *testin
 		}))
 		// Register after mastodonFake so LIFO cleanup unblocks handlers before srv.Close.
 		t.Cleanup(func() { close(release) })
-		svc := publish.New(dk, t.TempDir(), "http://postiz:5000", hc, st, clk)
+		svc := publish.New(dk, t.TempDir(), "http://postiz:5000", "http://localhost:7809", hc, st, clk)
 		publish.SetRegisterTimeout(svc, 50*time.Millisecond)
 		if err := svc.SetNetwork(t.Context(), publish.Network{Name: "mastodon", Server: "https://mastodon.example.com"}); err == nil {
 			t.Fatal("SetNetwork succeeded on hanging server, want timeout error")

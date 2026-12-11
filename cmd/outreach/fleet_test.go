@@ -14,10 +14,13 @@ import (
 )
 
 func TestFleetConfigAppliesDefaults(t *testing.T) {
-	for _, key := range []string{"DOCKER_HOST", "OUTREACH_POSTIZ_UI", "OUTREACH_PUBLISHING_DIR"} {
+	for _, key := range []string{"DOCKER_HOST", "OUTREACH_POSTIZ_UI", "OUTREACH_POSTIZ_PUBLIC_URL", "OUTREACH_PUBLISHING_DIR"} {
 		t.Setenv(key, "")
 	}
-	want := fleetapp.Config{DockerHost: "tcp://docker-proxy:2375"}
+	want := fleetapp.Config{
+		DockerHost:      "tcp://docker-proxy:2375",
+		PostizPublicURL: "http://localhost:7809",
+	}
 
 	if cfg := fleetConfig(); !reflect.DeepEqual(cfg, want) {
 		t.Errorf("fleetConfig = %+v, want %+v", cfg, want)
@@ -26,11 +29,13 @@ func TestFleetConfigAppliesDefaults(t *testing.T) {
 
 func TestFleetConfigReadsPublishingEnv(t *testing.T) {
 	t.Setenv("OUTREACH_POSTIZ_UI", "http://postiz:5000")
+	t.Setenv("OUTREACH_POSTIZ_PUBLIC_URL", "https://postiz.example.com")
 	t.Setenv("OUTREACH_PUBLISHING_DIR", "/publishing")
 
 	cfg := fleetConfig()
-	if cfg.PostizUI != "http://postiz:5000" || cfg.PublishingDir != "/publishing" {
-		t.Errorf("publishing config = (%q, %q), want (http://postiz:5000, /publishing)", cfg.PostizUI, cfg.PublishingDir)
+	if cfg.PostizUI != "http://postiz:5000" || cfg.PostizPublicURL != "https://postiz.example.com" || cfg.PublishingDir != "/publishing" {
+		t.Errorf("publishing config = (%q, %q, %q), want (http://postiz:5000, https://postiz.example.com, /publishing)",
+			cfg.PostizUI, cfg.PostizPublicURL, cfg.PublishingDir)
 	}
 }
 
