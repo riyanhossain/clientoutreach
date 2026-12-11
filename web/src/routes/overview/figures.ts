@@ -39,7 +39,7 @@ export interface OverviewData {
   };
   agents: AgentRow[];
   sent_per_day: { day: string; emails: number }[];
-  needs: Need[];
+  needs?: Need[] | null;
   needs_total: number;
   service: { at: string; mem_bytes: number; cpu_milli: number } | null;
 }

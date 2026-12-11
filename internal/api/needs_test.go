@@ -1,7 +1,10 @@
 package api
 
 import (
+	"encoding/json"
+	"net/http"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -85,5 +88,24 @@ func TestNeedsYouNamesAnAgentThatDidNotStart(t *testing.T) {
 	f.getJSON("/api/needs", &got)
 	if len(got.Needs) != 1 || got.Needs[0].What != "Web clients, Austin is not running" {
 		t.Errorf("GET /api/needs with a stopped agent = %+v, want one item naming it", got.Needs)
+	}
+}
+
+func TestNeedsIsAnEmptyListWhenNothingNeedsYou(t *testing.T) {
+	for _, agents := range []int{0, 1} {
+		f := newFixture(t)
+		for range agents {
+			f.create("Web clients, Austin")
+		}
+		if body := strings.TrimSpace(f.do(http.MethodGet, "/api/needs", "").Body.String()); body != `{"needs":[]}` {
+			t.Errorf("with %d agents GET /api/needs = %s, want {\"needs\":[]}", agents, body)
+		}
+		var v struct {
+			Needs json.RawMessage `json:"needs"`
+		}
+		f.getJSON("/api/overview", &v)
+		if string(v.Needs) != "[]" {
+			t.Errorf("with %d agents the overview's needs = %s, want []", agents, v.Needs)
+		}
 	}
 }
