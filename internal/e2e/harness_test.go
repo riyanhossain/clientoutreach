@@ -80,7 +80,7 @@ func newHarness(t *testing.T, bs ...business) *harness {
 	h.hostAgent(t.TempDir(), "")
 	mapData := httptest.NewServer(h.places)
 	t.Cleanup(mapData.Close)
-	site := httptest.NewServer(http.HandlerFunc(serveSite))
+	site := httptest.NewServer(http.HandlerFunc(h.places.serveSite))
 	t.Cleanup(site.Close)
 	mailConfig := h.mail.Config
 	h.opts = app.Options{Clock: h.clock, Model: h.models, Email: &mailConfig, OverpassURL: mapData.URL,

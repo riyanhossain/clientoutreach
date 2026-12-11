@@ -21,9 +21,10 @@ type leadPayload struct {
 
 // HandleScore runs lead.score. A lead no longer at found is left alone. One
 // that fails a rule is disqualified without a model call; otherwise the model
-// scores it once and it becomes qualified or disqualified. Any model failure,
-// including a spent budget or an unset model, is returned so the job retries
-// and the lead stays at found.
+// scores it once. A lead that fits stays at found with lead.verify queued,
+// since only verification or the owner qualifies a lead; one that does not
+// is disqualified. Any model failure, including a spent budget or an unset
+// model, is returned so the job retries and the lead stays at found.
 func (s *Scorer) HandleScore(ctx context.Context, payload json.RawMessage) error {
 	var p leadPayload
 	if err := json.Unmarshal(payload, &p); err != nil {
@@ -81,7 +82,9 @@ func (s *Scorer) scoreLead(ctx context.Context, lead leads.Lead, brief string, q
 		return err
 	}
 	if score >= QualifiedThreshold {
-		return s.leads.SetStage(ctx, lead.ID, leads.StageQualified, "score")
+		_, err := s.queue.Enqueue(ctx, "lead.verify", leadPayload{LeadID: lead.ID},
+			jobs.DedupeKey(fmt.Sprintf("verify:%d", lead.ID)))
+		return err
 	}
 	return s.leads.SetStage(ctx, lead.ID, leads.StageDisqualified, "low_score")
 }

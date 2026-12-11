@@ -118,7 +118,7 @@ func (fh *fleetHarness) createBot(name string, bs ...business) *bot {
 	b := &bot{slot: len(fh.bots) + 1, harness: &harness{t: t, ctx: fh.ctx, clock: fh.clock, owner: fh.owner,
 		mail: emailtest.NewServers(t), places: &places{list: bs}}}
 	b.useHost(fh.host, fh.dataDir, g.ID, fh.local(), "")
-	mapData, site := startServer(t, b.places), startServer(t, http.HandlerFunc(serveSite))
+	mapData, site := startServer(t, b.places), startServer(t, http.HandlerFunc(b.places.serveSite))
 	mailConfig := b.mail.Config
 	b.opts = app.Options{Clock: fh.clock, Email: &mailConfig, OverpassURL: mapData.URL, NominatimURL: mapData.URL,
 		SiteClient: siteClient(site), Resolver: fakeDNS{}, Notify: []notify.Option{notify.WithRunner(noDesktop)}}
@@ -143,7 +143,7 @@ func (fh *fleetHarness) createBot(name string, bs ...business) *bot {
 func (fh *fleetHarness) connectModel(b *bot) {
 	fh.t.Helper()
 	models := map[string]string{"score": "example/score", "draft": "example/draft",
-		"classify": "example/classify", "reply": "example/reply"}
+		"classify": "example/classify", "reply": "example/reply", "review": "example/review"}
 	b.check(b.settings().Set(fh.ctx, "llm_models", models), "choosing the models")
 	b.postOK("/connections/model", map[string]string{"provider": "other", "base_url": fh.provider.URL + "/v1", "key": modelKey})
 }

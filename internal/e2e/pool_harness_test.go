@@ -148,7 +148,7 @@ func bootHarness(t *testing.T, at time.Time, prepare func(h *harness) email.Conf
 	h.hostAgent(t.TempDir(), "")
 	mapData := httptest.NewServer(h.places)
 	t.Cleanup(mapData.Close)
-	site := httptest.NewServer(http.HandlerFunc(serveSite))
+	site := httptest.NewServer(http.HandlerFunc(h.places.serveSite))
 	t.Cleanup(site.Close)
 	mailConfig := prepare(h)
 	h.opts = app.Options{Clock: h.clock, Model: h.models, Email: &mailConfig, OverpassURL: mapData.URL,
@@ -175,7 +175,7 @@ func bootHarness(t *testing.T, at time.Time, prepare func(h *harness) email.Conf
 func poolModels() models {
 	n := func(reply string) *llmtest.Fake { return llmtest.NewFake(slices.Repeat([]string{reply}, 40)...) }
 	return models{"score": n(scoreReply), "draft": n(draftReply), "classify": n(interestedReply),
-		"reply": n(replyDraft), "review": n(factCheckReply)}
+		"reply": n(replyDraft), "review": n(factCheckReply), "verify.lead": n(verifyReply)}
 }
 
 const factCheckReply = `{"statements":[{"statement":"Your home page has no mobile layout.",` +
