@@ -10,7 +10,7 @@ difficulty: D4
 profile: claude-xhigh
 reviewers: []
 depends_on: [CO-181]
-owns: [internal/sequence/send*.go, internal/sequence/mailbox*.go, internal/sequence/runner*.go, internal/sequence/refused*.go, internal/sequence/pause*.go, internal/sequence/fixture_test.go, internal/channel/channel.go, internal/channel/email/send*.go, internal/channel/email/emailtest/smtp*.go, internal/pool/health*.go, internal/pool/pause*.go, internal/pool/fixture_test.go]
+owns: [internal/sequence/send*.go, internal/sequence/mailbox*.go, internal/sequence/runner*.go, internal/sequence/refused*.go, internal/sequence/pause*.go, internal/sequence/fixture_test.go, internal/channel/channel.go, internal/channel/email/send*.go, internal/channel/email/emailtest/smtp*.go, internal/pool/health*.go, internal/pool/pause*.go, internal/pool/fixture_test.go, internal/inbox/health_test.go, internal/inbox/mailboxes_test.go, internal/channel/email/emailtest/emailtest.go, internal/api/connections_mailboxes.go]
 ---
 
 ## Context
