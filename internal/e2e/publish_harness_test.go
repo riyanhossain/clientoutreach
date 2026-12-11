@@ -2,12 +2,7 @@ package e2e
 
 import (
 	"encoding/json"
-	"io"
-	"net/http"
-	"net/http/httptest"
-	"net/url"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -114,51 +109,35 @@ func postBatchJSON(bodies ...string) string {
 	return string(raw)
 }
 
-func (p *publishHarness) get(path string) *http.Response {
-	p.t.Helper()
-	req := httptest.NewRequestWithContext(p.ctx, http.MethodGet, "http://"+p.cfg.Addr+path, nil)
-	rec := httptest.NewRecorder()
-	p.app.Handler().ServeHTTP(rec, req)
-	return rec.Result()
-}
-
-func (p *publishHarness) getBody(path string) string {
-	p.t.Helper()
-	resp := p.get(path)
-	defer resp.Body.Close()
-	body, err := io.ReadAll(resp.Body)
-	p.check(err, "reading GET "+path)
-	if resp.StatusCode != http.StatusOK {
-		p.t.Fatalf("GET %s answered %s:\n%s", path, resp.Status, body)
-	}
-	return string(body)
-}
-
-func (p *publishHarness) postBody(path string, form url.Values) (*http.Response, string) {
-	p.t.Helper()
-	resp := p.post(path, form)
-	defer resp.Body.Close()
-	body, err := io.ReadAll(resp.Body)
-	p.check(err, "reading POST "+path)
-	return resp, string(body)
-}
-
 func (p *publishHarness) connectPublishing(key string, perWeek int, networks ...string) {
 	p.t.Helper()
-	form := url.Values{"key": {key}, "posts_per_week": {strconv.Itoa(perWeek)}, "network": networks}
-	resp, body := p.postBody("/settings/connections/publishing", form)
-	if resp.StatusCode != http.StatusSeeOther {
-		p.t.Fatalf("saving publishing settings answered %s:\n%s", resp.Status, body)
-	}
+	p.postOK("/connections/publishing", map[string]any{"key": key, "posts_per_week": perWeek, "networks": networks})
+}
+
+// postsScreen is what the Posts screen shows of a week.
+type postsScreen struct {
+	Posts []postOnScreen `json:"posts"`
+}
+
+type postOnScreen struct {
+	Body    string `json:"body"`
+	Targets []struct {
+		URL string `json:"url"`
+	} `json:"targets"`
+}
+
+// postsWeek reads the Posts screen for week.
+func (p *publishHarness) postsWeek(week string) postsScreen {
+	p.t.Helper()
+	var screen postsScreen
+	p.getOK("/posts?week="+week, &screen)
+	return screen
 }
 
 func (p *publishHarness) turnOnNetworks(networks ...string) {
 	p.t.Helper()
 	for _, net := range networks {
-		resp, body := p.postBody("/channels/"+net+"/resume", nil)
-		if resp.StatusCode != http.StatusSeeOther {
-			p.t.Fatalf("turning on %s answered %s:\n%s", net, resp.Status, body)
-		}
+		p.postOK("/channels/"+net+"/resume", nil)
 		if st := p.channelState(net); st.Status != "ok" {
 			p.t.Fatalf("%s state after turn-on = %+v, want ok", net, st)
 		}
@@ -177,10 +156,7 @@ func (p *publishHarness) setupAndDraft(networks ...string) []posts.Post {
 
 func (p *publishHarness) approveWeek(week string) {
 	p.t.Helper()
-	resp, body := p.postBody("/posts/week/"+week+"/approve", nil)
-	if resp.StatusCode != http.StatusSeeOther {
-		p.t.Fatalf("approving week %s answered %s:\n%s", week, resp.Status, body)
-	}
+	p.postOK("/posts/week/"+week+"/approve", nil)
 }
 
 func (p *publishHarness) weekPosts(week string) []posts.Post {

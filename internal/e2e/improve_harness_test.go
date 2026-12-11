@@ -3,10 +3,8 @@ package e2e
 import (
 	"database/sql"
 	"fmt"
-	"io"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"strconv"
 	"testing"
 	"time"
@@ -95,7 +93,7 @@ func newImproveHarness(t *testing.T) *improveHarness {
 	h.check(st.SetProfile(h.ctx, espressoProfile), "setting owner profile")
 	h.check(st.Set(h.ctx, "working_hours", workingHours), "setting working hours")
 	h.turnOnEmail()
-	h.postOK("/brief", url.Values{"brief": {espressoBrief}})
+	h.do(http.MethodPut, "/brief", map[string]string{"brief": espressoBrief}, nil)
 
 	cs := campaign.New(h.db(), st, h.leads(), h.app.Guard(), h.actions(), h.clock)
 	osmSrc := osm.New(h.leads(), h.app.Jobs(), h.clock, osm.WithOverpassURL(mapSrv.srv.URL), osm.WithNominatimURL(mapSrv.srv.URL))
@@ -166,25 +164,11 @@ func (h *improveHarness) startExperiment() experiment.Experiment {
 	return exp
 }
 
-func (h *improveHarness) getOK(path string) string {
+// decide presses action, apply or dismiss, on suggestion id and returns
+// the answer.
+func (h *improveHarness) decide(id int64, action string) *httptest.ResponseRecorder {
 	h.t.Helper()
-	req := httptest.NewRequestWithContext(h.ctx, http.MethodGet, "http://"+h.cfg.Addr+path, nil)
-	rec := httptest.NewRecorder()
-	h.app.Handler().ServeHTTP(rec, req)
-	if rec.Code != http.StatusOK {
-		h.t.Fatalf("GET %s answered %d:\n%s", path, rec.Code, rec.Body.String())
-	}
-	return rec.Body.String()
-}
-
-func (h *improveHarness) postRedirect(path string, form url.Values) string {
-	h.t.Helper()
-	resp := h.post(path, form)
-	if resp.StatusCode != http.StatusSeeOther {
-		body, _ := io.ReadAll(resp.Body)
-		h.t.Fatalf("POST %s answered %s, want 303:\n%s", path, resp.Status, body)
-	}
-	return resp.Header.Get("Location")
+	return h.call(http.MethodPost, "/suggestions/"+strconv.FormatInt(id, 10)+"/"+action, nil)
 }
 
 func (h *improveHarness) getSummary() fleetclient.Summary {

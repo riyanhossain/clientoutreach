@@ -8,7 +8,6 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -100,20 +99,20 @@ func newPoolHarness(t *testing.T, bs ...business) *harness {
 			OwnerName: h.mail.Config.OwnerName, RootCAs: h.mail.Config.RootCAs}
 	}, bs...)
 
-	h.postOK("/settings/connections/server", url.Values{"host": {serverHost}, "ipv4": {serverIPv4}})
+	h.postOK("/connections/server", map[string]string{"host": serverHost, "ipv4": serverIPv4})
 	for _, address := range poolAddresses {
 		password := "emailtest-" + address
 		h.mail.AddMailbox(address, address, password)
-		h.postOK("/settings/connections/mailboxes", url.Values{"way": {"own_server"}, "address": {address},
-			"login": {address}, "password": {password},
-			"imap_addr": {h.mail.Config.IMAPAddr}, "smtp_addr": {h.mail.Config.SMTPAddr}})
+		h.postOK("/connections/mailboxes", map[string]string{"way": "own_server", "address": address,
+			"login": address, "password": password,
+			"imap_addr": h.mail.Config.IMAPAddr, "smtp_addr": h.mail.Config.SMTPAddr})
 	}
 	h.turnOnEmail()
 
-	domain := "/settings/connections/domains/" + poolDomain
-	h.postOK(domain+"/check", url.Values{"dkim_selector": {dkimKeyName}})
+	domain := "/connections/domains/" + poolDomain
+	h.postOK(domain+"/check", map[string]string{"dkim_selector": dkimKeyName})
 	h.runOnce()
-	h.postOK(domain+"/test", url.Values{"to": {testTo}})
+	h.postOK(domain+"/test", map[string]string{"to": testTo})
 	if n := h.sentCount(); n != 1 {
 		t.Fatalf("the SMTP server received %d messages after the preflight test, want the test", n)
 	}
@@ -187,14 +186,6 @@ func (h *harness) turnOnEmail() {
 	}
 }
 
-// postOK posts a dashboard form and fails the test on an error answer.
-func (h *harness) postOK(path string, form url.Values) {
-	h.t.Helper()
-	if resp := h.post(path, form); resp.StatusCode >= 400 {
-		h.t.Fatalf("POST %s answered %s", path, resp.Status)
-	}
-}
-
 func (h *harness) pool() *pool.Service {
 	return pool.New(h.db(), h.settings(), h.actions(), notify.New(h.db(), h.clock, notify.WithRunner(noDesktop)),
 		h.clock)
@@ -217,7 +208,7 @@ func (h *harness) mailbox(address string) pool.Mailbox {
 // resume presses Resume on the Connections screen for the mailbox at address.
 func (h *harness) resume(address string) {
 	h.t.Helper()
-	h.postOK("/settings/connections/mailboxes/"+strconv.FormatInt(h.mailbox(address).ID, 10)+"/resume", nil)
+	h.postOK("/connections/mailboxes/"+strconv.FormatInt(h.mailbox(address).ID, 10)+"/resume", nil)
 }
 
 // outreach returns the messages the SMTP server received for leads, which

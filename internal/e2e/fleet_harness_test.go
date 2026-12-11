@@ -6,7 +6,6 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"path/filepath"
 	"sync"
 	"testing"
@@ -38,6 +37,7 @@ type fleetHarness struct {
 	registry  *registry            // the store as agents reach it
 	browsers  fleetclient.Browsers // the fleet's browser calls as agents reach them
 	host      *host.Host
+	owner     *owner // the owner's signed-in browser on the service over host
 	provider  *httptest.Server
 	bots      map[int]*bot
 	dataDir   string     // where fleet.db and the agents' data live
@@ -68,16 +68,18 @@ func newFleetHarnessWith(t *testing.T, cfg fleetapp.Config, model http.Handler) 
 	fh.store, fh.registry = st, &registry{store: st}
 	fh.fleet = fleetapp.New(cfg, st, fh.clock, &http.Client{})
 	fh.browsers = fh.fleet
+	fh.owner = signIn(t, fh.dataDir)
 	fh.newHost()
 	fh.provider = startServer(t, model)
 	return fh
 }
 
 // newHost makes the host every agent of the test runs in, over fh.registry
-// and fh.browsers as they are now.
+// and fh.browsers as they are now, and points the owner's browser at it.
 func (fh *fleetHarness) newHost() {
 	fh.host = host.New(host.Config{DataDir: fh.dataDir}, fh.store, host.Deps{Local: fh.local(),
 		Options: func(id string) app.Options { return fh.bot(id).opts }}, fh.clock)
+	fh.owner.serve(fh.host, fh.store, fh.clock)
 }
 
 // local is what each agent's registry client calls: the store through the
@@ -113,7 +115,7 @@ func (fh *fleetHarness) createBot(name string, bs ...business) *bot {
 	t.Helper()
 	g, err := fh.store.CreateAgent(fh.ctx, name, "book_calls")
 	fh.check(err, "creating an agent")
-	b := &bot{slot: len(fh.bots) + 1, harness: &harness{t: t, ctx: fh.ctx, clock: fh.clock,
+	b := &bot{slot: len(fh.bots) + 1, harness: &harness{t: t, ctx: fh.ctx, clock: fh.clock, owner: fh.owner,
 		mail: emailtest.NewServers(t), places: &places{list: bs}}}
 	b.useHost(fh.host, fh.dataDir, g.ID, fh.local(), "")
 	mapData, site := startServer(t, b.places), startServer(t, http.HandlerFunc(serveSite))
@@ -131,11 +133,7 @@ func (fh *fleetHarness) createBot(name string, bs ...business) *bot {
 	b.check(st.SetProfile(fh.ctx, profile), "setting the owner profile")
 	b.check(st.Set(fh.ctx, "working_hours", workingHours), "setting working hours")
 	fh.connectModel(b)
-	for _, path := range []string{"/channels/email/test", "/channels/email/resume"} {
-		if resp := b.post(path, nil); resp.StatusCode >= 400 {
-			t.Fatalf("agent %d %s answered %s", b.slot, path, resp.Status)
-		}
-	}
+	b.turnOnEmail()
 	return b
 }
 
@@ -147,10 +145,7 @@ func (fh *fleetHarness) connectModel(b *bot) {
 	models := map[string]string{"score": "example/score", "draft": "example/draft",
 		"classify": "example/classify", "reply": "example/reply"}
 	b.check(b.settings().Set(fh.ctx, "llm_models", models), "choosing the models")
-	form := url.Values{"provider": {"other"}, "base_url": {fh.provider.URL + "/v1"}, "key": {modelKey}}
-	if resp := b.post("/settings/connections/model", form); resp.StatusCode != http.StatusSeeOther {
-		fh.t.Fatalf("connecting agent %d's model answered %s", b.slot, resp.Status)
-	}
+	b.postOK("/connections/model", map[string]string{"provider": "other", "base_url": fh.provider.URL + "/v1", "key": modelKey})
 }
 
 func (fh *fleetHarness) check(err error, what string) {

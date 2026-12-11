@@ -2,7 +2,7 @@ package e2e
 
 import (
 	"encoding/json"
-	"net/url"
+	"net/http"
 	"strconv"
 	"testing"
 
@@ -104,7 +104,7 @@ func newStrategyHarness(t *testing.T, ownerProfile settings.OwnerProfile) *strat
 
 func (s *strategyHarness) saveBrief(brief string) {
 	s.t.Helper()
-	s.postOK("/brief", url.Values{"brief": {brief}})
+	s.do(http.MethodPut, "/brief", map[string]string{"brief": brief}, nil)
 }
 
 func (s *strategyHarness) propose() strategy.Version {
@@ -116,7 +116,7 @@ func (s *strategyHarness) propose() strategy.Version {
 
 func (s *strategyHarness) dictate(text string) strategy.Version {
 	s.t.Helper()
-	s.postOK("/strategy/dictate", url.Values{"text": {text}})
+	s.postOK("/strategy/dictate", map[string]string{"text": text})
 	s.runOnce()
 	return s.latestStrategy()
 }

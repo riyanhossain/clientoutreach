@@ -2,8 +2,7 @@ package e2e
 
 import (
 	"encoding/json"
-	"html"
-	"net/url"
+	"net/http"
 	"reflect"
 	"slices"
 	"strconv"
@@ -16,10 +15,12 @@ import (
 	"github.com/riyanhossain/clientoutreach/internal/improve"
 	"github.com/riyanhossain/clientoutreach/internal/llm"
 	"github.com/riyanhossain/clientoutreach/internal/results"
+	"github.com/riyanhossain/clientoutreach/internal/sources/osm"
 	"github.com/riyanhossain/clientoutreach/internal/strategy"
 )
 
 func TestOwnerAppliesASuggestionFromEvidence(t *testing.T) {
+	t.Parallel()
 	h := newImproveHarness(t)
 	exp := h.startExperiment()
 	if !slices.Equal(exp.VariantIDs, sortedIDs(h.betterID, h.worseID)) {
@@ -45,24 +46,31 @@ func TestOwnerAppliesASuggestionFromEvidence(t *testing.T) {
 		t.Fatalf("retire_variant target = %d, want worse angle %d", sg.VariantID, h.worseID)
 	}
 	requireRetireEvidence(t, sg, h.betterID, h.worseID)
-	requireContainsAll(t, "GET /suggestions", h.getOK("/suggestions"),
-		angleDowntime, angleWater, "100 counted", "/suggestions/"+strconv.FormatInt(sg.ID, 10)+"/apply")
+	var screen suggestionsScreen
+	requireContainsAll(t, "GET /suggestions", h.getOK("/suggestions", &screen), angleDowntime, angleWater, "100 counted")
+	if !slices.ContainsFunc(screen.Open, func(o openSuggestion) bool { return o.ID == sg.ID }) {
+		t.Errorf("Suggestions screen's open items = %+v, want %d to apply", screen.Open, sg.ID)
+	}
 
 	_, inflightEnID := h.seedApprovedSequence("inflight-cafe", h.worseID)
 	h.runUntilSent(1)
 
 	v1 := h.approvedStrategy()
-	loc := h.postRedirect("/suggestions/"+strconv.FormatInt(sg.ID, 10)+"/apply", nil)
-	if !strings.Contains(loc, "notice=applied") || !strings.Contains(h.getOK(loc), "back to review all") {
-		t.Fatalf("Apply redirect = %q, want applied notice confirming review all", loc)
+	if rec := h.decide(sg.ID, "apply"); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"status":"applied"`) {
+		t.Fatalf("Apply answered %d %s, want applied", rec.Code, rec.Body)
 	}
-	dupLoc := h.postRedirect("/suggestions/"+strconv.FormatInt(sg.ID, 10)+"/apply", nil)
-	if !strings.Contains(dupLoc, "notice=decided") || !strings.Contains(h.getOK(dupLoc), "Already decided") {
-		t.Fatalf("second Apply redirect = %q, want already decided notice", dupLoc)
+	if rec := h.decide(sg.ID, "apply"); rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "suggestion_decided") {
+		t.Fatalf("second Apply answered %d %s, want already decided", rec.Code, rec.Body)
 	}
 
 	requireAppliedThroughStrategy(t, h, v1, sg.ID)
 	h.runOnce()
+	var detail struct {
+		Trust struct{ Level string } `json:"trust"`
+	}
+	if h.getOK("/campaigns/"+strconv.FormatInt(h.campaignID, 10), &detail); detail.Trust.Level != "review_all" {
+		t.Fatalf("campaign trust after Apply = %q, want back to review all", detail.Trust.Level)
+	}
 	requireCampaignAfterRetire(t, h, inflightEnID)
 }
 
@@ -120,6 +128,7 @@ func requireCampaignAfterRetire(t *testing.T, h *improveHarness, inflightEnID in
 }
 
 func TestSmallSampleMakesNoSuggestion(t *testing.T) {
+	t.Parallel()
 	h := newImproveHarness(t)
 	h.startExperiment()
 
@@ -142,15 +151,20 @@ func TestSmallSampleMakesNoSuggestion(t *testing.T) {
 	missingWorse := angleWater + " has 8 of the 100 contacts needed"
 	missingPos := "the angles have 4 of the 10 positive replies needed"
 
-	requireContainsAll(t, "GET /suggestions", h.getOK("/suggestions"),
-		"Too early", missingBetter, missingWorse, missingPos, "No open suggestions")
-	requireContainsAll(t, "GET /experiments", h.getOK("/experiments"),
+	var screen suggestionsScreen
+	requireContainsAll(t, "GET /suggestions", h.getOK("/suggestions", &screen),
+		"Too early", missingBetter, missingWorse, missingPos)
+	if screen.OpenCount != 0 {
+		t.Errorf("Suggestions screen has %d open suggestions, want none", screen.OpenCount)
+	}
+	requireContainsAll(t, "GET /experiments", h.getOK("/experiments", nil),
 		"Too early", missingBetter, missingWorse, missingPos, "too few to say")
-	requireContainsAll(t, "GET /campaigns", h.getOK("/campaigns"), "too few to say", "4 of 17")
-	requireContainsAll(t, "GET /quality", h.getOK("/quality"), "too few to say")
+	requireContainsAll(t, "GET /campaigns", h.getOK("/campaigns", nil), "too few to say", "4 of 17")
+	requireContainsAll(t, "GET /quality", h.getOK("/quality", nil), "too few to say")
 }
 
 func TestEditedStepGetsANewBrief(t *testing.T) {
+	t.Parallel()
 	h := newImproveHarness(t)
 	h.startExperiment()
 	h.setSuggest(rewriteStepJSON)
@@ -177,13 +191,27 @@ func TestEditedStepGetsANewBrief(t *testing.T) {
 	if sg.StepNo != 2 || sg.NewBrief != newStep2Brief {
 		t.Fatalf("rewrite_step suggestion = %+v, want step 2 with new brief", sg)
 	}
-	requireContainsAll(t, "GET /suggestions", h.getOK("/suggestions"), newStep2Brief, "10 of 21")
-	requireContainsAll(t, "GET /quality", h.getOK("/quality"), "Often edited", "too wordy on follow-up")
+	var screen suggestionsScreen
+	requireContainsAll(t, "GET /suggestions", h.getOK("/suggestions", &screen), newStep2Brief)
+	if len(screen.Open) != 1 || !slices.Contains(screen.Open[0].Evidence.Steps, stepEdits{StepNo: 2, Decided: 21, Edited: 10}) {
+		t.Errorf("Suggestions screen's open items = %+v, want step 2 edited 10 of 21", screen.Open)
+	}
+	type qualityStep struct {
+		StepNo  int  `json:"step_no"`
+		Flagged bool `json:"flagged"` // shown as Often edited
+	}
+	var quality struct {
+		StepEdits []qualityStep `json:"step_edits"`
+	}
+	requireContainsAll(t, "GET /quality", h.getOK("/quality", &quality), "too wordy on follow-up")
+	if !slices.Contains(quality.StepEdits, qualityStep{StepNo: 2, Flagged: true}) {
+		t.Errorf("Quality screen's steps = %+v, want step 2 often edited", quality.StepEdits)
+	}
 
 	campBefore, stepsBefore, variantsBefore := h.campaignState()
 	v1 := h.approvedStrategy()
-	if loc := h.postRedirect("/suggestions/"+strconv.FormatInt(sg.ID, 10)+"/apply", nil); !strings.Contains(loc, "notice=applied") {
-		t.Fatalf("Apply redirect = %q, want notice=applied", loc)
+	if rec := h.decide(sg.ID, "apply"); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"status":"applied"`) {
+		t.Fatalf("Apply answered %d %s, want applied", rec.Code, rec.Body)
 	}
 	h.runOnce()
 
@@ -202,6 +230,7 @@ func TestEditedStepGetsANewBrief(t *testing.T) {
 }
 
 func TestStaleSuggestionIsRefused(t *testing.T) {
+	t.Parallel()
 	h := newImproveHarness(t)
 	h.startExperiment()
 	h.seedClearExperiment()
@@ -212,13 +241,13 @@ func TestStaleSuggestionIsRefused(t *testing.T) {
 
 	// Owner changes the angles first through the strategy edit + approve flow.
 	v1 := h.approvedStrategy()
-	h.postOK("/strategy/"+strconv.FormatInt(v1.ID, 10)+"/edit", url.Values{
-		"who": {v1.Sections[0].Who}, "places": {"Springfield, US"}, "categories": {"amenity=cafe"},
-		"evidence": {campaign.EvidenceQuotes}, "fit": {v1.Sections[0].Fit},
-		"angle_1": {angleDowntime}, "angle_2": {angleAlt},
-		"step_1_day": {"0"}, "step_1_brief": {step1Brief}, "step_2_day": {"3"}, "step_2_brief": {step2Brief},
-		"daily_volume": {"10"}, "stop_when": {v1.Sections[0].StopWhen}, "success": {v1.Sections[0].Success},
-	})
+	h.postOK("/strategy/"+strconv.FormatInt(v1.ID, 10)+"/edit", map[string]any{"sections": []strategy.Section{{
+		Who: v1.Sections[0].Who, Where: strategy.Where{Places: []osm.Area{{Name: "Springfield", Country: "US"}},
+			Categories: []string{"amenity=cafe"}},
+		Evidence: campaign.EvidenceQuotes, Fit: v1.Sections[0].Fit, Angles: []string{angleDowntime, angleAlt},
+		Steps:       []campaign.Step{{OffsetDays: 0, Brief: step1Brief}, {OffsetDays: 3, Brief: step2Brief}},
+		DailyVolume: 10, StopWhen: v1.Sections[0].StopWhen, Success: v1.Sections[0].Success,
+	}}})
 	v2, ok, err := h.strategies.Latest(h.ctx)
 	h.check(err, "reading owner-edited strategy")
 	if !ok || v2.ID == v1.ID {
@@ -227,11 +256,11 @@ func TestStaleSuggestionIsRefused(t *testing.T) {
 	h.postOK("/strategy/"+strconv.FormatInt(v2.ID, 10)+"/approve", nil)
 	h.runOnce()
 
-	loc := h.postRedirect("/suggestions/"+strconv.FormatInt(sg.ID, 10)+"/apply", nil)
-	if !strings.Contains(loc, "notice=stale") {
-		t.Fatalf("Apply redirect on stale suggestion = %q, want notice=stale", loc)
+	rec := h.decide(sg.ID, "apply")
+	if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "suggestion_stale") {
+		t.Fatalf("Apply on a stale suggestion answered %d %s, want suggestion_stale", rec.Code, rec.Body)
 	}
-	requireContainsAll(t, "stale notice", html.UnescapeString(h.getOK(loc)),
+	requireContainsAll(t, "stale notice", rec.Body.String(),
 		"This campaign changed after the suggestion was made, so it wasn't applied.")
 
 	got, err := h.improve.Get(h.ctx, sg.ID)
@@ -252,6 +281,7 @@ func TestStaleSuggestionIsRefused(t *testing.T) {
 }
 
 func TestBudgetReachedStillReviews(t *testing.T) {
+	t.Parallel()
 	h := newImproveHarness(t)
 	h.startExperiment()
 	h.seedClearExperiment()
@@ -270,10 +300,11 @@ func TestBudgetReachedStillReviews(t *testing.T) {
 	if sg.VariantID != h.worseID {
 		t.Fatalf("open suggestion target = %d, want worse angle %d", sg.VariantID, h.worseID)
 	}
-	requireContainsAll(t, "GET /suggestions", h.getOK("/suggestions"), "budget was reached", angleWater)
+	requireContainsAll(t, "GET /suggestions", h.getOK("/suggestions", nil), "budget was reached", angleWater)
 }
 
 func TestNothingChangesWithoutTheOwner(t *testing.T) {
+	t.Parallel()
 	h := newImproveHarness(t)
 	h.startExperiment()
 	h.setSuggest(rewriteStepJSON)
@@ -302,6 +333,7 @@ func TestNothingChangesWithoutTheOwner(t *testing.T) {
 }
 
 func TestFleetSummaryCountsOpenSuggestions(t *testing.T) {
+	t.Parallel()
 	h := newImproveHarness(t)
 	h.startExperiment()
 	h.setSuggest(rewriteStepJSON)
@@ -321,79 +353,12 @@ func TestFleetSummaryCountsOpenSuggestions(t *testing.T) {
 	if sum := h.getSummary(); sum.NeedsYou.Suggestions != 2 {
 		t.Fatalf("summary with 2 open suggestions = %d, want 2", sum.NeedsYou.Suggestions)
 	}
-	h.postRedirect("/suggestions/"+strconv.FormatInt(open[0].ID, 10)+"/dismiss", nil)
+	h.postOK("/suggestions/"+strconv.FormatInt(open[0].ID, 10)+"/dismiss", nil)
 	if sum := h.getSummary(); sum.NeedsYou.Suggestions != 1 {
 		t.Fatalf("summary after dismiss = %d, want 1", sum.NeedsYou.Suggestions)
 	}
-	h.postRedirect("/suggestions/"+strconv.FormatInt(open[1].ID, 10)+"/apply", nil)
+	h.postOK("/suggestions/"+strconv.FormatInt(open[1].ID, 10)+"/apply", nil)
 	if sum := h.getSummary(); sum.NeedsYou.Suggestions != 0 {
 		t.Fatalf("summary after apply = %d, want 0", sum.NeedsYou.Suggestions)
 	}
-}
-
-func requireSingleOpen(t *testing.T, h *improveHarness, kind string) improve.Suggestion {
-	t.Helper()
-	open := h.openSuggestions()
-	if len(open) != 1 || open[0].Kind != kind {
-		t.Fatalf("open suggestions = %+v, want one %s", open, kind)
-	}
-	return open[0]
-}
-
-func requireContainsAll(t *testing.T, label, body string, wants ...string) {
-	t.Helper()
-	for _, want := range wants {
-		if !strings.Contains(body, want) {
-			t.Errorf("%s missing %q", label, want)
-		}
-	}
-}
-
-func requireRetireEvidence(t *testing.T, sg improve.Suggestion, betterID, worseID int64) {
-	t.Helper()
-	if sg.Evidence.Verdict.State != "clear" || len(sg.Evidence.Arms) != 2 {
-		t.Fatalf("retire evidence = %+v, want clear verdict with two arms", sg.Evidence)
-	}
-	better, worse := sg.Evidence.Arms[sg.Evidence.Verdict.Better], sg.Evidence.Arms[sg.Evidence.Verdict.Worse]
-	if better.VariantID != betterID || worse.VariantID != worseID ||
-		better.Counted != 100 || better.Positive != 20 || worse.Counted != 100 || worse.Positive != 3 {
-		t.Fatalf("evidence arms = better %+v worse %+v, want 20/100 and 3/100", better, worse)
-	}
-	if better.PositiveRate().Low <= worse.PositiveRate().High {
-		t.Fatalf("positive ranges overlap: better=%+v worse=%+v", better.PositiveRate(), worse.PositiveRate())
-	}
-}
-
-func requireAppliedThroughStrategy(t *testing.T, h *improveHarness, v1 strategy.Version, suggestionID int64) {
-	t.Helper()
-	v2 := h.approvedStrategy()
-	if v2.ID == v1.ID || v2.Origin != "owner" || v2.BasedOn != v1.ID ||
-		!slices.Equal(v2.Sections[0].Angles, []string{angleDowntime}) {
-		t.Fatalf("approved strategy after apply = %+v, want owner version based on %d with [%q]", v2, v1.ID, angleDowntime)
-	}
-	applied := h.actionsByType(actionlog.SuggestionApplied)
-	if len(applied) != 1 || applied[0].Detail["through"] != "strategy" ||
-		int64(applied[0].Detail["suggestion_id"].(float64)) != suggestionID {
-		t.Fatalf("suggestion.applied actions = %+v, want one through strategy for %d", applied, suggestionID)
-	}
-}
-
-func activeVariantNames(variants []campaign.Variant) []string {
-	var names []string
-	for _, v := range variants {
-		if v.Active {
-			names = append(names, v.Name)
-		}
-	}
-	return names
-}
-
-func sortedIDs(a, b int64) []int64 {
-	ids := []int64{a, b}
-	slices.Sort(ids)
-	return ids
-}
-
-func sameCampaignStep(a, b campaign.Step) bool {
-	return a.StepNo == b.StepNo && a.OffsetDays == b.OffsetDays && a.Brief == b.Brief
 }

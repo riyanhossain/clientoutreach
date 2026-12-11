@@ -11,12 +11,13 @@ import (
 )
 
 func TestNoBurstAfterSleep(t *testing.T) {
+	t.Parallel()
 	var bs []business
 	for i := range 10 {
 		bs = append(bs, dentist(int64(201+i), fmt.Sprintf("clinic%d.example.net", i+1)))
 	}
 	h := newHarness(t, bs...)
-	h.findAndDraft("10")
+	h.findAndDraft(10)
 	if n := h.approveAll(); n != 10 {
 		t.Fatalf("%d approval items were pending, want 10", n)
 	}
@@ -66,8 +67,9 @@ func TestNoBurstAfterSleep(t *testing.T) {
 }
 
 func TestUnknownSendOutcomeIsNeverRetried(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t, brightSmile)
-	h.findAndDraft("5")
+	h.findAndDraft(5)
 	h.approveAll()
 	h.mail.DropAfterData()
 	h.runUntilSent(1)
@@ -96,8 +98,9 @@ func TestUnknownSendOutcomeIsNeverRetried(t *testing.T) {
 }
 
 func TestRestartBetweenApprovalAndSendSendsOnce(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t, brightSmile)
-	h.findAndDraft("5")
+	h.findAndDraft(5)
 	h.approveAll()
 	h.advance(tick) // before working hours: step 1 is scheduled for 09:00
 	lead := h.leadAt(brightSmile.host)

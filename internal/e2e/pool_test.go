@@ -3,7 +3,6 @@ package e2e
 import (
 	"fmt"
 	"maps"
-	"net/url"
 	"slices"
 	"strconv"
 	"testing"
@@ -18,9 +17,10 @@ import (
 )
 
 func TestThreeMailboxesShareTheWork(t *testing.T) {
+	t.Parallel()
 	bs := dentists(201, 6)
 	h := newPoolHarness(t, bs...)
-	h.findAndDraft("10")
+	h.findAndDraft(10)
 	if n := h.approveAll(); n != len(bs) {
 		t.Fatalf("%d approval items were pending, want %d", n, len(bs))
 	}
@@ -69,11 +69,12 @@ func TestThreeMailboxesShareTheWork(t *testing.T) {
 }
 
 func TestBouncesPauseOnlyThatMailbox(t *testing.T) {
+	t.Parallel()
 	// Fifteen first contacts fill the three mailboxes' first day, five each;
 	// three wait for the next.
 	bs := dentists(301, 18)
 	h := newPoolHarness(t, bs...)
-	h.findAndDraft("20")
+	h.findAndDraft(20)
 	if n := h.approveAll(); n != len(bs) {
 		t.Fatalf("%d approval items were pending, want %d", n, len(bs))
 	}
@@ -117,9 +118,10 @@ func TestBouncesPauseOnlyThatMailbox(t *testing.T) {
 }
 
 func TestRefusalNamingServerPausesAll(t *testing.T) {
+	t.Parallel()
 	bs := dentists(401, 9)
 	h := newPoolHarness(t, bs...)
-	h.findAndDraft("10")
+	h.findAndDraft(10)
 	if n := h.approveAll(); n != len(bs) {
 		t.Fatalf("%d approval items were pending, want %d", n, len(bs))
 	}
@@ -187,6 +189,7 @@ func TestRefusalNamingServerPausesAll(t *testing.T) {
 }
 
 func TestVersionOneBecomesPoolOfOne(t *testing.T) {
+	t.Parallel()
 	bs := dentists(501, 8)
 	h := bootHarness(t, start, func(h *harness) email.Config {
 		writeVersionOneDatabase(t, h.cfg.DBPath, h.mail.Config.Address)
@@ -209,7 +212,7 @@ func TestVersionOneBecomesPoolOfOne(t *testing.T) {
 
 	// New work sends from the one mailbox at the ramp version 1 had
 	// reached: all eight on the first day, where a new mailbox sends five.
-	h.findAndDraft("10")
+	h.findAndDraft(10)
 	if n := h.approveAll(); n != len(bs) {
 		t.Fatalf("%d approval items were pending, want %d", n, len(bs))
 	}
@@ -248,8 +251,9 @@ func TestVersionOneBecomesPoolOfOne(t *testing.T) {
 }
 
 func TestTrustedCampaignWithSpotChecks(t *testing.T) {
+	t.Parallel()
 	h := newPoolHarness(t, dentists(601, 20)...)
-	h.findAndDraft("50")
+	h.findAndDraft(50)
 
 	// Twenty sequences approved without an edit earn the campaign trust.
 	if n := h.approveAll(); n != 20 {
@@ -283,8 +287,8 @@ func TestTrustedCampaignWithSpotChecks(t *testing.T) {
 	if i < 0 || msgs[i].Status == message.StatusSent {
 		t.Fatalf("spot check messages = %+v, want an unsent step 3", msgs)
 	}
-	h.postOK("/messages/"+strconv.FormatInt(msgs[i].ID, 10)+"/edit",
-		url.Values{"subject": {"Closing the loop"}, "body": {"I will leave it here. Reply any time."}})
+	h.postOK("/messages/"+strconv.FormatInt(msgs[i].ID, 10),
+		map[string]string{"subject": "Closing the loop", "body": "I will leave it here. Reply any time."})
 	h.requireTrust(campaignID, "review_all")
 
 	// The next lead's sequence waits for the owner again.

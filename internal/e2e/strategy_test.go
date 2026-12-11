@@ -17,6 +17,7 @@ import (
 )
 
 func TestNonWebsiteBriefToApprovedStrategy(t *testing.T) {
+	t.Parallel()
 	h := newStrategyHarness(t, espressoProfile)
 	h.saveBrief(espressoBrief)
 
@@ -62,6 +63,7 @@ func TestNonWebsiteBriefToApprovedStrategy(t *testing.T) {
 }
 
 func TestApprovedStrategyFindsQualifiedLeadsWithEvidence(t *testing.T) {
+	t.Parallel()
 	h := newStrategyHarness(t, espressoProfile)
 	h.saveBrief(espressoBrief)
 	proposed := h.propose()
@@ -145,6 +147,7 @@ func requireDraftBuiltOnQuote(t *testing.T, h *strategyHarness, host, quote stri
 }
 
 func TestUnapprovedStrategyRunsNothing(t *testing.T) {
+	t.Parallel()
 	h := newStrategyHarness(t, espressoProfile)
 	h.saveBrief(espressoBrief)
 
@@ -182,6 +185,7 @@ func TestUnapprovedStrategyRunsNothing(t *testing.T) {
 }
 
 func TestInventedQuoteIsDropped(t *testing.T) {
+	t.Parallel()
 	h := newStrategyHarness(t, espressoProfile)
 	h.model.quotes[copperKettleHost] = []fakeQuoteSpec{
 		{Quote: inventedQuote, BearsOn: "need"},
@@ -220,6 +224,7 @@ func TestInventedQuoteIsDropped(t *testing.T) {
 }
 
 func TestWebsiteBriefStillUsesSiteCheck(t *testing.T) {
+	t.Parallel()
 	h := newStrategyHarness(t, profile)
 	h.model.fakes["strategy.propose"] = llmtest.NewFake(websiteSiteCheckProposal())
 
@@ -266,6 +271,7 @@ func TestWebsiteBriefStillUsesSiteCheck(t *testing.T) {
 }
 
 func TestDictatedStrategyNeedsApproval(t *testing.T) {
+	t.Parallel()
 	h := newStrategyHarness(t, espressoProfile)
 	h.saveBrief(espressoBrief)
 

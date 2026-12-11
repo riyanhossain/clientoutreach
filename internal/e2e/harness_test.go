@@ -3,14 +3,11 @@ package e2e
 import (
 	"context"
 	"database/sql"
-	"io"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
-	"strings"
 	"testing"
 	"time"
 
@@ -27,6 +24,7 @@ import (
 	"github.com/riyanhossain/clientoutreach/internal/message"
 	"github.com/riyanhossain/clientoutreach/internal/notify"
 	"github.com/riyanhossain/clientoutreach/internal/settings"
+	"github.com/riyanhossain/clientoutreach/internal/sources/osm"
 )
 
 // start is a Monday at 07:00 UTC, before working hours, so the first send
@@ -55,6 +53,7 @@ type harness struct {
 	t      *testing.T
 	ctx    context.Context
 	host   *host.Host
+	owner  *owner        // the owner's signed-in browser on the service
 	id     string        // the agent's ID
 	cfg    config.Config // the agent's own, as the host builds it
 	opts   app.Options   // the fakes the host builds the agent with
@@ -67,7 +66,7 @@ type harness struct {
 
 // newHarness builds the application with the map data listing bs, sets the
 // owner profile and working hours, and turns the email channel on through
-// the dashboard's Test connection, as the go-live runbook has the owner do.
+// the Channels screen's Test connection, as the go-live runbook has the owner do.
 func newHarness(t *testing.T, bs ...business) *harness {
 	t.Helper()
 	h := &harness{
@@ -99,26 +98,16 @@ func newHarness(t *testing.T, bs ...business) *harness {
 	st := h.settings()
 	h.check(st.SetProfile(h.ctx, profile), "setting the owner profile")
 	h.check(st.Set(h.ctx, "working_hours", workingHours), "setting working hours")
-	if resp := h.post("/channels/email/test", nil); resp.StatusCode >= 400 {
-		t.Fatalf("Test connection answered %s", resp.Status)
-	}
-	// A new install's channel is disabled until the owner clicks Turn on
-	// email, which the Channels screen offers once the test passes.
-	if resp := h.post("/channels/email/resume", nil); resp.StatusCode >= 400 {
-		t.Fatalf("turning email on answered %s", resp.Status)
-	}
-	if s, err := h.app.Guard().ChannelState(h.ctx, "email"); err != nil || s.Status != "ok" {
-		t.Fatalf("email channel after Test connection = %+v, %v; want ok", s, err)
-	}
+	h.turnOnEmail()
 	return h
 }
 
 func noDesktop(string, ...string) error { return nil }
 
 // hostAgent registers one agent in a new registry in dir and gives h the
-// host that runs it: the host builds the agent with h.opts, and h.cfg is set
-// to the agent's own config. postizAPI is where it publishes; "" when it
-// does not.
+// host that runs it, and the owner signed in to the service over it: the
+// host builds the agent with h.opts, and h.cfg is set to the agent's own
+// config. postizAPI is where it publishes; "" when it does not.
 func (h *harness) hostAgent(dir, postizAPI string) {
 	h.t.Helper()
 	st, err := fleet.Open(h.ctx, filepath.Join(dir, "outreach.db"), h.clock)
@@ -129,6 +118,8 @@ func (h *harness) hostAgent(dir, postizAPI string) {
 	local := fleetclient.LocalDeps{Registry: st, Browsers: fleetapp.New(fleetapp.Config{}, st, h.clock, &http.Client{})}
 	hst := host.New(host.Config{DataDir: dir, PostizAPI: postizAPI}, st,
 		host.Deps{Local: local, Options: func(string) app.Options { return h.opts }}, h.clock)
+	h.owner = signIn(h.t, dir)
+	h.owner.serve(hst, st, h.clock)
 	h.useHost(hst, dir, a.ID, local, postizAPI)
 }
 
@@ -211,44 +202,28 @@ func (h *harness) runUntilSent(n int) []emailtest.RawMessage {
 	return nil
 }
 
-// post sends a form to the dashboard as the owner's browser would: to the
-// loopback address, from a page of the dashboard.
-func (h *harness) post(path string, form url.Values) *http.Response {
+// createCampaign saves a campaign on the Campaigns screen, failing unless
+// it is accepted.
+func (h *harness) createCampaign(in map[string]any) {
 	h.t.Helper()
-	req := httptest.NewRequestWithContext(h.ctx, http.MethodPost, "http://"+h.cfg.Addr+path,
-		strings.NewReader(form.Encode()))
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	req.Header.Set("Origin", "http://"+h.cfg.Addr)
-	rec := httptest.NewRecorder()
-	h.app.Handler().ServeHTTP(rec, req)
-	return rec.Result()
-}
-
-// createCampaign saves and activates a campaign through the dashboard's
-// campaign form, failing unless the form is accepted.
-func (h *harness) createCampaign(form url.Values) {
-	h.t.Helper()
-	resp := h.post("/campaigns", form)
-	if resp.StatusCode != http.StatusSeeOther {
-		body, _ := io.ReadAll(resp.Body)
-		h.t.Fatalf("saving the campaign answered %s:\n%s", resp.Status, body)
-	}
+	h.postOK("/campaigns", in)
 }
 
 // springfieldCampaign is an active campaign for dentists in Springfield,
-// US. Its place is found through the dashboard's place search.
-func springfieldCampaign(dailyCap string) url.Values {
-	return url.Values{
-		"name": {"Springfield dentists"}, "segment": {"A"}, "status": {"active"},
-		"daily_cap": {dailyCap}, "min_score": {"50"}, "country": {"US"}, "category": {"amenity=dentist"},
-		"find": {"Find"}, "find_place": {"Springfield"}, "find_country": {"US"},
+// US, the place the Campaigns screen's place search finds.
+func springfieldCampaign(dailyCap int) map[string]any {
+	return map[string]any{
+		"name": "Springfield dentists", "segment": "A", "status": "active", "source": "osm",
+		"daily_cap": dailyCap, "min_score": 50, "countries": []string{"US"},
+		"source_config": map[string]any{"categories": []string{"amenity=dentist"},
+			"areas": []osm.Area{{Country: "US", Name: "Springfield", OSMAreaID: springfieldArea}}},
 	}
 }
 
 // findAndDraft creates the Springfield campaign and runs the queue until
 // its businesses are found, checked, scored, enrolled and drafted. The
 // first pass finds, checks and scores them; campaign.enroll runs hourly.
-func (h *harness) findAndDraft(dailyCap string) {
+func (h *harness) findAndDraft(dailyCap int) {
 	h.t.Helper()
 	h.createCampaign(springfieldCampaign(dailyCap))
 	h.runOnce()
