@@ -26,6 +26,9 @@ func (a *App) Run(ctx context.Context) error {
 		return err
 	}
 	err := a.jobs.Run(ctx)
+	if ctx.Err() != nil {
+		err = nil // shut down while the queue was still starting
+	}
 
 	stopped := actionlog.Entry{Type: actionlog.SystemStopped, Result: actionlog.ResultSuccess}
 	if err != nil {
