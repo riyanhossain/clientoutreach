@@ -242,6 +242,8 @@ Five failure modes the PRD implies but does not spell out. Each is pinned by a t
 | CO-176 | The API client refuses a path that normalises to another (micro-task, from CO-158) | R8 | 50 | D1 | 152 |
 | CO-177 | The campaign screen does everything today's campaign form does (from CO-169) | R8 | 52 | D3 | 161, 169 |
 | CO-178 | One agent's Overview can pause and resume its sending (micro-task, from the parity review) | R8 | 52 | D1 | 156 |
+| CO-179 | Approvals shows the evidence email 1 is built on (follow-up #480) | R8 | 54 | D2 | 157 |
+| CO-180 | The lead page can stop contact and send the owner's own answer (follow-up #490) | R8 | 54 | D3 | 158 |
 | CO-152 | The web app scaffold: React, Tailwind, the shell and sign-in screens | R8 | 48 | D3 | 172 |
 | CO-153 | The JSON API: conventions, the agent resolver and serving the app | R8 | 47 | D3 | 149 |
 | CO-154 | The cut-over, part 1: agents by ID, in-process registry client | R8 | 48 | D4 | 153 |
