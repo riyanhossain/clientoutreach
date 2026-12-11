@@ -7,6 +7,9 @@ import { Overview } from "./routes/overview/Overview";
 import { Setup } from "./routes/setup/Setup";
 import { SignIn } from "./routes/sign-in/SignIn";
 import { Approvals } from "./routes/approvals/Approvals";
+import { Inbox } from "./routes/inbox/Inbox";
+import { Lead } from "./routes/leads/Lead";
+import { Leads } from "./routes/leads/Leads";
 
 function NotFound() {
   return (
@@ -33,6 +36,9 @@ export const routes: RouteObject[] = [
       { path: "needs", element: <Needs /> },
       { path: "agents", element: <Agents /> },
       { path: "agents/:id", element: <AgentOverview /> },
+      { path: "/agents/:agent/inbox", element: <Inbox /> },
+      { path: "/agents/:agent/leads", element: <Leads /> },
+      { path: "/agents/:agent/leads/:lead", element: <Lead /> },
       { path: "*", element: <NotFound /> },
     ],
   },

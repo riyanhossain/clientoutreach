@@ -17,15 +17,15 @@ import (
 // leadSignal is one LinkedIn (or other network) signal from the person, and
 // the browser action it allows.
 type leadSignal struct {
-	Kind       string    `json:"kind"`
-	Label      string    `json:"label"`
-	ReplyClass string    `json:"reply_class"` // the class of a message signal's reply, once read
-	ReplyLabel string    `json:"reply_label"`
-	At         time.Time `json:"at"`
-	Note       string    `json:"note"`
-	Allows     string    `json:"allows"`
-	Quote      string    `json:"quote"`
-	URL        string    `json:"url"` // "" unless an http or https address
+	Kind       string     `json:"kind"`
+	Label      string     `json:"label"`
+	ReplyClass string     `json:"reply_class"` // the class of a message signal's reply, once read
+	ReplyLabel string     `json:"reply_label"`
+	At         *time.Time `json:"at"` // null when the network gave no time
+	Note       string     `json:"note"`
+	Allows     string     `json:"allows"`
+	Quote      string     `json:"quote"`
+	URL        string     `json:"url"` // "" unless an http or https address
 }
 
 type signalRule struct {
@@ -63,8 +63,11 @@ func addSignals(ctx context.Context, svc app.Services, leadID int64, d *leadDeta
 
 func buildSignal(ctx context.Context, svc app.Services, sg signals.Signal) (leadSignal, error) {
 	label, _, allows := signalMeta(sg.Kind, sg.Channel)
-	row := leadSignal{Kind: sg.Kind, Label: label, Allows: allows, Quote: strings.TrimSpace(sg.Text), At: sg.At,
+	row := leadSignal{Kind: sg.Kind, Label: label, Allows: allows, Quote: strings.TrimSpace(sg.Text),
 		URL: safePublishedURL(sg.URL)}
+	if !sg.At.IsZero() {
+		row.At = &sg.At
+	}
 	net := networkName(sg.Channel)
 	switch sg.Kind {
 	case "intent_post":

@@ -192,11 +192,16 @@ func (s *server) addLead(w http.ResponseWriter, r *http.Request, _ *app.App, svc
 	}{l.ID})
 }
 
+type rowError struct {
+	Line    int    `json:"line"` // 1 is the header
+	Message string `json:"message"`
+}
+
 type importAnswer struct {
-	Created int              `json:"created"`
-	Merged  int              `json:"merged"`
-	Skipped int              `json:"skipped"`
-	Errors  []leads.RowError `json:"errors"`
+	Created int        `json:"created"`
+	Merged  int        `json:"merged"`
+	Skipped int        `json:"skipped"`
+	Errors  []rowError `json:"errors"`
 	// Problem is why the file was refused whole (no name column, too many
 	// rows), with the rows stored before the import stopped.
 	Problem string `json:"problem,omitempty"`
@@ -215,8 +220,10 @@ func (s *server) importLeads(w http.ResponseWriter, r *http.Request, _ *app.App,
 		return
 	}
 	res, err := svc.Leads.ImportCSV(r.Context(), bytes.NewReader(data))
-	a := importAnswer{Created: res.Created, Merged: res.Merged, Skipped: res.Skipped,
-		Errors: append([]leads.RowError{}, res.Errors...)}
+	a := importAnswer{Created: res.Created, Merged: res.Merged, Skipped: res.Skipped, Errors: []rowError{}}
+	for _, e := range res.Errors {
+		a.Errors = append(a.Errors, rowError{Line: e.Line, Message: e.Message})
+	}
 	if err != nil {
 		a.Problem = err.Error()
 	}
