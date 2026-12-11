@@ -7,12 +7,9 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"time"
 
-	"github.com/riyanhossain/clientoutreach/internal/actionlog"
 	"github.com/riyanhossain/clientoutreach/internal/channel"
 	"github.com/riyanhossain/clientoutreach/internal/channel/browser"
-	"github.com/riyanhossain/clientoutreach/internal/channel/email"
 	"github.com/riyanhossain/clientoutreach/internal/fleetclient"
 	"github.com/riyanhossain/clientoutreach/internal/jobs"
 	"github.com/riyanhossain/clientoutreach/internal/leads"
@@ -20,14 +17,6 @@ import (
 	"github.com/riyanhossain/clientoutreach/internal/safety"
 	"github.com/riyanhossain/clientoutreach/internal/store"
 )
-
-// maxFailures is how many definite send failures end a message.
-const maxFailures = 3
-
-// busyReason is the ledger's reason for a send refused because another
-// holder had the browser environment. It is no failure of the message's own,
-// so it never counts towards maxFailures.
-const busyReason = "environment_busy"
 
 // HandleSend runs message.send {message_id}: it re-reads the message's
 // mailbox and the owner's name, asks the guard, records the intent, sends
@@ -59,12 +48,7 @@ func (r *Runner) HandleSend(ctx context.Context, payload json.RawMessage) error 
 	}
 	// Only a mailbox is re-read here; inbox.browser reads a browser network.
 	if m.Channel == "email" {
-		if err := r.refresher.RefreshMailbox(ctx, m.MailboxID); err != nil {
-			return fmt.Errorf("re-reading mailbox %d before sending message %d: %w", m.MailboxID, m.ID, err)
-		}
-		// The refresh may have found a reply or the owner's own message, which
-		// stops the enrolment.
-		if ok, err := r.enrolled(ctx, m); err != nil || !ok {
+		if ok, err := r.reread(ctx, m); err != nil || !ok {
 			return err
 		}
 	}
@@ -94,6 +78,20 @@ func (r *Runner) HandleSend(ctx context.Context, payload json.RawMessage) error 
 		return err
 	}
 	return r.deliver(ctx, m, sender, o, ledgerID)
+}
+
+// reread re-reads m's mailbox and reports whether m may still go: the
+// refresh may have found a reply or the owner's own message, which stops the
+// enrolment. A message its paused mailbox already holds is left to
+// heldByPause, with no re-read.
+func (r *Runner) reread(ctx context.Context, m message.Message) (bool, error) {
+	if held, err := r.heldByPause(ctx, m); err != nil || held {
+		return false, err
+	}
+	if err := r.refresher.RefreshMailbox(ctx, m.MailboxID); err != nil {
+		return false, fmt.Errorf("re-reading mailbox %d before sending message %d: %w", m.MailboxID, m.ID, err)
+	}
+	return r.enrolled(ctx, m)
 }
 
 // outbound is m as its channel sends it. An email goes in the owner's name,
@@ -266,41 +264,6 @@ func (r *Runner) lastStep(ctx context.Context, m message.Message) (bool, error) 
 	return !more, nil
 }
 
-// notSent records that the server definitely did not accept m. A rejected
-// login also pauses m's mailbox, and only it, until the owner resumes it. A
-// challenge or an unrecognised page, which stopped the browser account for
-// every bot that shares it (R6-4), stops m's channel too, with one alert,
-// until the owner turns it on again. The message tries again an hour later
-// until its third failure ends the enrolment.
-func (r *Runner) notSent(ctx context.Context, m message.Message, ledgerID int64, sendErr error) error {
-	if err := r.guard.Fail(ctx, ledgerID, sendErr.Error()); err != nil {
-		return err
-	}
-	if errors.Is(sendErr, email.ErrAuth) {
-		if err := r.pool.Pause(ctx, m.MailboxID, "login_rejected"); err != nil {
-			return err
-		}
-	}
-	var ref *fleetclient.Refusal
-	if errors.As(sendErr, &ref) && (ref.Reason == "challenge" || ref.Reason == "page_changed") {
-		reason := "the fleet stopped the account (" + ref.Reason + "): sign in again through the fleet"
-		if err := r.guard.StopChannel(ctx, m.Channel, reason); err != nil {
-			return err
-		}
-	}
-	failures, err := r.failures(ctx, m)
-	if err != nil {
-		return err
-	}
-	if failures < maxFailures {
-		return r.setScheduled(ctx, m.ID, message.StatusSending, r.clock.Now().Add(time.Hour))
-	}
-	if err := r.messages.SetStatus(ctx, m.ID, message.StatusFailed); err != nil {
-		return err
-	}
-	return r.stop(ctx, m, "send_failed")
-}
-
 // busy records that m's browser environment was in another holder's turn:
 // nothing went out, so the ledger row fails, for Begin to reuse, and m waits
 // for the refusal's retry time, or the next tick without one.
@@ -311,22 +274,4 @@ func (r *Runner) busy(ctx context.Context, m message.Message, ledgerID int64, se
 	ref := &fleetclient.Refusal{RetryAt: r.clock.Now()}
 	errors.As(sendErr, &ref)
 	return r.setScheduled(ctx, m.ID, message.StatusSending, ref.RetryAt)
-}
-
-// failures counts m's definite send failures, a busy environment's aside. The
-// ledger reuses one row per message, so only the action log keeps every
-// send.failed.
-func (r *Runner) failures(ctx context.Context, m message.Message) (int, error) {
-	entries, err := r.log.List(ctx, actionlog.Filter{Types: []string{actionlog.SendFailed}, LeadID: m.LeadID})
-	if err != nil {
-		return 0, err
-	}
-	n := 0
-	for _, e := range entries {
-		// Detail comes back from JSON, so the id is a float64.
-		if id, _ := e.Detail["message_id"].(float64); int64(id) == m.ID && e.Reason != busyReason {
-			n++
-		}
-	}
-	return n, nil
 }

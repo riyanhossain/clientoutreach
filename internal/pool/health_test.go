@@ -81,14 +81,14 @@ func (f fixture) wantStatus(t *testing.T, id int64, status, reason string) {
 	}
 }
 
-func TestFiveBouncesOverFivePercentPause(t *testing.T) {
+func TestThreeBouncesOfFiftyNinePause(t *testing.T) {
 	f := newFixture(t)
 	id := f.add(t, gmail("outreach@example.com"))
-	sent := f.send(t, id, people(99))
+	sent := f.send(t, id, people(59)) // 3 of 59 is 5.08%
 
-	got := f.record(t, id, "bounce", sent[:5])
+	got := f.record(t, id, "bounce", sent[:3])
 
-	if want := []string{"", "", "", "", "bounces"}; !slices.Equal(got, want) {
+	if want := []string{"", "", "bounces"}; !slices.Equal(got, want) {
 		t.Errorf("Record paused for %q, want %q", got, want)
 	}
 	f.wantStatus(t, id, "paused", "bounces")
@@ -108,37 +108,37 @@ func TestFiveBouncesOverFivePercentPause(t *testing.T) {
 func TestBouncesAtExactlyFivePercentDoNotPause(t *testing.T) {
 	f := newFixture(t)
 	id := f.add(t, gmail("outreach@example.com"))
-	sent := f.send(t, id, people(100))
+	sent := f.send(t, id, people(60))
 
-	got := f.record(t, id, "bounce", sent[:5])
+	got := f.record(t, id, "bounce", sent[:3])
 
-	if want := []string{"", "", "", "", ""}; !slices.Equal(got, want) {
+	if want := []string{"", "", ""}; !slices.Equal(got, want) {
 		t.Errorf("Record paused for %q, want no pause", got)
 	}
 	f.wantStatus(t, id, "ok", "")
 }
 
-func TestFourBouncesNeverPause(t *testing.T) {
+func TestTwoBouncesNeverPause(t *testing.T) {
 	f := newFixture(t)
 	id := f.add(t, gmail("outreach@example.com"))
-	sent := f.send(t, id, people(4))
+	sent := f.send(t, id, people(2))
 
 	got := f.record(t, id, "bounce", sent)
 
-	if want := []string{"", "", "", ""}; !slices.Equal(got, want) {
+	if want := []string{"", ""}; !slices.Equal(got, want) {
 		t.Errorf("Record paused for %q, want no pause though every send bounced", got)
 	}
 	f.wantStatus(t, id, "ok", "")
 }
 
-func TestStopsOverThreePercentPause(t *testing.T) {
+func TestThreeStopsOfNinetyNinePause(t *testing.T) {
 	f := newFixture(t)
 	id := f.add(t, gmail("outreach@example.com"))
-	sent := f.send(t, id, people(166)) // 5 of 166 is 3.01%
+	sent := f.send(t, id, people(99)) // 3 of 99 is 3.03%
 
-	got := f.record(t, id, "stop", sent[:5])
+	got := f.record(t, id, "stop", sent[:3])
 
-	if want := []string{"", "", "", "", "stop_requests"}; !slices.Equal(got, want) {
+	if want := []string{"", "", "stop_requests"}; !slices.Equal(got, want) {
 		t.Errorf("Record paused for %q, want %q", got, want)
 	}
 	f.wantStatus(t, id, "paused", "stop_requests")
@@ -147,24 +147,24 @@ func TestStopsOverThreePercentPause(t *testing.T) {
 func TestStopsAtExactlyThreePercentDoNotPause(t *testing.T) {
 	f := newFixture(t)
 	id := f.add(t, gmail("outreach@example.com"))
-	sent := f.send(t, id, people(200))
+	sent := f.send(t, id, people(100))
 
-	got := f.record(t, id, "stop", sent[:6])
+	got := f.record(t, id, "stop", sent[:3])
 
-	if want := []string{"", "", "", "", "", ""}; !slices.Equal(got, want) {
+	if want := []string{"", "", ""}; !slices.Equal(got, want) {
 		t.Errorf("Record paused for %q, want no pause", got)
 	}
 	f.wantStatus(t, id, "ok", "")
 }
 
-func TestFourStopsNeverPause(t *testing.T) {
+func TestTwoStopsNeverPause(t *testing.T) {
 	f := newFixture(t)
 	id := f.add(t, gmail("outreach@example.com"))
-	sent := f.send(t, id, people(4))
+	sent := f.send(t, id, people(2))
 
 	got := f.record(t, id, "stop", sent)
 
-	if want := []string{"", "", "", ""}; !slices.Equal(got, want) {
+	if want := []string{"", ""}; !slices.Equal(got, want) {
 		t.Errorf("Record paused for %q, want no pause though everyone asked to stop", got)
 	}
 	f.wantStatus(t, id, "ok", "")
@@ -173,13 +173,13 @@ func TestFourStopsNeverPause(t *testing.T) {
 func TestStopsAreCountedAgainstPeopleNotSends(t *testing.T) {
 	f := newFixture(t)
 	id := f.add(t, gmail("outreach@example.com"))
-	sent := f.send(t, id, people(100))
-	f.send(t, id, people(100)) // a follow-up to each: 200 sends, still 100 people
+	sent := f.send(t, id, people(66))
+	f.send(t, id, people(66)) // a follow-up to each: 132 sends, still 66 people
 
-	got := f.record(t, id, "stop", sent[:5]) // 5% of the people, 2.5% of the sends
+	got := f.record(t, id, "stop", sent[:3]) // 4.5% of the people, 2.3% of the sends
 
-	if got[4] != "stop_requests" {
-		t.Errorf("fifth stop paused for %q, want stop_requests", got[4])
+	if got[2] != "stop_requests" {
+		t.Errorf("third stop paused for %q, want stop_requests", got[2])
 	}
 }
 
@@ -372,12 +372,12 @@ func TestWindowIsTheLastSevenDays(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			f := newFixture(t)
 			id := f.add(t, gmail("outreach@example.com"))
-			sent := f.send(t, id, people(5))
-			f.record(t, id, "bounce", sent[:4])
+			sent := f.send(t, id, people(3))
+			f.record(t, id, "bounce", sent[:2])
 			f.clock.Advance(c.later)
 
-			if got := f.record(t, id, "bounce", sent[4:]); got[0] != c.want {
-				t.Errorf("fifth bounce paused for %q, want %q", got[0], c.want)
+			if got := f.record(t, id, "bounce", sent[2:]); got[0] != c.want {
+				t.Errorf("third bounce paused for %q, want %q", got[0], c.want)
 			}
 		})
 	}
@@ -388,9 +388,9 @@ func TestRecordingAnEventTwiceCountsItOnce(t *testing.T) {
 	id := f.add(t, gmail("outreach@example.com"))
 	sent := f.send(t, id, people(10))
 
-	got := f.record(t, id, "bounce", []int64{sent[0], sent[1], sent[2], sent[3], sent[3]})
+	got := f.record(t, id, "bounce", []int64{sent[0], sent[1], sent[1]})
 
-	if want := []string{"", "", "", "", ""}; !slices.Equal(got, want) {
+	if want := []string{"", "", ""}; !slices.Equal(got, want) {
 		t.Errorf("Record paused for %q; the repeated bounce must count once", got)
 	}
 	f.wantStatus(t, id, "ok", "")

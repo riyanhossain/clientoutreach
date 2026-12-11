@@ -30,6 +30,7 @@ type RawMessage struct {
 	From  string   // envelope sender
 	To    []string // envelope recipients
 	Data  string   // the message as submitted, with \n line endings
+	Hello string   // the name the client gave in its last EHLO or HELO
 }
 
 // Servers is a fake Gmail: an SMTP server that requires STARTTLS and a
@@ -52,6 +53,9 @@ type Servers struct {
 	noTLS           bool
 	noJunkFolder    bool
 	readInFull      int // messages whose text an IMAP FETCH returned
+	deferRecipient  bool
+	refuseSender    bool
+	deferSender     bool
 }
 
 // account is one login on the servers.
@@ -191,6 +195,18 @@ func (s *Servers) RejectLogin() { s.set(&s.rejectLogin) }
 // RejectRecipient makes the SMTP server refuse the next send's recipient
 // with a 550.
 func (s *Servers) RejectRecipient() { s.set(&s.rejectRecipient) }
+
+// DeferRecipient makes the SMTP server refuse the next send's recipient for
+// now, with a 450.
+func (s *Servers) DeferRecipient() { s.set(&s.deferRecipient) }
+
+// RefuseSender makes the SMTP server refuse the next send's MAIL FROM with a
+// 550, as Gmail does over its daily limit.
+func (s *Servers) RefuseSender() { s.set(&s.refuseSender) }
+
+// DeferSender makes the SMTP server refuse the next send's MAIL FROM for now,
+// with a 451.
+func (s *Servers) DeferSender() { s.set(&s.deferSender) }
 
 // NoTLS makes the SMTP server stop offering STARTTLS and accept a login and
 // mail in plain text, as a server stripped by an attacker would.

@@ -17,6 +17,7 @@ type smtpSession struct {
 	tls     bool
 	login   string   // set once signed in
 	account *account // the login's, once signed in
+	hello   string   // the client's name, from EHLO or HELO
 	from    string
 	to      []string
 }
@@ -41,6 +42,7 @@ func (s *Servers) serveSMTP(conn net.Conn) {
 func (ss *smtpSession) handle(verb, arg string) bool {
 	switch verb {
 	case "EHLO", "HELO":
+		ss.hello = arg
 		ss.ehlo()
 	case "STARTTLS":
 		return ss.startTLS()
@@ -103,7 +105,7 @@ func (ss *smtpSession) startTLS() bool {
 	}
 	// RFC 3207: everything learned before the upgrade is forgotten.
 	ss.conn, ss.tp, ss.tls = tc, textproto.NewConn(tc), true
-	ss.login, ss.account, ss.from, ss.to = "", nil, "", nil
+	ss.login, ss.account, ss.hello, ss.from, ss.to = "", nil, "", "", nil
 	return true
 }
 
@@ -135,6 +137,10 @@ func (ss *smtpSession) mail(arg string) {
 		ss.reply(530, "5.7.0 Authentication Required")
 	case !ss.s.sendsAs(ss.account, from):
 		ss.reply(553, "5.7.1 sender address not allowed")
+	case ss.s.take(&ss.s.refuseSender):
+		ss.reply(550, "5.4.5 Daily user sending limit exceeded")
+	case ss.s.take(&ss.s.deferSender):
+		ss.reply(451, "4.7.1 try again later")
 	default:
 		ss.from = from
 		ss.reply(250, "2.1.0 OK")
@@ -147,6 +153,8 @@ func (ss *smtpSession) rcpt(arg string) {
 		ss.reply(503, "5.5.1 MAIL first")
 	case ss.s.take(&ss.s.rejectRecipient):
 		ss.reply(550, "5.1.1 recipient address rejected")
+	case ss.s.take(&ss.s.deferRecipient):
+		ss.reply(450, "4.2.1 mailbox busy, try again later")
 	default:
 		ss.to = append(ss.to, envelopeAddress(arg))
 		ss.reply(250, "2.1.5 OK")
@@ -163,7 +171,7 @@ func (ss *smtpSession) data() bool {
 	if err != nil {
 		return false
 	}
-	ss.s.record(RawMessage{Login: ss.login, From: ss.from, To: ss.to, Data: string(b)})
+	ss.s.record(RawMessage{Login: ss.login, From: ss.from, To: ss.to, Data: string(b), Hello: ss.hello})
 	ss.from, ss.to = "", nil
 	if ss.s.take(&ss.s.dropAfterData) {
 		return false // close without the final reply

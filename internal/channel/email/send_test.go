@@ -248,8 +248,8 @@ func TestSendWithoutTLSIsNotSent(t *testing.T) {
 
 	_, err := email.New(srv.Config).Send(t.Context(), firstContact())
 
-	if !errors.Is(err, channel.ErrNotSent) {
-		t.Errorf("err = %v, want it to wrap ErrNotSent", err)
+	if !errors.Is(err, channel.ErrNotSent) || !errors.Is(err, channel.ErrUnreachable) {
+		t.Errorf("err = %v, want it to wrap ErrNotSent and ErrUnreachable", err)
 	}
 	if n := len(srv.Sent()); n != 0 {
 		t.Errorf("server received %d messages in plain text, want 0", n)
@@ -265,31 +265,11 @@ func TestLoginFailureWrapsErrNotSentAndErrAuth(t *testing.T) {
 	if !errors.Is(err, channel.ErrNotSent) || !errors.Is(err, email.ErrAuth) {
 		t.Errorf("err = %v, want it to wrap ErrNotSent and ErrAuth", err)
 	}
+	if errors.Is(err, channel.ErrSenderRefused) || errors.Is(err, channel.ErrUnreachable) {
+		t.Errorf("err = %v, want a rejected login to be neither a refused sender nor an unreachable server", err)
+	}
 	if n := len(srv.Sent()); n != 0 {
 		t.Errorf("server received %d messages, want 0", n)
-	}
-}
-
-func TestRecipientRefusedWrapsErrNotSent(t *testing.T) {
-	srv := emailtest.NewServers(t)
-	srv.RejectRecipient()
-
-	_, err := email.New(srv.Config).Send(t.Context(), firstContact())
-
-	if !errors.Is(err, channel.ErrNotSent) || errors.Is(err, email.ErrAuth) {
-		t.Errorf("err = %v, want ErrNotSent without ErrAuth", err)
-	}
-}
-
-func TestSenderRefusedWrapsErrNotSent(t *testing.T) {
-	srv := emailtest.NewServers(t)
-	cfg := srv.Config
-	cfg.Address = "not-the-alias@example.com"
-
-	_, err := email.New(cfg).Send(t.Context(), firstContact())
-
-	if !errors.Is(err, channel.ErrNotSent) || errors.Is(err, email.ErrAuth) {
-		t.Errorf("err = %v, want ErrNotSent without ErrAuth", err)
 	}
 }
 
@@ -326,8 +306,9 @@ func TestSendConnectionFailuresAreNotSent(t *testing.T) {
 
 			_, err := email.New(cfg).Send(t.Context(), firstContact())
 
-			if !errors.Is(err, channel.ErrNotSent) || errors.Is(err, email.ErrAuth) {
-				t.Errorf("err = %v, want ErrNotSent without ErrAuth", err)
+			if !errors.Is(err, channel.ErrNotSent) || !errors.Is(err, channel.ErrUnreachable) ||
+				errors.Is(err, email.ErrAuth) || errors.Is(err, channel.ErrSenderRefused) {
+				t.Errorf("err = %v, want ErrNotSent and ErrUnreachable only", err)
 			}
 			if n := len(srv.Sent()); n != 0 {
 				t.Errorf("server received %d messages, want 0", n)

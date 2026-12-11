@@ -240,23 +240,23 @@ func TestStopPauseReturnsReviewAll(t *testing.T) {
 		t.Fatalf("trusting campaigns: %v", err)
 	}
 
-	for _, id := range replies[:4] {
+	for _, id := range replies[:2] {
 		if err := e.classify(t, id); err != nil {
 			t.Fatalf("classifying reply %d: %v", id, err)
 		}
 	}
 	if n := e.count(t, `SELECT COUNT(*) FROM campaigns WHERE trust = 'trusted'`); n != len(names) {
-		t.Fatalf("%d campaigns trusted after four stop requests, want %d", n, len(names))
+		t.Fatalf("%d campaigns trusted after two stop requests, want %d", n, len(names))
 	}
-	if err := e.classify(t, replies[4]); err != nil {
-		t.Fatalf("classifying the fifth reply: %v", err)
+	if err := e.classify(t, replies[2]); err != nil {
+		t.Fatalf("classifying the third reply: %v", err)
 	}
 
 	if got := e.mailbox(t, 1); got.Status != "paused" || got.PauseReason != "stop_requests" {
 		t.Errorf("mailbox 1 = %s (%s), want paused (stop_requests)", got.Status, got.PauseReason)
 	}
-	if n := e.count(t, `SELECT COUNT(*) FROM mailbox_events WHERE kind = 'stop' AND mailbox_id = 1`); n != 5 {
-		t.Errorf("%d stop requests recorded, want 5", n)
+	if n := e.count(t, `SELECT COUNT(*) FROM mailbox_events WHERE kind = 'stop' AND mailbox_id = 1`); n != 3 {
+		t.Errorf("%d stop requests recorded, want 3", n)
 	}
 	if n := e.count(t, `SELECT COUNT(*) FROM campaigns WHERE trust = 'review_all'`); n != len(names) {
 		t.Errorf("%d campaigns back to review all, want %d", n, len(names))

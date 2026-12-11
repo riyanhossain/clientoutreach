@@ -35,12 +35,14 @@ func TestPauseStopsAMailboxAndTellsTheOwner(t *testing.T) {
 
 func TestEveryPauseReasonIsToldInPlainWords(t *testing.T) {
 	for reason, words := range map[string]string{
-		"bounces":        "bounced",
-		"stop_requests":  "asked it to stop",
-		"refused":        "as spam",
-		"server_refused": "from your mail server",
-		"blocklisted":    "blocklist",
-		"login_rejected": "rejected the login",
+		"bounces":            "bounced",
+		"stop_requests":      "asked it to stop",
+		"refused":            "as spam",
+		"server_refused":     "from your mail server",
+		"blocklisted":        "blocklist",
+		"login_rejected":     "rejected the login",
+		"sender_refused":     "refused to send",
+		"server_unreachable": "could not be reached",
 	} {
 		t.Run(reason, func(t *testing.T) {
 			f := newFixture(t)

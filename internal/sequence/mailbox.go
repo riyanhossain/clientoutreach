@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/riyanhossain/clientoutreach/internal/actionlog"
 	"github.com/riyanhossain/clientoutreach/internal/message"
 	"github.com/riyanhossain/clientoutreach/internal/store"
 )
@@ -133,4 +134,27 @@ func (r *Runner) mailboxPaused(ctx context.Context, m message.Message) error {
 		return err
 	}
 	return r.stop(ctx, m, "mailbox_removed")
+}
+
+// heldByPause reports whether m's mailbox is paused and the guard already
+// refused m for this pause. Then m is handled as that refusal was, without
+// asking the guard again, so a message held by a pause writes one
+// send.blocked and not one on every tick.
+func (r *Runner) heldByPause(ctx context.Context, m message.Message) (bool, error) {
+	mb, err := r.pool.Get(ctx, m.MailboxID)
+	if err != nil || mb.Status != "paused" {
+		return false, err
+	}
+	entries, err := r.log.List(ctx, actionlog.Filter{Types: []string{actionlog.SendBlocked}, LeadID: m.LeadID,
+		Since: mb.PausedAt})
+	if err != nil {
+		return false, err
+	}
+	for _, e := range entries {
+		// Detail comes back from JSON, so the id is a float64.
+		if id, _ := e.Detail["message_id"].(float64); int64(id) == m.ID && e.Reason == "mailbox_paused" {
+			return true, r.mailboxPaused(ctx, m)
+		}
+	}
+	return false, nil
 }

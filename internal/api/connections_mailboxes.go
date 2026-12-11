@@ -228,6 +228,10 @@ func pauseText(reason string) string {
 		return "your mail server is on a public blocklist."
 	case "login_rejected":
 		return "its server refused its password. Enter the new one under Add a mailbox, then resume."
+	case "sender_refused":
+		return "its server refused to send from it, for example over a daily limit."
+	case "server_unreachable":
+		return "its server could not be reached three times in a row."
 	}
 	return reason + "."
 }

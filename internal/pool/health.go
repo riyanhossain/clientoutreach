@@ -132,15 +132,15 @@ func (s *Service) verdict(ctx context.Context, tx *sql.Tx, id int64) (string, er
 		return "", fmt.Errorf("counting mailbox %d's sends: %w", id, err)
 	}
 
-	// The minimum counts keep a new mailbox, which contacts only a few dozen
-	// people a week, from pausing on one bounce. Stop requests come before
-	// bounces because their pause also sends campaigns back to review all.
+	// The minimum of 3 keeps a mailbox from pausing on one or two bounces,
+	// yet is reached by one that sends only a handful a day. Stop requests come
+	// before bounces because their pause also sends campaigns back to review all.
 	switch {
 	case refusals > 0:
 		return "refused", nil
-	case stops >= 5 && stops*100 > people*3:
+	case stops >= 3 && stops*100 > people*3:
 		return "stop_requests", nil
-	case bounces >= 5 && bounces*100 > sends*5:
+	case bounces >= 3 && bounces*100 > sends*5:
 		return "bounces", nil
 	}
 	return "", nil
