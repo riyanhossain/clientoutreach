@@ -133,9 +133,12 @@ func TestScoreSeesBriefAndQuotesOnly(t *testing.T) {
 	}
 
 	got := e.get(l.ID)
-	if got.Stage != leads.StageQualified || got.Score != 82 || got.ScoreReason != "Independent clinic booking by phone fits the brief." {
-		t.Errorf("lead = stage %s, score %d, reason %q; want qualified, 82, model reason",
+	if got.Stage != leads.StageFound || got.Score != 82 || got.ScoreReason != "Independent clinic booking by phone fits the brief." {
+		t.Errorf("lead = stage %s, score %d, reason %q; want found, 82, model reason",
 			got.Stage, got.Score, got.ScoreReason)
+	}
+	if n := len(e.verifyJobs()); n != 1 {
+		t.Errorf("lead.verify jobs = %d, want 1", n)
 	}
 
 	reqs := e.model.Requests()
@@ -260,8 +263,8 @@ func TestSiteCheckLeadScoredWithBrief(t *testing.T) {
 	}
 
 	got := e.get(l.ID)
-	if got.Stage != leads.StageQualified || got.Score != 76 {
-		t.Errorf("lead = stage %s, score %d; want qualified, 76", got.Stage, got.Score)
+	if got.Stage != leads.StageFound || got.Score != 76 || len(e.verifyJobs()) != 1 {
+		t.Errorf("lead = stage %s, score %d, lead.verify jobs %d; want found, 76, 1", got.Stage, got.Score, len(e.verifyJobs()))
 	}
 
 	reqs := e.model.Requests()

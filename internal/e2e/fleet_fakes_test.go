@@ -172,7 +172,7 @@ func serveModel(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	text := map[string]string{"example/score": scoreReply, "example/draft": draftReply,
-		"example/classify": interestedReply, "example/reply": replyDraft}[req.Model]
+		"example/classify": interestedReply, "example/reply": replyDraft, "example/review": verifyReply}[req.Model]
 	if text == "" {
 		text = "OK"
 	}

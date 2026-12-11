@@ -31,6 +31,7 @@ import (
 	"github.com/riyanhossain/clientoutreach/internal/sources/osm"
 	"github.com/riyanhossain/clientoutreach/internal/strategy"
 	"github.com/riyanhossain/clientoutreach/internal/summary"
+	"github.com/riyanhossain/clientoutreach/internal/verify"
 )
 
 // Services are one agent's services that the JSON API's screens use.
@@ -75,6 +76,8 @@ type Services struct {
 	MailCheck *mailcheck.Checker
 	// CompanyDomain is shown on Connections, read-only; "" when none is set.
 	CompanyDomain string
+	// Verify gives each lead's verdict and takes the owner's own.
+	Verify *verify.Service
 }
 
 // Services returns the agent's services for the JSON API.

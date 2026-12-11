@@ -1,19 +1,21 @@
 // Package scoring gives each checked lead a fit score from 0 to 100 with a
-// reason for the owner, and moves it to qualified or disqualified. Cheap rules
-// run first, so the model is only asked about leads worth asking about.
+// reason for the owner. A lead that fits is queued for verification, which
+// alone qualifies it; one that does not is disqualified. Cheap rules run
+// first, so the model is only asked about leads worth asking about.
 package scoring
 
 import (
 	"database/sql"
 
 	"github.com/riyanhossain/clientoutreach/internal/evidence"
+	"github.com/riyanhossain/clientoutreach/internal/jobs"
 	"github.com/riyanhossain/clientoutreach/internal/leads"
 	"github.com/riyanhossain/clientoutreach/internal/llm"
 	"github.com/riyanhossain/clientoutreach/internal/settings"
 	"github.com/riyanhossain/clientoutreach/internal/sitecheck"
 )
 
-// QualifiedThreshold is the lowest score that qualifies a lead.
+// QualifiedThreshold is the lowest score that sends a lead on to verification.
 const QualifiedThreshold = 50
 
 // Scorer runs the lead.score job.
@@ -22,12 +24,13 @@ type Scorer struct {
 	model    llm.Client
 	leads    *leads.Service
 	settings *settings.Store
+	queue    *jobs.Queue
 }
 
 // New returns a Scorer that reads site checks and evidence from db, checks
-// the bot's brief in st, and asks model.
-func New(db *sql.DB, model llm.Client, ld *leads.Service, st *settings.Store) *Scorer {
-	return &Scorer{db: db, model: model, leads: ld, settings: st}
+// the bot's brief in st, asks model, and queues lead.verify on q.
+func New(db *sql.DB, model llm.Client, ld *leads.Service, st *settings.Store, q *jobs.Queue) *Scorer {
+	return &Scorer{db: db, model: model, leads: ld, settings: st, queue: q}
 }
 
 // ruleCause returns why a lead fails version 1's rules before the model, or ""

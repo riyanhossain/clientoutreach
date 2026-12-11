@@ -64,6 +64,10 @@ var architectureColumns = map[string][]string{
 	// architecture-r9 §10, migration 0008.
 	"recipient_domains": {"domain", "receives_mail", "checked_at"},
 
+	// architecture-r9 §10, migration 0009.
+	"verifications": {"id", "lead_id", "verdict", "decided_by", "reason", "signals_json", "sources_json", "model", "checked_at"},
+	"web_searches":  {"query", "results_json", "searched_at"},
+
 	// Not in §4: the migration runner's own table, from the CO-002 task spec.
 	"schema_migrations": {"version", "applied_at"},
 }
@@ -178,6 +182,7 @@ func TestForeignKeysMatchArchitecture(t *testing.T) {
 		"signals":           {"lead_id -> leads.id"},
 		"experiments":       {"campaign_id -> campaigns.id"},
 		"suggestions":       {"campaign_id -> campaigns.id", "review_id -> reviews.id", "variant_id -> variants.id"},
+		"verifications":     {"lead_id -> leads.id"},
 	}
 	got := schemaList(t, storetest.New(t), `
 		SELECT m.name, f."from" || ' -> ' || f."table" || '.' || f."to"
@@ -214,6 +219,7 @@ func TestIndexesMatchArchitecture(t *testing.T) {
 		"experiments":     {"UNIQUE campaign_id"}, // partial, running rows only
 		"reviews":         {"UNIQUE week_at"},
 		"suggestions":     {"UNIQUE kind,campaign_id"}, // partial, open rows only; the COALESCE parts are unnamed
+		"verifications":   {"lead_id,checked_at"},
 	}
 	// Primary keys are left out: their indexes come with the PRIMARY KEY.
 	got := schemaList(t, storetest.New(t), `
@@ -406,4 +412,17 @@ func TestMigrationAddsSignalsAndMessageAction(t *testing.T) {
 	execFails(t, db, "CHECK constraint failed", insertSignalSQL, leadID, "like", "urn:2")
 	execFails(t, db, "UNIQUE constraint failed", insertSignalSQL, leadID, "message", "urn:1")
 	execFails(t, db, "FOREIGN KEY constraint failed", insertSignalSQL, 999, "message", "urn:3")
+}
+
+func TestVerificationsAreAppendOnlyAndChecked(t *testing.T) {
+	db := storetest.New(t)
+	insert := `INSERT INTO verifications (lead_id, verdict, decided_by, reason, signals_json, sources_json, model, checked_at)
+		VALUES (?, ?, ?, '', '{}', '[]', '', 0)`
+	id := mustExec(t, db, insert, mustExec(t, db, insertLeadSQL, "node/1"), "verified", "agent")
+
+	execFails(t, db, "CHECK constraint failed", insert, 1, "maybe", "agent")
+	execFails(t, db, "CHECK constraint failed", insert, 1, "unsure", "model")
+	execFails(t, db, "FOREIGN KEY constraint failed", insert, 999, "reject", "owner")
+	execFails(t, db, "verifications is append-only", `UPDATE verifications SET verdict = 'reject' WHERE id = ?`, id)
+	execFails(t, db, "verifications is append-only", `DELETE FROM verifications WHERE id = ?`, id)
 }

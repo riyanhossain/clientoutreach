@@ -51,6 +51,7 @@ import (
 	"github.com/riyanhossain/clientoutreach/internal/store"
 	"github.com/riyanhossain/clientoutreach/internal/strategy"
 	"github.com/riyanhossain/clientoutreach/internal/summary"
+	"github.com/riyanhossain/clientoutreach/internal/verify"
 )
 
 // App holds every constructed package that serve runs.
@@ -135,7 +136,7 @@ func build(ctx context.Context, cfg config.Config, o Options) (a *App, err error
 	a.jobs.Register("system.heartbeat", a.heartbeat)
 	a.jobs.Register("source.osm.fetch", osmSource.HandleFetch)
 	a.jobs.Register("sitecheck.run", sitecheck.NewHandler(db, sitecheck.New(o.siteClient()), a.leads, a.jobs, a.log, c))
-	a.jobs.Register("lead.score", scoring.New(db, a.llm, a.leads, a.settings).HandleScore)
+	a.jobs.Register("lead.score", scoring.New(db, a.llm, a.leads, a.settings, a.jobs).HandleScore)
 	a.jobs.Register("campaign.source", campaigns.HandleSource)
 	a.jobs.Register("campaign.enroll", campaigns.HandleEnroll)
 
@@ -242,6 +243,8 @@ func build(ctx context.Context, cfg config.Config, o Options) (a *App, err error
 		return err
 	})
 	a.jobs.Schedule("alerts.email", "alerts.email", 15*time.Minute)
+	verifier := verify.New(db, o.siteClient(), a.llm, a.leads, a.log, c)
+	a.jobs.Register("lead.verify", verifier.HandleVerify)
 	a.services = Services{DB: db, Settings: a.settings, Log: a.log, Jobs: a.jobs, Clock: c,
 		Leads: a.leads, Guard: guard, Approvals: approvals, Notifier: a.notify, Campaigns: campaigns,
 		OSM: osmSource, Email: emailChannel, Messages: messages, Version: cfg.Version, Summary: fleetSummary,
@@ -249,7 +252,8 @@ func build(ctx context.Context, cfg config.Config, o Options) (a *App, err error
 		Strategy: strategies, Posts: postStore, PostizAPI: cfg.PostizAPI, Publishers: publishers,
 		Signals: signalStore, Browsers: browserChannels, Fleet: fleet,
 		Results: results.New(db, a.settings, c), Improve: improvements, Experiments: experiments,
-		Inbox: inboxService, MailCheck: mailChecker, CompanyDomain: o.CompanyDomain}
+		Inbox: inboxService, MailCheck: mailChecker, CompanyDomain: o.CompanyDomain,
+		Verify: verifier}
 	return a, nil
 }
 

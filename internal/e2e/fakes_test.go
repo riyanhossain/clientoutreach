@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -89,17 +90,26 @@ func (p *places) inArea(area int64) []map[string]any {
 }
 
 // serveSite is every business's website: a home page without a viewport
-// meta tag, so the check finds not_mobile, that publishes hello@ at the
+// meta tag, so the check finds not_mobile, that names the businesses at the
+// site's domain, so verification finds them, and publishes hello@ at the
 // site's own host.
-func serveSite(w http.ResponseWriter, r *http.Request) {
+func (p *places) serveSite(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Path != "/" {
 		http.NotFound(w, r)
 		return
 	}
+	var names []string
+	p.mu.Lock()
+	for _, b := range p.list {
+		if strings.TrimPrefix(b.host, "www.") == strings.TrimPrefix(r.Host, "www.") {
+			names = append(names, html.EscapeString(b.name))
+		}
+	}
+	p.mu.Unlock()
 	host := html.EscapeString(r.Host)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	fmt.Fprintf(w, `<!doctype html><html><head><title>%s</title></head><body><h1>Welcome</h1>
-<p>Book a check-up: <a href="mailto:hello@%s">hello@%s</a></p></body></html>`, host, host, host)
+	fmt.Fprintf(w, `<!doctype html><html><head><title>%s</title></head><body><h1>Welcome to %s</h1>
+<p>Book a check-up: <a href="mailto:hello@%s">hello@%s</a></p></body></html>`, host, strings.Join(names, ", "), host, host)
 }
 
 // siteClient fetches every host's website from site, whatever the name,
@@ -116,10 +126,15 @@ func siteClient(site *httptest.Server) *http.Client {
 
 // models answers each model task from its own fake, so a scenario with
 // several leads does not depend on the order their jobs call the model.
+// Verification and the fact check share the review task, so a prompt with
+// a fake of its own is answered from that.
 type models map[llm.Task]*llmtest.Fake
 
 func (m models) Complete(ctx context.Context, r llm.Request) (llm.Response, error) {
-	f, ok := m[r.Task]
+	f, ok := m[llm.Task(r.PromptID)]
+	if !ok {
+		f, ok = m[r.Task]
+	}
 	if !ok {
 		return llm.Response{}, fmt.Errorf("no fake model for task %q", r.Task)
 	}
@@ -134,11 +149,13 @@ const (
 {"step_no":3,"subject":"Closing the loop","body":"I will leave it here. If a mobile-friendly site becomes a priority, just reply and we can talk."}
 ],"built_on":"not_mobile","missing_facts":[]}`
 	interestedReply = `{"class": "interested", "summary": "Wants a call next week."}`
+	verifyReply     = `{"verdict": "verified", "reason": "Its site names the practice.", "sources": []}`
 	replyDraft      = `{"body": "Thanks for getting back to me. Tuesday works well; I will keep it to twenty minutes.", "missing_facts": []}`
 )
 
 // newModels answers up to twenty calls of each task the email motion makes.
 func newModels() models {
 	n := func(reply string) *llmtest.Fake { return llmtest.NewFake(slices.Repeat([]string{reply}, 20)...) }
-	return models{"score": n(scoreReply), "draft": n(draftReply), "classify": n(interestedReply), "reply": n(replyDraft)}
+	return models{"score": n(scoreReply), "draft": n(draftReply), "classify": n(interestedReply), "reply": n(replyDraft),
+		"verify.lead": n(verifyReply)}
 }

@@ -217,6 +217,7 @@ func newPromptModels() *promptModels {
 			"strategy.propose": llmtest.NewFake(defaultEspressoProposal()),
 			"strategy.file":    llmtest.NewFake(defaultDictatedProposal()),
 			"score.fit":        llmtest.NewFake(slices.Repeat([]string{`{"score":85,"reason":"Strong fit for commercial espresso maintenance."}`}, 20)...),
+			"verify.lead":      llmtest.NewFake(slices.Repeat([]string{verifyReply}, 20)...),
 		},
 		quotes: map[string][]fakeQuoteSpec{
 			copperKettleHost:    {{Quote: copperKettleQuote, BearsOn: "what"}},

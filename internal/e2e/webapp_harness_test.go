@@ -39,7 +39,7 @@ func newWebApp(t *testing.T, bs ...business) *webApp {
 		places: &places{list: bs}, models: newModels()}
 	mapData := httptest.NewServer(h.places)
 	t.Cleanup(mapData.Close)
-	site := httptest.NewServer(http.HandlerFunc(serveSite))
+	site := httptest.NewServer(http.HandlerFunc(h.places.serveSite))
 	t.Cleanup(site.Close)
 	mailConfig := h.mail.Config
 	h.opts = app.Options{Clock: h.clock, Model: h.models, Email: &mailConfig, OverpassURL: mapData.URL,

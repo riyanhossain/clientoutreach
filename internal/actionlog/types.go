@@ -89,8 +89,12 @@ const (
 )
 
 // R9 action types, from architecture-r9 §10. An alert.emailed row names
-// its mailbox and domain, never the owner's address or the alerts.
-const AlertEmailed = "alert.emailed"
+// its mailbox and domain, never the owner's address or the alerts; a
+// lead.verified row holds the verdict and counts, never page text.
+const (
+	AlertEmailed = "alert.emailed"
+	LeadVerified = "lead.verified"
+)
 
 // Results an action can have.
 const (
@@ -117,7 +121,7 @@ func knownType(t string) bool {
 		SignalRecorded,
 		ExperimentStarted, ExperimentEnded, ReviewWritten,
 		SuggestionMade, SuggestionApplied, SuggestionDismissed, SuggestionStale,
-		AlertEmailed:
+		AlertEmailed, LeadVerified:
 		return true
 	}
 	return false

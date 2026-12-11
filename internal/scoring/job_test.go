@@ -41,8 +41,8 @@ func newEnv(t *testing.T, replies ...string) env {
 	l := actionlog.New(db, c)
 	ld := leads.New(db, l, c)
 	model := llmtest.NewFake(replies...)
-	h := scoring.New(db, model, ld, settings.New(db)).HandleScore
 	q := jobs.New(db, c, l)
+	h := scoring.New(db, model, ld, settings.New(db), q).HandleScore
 	q.Register("lead.score", h)
 	return env{
 		t: t, db: db, queue: q, leads: ld, log: l, model: model,
@@ -61,6 +61,28 @@ func newEnv(t *testing.T, replies ...string) env {
 			}
 		},
 	}
+}
+
+// verifyJobs returns the payloads of the queued lead.verify jobs.
+func (e env) verifyJobs() []string {
+	e.t.Helper()
+	rows, err := e.db.QueryContext(e.t.Context(), `SELECT payload_json FROM jobs WHERE kind = 'lead.verify' AND status = 'queued'`)
+	if err != nil {
+		e.t.Fatalf("reading jobs: %v", err)
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var p string
+		if err := rows.Scan(&p); err != nil {
+			e.t.Fatalf("scanning job: %v", err)
+		}
+		out = append(out, p)
+	}
+	if err := rows.Err(); err != nil {
+		e.t.Fatalf("reading jobs: %v", err)
+	}
+	return out
 }
 
 // addLead adds a found lead, with an email identity when email is not empty.
@@ -146,21 +168,27 @@ func TestRulesDisqualifyWithoutModelCall(t *testing.T) {
 	}
 }
 
-func TestScoreAtOrAboveThresholdQualifies(t *testing.T) {
+func TestScoringQueuesVerificationInsteadOfQualifying(t *testing.T) {
 	for _, score := range []int{50, 85} {
 		t.Run(fmt.Sprint(score), func(t *testing.T) {
-			e := newEnv(t, fmt.Sprintf(`{"score": %d, "reason": "No https and no mobile layout."}`, score))
+			reply := fmt.Sprintf(`{"score": %d, "reason": "No https and no mobile layout."}`, score)
+			e := newEnv(t, reply, reply)
 			l := e.addLead("hello@bakery.example")
 			e.check(l.ID, someFindings)
 
-			if err := e.score(l.ID); err != nil {
-				t.Fatalf("scoring: %v", err)
+			for range 2 {
+				if err := e.score(l.ID); err != nil {
+					t.Fatalf("scoring: %v", err)
+				}
 			}
 
 			got := e.get(l.ID)
-			if got.Stage != leads.StageQualified || got.Score != score || got.ScoreReason != "No https and no mobile layout." {
-				t.Errorf("lead = stage %s, score %d, reason %q; want qualified, %d, the model's reason",
+			if got.Stage != leads.StageFound || got.Score != score || got.ScoreReason != "No https and no mobile layout." {
+				t.Errorf("lead = stage %s, score %d, reason %q; want found, %d, the model's reason",
 					got.Stage, got.Score, got.ScoreReason, score)
+			}
+			if jobs := e.verifyJobs(); len(jobs) != 1 || jobs[0] != fmt.Sprintf(`{"lead_id":%d}`, l.ID) {
+				t.Errorf("lead.verify jobs = %q, want one for the lead, however often it is scored", jobs)
 			}
 		})
 	}

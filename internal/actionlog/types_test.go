@@ -123,10 +123,14 @@ func TestR7ActionTypesAreKnown(t *testing.T) {
 // reason.
 func TestR9ActionTypesAreKnown(t *testing.T) {
 	l, db, _ := newLog(t)
-	if _, err := l.Record(t.Context(), actionlog.Entry{Type: "alert.emailed"}); err != nil {
-		t.Errorf("Record(Type %q): %v", "alert.emailed", err)
+	names := []string{"alert.emailed", "lead.verified"}
+
+	for _, name := range names {
+		if _, err := l.Record(t.Context(), actionlog.Entry{Type: name}); err != nil {
+			t.Errorf("Record(Type %q): %v", name, err)
+		}
 	}
-	if n := countRows(t, db); n != 1 {
-		t.Errorf("actions has %d rows, want 1", n)
+	if n := countRows(t, db); n != len(names) {
+		t.Errorf("actions has %d rows, want %d", n, len(names))
 	}
 }
