@@ -10,7 +10,7 @@ difficulty: D4
 profile: claude-xhigh
 reviewers: []
 depends_on: [CO-183, CO-196]
-owns: [internal/store/migrations/0009_verifications.sql, internal/store/schema_test.go, internal/verify/**, internal/scoring/job*.go, internal/app/services*.go, internal/e2e/fakes_test.go, internal/e2e/strategy_fakes_test.go, internal/e2e/harness_test.go, internal/e2e/fleet_harness_test.go, internal/e2e/webapp_harness_test.go, internal/e2e/strategy_harness_test.go, internal/e2e/improve_harness_test.go, internal/e2e/pool_harness_test.go, internal/e2e/mainpath_test.go, internal/e2e/country_test.go, internal/e2e/strategy_test.go, internal/actionlog/types.go, internal/actionlog/types_test.go, internal/scoring/scoring.go, internal/scoring/brief_test.go]
+owns: [internal/store/migrations/0009_verifications.sql, internal/store/schema_test.go, internal/verify/**, internal/scoring/job*.go, internal/app/services*.go, internal/e2e/fakes_test.go, internal/e2e/strategy_fakes_test.go, internal/e2e/harness_test.go, internal/e2e/fleet_harness_test.go, internal/e2e/webapp_harness_test.go, internal/e2e/strategy_harness_test.go, internal/e2e/improve_harness_test.go, internal/e2e/pool_harness_test.go, internal/e2e/mainpath_test.go, internal/e2e/country_test.go, internal/e2e/strategy_test.go, internal/actionlog/types.go, internal/actionlog/types_test.go, internal/scoring/scoring.go, internal/scoring/brief_test.go, internal/e2e/fleet_fakes_test.go]
 ---
 
 ## Context
