@@ -10,7 +10,7 @@ difficulty: D2
 profile: claude-high
 reviewers: []
 depends_on: [CO-185, CO-188]
-owns: [docker-compose.yml, deploy/compose_test.go, deploy/dokploy_test.go, internal/api/server*.go]
+owns: [docker-compose.yml, deploy/compose_test.go, deploy/dokploy_test.go, internal/api/server*.go, cmd/outreach/serve.go, deploy/compose_limits_test.go]
 ---
 
 ## Context
