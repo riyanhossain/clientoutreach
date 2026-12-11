@@ -246,10 +246,15 @@ func (s *Service) save(ctx context.Context, seq sequence, reply draftReply, mode
 	err := store.InTx(ctx, s.db, func(tx *sql.Tx) error {
 		ids := make([]int64, 0, len(reply.Steps))
 		for _, st := range reply.Steps {
+			var builtOn string
+			if st.StepNo == 1 {
+				builtOn = strings.TrimSpace(reply.BuiltOn)
+			}
 			id, err := s.messages.InsertTx(ctx, tx, message.Message{LeadID: seq.lead.ID, EnrollmentID: seq.en.ID,
 				Channel: channel, Direction: message.DirectionOut, StepNo: st.StepNo, To: seq.to,
 				Subject: strings.TrimSpace(st.Subject), Body: strings.TrimSpace(st.Body) + footer,
-				Status: message.StatusDraft, PromptID: promptID, PromptVersion: version, Model: model})
+				Status: message.StatusDraft, PromptID: promptID, PromptVersion: version, Model: model,
+				BuiltOn: builtOn})
 			if err != nil {
 				return err
 			}

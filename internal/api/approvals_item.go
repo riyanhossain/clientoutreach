@@ -35,7 +35,8 @@ type approvalItem struct {
 	Checked     bool              `json:"checked"`
 	Findings    []approvalFinding `json:"findings"`
 	// Quotes are the lead's evidence. Drafts do not record which quote backs
-	// which phrase, so the screen shows them beside the draft.
+	// which phrase, so the screen shows them beside the draft, marking the one
+	// quote or finding step 1 is built on.
 	Quotes       []approvalQuote   `json:"quotes"`
 	Campaign     string            `json:"campaign,omitempty"`
 	CampaignID   int64             `json:"campaign_id,omitempty"`
@@ -52,15 +53,17 @@ type approvalItem struct {
 }
 
 type approvalFinding struct {
-	Code   string `json:"code"`
-	Label  string `json:"label"`
-	Detail string `json:"detail"`
+	Code    string `json:"code"`
+	Label   string `json:"label"`
+	Detail  string `json:"detail"`
+	BuiltOn bool   `json:"built_on,omitempty"`
 }
 
 type approvalQuote struct {
 	Quote   string `json:"quote"`
 	PageURL string `json:"page_url"`
 	BearsOn string `json:"bears_on"`
+	BuiltOn bool   `json:"built_on,omitempty"`
 }
 
 // approvalInbound is the message a reply item answers.
@@ -144,7 +147,13 @@ func (rd approvalReader) item(ctx context.Context, id int64) (approvalItem, erro
 		Place: joinPlace(cmp.Or(lead.Domain, lead.Website), lead.City, lead.Country), Score: lead.Score,
 		Scored: lead.Score > 0 || lead.ScoreReason != "", ScoreReason: lead.ScoreReason, Messages: []approvalMessage{},
 		RejectPicks: []string{"wrong tone", "wrong facts", "not a fit", "too long"}}
-	if err := rd.addEvidence(ctx, &v, lead.ID); err != nil {
+	var builtOn string // "" for a reply, a social post or a draft made before CO-179
+	for _, m := range msgs {
+		if m.StepNo == 1 {
+			builtOn = m.BuiltOn
+		}
+	}
+	if err := rd.addEvidence(ctx, &v, lead.ID, builtOn); err != nil {
 		return approvalItem{}, err
 	}
 	if len(msgs) > 0 {
@@ -198,8 +207,9 @@ func (rd approvalReader) addMessages(v *approvalItem, msgs []message.Message, of
 }
 
 // addEvidence adds why the lead qualified: its latest site check's findings
-// and the quotes taken from its site.
-func (rd approvalReader) addEvidence(ctx context.Context, v *approvalItem, leadID int64) error {
+// and the quotes taken from its site, marking the one builtOn names, a quote
+// by its id or a finding by its code.
+func (rd approvalReader) addEvidence(ctx context.Context, v *approvalItem, leadID int64, builtOn string) error {
 	check, checked, err := sitecheck.Latest(ctx, rd.svc.DB, leadID)
 	if err != nil {
 		return err
@@ -210,10 +220,12 @@ func (rd approvalReader) addEvidence(ctx context.Context, v *approvalItem, leadI
 	}
 	v.Checked, v.Findings, v.Quotes = checked, []approvalFinding{}, []approvalQuote{}
 	for _, f := range check.Findings {
-		v.Findings = append(v.Findings, approvalFinding{Code: f.Code, Label: siteFindingLabel(f.Code), Detail: f.Detail})
+		v.Findings = append(v.Findings, approvalFinding{Code: f.Code, Label: siteFindingLabel(f.Code), Detail: f.Detail,
+			BuiltOn: builtOn != "" && f.Code == builtOn})
 	}
 	for _, q := range quotes {
-		v.Quotes = append(v.Quotes, approvalQuote{Quote: q.Quote, PageURL: q.PageURL, BearsOn: q.BearsOn})
+		v.Quotes = append(v.Quotes, approvalQuote{Quote: q.Quote, PageURL: q.PageURL, BearsOn: q.BearsOn,
+			BuiltOn: strconv.FormatInt(q.ID, 10) == builtOn})
 	}
 	return nil
 }
