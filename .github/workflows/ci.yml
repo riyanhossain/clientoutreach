@@ -77,13 +77,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - shard: 1
-            run: '^(Test(Country|StopRequestSuppresses|Three|Bounces|Refusal|Trusted|VersionOneBecomes|NonWebsite|ApprovedStrategy|UnapprovedStrategy|InventedQuote|WebsiteBrief|DictatedStrategy)|TestNoSendBypasses)'
-          - shard: 2
-            run: '^(Test(NoBurst|UnknownSend|RestartBetween|OneBotPer|BotsDoNot|FleetScreen|StopRequestReaches|CreateBot|FirstRun|EveryFleet|BotsAreStrangers|VersionOneDataJoins|MainPath|PublisherPort))'
-          - shard: 3
-            run: '^(Test(TwoBots|SharedCaps|Challenge|EachBot|StopOnLinkedIn|OwnerView|BotOutside|StandaloneUnchanged|FleetKeeps|CommentOnWrong|ApprovedPost|UnapprovedOr|PauseAnd|TimedOut|NetworkNeeding|EachBotPublishes|BotWithoutPublisher|OwnerApplies|SmallSample|EditedStep|StaleSuggestion|BudgetReached|NothingChanges|FleetSummary))'
+        shard: [0, 1, 2]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
@@ -91,31 +85,10 @@ jobs:
           go-version-file: go.mod
           cache: true
           cache-dependency-path: go.sum
-      - name: Check e2e test coverage
-        env:
-          SHARD1: '^(Test(Country|StopRequestSuppresses|Three|Bounces|Refusal|Trusted|VersionOneBecomes|NonWebsite|ApprovedStrategy|UnapprovedStrategy|InventedQuote|WebsiteBrief|DictatedStrategy)|TestNoSendBypasses)'
-          SHARD2: '^(Test(NoBurst|UnknownSend|RestartBetween|OneBotPer|BotsDoNot|FleetScreen|StopRequestReaches|CreateBot|FirstRun|EveryFleet|BotsAreStrangers|VersionOneDataJoins|MainPath|PublisherPort))'
-          SHARD3: '^(Test(TwoBots|SharedCaps|Challenge|EachBot|StopOnLinkedIn|OwnerView|BotOutside|StandaloneUnchanged|FleetKeeps|CommentOnWrong|ApprovedPost|UnapprovedOr|PauseAnd|TimedOut|NetworkNeeding|EachBotPublishes|BotWithoutPublisher|OwnerApplies|SmallSample|EditedStep|StaleSuggestion|BudgetReached|NothingChanges|FleetSummary))'
-        run: |
-          tests="$(go test ./internal/e2e/... -list '^Test')"
-          failed=false
-          while IFS= read -r test; do
-            case "$test" in
-              Test*|Benchmark*|Example*|Fuzz*) ;;
-              *) continue ;;
-            esac
-            matches=0
-            [[ "$test" =~ $SHARD1 ]] && matches=$((matches + 1))
-            [[ "$test" =~ $SHARD2 ]] && matches=$((matches + 1))
-            [[ "$test" =~ $SHARD3 ]] && matches=$((matches + 1))
-            if [ "$matches" -ne 1 ]; then
-              echo "E2E shard coverage must contain $test in exactly one shard (matched $matches)"
-              failed=true
-            fi
-          done <<< "$tests"
-          [ "$failed" = false ]
       - name: Run e2e shard
-        run: make test-e2e PATTERN="${{ matrix.run }}"
+        run: |
+          tests="$(go test ./internal/e2e -list '^Test' | grep '^Test' | sort | awk -v s=${{ matrix.shard }} 'NR % 3 == s')"
+          make test-e2e PATTERN="^($(echo $tests | tr ' ' '|'))\$"
 
   verify:
     needs: [changes, lint, test, e2e]
