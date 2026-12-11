@@ -246,6 +246,11 @@ func buildCampaignDetail(r *http.Request, svc app.Services, c campaign.Campaign,
 	if err := addCampaignDetailCounts(r.Context(), svc, c.ID, &out); err != nil {
 		return campaignDetailJSON{}, err
 	}
+	warnings, err := campaignWarnings(r.Context(), svc, c)
+	if err != nil {
+		return campaignDetailJSON{}, err
+	}
+	out.Warnings = warnings
 	return out, nil
 }
 
@@ -254,6 +259,7 @@ func campaignDetailBase(c campaign.Campaign) campaignDetailJSON {
 		ID: c.ID, Name: c.Name, Segment: c.Segment, Source: c.Source, SourceConfig: c.SourceConfig,
 		Channel: c.Channel, DailyCap: c.DailyCap, MinScore: c.MinScore, Status: c.Status,
 		Countries: []campaignCountryJSON{}, Steps: []campaignStepJSON{}, Variants: []campaignVariantJSON{},
+		Warnings: []string{},
 	}
 }
 

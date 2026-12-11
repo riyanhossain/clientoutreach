@@ -62,9 +62,14 @@ export function Campaigns() {
             {value.campaigns.length} {value.campaigns.length === 1 ? "campaign" : "campaigns"} compared, last {days === 0 ? "all time" : `${days} days`}.
           </p>
         </div>
-        <Button asChild variant="primary">
-          <Link to={`/agents/${agent}/campaigns/new`}>New campaign</Link>
-        </Button>
+        <div className="flex gap-2">
+          <Button asChild>
+            <Link to={`/agents/${agent}/campaigns/new?channel=linkedin`}>New LinkedIn campaign</Link>
+          </Button>
+          <Button asChild variant="primary">
+            <Link to={`/agents/${agent}/campaigns/new`}>New campaign</Link>
+          </Button>
+        </div>
       </div>
 
       <div className="flex items-center justify-between">
