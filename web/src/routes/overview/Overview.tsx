@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Pause, Play, Plus } from "lucide-react";
-import { Link } from "react-router";
+import { Link, Navigate } from "react-router";
 import { api } from "../../api/client";
 import { BarsChart } from "../../components/BarsChart";
 import { Empty } from "../../components/Empty";
@@ -27,6 +27,7 @@ export function Overview() {
   });
   if (isError) return <p role="alert" className="text-negative">The overview could not be read. Try again.</p>;
   if (!data) return null;
+  if (data.agents.length === 0) return <Navigate to="/welcome/1" replace />;
 
   const t = data.totals;
   const anyPaused = data.agents.some((a) => a.state === "paused");
@@ -212,7 +213,7 @@ function AgentsPanel({ agents }: { agents: AgentRow[] }) {
               </td>
               <td className="px-5 py-3 text-right">
                 <Button asChild size="sm">
-                  <Link to="/agents">
+                  <Link to="/new-agent">
                     <Plus />
                     Add an agent
                   </Link>
