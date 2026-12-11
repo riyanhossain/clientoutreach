@@ -236,6 +236,7 @@ Five failure modes the PRD implies but does not spell out. Each is pinned by a t
 | CO-149 | R7 end to end | R7 | 46 | D3 | 130, 131, 132, 133, 134, 135, 136, 137, 138, 139, 140, 141, 142 |
 | CO-151 | Sign-in: one owner account, sessions and the gate | R8 | 47 | D4 | 149 |
 | CO-172 | Faster CI: parallel jobs, docs-only PRs skip the Go suite (micro-task) | R8 | 47 | D2 | 149 |
+| CO-173 | Agents list oldest first, so the fleet test stops flaking (micro-task, from CO-154) | R8 | 47 | D1 | 154 |
 | CO-152 | The web app scaffold: React, Tailwind, the shell and sign-in screens | R8 | 48 | D3 | 172 |
 | CO-153 | The JSON API: conventions, the agent resolver and serving the app | R8 | 47 | D3 | 149 |
 | CO-154 | The cut-over, part 1: agents by ID, in-process registry client | R8 | 48 | D4 | 153 |
