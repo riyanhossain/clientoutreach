@@ -80,6 +80,7 @@ The screens are a React app over the JSON API ([architecture-web.md](../architec
 - **Tokens, not values:** colours, type, radii and spacing come from `web/src/styles/tokens.css`. No hex colour or pixel size inside a component unless the design names it.
 - **The design's rules:** no gradients, no shadows at rest, colour only on data and status, one near-black primary button per screen, tabular figures on numbers, sentence case, labels on every control.
 - **Text from data is text:** never `dangerouslySetInnerHTML` with anything that came from a lead, a site or a model.
+- **IDs from the address bar are checked:** the agent ID comes from `agentOf(location.pathname)` (`web/src/nav.ts`), which accepts only a well-formed ID, never from `useParams`. Any other ID taken from the path must be a whole number before it goes into an API path.
 - **Secrets are never in the browser:** a secret field sends a value to set and shows only whether one is set.
 - **Tests:** Vitest for logic that is easy to get wrong; screens are proved by screenshots at 1440 px (light and dark) and 390 px in the PR.
 - **Checks:** `npm run typecheck` and `npm test` in `web/` before opening the PR.
