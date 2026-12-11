@@ -18,6 +18,8 @@ func TestSenderReportsMissingSPFAndDMARC(t *testing.T) {
 		{"both", map[string][]string{testDomain: {spf}, "_dmarc." + testDomain: {dmarc}}, true, true},
 		{"no SPF", map[string][]string{testDomain: {"google-site-verification=abc"}, "_dmarc." + testDomain: {dmarc}}, false, true},
 		{"no DMARC", map[string][]string{testDomain: {spf}, "_dmarc." + testDomain: {"not a policy"}}, true, false},
+		// RFC 9989 §4.7: the v tag's value is case sensitive, so receivers ignore this record.
+		{"a DMARC record in lower case", map[string][]string{testDomain: {spf}, "_dmarc." + testDomain: {"v=dmarc1; p=none"}}, true, false},
 		{"neither", nil, false, false},
 	}
 	for _, c := range cases {

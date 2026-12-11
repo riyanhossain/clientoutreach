@@ -3,7 +3,6 @@ package mailcheck
 import (
 	"context"
 	"fmt"
-	"strings"
 )
 
 // Sender reports whether domain publishes an SPF record and a DMARC record,
@@ -23,7 +22,7 @@ func (c *Checker) Sender(ctx context.Context, domain string) (spf, dmarc bool, e
 		return false, false, fmt.Errorf("looking up the DMARC record for %s: %s", domain, describe(err))
 	}
 	for _, txt := range txts {
-		dmarc = dmarc || strings.EqualFold(tags(txt)["v"], "DMARC1")
+		dmarc = dmarc || tags(txt)["v"] == "DMARC1" // case sensitive (RFC 9989 §4.7)
 	}
 	return len(recs) > 0, dmarc, nil
 }
