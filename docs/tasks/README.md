@@ -49,6 +49,23 @@ From task CO-151 on, the plan implements [architecture-web.md](../architecture-w
 - **No bridges:** the product is unusable between CO-154 and the last slice; CI stays green throughout.
 - **Routing:** D1 and D2 tasks run on GitHub Copilot (`copilot-auto`), D3 and D4 on Claude ([routing.md](../agents/routing.md)).
 
+## R9: Solid for the first send
+
+From task CO-182 on, the plan implements [architecture-r9.md](../architecture-r9.md), which wins over the earlier documents where they differ. R8 is live and no real email has been sent yet; R9 is what must hold before one is. What R9 changes in the constraints:
+
+- **A person presses send.** Nothing goes out without the owner's review unless the owner turned on "Send without my review" for that agent. It is off by default, and trust alone sends nothing (R9-6).
+- **20 a day is the ceiling for each mail server,** and it is absolute: every message to a lead counts and is held when the day is full, replies included. It replaces "20 new contacts per day after a ramp" and the server ramp to 300 below. It is not a setting (R9-4).
+- **Only a verified lead is drafted.** Verification reads the business's own site, its domain's public record, DNS and, when it is up, web search through a self-hosted SearXNG. The model can lower a verdict and never raise it (R9-7).
+- **Web search is the owner's accepted risk, inside fixed limits:** a small fixed list of engines, at most 3 queries a lead, one search at a time and at least 2 seconds apart, results cached 30 days, and nothing that works around a block: no captcha solving, no proxies, no rotation, no disguised user agent (R9-8).
+- **A first email goes only to an attended address at a domain that receives mail** (R9-1). No connection is ever opened to a recipient's mail server to test an address.
+- **The company domain never sends outreach** (R9-3). It is set at install, not on a screen.
+- **Every stop is a stop,** by header, by auto-reply or in the junk folder, without the model (R9-2).
+- **No migration runs without a copy first** (R9-5). Migration `0008` belongs to CO-183 and `0009` to CO-197.
+- **Ownership:** tasks in one wave share no file. A few files pass from one task to a later one that depends on it, and each task file says so: `internal/store/schema_test.go`, the end-to-end harness files, `docker-compose.yml` with its test, and `cmd/outreach/serve.go` with `internal/app/build.go`.
+- **Shared registry files** are as in R8, with `internal/settings/defaults.go`.
+- **Routing:** D4 tasks run on `claude-xhigh` and every other task on `claude-high`. Copilot's quota is used up, so `copilot-auto` is not used ([routing.md](../agents/routing.md)).
+- **Never the owner's details:** the repo is public. No task, test, fixture or document names the owner's domain, the server's address or the provider.
+
 ## Global constraints
 
 Every task's requirements include these.
@@ -265,6 +282,24 @@ Five failure modes the PRD implies but does not spell out. Each is pinned by a t
 | CO-169 | The e2e suite drives the JSON API | R8 | 52 | D3 | 156–168 |
 | CO-170 | Remove the old screens | R8 | 53 | D2 | 169 |
 | CO-171 | R8 end to end | R8 | 53 | D3 | 169 |
+| CO-182 | Unattended addresses never become a contact | R9 | 55 | D3 | 181 |
+| CO-184 | A header unsubscribe, or a stop in an auto-reply, is a stop | R9 | 55 | D4 | 181 |
+| CO-185 | Jobs survive a restart, wait out the budget and say when they die | R9 | 55 | D4 | 181 |
+| CO-186 | Sending failures are told apart, and a mailbox pauses sooner | R9 | 55 | D4 | 181 |
+| CO-187 | Backups: nightly, before a migration, and the do-not-contact list | R9 | 55 | D3 | 181 |
+| CO-188 | The guard: the company domain never sends, and the owner alert is its own action | R9 | 55 | D4 | 181 |
+| CO-196 | Nothing sends without a person unless the owner says so | R9 | 55 | D4 | 181 |
+| CO-183 | A first email goes only to a domain that receives mail | R9 | 56 | D4 | 182, 187 |
+| CO-189 | Reading survives a bad message, reads the junk folder and tells a delay from a bounce | R9 | 56 | D3 | 184 |
+| CO-190 | The ceiling of 20: every message counts and is held, replies included | R9 | 56 | D4 | 186, 188 |
+| CO-193 | Safe headers, a clean stop and bounded containers | R9 | 56 | D2 | 185, 188 |
+| CO-192 | Alerts reach the owner by email | R9 | 57 | D4 | 185, 186, 188, 189 |
+| CO-197 | Every lead is verified before it is drafted | R9 | 57 | D4 | 183, 196 |
+| CO-191 | Imported and hand-added leads are checked, scored and explained | R9 | 58 | D3 | 183, 197 |
+| CO-198 | Verdicts on screen, and the owner decides the unsure ones | R9 | 58 | D4 | 183, 197 |
+| CO-199 | Web search for verification: the SearXNG service and the Searcher | R9 | 58 | D4 | 188, 193, 197 |
+| CO-194 | The go-live runbook for R8, and company mail beside outreach mail | R9 | 59 | D2 | 187, 188, 190, 192, 193, 196, 198, 199 |
+| CO-195 | R9 end to end | R9 | 59 | D3 | 182–193, 196–199 |
 | CO-026 | Integration pass and go-live runbook | R1 | 8 | D3 | 010, 014, 015, 018, 020, 021, 022, 023, 024, 025 |
 
 A task's wave is one more than the highest wave among its dependencies. Tasks in the same wave can run in parallel.

@@ -66,6 +66,11 @@ const MILESTONES = {
     description:
       'Rebuild the screens as a React + Tailwind web app over a Go JSON API, runnable on the owner’s computer or a server (sign-in, HTTPS). Agents replace the five fixed bot slots: no cap, each with a unique ID, all run by one service. Planned in architecture-web.md and the R8 task files (CO-151 to CO-171).',
   },
+  R9: {
+    title: 'R9 — Solid for the first send',
+    description:
+      'What must hold before the first real email: a person presses send, 20 a day is the ceiling, every lead is verified, every stop is honoured, and a restart or a bad message stalls nothing. Planned in architecture-r9.md and the R9 task files (CO-182 to CO-199).',
+  },
 };
 
 const LABEL_COLORS = {

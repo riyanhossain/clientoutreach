@@ -172,6 +172,25 @@ The owner asked for D1 and D2 tasks to run on GitHub Copilot and everything else
 - At most 3 Copilot workers at once (`concurrency.copilot`). A Copilot task that fails twice escalates to `claude-high`.
 - CO-151, CO-154, CO-155 and CO-159 are D4: the sign-in gate, the cut-over that keeps agents apart (R8-1, R8-2), and secrets.
 
+## R9: Claude only (owner, 2026-12-11)
+
+Copilot's quota is used up, so R9 does not use `copilot-auto`. D4 tasks run on `claude-xhigh` and every other task on `claude-high`.
+
+| Profile | Agent | Model | Tasks |
+|---|---|---|---|
+| `claude-high` | `claude` | Opus 5.5 @ high | CO-182, CO-187, CO-189, CO-191, CO-193, CO-194, CO-195 |
+| `claude-xhigh` | `claude` | Opus 5.5 @ xhigh | CO-183, CO-184, CO-185, CO-186, CO-188, CO-190, CO-192, CO-196, CO-197, CO-198, CO-199 |
+
+Why each D4 task is D4:
+- **CO-183 and CO-197** hold R9's two migrations, and each decides who may get a first email.
+- **CO-184** decides whether a stop request is honoured.
+- **CO-185** changes what the queue does with a job that was running when the service died, send jobs included.
+- **CO-186 and CO-190** change when a message is retried, held or counted, and when a mailbox pauses.
+- **CO-188 and CO-192** change the safety guard and add the one new thing that sends.
+- **CO-196** is the gate on sending without the owner's review.
+- **CO-198** is the only route by which a lead the agent was unsure of becomes draftable.
+- **CO-199** queries search engines for the owner, inside limits that must not be loosened.
+
 ## Merge policy
 
 Every task PR, whatever its difficulty, goes through the same gate, and the PM merges it.
