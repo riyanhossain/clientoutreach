@@ -32,7 +32,7 @@ var architectureColumns = map[string][]string{
 	"campaign_steps":    {"id", "campaign_id", "step_no", "offset_days", "brief"},
 	"variants":          {"id", "campaign_id", "name", "brief", "active"},
 	"enrollments":       {"id", "lead_id", "campaign_id", "variant_id", "status", "stop_reason", "created_at", "updated_at"},
-	"messages":          {"id", "lead_id", "enrollment_id NULL", "channel", "direction", "step_no NULL", "to_addr", "from_addr", "subject", "body", "original_body NULL", "status", "scheduled_at NULL", "sent_at NULL", "external_id", "in_reply_to", "prompt_id", "prompt_version", "model", "classification", "created_at", "mailbox_id NULL", "action"},
+	"messages":          {"id", "lead_id", "enrollment_id NULL", "channel", "direction", "step_no NULL", "to_addr", "from_addr", "subject", "body", "original_body NULL", "status", "scheduled_at NULL", "sent_at NULL", "external_id", "in_reply_to", "prompt_id", "prompt_version", "model", "classification", "created_at", "mailbox_id NULL", "action", "built_on"}, // migration 0007 gives messages its built_on
 	"approval_items":    {"id", "kind", "enrollment_id NULL", "lead_id", "urgent", "status", "reject_reason", "snoozed_until NULL", "created_at", "decided_at NULL"},
 	"approval_messages": {"item_id", "message_id"},
 	"suppressions":      {"id", "kind", "value", "reason", "lead_id NULL", "source_message_id NULL", "created_at"},
