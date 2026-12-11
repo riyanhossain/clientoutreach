@@ -10,7 +10,7 @@ difficulty: D3
 profile: claude-high
 reviewers: []
 depends_on: [CO-181]
-owns: [internal/leads/**, internal/sitecheck/**, internal/sources/osm/overpass*.go]
+owns: [internal/leads/**, internal/sitecheck/**, internal/sources/osm/overpass*.go, internal/safety/suppress.go, internal/safety/suppress_test.go]
 ---
 
 ## Context
