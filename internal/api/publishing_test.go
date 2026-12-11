@@ -59,7 +59,7 @@ func TestPublishingOnOffAsToday(t *testing.T) {
 		}},
 		states: map[string]string{},
 	}
-	service := publish.New(dockerClient, filepath.Join(t.TempDir(), "publishing"), "http://postiz:5000", nil, f.reg, f.clk)
+	service := publish.New(dockerClient, filepath.Join(t.TempDir(), "publishing"), "http://postiz:5000", "http://localhost:7809", nil, f.reg, f.clk)
 	h := New(Deps{
 		Agents: f.host, Host: f.host, Publishing: publishingApp{service}, Registry: f.reg,
 		Gate: pass, Auth: fakeAuth{}, UI: testUI, Clock: f.clk,
@@ -91,7 +91,7 @@ func TestPublishingOnOffAsToday(t *testing.T) {
 func TestPublishingNetworkCredentialsAreWriteOnly(t *testing.T) {
 	f := newFixture(t)
 	dockerClient := &publishingDocker{states: map[string]string{}}
-	service := publish.New(dockerClient, filepath.Join(t.TempDir(), "publishing"), "http://postiz:5000", nil, f.reg, f.clk)
+	service := publish.New(dockerClient, filepath.Join(t.TempDir(), "publishing"), "http://postiz:5000", "http://localhost:7809", nil, f.reg, f.clk)
 	h := New(Deps{
 		Agents: f.host, Publishing: publishingApp{service}, Registry: f.reg,
 		Gate: pass, Auth: fakeAuth{}, UI: testUI, Clock: f.clk,

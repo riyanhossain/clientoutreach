@@ -167,7 +167,7 @@ func TestOnStartsPublishingInOrderAndOffStopsIt(t *testing.T) {
 	clk := clock.NewFake(baseTime)
 	st, dbPath := openTestStore(t, clk)
 	dk := newFakeDocker(allContainers("exited")...)
-	svc := publish.New(dk, t.TempDir(), "http://postiz:5000", &http.Client{}, st, clk)
+	svc := publish.New(dk, t.TempDir(), "http://postiz:5000", "http://localhost:7809", &http.Client{}, st, clk)
 
 	got, err := svc.State(t.Context())
 	if err != nil {
@@ -253,7 +253,7 @@ func TestOnlyPublishingContainersAreTouched(t *testing.T) {
 	clk := clock.NewFake(baseTime)
 	st, _ := openTestStore(t, clk)
 	dk := newFakeDocker(allContainers("exited")...)
-	svc := publish.New(dk, t.TempDir(), "http://postiz:5000", &http.Client{}, st, clk)
+	svc := publish.New(dk, t.TempDir(), "http://postiz:5000", "http://localhost:7809", &http.Client{}, st, clk)
 
 	if err := svc.On(t.Context()); err != nil {
 		t.Fatalf("On: %v", err)
@@ -309,7 +309,7 @@ func TestNotInstalledWithoutTheVariables(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			dk.resetCalls()
-			svc := publish.New(dk, tc.dir, tc.uiURL, &http.Client{}, st, clk)
+			svc := publish.New(dk, tc.dir, tc.uiURL, "http://localhost:7809", &http.Client{}, st, clk)
 			got, err := svc.State(t.Context())
 			if err != nil {
 				t.Fatalf("State: %v", err)

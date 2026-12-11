@@ -19,10 +19,11 @@ import (
 
 // Config is what the fleet service runs with (architecture-fleet §2).
 type Config struct {
-	DockerHost    string    // DOCKER_HOST: the Docker Engine API, through docker-proxy
-	PostizUI      string    // OUTREACH_POSTIZ_UI: Postiz's interface as the fleet reaches it
-	PublishingDir string    // OUTREACH_PUBLISHING_DIR: where the fleet writes postiz.env
-	BrowserKeys   [5]string // OUTREACH_BROWSER_1_KEY … _5_KEY: BrowserKeys[n-1] is browser-n's view key
+	DockerHost      string    // DOCKER_HOST: the Docker Engine API, through docker-proxy
+	PostizUI        string    // OUTREACH_POSTIZ_UI: Postiz's interface as the fleet reaches it
+	PostizPublicURL string    // OUTREACH_POSTIZ_PUBLIC_URL: Postiz's public origin
+	PublishingDir   string    // OUTREACH_PUBLISHING_DIR: where the fleet writes postiz.env
+	BrowserKeys     [5]string // OUTREACH_BROWSER_1_KEY … _5_KEY: BrowserKeys[n-1] is browser-n's view key
 
 	Networks []browser.Network // the networks a browser can drive (architecture-fleet §16.1)
 	Dialer   browser.Dialer    // opens tabs in the browsers; nil: browser.NewDialer with BrowserKeys
@@ -59,7 +60,7 @@ func New(cfg Config, st *fleet.Store, c clock.Clock, hc *http.Client) *App {
 	return &App{
 		cfg: cfg, clock: c, store: st, docker: dc,
 		sampler:    sampler.New(st, dc, c),
-		publisher:  publish.New(dc, cfg.PublishingDir, cfg.PostizUI, hc, st, c),
+		publisher:  publish.New(dc, cfg.PublishingDir, cfg.PostizUI, cfg.PostizPublicURL, hc, st, c),
 		leases:     lease.New(c),
 		dialer:     dialer,
 		containers: map[string]string{},
