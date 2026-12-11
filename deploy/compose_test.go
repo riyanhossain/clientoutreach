@@ -60,6 +60,8 @@ type service struct {
 	Environment   map[string]string `json:"environment"`
 	DependsOn     map[string]any    `json:"depends_on"`
 	Command       []string          `json:"command"`
+	StopGrace     string            `json:"stop_grace_period"`
+	CPUs          float64           `json:"cpus"`
 }
 
 type port struct {

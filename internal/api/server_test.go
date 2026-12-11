@@ -4,8 +4,11 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"testing/fstest"
+
+	"golang.org/x/net/websocket"
 
 	"github.com/riyanhossain/clientoutreach/internal/api/apitest"
 	"github.com/riyanhossain/clientoutreach/internal/app"
@@ -114,5 +117,49 @@ func TestAssetsAreCachedIndexIsNot(t *testing.T) {
 		if got := rec.Header().Get("Cache-Control"); rec.Code != http.StatusOK || got != want {
 			t.Errorf("GET %s = %d, Cache-Control %q; want 200, %q", path, rec.Code, got, want)
 		}
+	}
+}
+
+func TestEveryAnswerSaysNoSniff(t *testing.T) {
+	h := newTestHandler(pass)
+	for _, path := range []string{"/api/no-such-thing", "/api/auth/check", "/healthz", "/assets/app-1a2b.js", "/agents"} {
+		if got := get(h, path).Header().Get("X-Content-Type-Options"); got != "nosniff" {
+			t.Errorf("GET %s: X-Content-Type-Options = %q, want nosniff", path, got)
+		}
+	}
+}
+
+func TestHSTSOnlyWhenThePublicAddressIsHTTPS(t *testing.T) {
+	for publicURL, want := range map[string]string{
+		"":                             "",
+		"http://127.0.0.1:7878":        "",
+		"https://outreach.example.com": "max-age=31536000",
+	} {
+		h := New(Deps{Agents: apitest.Agents{}, Gate: pass, Auth: fakeAuth{}, UI: testUI, PublicURL: publicURL})
+		for _, path := range []string{"/api/no-such-thing", "/assets/app-1a2b.js"} {
+			if got := get(h, path).Header().Get("Strict-Transport-Security"); got != want {
+				t.Errorf("public address %q, GET %s: Strict-Transport-Security = %q, want %q", publicURL, path, got, want)
+			}
+		}
+	}
+}
+
+// The headers are set before the view's websocket is handed over, so they
+// must not stop it opening.
+func TestRemoteViewStillConnects(t *testing.T) {
+	f := newEnvFixture(t)
+	f.environment("Studio browser")
+	f.deps.PublicURL = "https://outreach.example.com"
+	srv := httptest.NewServer(New(f.deps))
+	t.Cleanup(srv.Close)
+
+	ws, err := websocket.Dial("ws"+strings.TrimPrefix(srv.URL, "http")+"/api/environments/1/view/websockify", "", srv.URL)
+	if err != nil {
+		t.Fatalf("opening the view's websocket: %v", err)
+	}
+	defer ws.Close()
+	frame := make([]byte, 5)
+	if _, err := ws.Read(frame); err != nil || string(frame) != "frame" {
+		t.Fatalf("reading the screen = %q %v, want the browser's frame", frame, err)
 	}
 }

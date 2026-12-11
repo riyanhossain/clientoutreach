@@ -16,6 +16,10 @@
 
 name: outreach
 
+# CPU limits (architecture-r9 §9.5): on a 2-vCPU server outreach keeps one full
+# CPU beside any one publishing service or any two busy browsers. A browser
+# gets half a CPU, a publishing service at most one.
+
 x-hardened: &hardened
   restart: unless-stopped
   read_only: true
@@ -30,6 +34,7 @@ x-browser: &browser
   build: ./deploy/browser
   image: outreach-browser:local
   mem_limit: 1g
+  cpus: 0.5
   tmpfs: ["/tmp:rw,nosuid,nodev,size=256m"]
 
 x-env: &env
@@ -38,6 +43,7 @@ x-env: &env
 x-publishing-store: &publishing-store
   <<: *hardened
   profiles: [publishing]
+  cpus: 0.5
   labels: {outreach.role: service, outreach.group: publishing}
   networks: [postiz-net]
 
@@ -50,6 +56,9 @@ services:
     # the Docker proxy answers only this name.
     container_name: outreach
     mem_limit: ${OUTREACH_MEMORY:-1g}
+    # Docker kills 10 seconds after asking a container to stop; job handlers
+    # get 30 to finish (architecture-r9 §9.1).
+    stop_grace_period: 45s
     tmpfs: [/tmp]
     healthcheck:
       interval: 30s
@@ -69,6 +78,8 @@ services:
       # wrote (architecture-web §8).
       OUTREACH_PUBLIC_URL: ${OUTREACH_PUBLIC_URL:-}
       OUTREACH_POSTIZ_PUBLIC_URL: ${OUTREACH_POSTIZ_PUBLIC_URL:-http://localhost:7809}
+      # The owner's own domain, which never sends outreach (R9-3); empty when unset.
+      OUTREACH_COMPANY_DOMAIN: ${OUTREACH_COMPANY_DOMAIN:-}
     ports: ["127.0.0.1:7878:7878", "127.0.0.1:7809:7809"]
     volumes: ["outreach-data:/data", "publishing-config:/publishing"]
     labels: {outreach.role: fleet}
@@ -226,6 +237,7 @@ services:
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     mem_limit: 512m
+    cpus: 0.5
     environment:
       <<: *env
       DB: postgres12
@@ -268,6 +280,7 @@ services:
       - SYS_CHROOT
     security_opt: ["no-new-privileges:true"]
     mem_limit: 2048m
+    cpus: 1
     # Source optional network settings (MASTODON_*, LINKEDIN_*) written by
     # outreach before running the image's default command through its unchanged
     # entrypoint.
