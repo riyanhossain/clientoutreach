@@ -33,6 +33,8 @@ import { Suggestions } from "./routes/suggestions/Suggestions";
 import { Publishing } from "./routes/publishing/Publishing";
 import { Resources } from "./routes/resources/Resources";
 import { Account } from "./routes/account/Account";
+import { Welcome } from "./routes/welcome/Welcome";
+import { NewAgent } from "./routes/new-agent/NewAgent";
 
 function NotFound() {
   return (
@@ -85,6 +87,9 @@ export const routes: RouteObject[] = [
       { path: "publishing", element: <Publishing /> },
       { path: "resources", element: <Resources /> },
       { path: "account", element: <Account /> },
+      { path: "welcome/:step", element: <Welcome /> },
+      { path: "agents/:agent/welcome/:step", element: <Welcome /> },
+      { path: "new-agent", element: <NewAgent /> },
       { path: "*", element: <NotFound /> },
     ],
   },
