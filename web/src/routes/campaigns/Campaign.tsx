@@ -6,6 +6,7 @@ import { Button } from "../../components/ui/button";
 import { Input } from "../../components/ui/input";
 import { Label } from "../../components/ui/label";
 import { agentOf } from "../../nav";
+import { campaignIDParam } from "./campaign-utils";
 
 interface Step { step_no: number; offset_days: number; brief: string }
 interface Variant { id?: number; name: string; brief: string; active: boolean; counts?: { enrolled: number; sent: number; replied: number; positive: number } }
@@ -29,7 +30,7 @@ interface CampaignDetail {
 export function Campaign() {
   const agent = agentOf(useLocation().pathname) ?? "";
   const cid = useParams().cid ?? "";
-  const campaignID = /^\d+$/.test(cid) && Number.isSafeInteger(Number(cid)) && Number(cid) > 0 ? cid : null;
+  const campaignID = campaignIDParam(cid);
   const queryClient = useQueryClient();
   const isNew = cid === "new";
   const [trustError, setTrustError] = useState("");

@@ -6,6 +6,11 @@ export interface CampaignRate {
   words: string;
 }
 
+export function campaignIDParam(value: string): string | null {
+  const numeric = Number(value);
+  return /^\d+$/.test(value) && Number.isSafeInteger(numeric) && numeric > 0 ? value : null;
+}
+
 export function formatMoney(micros: number): string {
   if (micros === 0) return "$0.00";
   return `$${(micros / 1_000_000).toFixed(2)}`;
