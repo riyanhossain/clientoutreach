@@ -181,9 +181,9 @@ func TestServeAnswersApiOnlyThroughGate(t *testing.T) {
 	if got := status("/api/auth/check", session); got != http.StatusNoContent {
 		t.Errorf("GET /api/auth/check signed in = %d, want 204", got)
 	}
-	// Past the gate, the API answers: no area has routes yet.
-	if got := status("/api/agents", session); got != http.StatusNotFound {
-		t.Errorf("GET /api/agents signed in = %d, want the API's 404", got)
+	// Past the gate, the API answers.
+	if got := status("/api/agents", session); got != http.StatusOK {
+		t.Errorf("GET /api/agents signed in = %d, want 200", got)
 	}
 }
 
