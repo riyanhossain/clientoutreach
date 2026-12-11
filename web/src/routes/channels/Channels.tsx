@@ -1,6 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { useParams } from "react-router";
 import { api } from "../../api/client";
 import { Panel } from "../../components/Panel";
 import { Pill } from "../../components/Pill";
@@ -8,7 +7,7 @@ import { Button } from "../../components/ui/button";
 import { count } from "../../lib/format";
 import { BrowserCard, ProblemDays, SocialCard, Unresolved } from "./ChannelCards";
 import { canTurnOnEmail, emailHeadline, emailPill } from "./headline";
-import { PageHead, post, Result, Rows } from "./parts";
+import { NoAgent, PageHead, post, Result, Rows, useAgent } from "./parts";
 import type { ChannelsView, TestResult } from "./types";
 
 /**
@@ -17,7 +16,11 @@ import type { ChannelsView, TestResult } from "./types";
  * the last 14 days' bounces and stop requests.
  */
 export function Channels() {
-  const { agent = "" } = useParams();
+  const agent = useAgent();
+  return agent ? <ChannelsScreen agent={agent} /> : <NoAgent />;
+}
+
+function ChannelsScreen({ agent }: { agent: string }) {
   const base = `/api/agents/${agent}`;
   const qc = useQueryClient();
   const { data: v, isError } = useQuery({

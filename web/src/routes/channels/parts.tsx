@@ -1,10 +1,19 @@
 import type { ReactNode } from "react";
-import { NavLink } from "react-router";
+import { NavLink, useLocation } from "react-router";
 import { api } from "../../api/client";
-import { scopePath } from "../../nav";
+import { agentOf, scopePath } from "../../nav";
 import type { TestResult } from "./types";
 
 // The pieces the Channels and Connections screens share.
+
+/**
+ * useAgent is the agent in the address, only as a valid ID (ag_ and 12
+ * base32 characters), so no request path is ever built from anything else.
+ */
+export const useAgent = () => agentOf(useLocation().pathname);
+
+/** NoAgent stands where the address names no agent. */
+export const NoAgent = () => <p className="text-muted">There is no agent at this address.</p>;
 
 /** post sends a POST with body as JSON and reads the answer; a 204 reads as undefined. */
 export const post = <T,>(path: string, body?: unknown) =>

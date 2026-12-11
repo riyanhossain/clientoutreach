@@ -1,12 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { useParams } from "react-router";
 import { api } from "../../api/client";
 import { Panel } from "../../components/Panel";
 import { Button } from "../../components/ui/button";
 import { Input } from "../../components/ui/input";
 import { Label } from "../../components/ui/label";
-import { PageHead, Result } from "../channels/parts";
+import { NoAgent, PageHead, Result, useAgent } from "../channels/parts";
 import { MailServer } from "./MailServer";
 import { AddMailbox, Mailboxes } from "./Mailboxes";
 import { failure, Section, SecretField, Select, text, usePost } from "./parts";
@@ -19,7 +18,11 @@ import type { ConnectionsView } from "./types";
  * Secret fields are write-only.
  */
 export function Connections() {
-  const { agent = "" } = useParams();
+  const agent = useAgent();
+  return agent ? <ConnectionsScreen agent={agent} /> : <NoAgent />;
+}
+
+function ConnectionsScreen({ agent }: { agent: string }) {
   const { data: v, isError } = useQuery({
     queryKey: ["agents", agent, "connections"],
     queryFn: () => api<ConnectionsView>(`/api/agents/${agent}/connections`),
