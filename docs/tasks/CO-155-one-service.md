@@ -10,7 +10,7 @@ difficulty: D4
 profile: claude-xhigh
 reviewers: []
 depends_on: [CO-151, CO-152, CO-154]
-owns: [internal/host/**, internal/app/**, internal/config/**, internal/service/**, internal/safety/**, cmd/outreach/**, docker-compose.yml, install.sh, deploy/**, Makefile, scripts/fleet/**, docs/runbooks/install.md, docs/runbooks/fleet-install.md, internal/e2e/*harness_test.go]
+owns: [internal/host/**, internal/app/**, internal/config/**, internal/service/**, internal/safety/**, cmd/outreach/**, docker-compose.yml, install.sh, deploy/**, Makefile, scripts/fleet/**, docs/runbooks/install.md, docs/runbooks/fleet-install.md, internal/e2e/*harness_test.go, internal/e2e/host_test.go, internal/e2e/browser_test.go]
 ---
 
 ## Context
