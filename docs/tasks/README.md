@@ -237,6 +237,8 @@ Five failure modes the PRD implies but does not spell out. Each is pinned by a t
 | CO-151 | Sign-in: one owner account, sessions and the gate | R8 | 47 | D4 | 149 |
 | CO-172 | Faster CI: parallel jobs, docs-only PRs skip the Go suite (micro-task) | R8 | 47 | D2 | 149 |
 | CO-173 | Agents list oldest first, so the fleet test stops flaking (micro-task, from CO-154) | R8 | 47 | D1 | 154 |
+| CO-174 | The Mastodon callback follows the Postiz public address (micro-task, from CO-160) | R8 | 50 | D1 | 160 |
+| CO-175 | Publishing works on a server deployed by Dokploy (from CO-160) | R8 | 50 | D3 | 160 |
 | CO-152 | The web app scaffold: React, Tailwind, the shell and sign-in screens | R8 | 48 | D3 | 172 |
 | CO-153 | The JSON API: conventions, the agent resolver and serving the app | R8 | 47 | D3 | 149 |
 | CO-154 | The cut-over, part 1: agents by ID, in-process registry client | R8 | 48 | D4 | 153 |
