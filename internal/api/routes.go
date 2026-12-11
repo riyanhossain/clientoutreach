@@ -93,4 +93,14 @@ func (s *server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/publishing/off", s.publishingOff)
 	mux.HandleFunc("POST /api/publishing/networks/{network}", s.setPublishingNetwork)
 	mux.HandleFunc("GET /api/resources", s.resources)
+
+	// CO-164 Costs, System and Settings
+	mux.Handle("GET /api/agents/{id}/costs", s.agent(s.costs))
+	mux.Handle("GET /api/agents/{id}/system", s.agent(s.system))
+	mux.Handle("GET /api/agents/{id}/settings", s.agent(s.getSettings))
+	mux.Handle("PATCH /api/agents/{id}/settings", s.agent(s.patchSettings))
+	mux.Handle("GET /api/agents/{id}/settings/profile", s.agent(s.getProfile))
+	mux.Handle("PATCH /api/agents/{id}/settings/profile", s.agent(s.patchProfile))
+	mux.Handle("GET /api/agents/{id}/settings/countries", s.agent(s.getCountries))
+	mux.Handle("PATCH /api/agents/{id}/settings/countries/{code}", s.agent(s.patchCountry))
 }
