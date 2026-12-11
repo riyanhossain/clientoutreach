@@ -21,8 +21,14 @@ One agent's Channels screen and its connections: mailboxes, the mail server and 
 
 ## Change
 1. **Routes:** `GET /api/agents/{id}/channels`, `POST .../channels/{name}/resume`, `POST .../channels/email/test`, `POST .../channels/unresolved/{uid}/sent` and `/not-sent`; `GET .../connections` (every secret only as `SecretState`), `POST .../connections/model` and `/model/test`, `POST .../connections/mailboxes`, `.../mailboxes/{mid}/test`, `/remove`, `/resume`, `POST .../connections/server`, `.../domains/{d}/check`, `/test`, `/arrived`, `POST .../connections/publishing` and `/publishing/test` — each what today's form route does.
-2. **A test with an empty secret field uses the kept secret only for its saved destination** (architecture-fleet §8.1): through the channel package's `Kept…`/`ProbeKept` functions. The API never calls `secrets.Store.Get` and never sees a kept value.
-3. **Screens:** Channels; Connections with write-only secret fields ("Key saved · added 11:38 · Replace"), each test's result in words.
+2. **Resume for a network that two channels share.**
+   - The Postiz `linkedin` network and the LinkedIn browser channel share one channel name, so they share one guard channel state (architecture-fleet: a channel's `Name()` is the network).
+   - Today, Resume for `linkedin` goes only to the browser channel, which needs an environment and a live account. So an agent that posts to LinkedIn only through Postiz can never be resumed. CO-155 found this.
+   - The fix: when the agent has no browser environment for the network, `POST .../channels/{name}/resume` resumes the guard's channel state directly, as it does for the other Postiz networks.
+   - Browser actions still check their own account state, so this never lets a challenged browser account act.
+   - Test: `TestResumePostizLinkedInWithoutABrowser`.
+3. **A test with an empty secret field uses the kept secret only for its saved destination** (architecture-fleet §8.1): through the channel package's `Kept…`/`ProbeKept` functions. The API never calls `secrets.Store.Get` and never sees a kept value.
+4. **Screens:** Channels; Connections with write-only secret fields ("Key saved · added 11:38 · Replace"), each test's result in words.
 
 ## Interfaces
 - **Consumes:** `api.New`, the helpers and `apitest` (CO-153); `app.Services`; `host.Host` (CO-155); the shell, client and shared components (CO-152).
@@ -45,6 +51,7 @@ May edit the paths in `owns`, and append to `internal/api/routes.go`, `web/src/r
 ## Acceptance
 - [ ] `TestConnectionsNeverReturnASecret` (stored key, password and token values never appear in any response body of this slice).
 - [ ] `TestEmptyKeyTestUsesKeptKeyOnlyForSavedProvider`, `TestMailboxTestBindsKeptPasswordToSavedServer`.
+- [ ] `TestResumePostizLinkedInWithoutABrowser` (and resuming a browser LinkedIn account that isn't live still refuses).
 - [ ] `TestApiNeverReadsSecretsStore` (a fake store fails the test on `Get`).
 - [ ] A cross-agent test for every agent route (`internal/api` helper from CO-153).
 - [ ] Vitest tests for any screen logic that is easy to get wrong (grouping, totals, formatting).
