@@ -1,6 +1,8 @@
 package jobs_test
 
 import (
+	"context"
+	"encoding/json"
 	"testing"
 	"time"
 
@@ -79,4 +81,32 @@ func (f fixture) countJobs(t *testing.T, kind string) int {
 		t.Fatalf("counting %s jobs: %v", kind, err)
 	}
 	return n
+}
+
+func TestScheduleEnqueuesAgainAfterItsJobWasOrphaned(t *testing.T) {
+	f := newFixture(t)
+	ctx, kill := context.WithCancel(t.Context())
+	f.q.Register("sequence.tick", func(context.Context, json.RawMessage) error {
+		kill()
+		return nil
+	})
+	f.q.Schedule("sequence", "sequence.tick", 5*time.Minute)
+	f.mustRunKilled(t, ctx)
+
+	f.clk.Advance(time.Second)
+	f = f.restart()
+	h := &counter{}
+	f.q.Register("sequence.tick", h.handle)
+	f.q.Schedule("sequence", "sequence.tick", 5*time.Minute)
+	if n := f.mustRunOnce(t); n != 1 {
+		t.Fatalf("RunOnce a second after the kill ran %d jobs, want the orphaned job to run again", n)
+	}
+	f.clk.Advance(5 * time.Minute)
+	if n := f.mustRunOnce(t); n != 1 {
+		t.Fatalf("RunOnce after the interval ran %d jobs, want the schedule to enqueue again", n)
+	}
+
+	if h.calls != 2 || f.countJobs(t, "sequence.tick") != 2 {
+		t.Errorf("handler called %d times over %d jobs, want 2 and 2", h.calls, f.countJobs(t, "sequence.tick"))
+	}
 }

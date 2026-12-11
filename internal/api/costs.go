@@ -29,6 +29,9 @@ type costsResponse struct {
 	Days            []costDayResponse `json:"days"`
 	Tasks           []spendResponse   `json:"tasks"`
 	Models          []spendResponse   `json:"models"`
+	// CostUnknownCalls counts the calls whose reply carried no cost: each is
+	// stored as zero, so the budget cannot count it.
+	CostUnknownCalls int `json:"cost_unknown_calls"`
 }
 
 type costCountResponse struct {
@@ -42,11 +45,12 @@ type costDayResponse struct {
 }
 
 type spendResponse struct {
-	Name       string `json:"name"`
-	Detail     string `json:"detail,omitempty"`
-	Task       string `json:"task,omitempty"`
-	Calls      int    `json:"calls"`
-	CostMicros int64  `json:"cost_micros"`
+	Name             string `json:"name"`
+	Detail           string `json:"detail,omitempty"`
+	Task             string `json:"task,omitempty"`
+	Calls            int    `json:"calls"`
+	CostMicros       int64  `json:"cost_micros"`
+	CostUnknownCalls int    `json:"cost_unknown_calls"`
 }
 
 func (s *server) costs(w http.ResponseWriter, r *http.Request, a *app.App, svc app.Services) {
@@ -98,12 +102,15 @@ func (s *server) costs(w http.ResponseWriter, r *http.Request, a *app.App, svc a
 		LeftTodayMicros: max(budget-spentToday, 0), Calls: calls,
 		PerQualified: costCountResponse{Count: qualified, CostMicros: spent},
 		PerPositive:  costCountResponse{Count: positive, CostMicros: spent},
-		Days:         perDay, Tasks: tasks, Models: models,
+		Days:         perDay, Tasks: tasks, Models: models, Peak: peakDay(perDay),
 	}
 	if budget > 0 {
 		response.TodayPercent = int(spentToday * 100 / budget)
 	}
-	response.Peak = peakDay(perDay)
+	if err := markCostUnknown(r, svc, since, &response); err != nil {
+		internalError(w, r, err)
+		return
+	}
 	writeJSON(w, http.StatusOK, response)
 }
 
@@ -215,6 +222,40 @@ func costsByModel(r *http.Request, svc app.Services, since time.Time) ([]spendRe
 		return nil, fmt.Errorf("reading spend by model: %w", err)
 	}
 	return out, nil
+}
+
+// markCostUnknown counts, in total and on each task and model row, the
+// calls since since whose reply carried no cost. llm_calls stores their cost
+// as zero; their llm.call action says the cost was unknown.
+func markCostUnknown(r *http.Request, svc app.Services, since time.Time, response *costsResponse) error {
+	rows, err := svc.DB.QueryContext(r.Context(), `SELECT json_extract(detail_json, '$.task'), model, COUNT(*)
+		FROM actions WHERE type = ? AND at >= ? AND json_extract(detail_json, '$.cost_unknown')
+		GROUP BY 1, 2`, actionlog.LLMCall, store.Ms(since))
+	if err != nil {
+		return fmt.Errorf("counting calls of unknown cost: %w", err)
+	}
+	defer rows.Close()
+	byTask, byModel := map[string]int{}, map[string]int{}
+	for rows.Next() {
+		var task, model string
+		var n int
+		if err := rows.Scan(&task, &model, &n); err != nil {
+			return fmt.Errorf("counting calls of unknown cost: %w", err)
+		}
+		byTask[task] += n
+		byModel[model] += n
+		response.CostUnknownCalls += n
+	}
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("counting calls of unknown cost: %w", err)
+	}
+	for i := range response.Tasks {
+		response.Tasks[i].CostUnknownCalls = byTask[response.Tasks[i].Task]
+	}
+	for i := range response.Models {
+		response.Models[i].CostUnknownCalls = byModel[response.Models[i].Name]
+	}
+	return nil
 }
 
 func costStageCounts(r *http.Request, svc app.Services, since time.Time) (qualified, positive int, err error) {

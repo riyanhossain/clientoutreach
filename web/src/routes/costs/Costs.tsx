@@ -7,6 +7,7 @@ import { Panel } from "../../components/Panel";
 import { money } from "../../lib/format";
 import { agentOf } from "../../nav";
 import { spendBars } from "./cost-chart";
+import { costLabel, costUnknownNote } from "./cost-label";
 
 interface CostCount {
   count: number;
@@ -19,6 +20,7 @@ interface SpendRow {
   task?: string;
   calls: number;
   cost_micros: number;
+  cost_unknown_calls: number;
 }
 
 interface CostsData {
@@ -34,6 +36,7 @@ interface CostsData {
   days: { date: string; cost_micros: number }[];
   tasks: SpendRow[];
   models: SpendRow[];
+  cost_unknown_calls: number;
 }
 
 const taskLabels: Record<string, string> = {
@@ -121,6 +124,7 @@ export function Costs() {
           <strong className="font-medium text-ink">{money(data.today_micros / 1_000_000)} spent today</strong> of a{" "}
           {money(data.budget_micros / 1_000_000)} daily budget. Drafting stops for the day when the budget is reached.
         </p>
+        {data.cost_unknown_calls > 0 && <p className="mt-1 text-warning">{costUnknownNote(data.cost_unknown_calls)}</p>}
       </header>
       <Kpis
         label="Model costs"
@@ -172,7 +176,7 @@ export function Costs() {
                     <tr key={row.task} className="border-t border-rule">
                       <td className="py-2">{taskLabels[row.task ?? ""] ?? row.name}</td>
                       <td className="py-2 text-right tabular-nums">{row.calls.toLocaleString("en")}</td>
-                      <td className="py-2 text-right tabular-nums">{money(row.cost_micros / 1_000_000)}</td>
+                      <td className="py-2 text-right tabular-nums">{costLabel(row.cost_micros, row.cost_unknown_calls)}</td>
                     </tr>
                   ))}
                   <tr className="border-t border-rule text-muted">
@@ -196,7 +200,7 @@ export function Costs() {
                   {data.models.map((row) => (
                     <tr key={row.name} className="border-t border-rule">
                       <td className="py-2"><span className="font-mono">{row.name}</span><span className="block text-small text-muted">{row.detail}</span></td>
-                      <td className="py-2 text-right tabular-nums">{money(row.cost_micros / 1_000_000)}</td>
+                      <td className="py-2 text-right tabular-nums">{costLabel(row.cost_micros, row.cost_unknown_calls)}</td>
                     </tr>
                   ))}
                   <tr className="border-t border-rule text-muted"><td className="py-2">Total</td><td className="py-2 text-right font-semibold tabular-nums">{money(data.spent_30d_micros / 1_000_000)}</td></tr>

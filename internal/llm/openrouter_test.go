@@ -282,3 +282,32 @@ func TestAPIKeyNeverAppearsInLogsOrErrors(t *testing.T) {
 		}
 	}
 }
+
+func TestBudgetErrorStillIsErrBudgetExceeded(t *testing.T) {
+	ny, err := time.LoadLocation("America/New_York")
+	if err != nil {
+		t.Fatalf("loading zone: %v", err)
+	}
+	h := newHarness(t, time.Date(2026, 11, 16, 23, 30, 0, 0, ny))
+	wh := settings.WorkingHours{Timezone: "America/New_York", StartHour: 9, EndHour: 17,
+		Weekdays: []time.Weekday{time.Monday}}
+	if err := h.settings.Set(t.Context(), "working_hours", wh); err != nil {
+		t.Fatalf("setting working hours: %v", err)
+	}
+	if err := h.settings.Set(t.Context(), "llm_daily_budget_micros", 0); err != nil {
+		t.Fatalf("setting budget: %v", err)
+	}
+
+	_, err = h.client.Complete(t.Context(), scoreRequest())
+
+	if !errors.Is(err, llm.ErrBudgetExceeded) {
+		t.Errorf("error = %v, want ErrBudgetExceeded", err)
+	}
+	var wait interface{ RetryAt() time.Time }
+	if !errors.As(err, &wait) {
+		t.Fatalf("error %v has no RetryAt", err)
+	}
+	if want := time.Date(2026, 11, 17, 0, 0, 0, 0, ny); !wait.RetryAt().Equal(want) {
+		t.Errorf("RetryAt = %v, want %v: the next local day, when the budget resets", wait.RetryAt(), want)
+	}
+}

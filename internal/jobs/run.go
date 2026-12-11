@@ -15,8 +15,7 @@ const (
 // Run starts the queue, then every second enqueues due schedules and runs
 // due jobs, up to four at once, until ctx is cancelled. It then waits up to
 // 30 seconds for running handlers and returns nil. A handler still running
-// after that keeps its job running; the next start requeues it once its lock
-// is stale.
+// after that keeps its job running; the next start requeues it.
 func (q *Queue) Run(ctx context.Context) error {
 	if err := q.start(ctx); err != nil {
 		return err
