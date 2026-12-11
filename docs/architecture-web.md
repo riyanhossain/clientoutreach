@@ -93,7 +93,7 @@ There are no automatic backups today, and R8 adds none.
 
 ### 6.1 Identity
 
-- **ID:** `ag_` followed by 12 random lowercase base32 characters from `crypto/rand`, for example `ag_7k2m9x4qpz3c`. It is created once, never reused and never changes. URLs and the API use it.
+- **ID:** `ag_` followed by 12 random lowercase base32 characters from `crypto/rand`, for example `ag_7k2m4x4qpz3c`. It is created once, never reused and never changes. URLs and the API use it.
 - **Name:** the owner's label, for example "Web clients, Austin". It can be edited and need not be unique.
 - **No cap.** The registry has no slot column and no `BETWEEN 1 AND 5` check. The only practical limit is the machine; the Resources screen shows memory, CPU and disk for the whole service (§10.4).
 
