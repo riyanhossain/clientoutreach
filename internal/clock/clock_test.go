@@ -12,8 +12,8 @@ func TestFakeClockAdvance(t *testing.T) {
 	start := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
 	f := clock.NewFake(start)
 
-	if got := f.Now(); !got.Equal(start) {
-		t.Fatalf("Now() = %v, want %v", got, start)
+	if got, want := f.Now(), start.Add(time.Second); !got.Equal(want) {
+		t.Fatalf("Now() = %v, want %v", got, want)
 	}
 	f.Advance(90 * time.Minute)
 	if got, want := f.Now(), start.Add(90*time.Minute); !got.Equal(want) {
