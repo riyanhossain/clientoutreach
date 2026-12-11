@@ -9,7 +9,8 @@ import { bearsOn, type Item, plan } from "./items";
 /**
  * Aside is the evidence beside the draft: the plan, why the lead qualified,
  * and the quotes from their site. Drafts do not record which quote backs
- * which phrase, so the quotes stand beside the email without highlights.
+ * which phrase, so the quotes stand beside the email without highlights; only
+ * the one quote or finding email 1 is built on is marked.
  */
 export function Aside({ agent, v }: { agent: string; v: Item }) {
   const sequence = v.kind === "sequence" || v.kind === "spot";
@@ -67,9 +68,10 @@ export function Aside({ agent, v }: { agent: string; v: Item }) {
             {!v.checked && <p className="text-muted">Site not checked yet.</p>}
             {v.checked && v.findings.length === 0 && <p className="text-muted">No problems found on their site.</p>}
             {v.findings.map((f) => (
-              <div key={f.code} className="flex items-baseline gap-2">
+              <div key={f.code} className={`flex items-baseline gap-2 ${f.built_on ? marked + " py-2" : ""}`}>
                 <X aria-hidden="true" className="relative top-0.5 size-3.5 flex-none text-negative" />
                 <span>
+                  {f.built_on && <BuiltOn />}
                   {f.label}
                   {f.detail && <span className="block text-small text-muted">{f.detail}</span>}
                 </span>
@@ -81,7 +83,11 @@ export function Aside({ agent, v }: { agent: string; v: Item }) {
       {v.quotes.length > 0 && (
         <Section title="From their site" meta={v.quotes.length === 1 ? "1 quote" : `${v.quotes.length} quotes`}>
           {v.quotes.map((q) => (
-            <div key={q.page_url + q.quote} className="grid gap-1 border-rule py-3 first-of-type:pt-0 [&+&]:border-t">
+            <div
+              key={q.page_url + q.quote}
+              className={`grid gap-1 border-rule py-3 [&+&]:border-t ${q.built_on ? marked : "first-of-type:pt-0"}`}
+            >
+              {q.built_on && <BuiltOn />}
               <q>{q.quote}</q>
               <span className="flex min-w-0 items-center gap-1.5 text-small text-muted">
                 <Link2 aria-hidden="true" className="size-3 flex-none" />
@@ -94,6 +100,13 @@ export function Aside({ agent, v }: { agent: string; v: Item }) {
       )}
     </aside>
   );
+}
+
+// marked highlights the evidence email 1 is built on, bleeding into the gutter so its text stays aligned.
+const marked = "-mx-3 rounded-md bg-accent-tint px-3";
+
+function BuiltOn() {
+  return <span className="block text-small font-medium text-accent">Email 1 is built on this</span>;
 }
 
 function Section({ title, meta, children }: { title: string; meta?: string; children: ReactNode }) {

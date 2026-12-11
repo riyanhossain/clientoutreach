@@ -108,6 +108,29 @@ func TestStepOneBuiltOnOneQuote(t *testing.T) {
 	e.assertWaits(t)
 }
 
+func TestSequenceStoresWhatStepOneIsBuiltOn(t *testing.T) {
+	e, quoteID := newBriefEnv(t, false)
+	e = e.withReplies(briefReply(t, " "+quoteID+"\n", cleanSteps()))
+	e.mustRun(t)
+
+	ms, err := e.messages.ListByEnrollment(t.Context(), e.enrollment.ID)
+	if err != nil {
+		t.Fatalf("listing messages: %v", err)
+	}
+	if len(ms) != 3 {
+		t.Fatalf("messages = %d, want 3", len(ms))
+	}
+	for _, m := range ms {
+		want := ""
+		if m.StepNo == 1 {
+			want = quoteID
+		}
+		if m.BuiltOn != want {
+			t.Errorf("step %d built_on = %q, want %q", m.StepNo, m.BuiltOn, want)
+		}
+	}
+}
+
 func TestStepOneBuiltOnAFindingOfASiteCheckedLead(t *testing.T) {
 	e, _ := newBriefEnv(t, true)
 	e = e.withReplies(briefReply(t, findings[0]["Code"], cleanSteps()))

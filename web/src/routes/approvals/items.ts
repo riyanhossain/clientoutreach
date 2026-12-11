@@ -33,8 +33,9 @@ export interface Item {
   scored: boolean;
   score_reason: string;
   checked: boolean;
-  findings: { code: string; label: string; detail: string }[];
-  quotes: { quote: string; page_url: string; bears_on: string }[];
+  // built_on marks the one quote or finding email 1 is built on, when the draft names one.
+  findings: { code: string; label: string; detail: string; built_on?: boolean }[];
+  quotes: { quote: string; page_url: string; bears_on: string; built_on?: boolean }[];
   campaign?: string;
   campaign_id?: number;
   variant?: string;

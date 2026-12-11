@@ -60,6 +60,7 @@ type Message struct {
 	PromptVersion            int
 	Model, Classification    string
 	Action                   string // a browser action: "comment", "connect" or "message"
+	BuiltOn                  string // step 1's evidence: a quote's id or a finding's code
 	CreatedAt                time.Time
 }
 
@@ -81,7 +82,7 @@ type execer interface {
 
 const columns = `id, lead_id, enrollment_id, channel, direction, step_no, to_addr, from_addr, subject,
 	body, original_body, status, scheduled_at, sent_at, external_id, in_reply_to, prompt_id,
-	prompt_version, model, classification, created_at, mailbox_id, action`
+	prompt_version, model, classification, created_at, mailbox_id, action, built_on`
 
 // Insert stores m as a new message created now and returns its id. m.ID and
 // m.CreatedAt are ignored.
@@ -99,12 +100,12 @@ func (s *Store) insert(ctx context.Context, e execer, m Message) (int64, error) 
 	res, err := e.ExecContext(ctx, `
 INSERT INTO messages (lead_id, enrollment_id, channel, direction, step_no, to_addr, from_addr, subject,
 	body, original_body, status, scheduled_at, sent_at, external_id, in_reply_to, prompt_id,
-	prompt_version, model, classification, created_at, mailbox_id, action)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+	prompt_version, model, classification, created_at, mailbox_id, action, built_on)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		m.LeadID, nullInt(m.EnrollmentID), m.Channel, m.Direction, nullInt(int64(m.StepNo)),
 		m.To, m.From, m.Subject, m.Body, nullString(m.OriginalBody), m.Status,
 		nullTime(m.ScheduledAt), nullTime(m.SentAt), m.ExternalID, m.InReplyTo, m.PromptID,
-		m.PromptVersion, m.Model, m.Classification, store.Ms(s.clk.Now()), nullInt(m.MailboxID), m.Action)
+		m.PromptVersion, m.Model, m.Classification, store.Ms(s.clk.Now()), nullInt(m.MailboxID), m.Action, m.BuiltOn)
 	if err != nil {
 		return 0, fmt.Errorf("inserting message: %w", err)
 	}
@@ -132,12 +133,12 @@ func (s *Store) Update(ctx context.Context, m Message) error {
 UPDATE messages SET enrollment_id = ?, channel = ?, direction = ?, step_no = ?, to_addr = ?,
 	from_addr = ?, subject = ?, body = ?, original_body = ?, status = ?, scheduled_at = ?,
 	sent_at = ?, external_id = ?, in_reply_to = ?, prompt_id = ?, prompt_version = ?, model = ?,
-	classification = ?, mailbox_id = ?, action = ?
+	classification = ?, mailbox_id = ?, action = ?, built_on = ?
 WHERE id = ?`,
 		nullInt(m.EnrollmentID), m.Channel, m.Direction, nullInt(int64(m.StepNo)), m.To, m.From,
 		m.Subject, m.Body, nullString(m.OriginalBody), m.Status, nullTime(m.ScheduledAt),
 		nullTime(m.SentAt), m.ExternalID, m.InReplyTo, m.PromptID, m.PromptVersion, m.Model,
-		m.Classification, nullInt(m.MailboxID), m.Action, m.ID)
+		m.Classification, nullInt(m.MailboxID), m.Action, m.BuiltOn, m.ID)
 	if err != nil {
 		return fmt.Errorf("updating message %d: %w", m.ID, err)
 	}
@@ -242,7 +243,7 @@ func scan(row scanner) (Message, error) {
 	err := row.Scan(&m.ID, &m.LeadID, &enrollmentID, &m.Channel, &m.Direction, &stepNo, &m.To,
 		&m.From, &m.Subject, &m.Body, &originalBody, &m.Status, &scheduledAt, &sentAt,
 		&m.ExternalID, &m.InReplyTo, &m.PromptID, &m.PromptVersion, &m.Model, &m.Classification,
-		&createdAt, &mailboxID, &m.Action)
+		&createdAt, &mailboxID, &m.Action, &m.BuiltOn)
 	if err != nil {
 		return Message{}, err
 	}

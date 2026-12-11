@@ -280,3 +280,49 @@ func TestApprovalRoutesKeepAgentsApart(t *testing.T) {
 		t.Errorf("agent B's requests changed A's item: %q, %q", it.Status, ms[0].Subject)
 	}
 }
+
+func TestApprovalMarksTheEvidenceStepOneIsBuiltOn(t *testing.T) {
+	f := newApprovalsFixture(t)
+	lead := f.addLead(leads.NewLead{Name: "Brightside Physio", Website: "https://brightside.example.com"})
+	f.exec(`INSERT INTO site_checks (lead_id, checked_at, final_url, status, load_ms, findings_json, emails_json)
+		VALUES (?, ?, 'https://brightside.example.com', 200, 900,
+		'[{"Code":"no_https","Detail":"Served over http"},{"Code":"slow","Detail":"Loads in 6 s"}]', '[]')`,
+		lead.ID, store.Ms(approvalsT0))
+	var quoteIDs []int64
+	for _, q := range []string{"Book your appointment online.", "Open on Saturdays."} {
+		quoteIDs = append(quoteIDs, f.exec(`INSERT INTO evidence (lead_id, quote, page_url, bears_on, found_at)
+			VALUES (?, ?, 'https://brightside.example.com/about', 'need', ?)`, lead.ID, q, store.Ms(approvalsT0)))
+	}
+	itemID, ids := f.addSequenceItem(lead)
+	// Step 2's value proves only step 1's is read.
+	f.exec(`UPDATE messages SET built_on = ? WHERE id = ?`, "no_https", ids[1])
+
+	cases := []struct {
+		name, builtOn  string
+		quote, finding int // the marked one's index, or -1
+	}{
+		{"a quote by its id", fmt.Sprint(quoteIDs[1]), 1, -1},
+		{"a finding by its code", "slow", -1, 1},
+		{"an older draft with none", "", -1, -1},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			f.exec(`UPDATE messages SET built_on = ? WHERE id = ?`, c.builtOn, ids[0])
+			var it approvalItem
+			f.ok(f.do(http.MethodGet, agentA, fmt.Sprintf("/approvals/%d", itemID), nil), &it)
+			if len(it.Quotes) != 2 || len(it.Findings) != 2 {
+				t.Fatalf("quotes %d, findings %d; want 2 and 2", len(it.Quotes), len(it.Findings))
+			}
+			for i, q := range it.Quotes {
+				if q.BuiltOn != (i == c.quote) {
+					t.Errorf("quote %d built_on = %v", i, q.BuiltOn)
+				}
+			}
+			for i, fd := range it.Findings {
+				if fd.BuiltOn != (i == c.finding) {
+					t.Errorf("finding %s built_on = %v", fd.Code, fd.BuiltOn)
+				}
+			}
+		})
+	}
+}
