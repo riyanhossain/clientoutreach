@@ -8,7 +8,7 @@ import (
 	"github.com/riyanhossain/clientoutreach/internal/channel/email/emailtest"
 )
 
-func TestAStopFiledAsJunkIsFetched(t *testing.T) {
+func TestFetchReadsTheJunkFolder(t *testing.T) {
 	srv := emailtest.NewServers(t)
 	srv.DeliverToJunk(mailAt(t0, "From: lead@example.net\nTo: outreach@example.com\nMessage-ID: <stop@example.net>\nSubject: unsubscribe", ""))
 
