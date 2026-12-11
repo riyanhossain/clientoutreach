@@ -33,4 +33,8 @@ func (s *server) routes(mux *http.ServeMux) {
 	mux.Handle("POST /api/agents/{id}/leads/import", s.agent(s.importLeads))
 	mux.Handle("GET /api/agents/{id}/leads/{lid}", s.agent(s.lead))
 	mux.Handle("POST /api/agents/{id}/leads/{lid}/stage", s.agent(s.setStage))
+	mux.HandleFunc("GET /api/agents/{id}/campaigns", s.agent(s.getCampaigns))
+	mux.HandleFunc("POST /api/agents/{id}/campaigns", s.agent(s.createCampaign))
+	mux.HandleFunc("GET /api/agents/{id}/campaigns/{cid}", s.agent(s.getCampaign))
+	mux.HandleFunc("PATCH /api/agents/{id}/campaigns/{cid}", s.agent(s.patchCampaign))
 }
