@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -140,14 +139,7 @@ func (bh *browserHarness) checkSignIn() {
 func (bh *browserHarness) turnOnLinkedIn(bots ...*bot) {
 	bh.t.Helper()
 	for _, b := range bots {
-		bh.mustRedirect(b.post("/channels/linkedin/resume", nil), fmt.Sprintf("agent %d linkedin resume", b.slot))
-	}
-}
-
-func (bh *browserHarness) mustRedirect(resp *http.Response, what string) {
-	bh.t.Helper()
-	if resp.StatusCode != http.StatusSeeOther {
-		bh.t.Fatalf("%s answered %s", what, resp.Status)
+		b.postOK("/channels/linkedin/resume", nil)
 	}
 }
 
@@ -164,13 +156,13 @@ func (bh *browserHarness) seedCampaignPosts(b *bot, name, phrase string, posts .
 
 func (bh *browserHarness) createLinkedInCampaign(b *bot, name, phrase string) {
 	bh.t.Helper()
-	form := url.Values{
-		"name": {name}, "segment": {"B"}, "channel": {"linkedin"},
-		"daily_cap": {"10"}, "min_score": {"0"}, "status": {"active"},
-		"phrase": {phrase}, "variant_name": {"Helpful note"},
-		"variant_brief": {"Answer the question in their post briefly."}, "variant_active": {"0"},
-	}
-	bh.mustRedirect(b.post("/campaigns", form), fmt.Sprintf("agent %d saving LinkedIn campaign", b.slot))
+	b.createCampaign(map[string]any{
+		"name": name, "segment": "B", "channel": "linkedin", "source": "posts",
+		"daily_cap": 10, "min_score": 0, "status": "active",
+		"source_config": map[string]any{"phrases": []string{phrase}},
+		"variants": []map[string]any{{"name": "Helpful note",
+			"brief": "Answer the question in their post briefly.", "active": true}},
+	})
 }
 
 func (bh *browserHarness) setInboxThreads(threads ...liThread) {

@@ -1,16 +1,16 @@
 package e2e
 
 import (
-	"net/url"
-	"strconv"
 	"testing"
 	"time"
 
 	"github.com/riyanhossain/clientoutreach/internal/leads"
 	"github.com/riyanhossain/clientoutreach/internal/settings"
+	"github.com/riyanhossain/clientoutreach/internal/sources/osm"
 )
 
 func TestCountryOffIsNeverEmailed(t *testing.T) {
+	t.Parallel()
 	berlin := business{id: 301, name: "Zahnarztpraxis Beispiel", host: "zahnarzt.example.net", area: berlinArea}
 	h := newHarness(t, brightSmile, berlin)
 	de, ok, err := h.settings().Country(h.ctx, "DE")
@@ -19,11 +19,12 @@ func TestCountryOffIsNeverEmailed(t *testing.T) {
 		t.Fatalf("Germany = %+v, want seeded with email off", de)
 	}
 
-	h.createCampaign(url.Values{
-		"name": {"Dentists, US and Germany"}, "segment": {"A"}, "status": {"active"},
-		"daily_cap": {"5"}, "min_score": {"50"}, "country": {"US", "DE"}, "category": {"amenity=dentist"},
-		"area_name": {"Springfield", "Berlin"}, "area_country": {"US", "DE"},
-		"area_id": {strconv.Itoa(springfieldArea), strconv.Itoa(berlinArea)},
+	h.createCampaign(map[string]any{
+		"name": "Dentists, US and Germany", "segment": "A", "status": "active", "source": "osm",
+		"daily_cap": 5, "min_score": 50, "countries": []string{"US", "DE"},
+		"source_config": map[string]any{"categories": []string{"amenity=dentist"}, "areas": []osm.Area{
+			{Country: "US", Name: "Springfield", OSMAreaID: springfieldArea},
+			{Country: "DE", Name: "Berlin", OSMAreaID: berlinArea}}},
 	})
 	h.runOnce()
 	h.advance(time.Hour)

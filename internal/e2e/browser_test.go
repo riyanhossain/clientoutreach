@@ -2,6 +2,7 @@ package e2e
 
 import (
 	"errors"
+	"net/http"
 	"slices"
 	"strings"
 	"testing"
@@ -13,6 +14,7 @@ import (
 )
 
 func TestTwoBotsShareOneEnvironmentWithoutOverlap(t *testing.T) {
+	t.Parallel()
 	bh, bot1, bot2 := newSharedBrowserFleet(t)
 	at := bh.clock.Now().Add(-time.Hour)
 	bh.seedCampaignPosts(bot1, "Speed posts", "site speed",
@@ -49,6 +51,7 @@ func TestTwoBotsShareOneEnvironmentWithoutOverlap(t *testing.T) {
 }
 
 func TestSharedCapsCountBothBots(t *testing.T) {
+	t.Parallel()
 	bh, bot1, bot2 := newSharedBrowserFleet(t)
 	at := bh.clock.Now().Add(-time.Hour)
 	bh.seedCampaignPosts(bot1, "East LinkedIn", "east clinics",
@@ -80,6 +83,7 @@ func TestSharedCapsCountBothBots(t *testing.T) {
 }
 
 func TestChallengeStopsBothBots(t *testing.T) {
+	t.Parallel()
 	bh, bot1, bot2 := newSharedBrowserFleet(t)
 	bh.allowInboxErrors = true
 	at := bh.clock.Now().Add(-time.Hour)
@@ -124,6 +128,7 @@ func TestChallengeStopsBothBots(t *testing.T) {
 }
 
 func TestEachBotSeesOnlyItsOwnPeople(t *testing.T) {
+	t.Parallel()
 	bh, bot1, bot2 := newSharedBrowserFleet(t)
 	at := bh.clock.Now().Add(-time.Hour)
 	bh.seedCampaignPosts(bot1, "Bot 1 LinkedIn", "bot1 people",
@@ -179,6 +184,7 @@ func assertOwnInbox(t *testing.T, b *bot, wantHandle string, forbiddenHandles []
 }
 
 func TestOwnerViewHoldsTheEnvironment(t *testing.T) {
+	t.Parallel()
 	bh, bot1, bot2 := newSharedBrowserFleet(t)
 	bh.allowInboxErrors = true
 	bh.seedCampaignPosts(bot1, "View test", "view test",
@@ -211,6 +217,7 @@ func TestOwnerViewHoldsTheEnvironment(t *testing.T) {
 }
 
 func TestStopOnLinkedInReachesEveryBot(t *testing.T) {
+	t.Parallel()
 	bh, bot1, bot2 := newSharedBrowserFleet(t)
 	at := bh.clock.Now().Add(-time.Hour)
 	post1 := liPost{"urn:li:activity:7400000000000000601", "in/ana-example", "Ana Example", "Looking for web help.", at}
@@ -242,6 +249,7 @@ func TestStopOnLinkedInReachesEveryBot(t *testing.T) {
 }
 
 func TestBotOutsideTheEnvironmentCannotLease(t *testing.T) {
+	t.Parallel()
 	bh := newBrowserHarness(t)
 	bot1, bot2 := bh.createBot("With browser"), bh.createBot("Without browser")
 	bh.setupEnvironment("Env one", "live", bot1)
@@ -263,7 +271,7 @@ func TestBotOutsideTheEnvironmentCannotLease(t *testing.T) {
 		t.Errorf("bot 2 Accounts = %+v, %v; want empty", accs, err)
 	}
 
-	bot2.post("/channels/linkedin/resume", nil)
+	bot2.call(http.MethodPost, "/channels/linkedin/resume", nil)
 	if st, err := bot2.app.Guard().ChannelState(bh.ctx, "linkedin"); err != nil || st.Status == "ok" {
 		t.Errorf("bot 2 linkedin state = %+v, %v; want not ok", st, err)
 	}
@@ -275,6 +283,7 @@ func TestBotOutsideTheEnvironmentCannotLease(t *testing.T) {
 	}
 }
 
+// Not parallel: it reads the process's default logger.
 func TestFleetKeepsNoTextOrAddresses(t *testing.T) {
 	logs := captureLogs(t)
 	bh, bot1, _ := newSharedBrowserFleet(t)
@@ -308,6 +317,7 @@ func TestFleetKeepsNoTextOrAddresses(t *testing.T) {
 }
 
 func TestCommentOnWrongAuthorPostRefusedBeforeTyping(t *testing.T) {
+	t.Parallel()
 	bh, bot1, _ := newSharedBrowserFleet(t)
 	post := liPost{"urn:li:activity:7400000000000000801", "in/ana-example", "Ana Example", "Need a site.", bh.clock.Now().Add(-time.Hour)}
 	bh.seedCampaignPosts(bot1, "Author check", "author check", post)
@@ -333,6 +343,7 @@ func TestCommentOnWrongAuthorPostRefusedBeforeTyping(t *testing.T) {
 }
 
 func TestChallengeDuringReadStopsReadOnlyAccount(t *testing.T) {
+	t.Parallel()
 	bh := newBrowserHarness(t)
 	bot1 := bh.createBot("Read only bot")
 	bh.setupEnvironment("Read only env", "read_only", bot1)

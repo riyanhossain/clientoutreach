@@ -12,10 +12,11 @@ import (
 // A paused agent keeps running: it reads a reply and an opt-out, shares the
 // opt-out, and sends nothing until it is resumed (architecture-web §6.3).
 func TestPausedAgentStillReadsRepliesAndOptOuts(t *testing.T) {
+	t.Parallel()
 	bs := dentists(601, 2)
 	keen, gone := bs[0], bs[1]
 	h := newHarness(t, bs...)
-	h.findAndDraft("5")
+	h.findAndDraft(5)
 	if n := h.approveAll(); n != 2 {
 		t.Fatalf("%d approval items were pending, want 2", n)
 	}

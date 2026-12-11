@@ -10,8 +10,9 @@ import (
 )
 
 func TestStopRequestSuppressesAndBlocksFutureContact(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t, brightSmile)
-	h.findAndDraft("5")
+	h.findAndDraft(5)
 	h.approveAll()
 	sent := h.runUntilSent(1)
 

@@ -3,8 +3,7 @@ package e2e
 import (
 	"fmt"
 	"net/http"
-	"net/http/httptest"
-	"net/url"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -15,13 +14,14 @@ import (
 )
 
 func TestApprovedPostPublishesToTwoNetworks(t *testing.T) {
+	t.Parallel()
 	p := newPublishHarness(t, nil, publishKey)
-	testResp, testPage := p.postBody("/settings/connections/publishing/test", url.Values{"key": {publishKey}})
-	if testResp.StatusCode != http.StatusOK || !strings.Contains(testPage, "2 connected accounts across 2 networks") {
-		t.Fatalf("publishing test answered %s:\n%s", testResp.Status, testPage)
+	testAnswer := p.postOK("/connections/publishing/test", map[string]string{"key": publishKey})
+	if !strings.Contains(testAnswer, "2 connected accounts across 2 networks") {
+		t.Fatalf("publishing test answered:\n%s", testAnswer)
 	}
-	if strings.Contains(testPage, publishKey) {
-		t.Fatal("Connections page leaked the Postiz key")
+	if strings.Contains(testAnswer, publishKey) {
+		t.Fatal("Connections answer leaked the Postiz key")
 	}
 	p.connectPublishing(publishKey, 3, "bluesky", "mastodon")
 	if st := p.channelState("bluesky"); st.Status != "disabled" {
@@ -34,7 +34,7 @@ func TestApprovedPostPublishesToTwoNetworks(t *testing.T) {
 	if len(ps) != 3 {
 		t.Fatalf("drafted %d posts for %s, want 3", len(ps), publishWeek)
 	}
-	if page := p.getBody("/posts"); !strings.Contains(page, ps[0].Body) {
+	if screen := p.postsWeek(publishWeek); !slices.ContainsFunc(screen.Posts, func(sp postOnScreen) bool { return sp.Body == ps[0].Body }) {
 		t.Fatalf("Posts screen missing drafted post %q", ps[0].Body)
 	}
 	p.approveWeek(publishWeek)
@@ -66,13 +66,19 @@ func TestApprovedPostPublishesToTwoNetworks(t *testing.T) {
 	p.postiz.SetOutcome(tgs["mastodon"].ExternalID, "PUBLISHED", mastoURL, "")
 	p.advance(15 * time.Minute)
 
-	postsPage := p.getBody("/posts")
-	if !strings.Contains(postsPage, bskyURL) || !strings.Contains(postsPage, mastoURL) {
-		t.Errorf("Posts screen missing published links %q and %q", bskyURL, mastoURL)
+	var links []string
+	for _, sp := range p.postsWeek(publishWeek).Posts {
+		for _, tg := range sp.Targets {
+			links = append(links, tg.URL)
+		}
+	}
+	if !slices.Contains(links, bskyURL) || !slices.Contains(links, mastoURL) {
+		t.Errorf("Posts screen links = %q, want %q and %q", links, bskyURL, mastoURL)
 	}
 }
 
 func TestUnapprovedOrMentioningPostNeverReachesPostiz(t *testing.T) {
+	t.Parallel()
 	batch := postBatchJSON(
 		"Plain draft that will be rejected by the owner.",
 		"Ask @client.example how a faster mobile site helps.",
@@ -85,21 +91,14 @@ func TestUnapprovedOrMentioningPostNeverReachesPostiz(t *testing.T) {
 	}
 
 	// Reject post 1 through Posts.
-	resp, body := p.postBody(fmt.Sprintf("/posts/%d/reject", ps[0].ID), url.Values{"reason": {"off topic"}})
-	if resp.StatusCode != http.StatusSeeOther {
-		t.Fatalf("rejecting post 1 answered %s:\n%s", resp.Status, body)
-	}
+	p.postOK(fmt.Sprintf("/posts/%d/reject", ps[0].ID), map[string]string{"reason": "off topic"})
 	// Approve the week: skips post 1 (rejected) and post 2 (mention), approves only post 3.
 	p.approveWeek(publishWeek)
 	if err := p.posts.Approve(p.ctx, ps[1].ID); err == nil {
 		t.Fatal("Approve accepted a post containing a mention")
 	}
 	// Edit post 3 through Posts so it returns to draft (never re-approved).
-	resp, body = p.postBody(fmt.Sprintf("/posts/%d/edit", ps[2].ID),
-		url.Values{"body": {"Revised draft waiting for approval."}})
-	if resp.StatusCode != http.StatusSeeOther {
-		t.Fatalf("editing post 3 answered %s:\n%s", resp.Status, body)
-	}
+	p.postOK(fmt.Sprintf("/posts/%d/edit", ps[2].ID), map[string]string{"body": "Revised draft waiting for approval."})
 
 	got := p.weekPosts(publishWeek)
 	if got[0].Status != "rejected" || got[1].Status != "draft" || got[2].Status != "draft" {
@@ -117,6 +116,7 @@ func TestUnapprovedOrMentioningPostNeverReachesPostiz(t *testing.T) {
 }
 
 func TestPauseAndStoppedNetworkHoldPosts(t *testing.T) {
+	t.Parallel()
 	p := newPublishHarness(t, nil, publishKey)
 	ps := p.setupAndDraft("bluesky", "mastodon")
 	p.approveWeek(publishWeek)
@@ -158,6 +158,7 @@ func TestPauseAndStoppedNetworkHoldPosts(t *testing.T) {
 }
 
 func TestTimedOutHandOffIsNeverRetried(t *testing.T) {
+	t.Parallel()
 	p := newPublishHarness(t, nil, publishKey)
 	ps := p.setupAndDraft("bluesky", "mastodon")
 	p.approveWeek(publishWeek)
@@ -184,10 +185,16 @@ func TestTimedOutHandOffIsNeverRetried(t *testing.T) {
 	}
 	bskyLedgerID := unresolvedIDForNetwork(t, unresolved, "bluesky")
 	mastoLedgerID := unresolvedIDForNetwork(t, unresolved, "mastodon")
-	channelsPage := p.getBody("/channels")
-	if !strings.Contains(channelsPage, fmt.Sprintf("/channels/unresolved/%d/not-sent", bskyLedgerID)) ||
-		!strings.Contains(channelsPage, "It did not") {
-		t.Fatalf("Channels screen missing unresolved post controls:\n%s", channelsPage)
+	type unresolvedRow struct {
+		ID      int64  `json:"id"`
+		Network string `json:"network"`
+	}
+	var channels struct {
+		Unresolved []unresolvedRow `json:"unresolved"`
+	}
+	p.getOK("/channels", &channels)
+	if !slices.Contains(channels.Unresolved, unresolvedRow{ID: bskyLedgerID, Network: "Bluesky"}) {
+		t.Fatalf("Channels screen's unresolved sends = %+v, want bluesky's %d to resolve", channels.Unresolved, bskyLedgerID)
 	}
 
 	// Owner's "It did not" hands Bluesky over again once; Mastodon stays unresolved until resolved.
@@ -217,11 +224,7 @@ func assertEditDuringHandOffRecorded(t *testing.T, p *publishHarness, postID int
 	p.advanceTo(scheduledAt)
 	p.postiz.Refuse(0)
 	p.advance(5 * time.Minute)
-	editResp, editBody := p.postBody(fmt.Sprintf("/posts/%d/edit", postID),
-		url.Values{"body": {"Edited while hand-off was in flight."}})
-	if editResp.StatusCode != http.StatusSeeOther {
-		t.Fatalf("mid-flight edit answered %s:\n%s", editResp.Status, editBody)
-	}
+	p.postOK(fmt.Sprintf("/posts/%d/edit", postID), map[string]string{"body": "Edited while hand-off was in flight."})
 	bskyMidID := unresolvedIDForNetwork(t, p.unresolvedEntries(), "bluesky")
 	p.postOK(fmt.Sprintf("/channels/unresolved/%d/sent", bskyMidID), nil)
 	if tg := p.targetsByNetwork(postID)["bluesky"]; tg.Status != "handed_over" {
@@ -230,6 +233,7 @@ func assertEditDuringHandOffRecorded(t *testing.T, p *publishHarness, postID int
 }
 
 func TestNetworkNeedingSignInStopsAlone(t *testing.T) {
+	t.Parallel()
 	p := newPublishHarness(t, nil, publishKey)
 	ps := p.setupAndDraft("bluesky", "mastodon")
 	p.approveWeek(publishWeek)
@@ -255,8 +259,9 @@ func TestNetworkNeedingSignInStopsAlone(t *testing.T) {
 	tgs := p.targetsByNetwork(ps[0].ID)
 	p.postiz.SetOutcome(tgs["mastodon"].ExternalID, "PUBLISHED", "https://social.example/@studio/1", "")
 	p.advance(15 * time.Minute)
-	if resp, body := p.postBody("/channels/bluesky/resume", nil); resp.StatusCode != http.StatusOK || !strings.Contains(body, "was not resumed") {
-		t.Fatalf("resuming disabled bluesky answered %s, want refusal:\n%s", resp.Status, body)
+	if rec := p.call(http.MethodPost, "/channels/bluesky/resume", nil); rec.Code != http.StatusOK ||
+		!strings.Contains(rec.Body.String(), `"ok":false`) || !strings.Contains(rec.Body.String(), "was not resumed") {
+		t.Fatalf("resuming disabled bluesky answered %d, want refusal:\n%s", rec.Code, rec.Body)
 	}
 
 	// Once Bluesky is signed in again (healthy account), the owner resumes it and its target publishes.
@@ -291,6 +296,7 @@ func TestNetworkNeedingSignInStopsAlone(t *testing.T) {
 }
 
 func TestEachBotPublishesOnlyToItsOwnWorkspace(t *testing.T) {
+	t.Parallel()
 	shared := postiztest.New(t)
 	acc1Bsky := shared.AddAccount(publishKey, "bluesky", "Studio One Bluesky")
 	acc1Masto := shared.AddAccount(publishKey, "mastodon", "Studio One Mastodon")
@@ -303,12 +309,12 @@ func TestEachBotPublishesOnlyToItsOwnWorkspace(t *testing.T) {
 	bot2 := newPublishHarness(t, shared, publishKey2, batch2, batch2)
 
 	// Each bot's Connections test sees only its own workspace's accounts and never leaks its key.
-	_, page1 := bot1.postBody("/settings/connections/publishing/test", url.Values{"key": {publishKey}})
+	page1 := bot1.postOK("/connections/publishing/test", map[string]string{"key": publishKey})
 	if !strings.Contains(page1, "Studio One Bluesky") || !strings.Contains(page1, "Studio One Mastodon") ||
 		strings.Contains(page1, "Studio Two") || strings.Contains(page1, publishKey) {
 		t.Fatalf("bot 1 saw wrong workspace accounts or leaked key:\n%s", page1)
 	}
-	_, page2 := bot2.postBody("/settings/connections/publishing/test", url.Values{"key": {publishKey2}})
+	page2 := bot2.postOK("/connections/publishing/test", map[string]string{"key": publishKey2})
 	if !strings.Contains(page2, "Studio Two Bluesky") || !strings.Contains(page2, "Studio Two Mastodon") ||
 		strings.Contains(page2, "Studio One") || strings.Contains(page2, publishKey2) {
 		t.Fatalf("bot 2 saw wrong workspace accounts or leaked key:\n%s", page2)
@@ -333,6 +339,7 @@ func TestEachBotPublishesOnlyToItsOwnWorkspace(t *testing.T) {
 	}
 }
 
+// Not parallel: it sets the process's environment.
 func TestBotWithoutPublisherUnchanged(t *testing.T) {
 	clearPublishEnv(t, t.TempDir(), "")
 	cfg, err := config.Load()
@@ -343,24 +350,22 @@ func TestBotWithoutPublisherUnchanged(t *testing.T) {
 	b := dentist(1, "brightsmile.example.net")
 	h := newHarness(t, b)
 
-	// Screens render unchanged and publishing routes/panels stay absent.
-	for _, path := range []string{"/", "/channels", "/settings/connections", "/approvals", "/campaigns", "/leads", "/inbox"} {
-		req := httptest.NewRequestWithContext(h.ctx, http.MethodGet, "http://"+h.cfg.Addr+path, nil)
-		rec := httptest.NewRecorder()
-		h.app.Handler().ServeHTTP(rec, req)
+	// Screens answer unchanged and publishing routes/panels stay absent.
+	for _, path := range []string{"/overview", "/channels", "/connections", "/approvals", "/campaigns", "/leads", "/inbox"} {
+		rec := h.call(http.MethodGet, path, nil)
 		if rec.Code != http.StatusOK {
 			t.Errorf("GET %s answered %d, want 200", path, rec.Code)
 		}
-		if path == "/channels" && strings.Contains(rec.Body.String(), "Social publishing") {
+		if path == "/channels" && !strings.Contains(rec.Body.String(), `"show_social":false`) {
 			t.Error("Channels shows Social publishing without OUTREACH_POSTIZ_API")
 		}
 	}
-	if resp := h.post("/settings/connections/publishing", url.Values{"key": {publishKey}}); resp.StatusCode != http.StatusNotFound {
-		t.Errorf("POST /settings/connections/publishing without PostizAPI answered %s, want 404", resp.Status)
+	if rec := h.call(http.MethodPost, "/connections/publishing", map[string]string{"key": publishKey}); rec.Code != http.StatusNotFound {
+		t.Errorf("POST /connections/publishing without PostizAPI answered %d, want 404", rec.Code)
 	}
 
 	// Email discovery, approval, send and reply flow runs unchanged.
-	h.findAndDraft("10")
+	h.findAndDraft(10)
 	if n := h.approveAll(); n != 1 {
 		t.Fatalf("approved %d sequences, want 1", n)
 	}

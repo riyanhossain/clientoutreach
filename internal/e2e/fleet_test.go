@@ -2,7 +2,6 @@ package e2e
 
 import (
 	"fmt"
-	"net/http"
 	"slices"
 	"testing"
 	"time"
@@ -14,6 +13,7 @@ import (
 var gentleCare = dentist(102, "gentlecare.example.net")
 
 func TestStopRequestReachesEveryBot(t *testing.T) {
+	t.Parallel()
 	fh, bot1, bot2 := newFleet(t, []business{brightSmile}, []business{brightSmile})
 	fh.findAndDraft(bot1)
 	bot1.approveAll()
@@ -41,6 +41,7 @@ func TestStopRequestReachesEveryBot(t *testing.T) {
 // Bot 2's sequence waits while bot 1 holds a business: until the hold lapses
 // when its lead never replied, and for good when it did.
 func TestOneBotPerPersonForThirtyDays(t *testing.T) {
+	t.Parallel()
 	fh := newFleetHarness(t)
 	bot1 := fh.createBot("Dentists east", brightSmile, gentleCare)
 	fh.findAndDraft(bot1)
@@ -105,6 +106,7 @@ func TestOneBotPerPersonForThirtyDays(t *testing.T) {
 }
 
 func TestBotsDoNotSendWhenFleetIsDown(t *testing.T) {
+	t.Parallel()
 	var east, west []business
 	for i := range 3 {
 		east = append(east, dentist(int64(211+i), fmt.Sprintf("east%d.example.net", i+1)))
@@ -152,10 +154,7 @@ func (fh *fleetHarness) findAndDraft(bots ...*bot) {
 	fh.t.Helper()
 	ran := false
 	for _, b := range bots {
-		resp := b.post("/campaigns", springfieldCampaign("5"))
-		if resp.StatusCode != http.StatusSeeOther {
-			fh.t.Fatalf("agent %d: saving the campaign answered %s", b.slot, resp.Status)
-		}
+		b.createCampaign(springfieldCampaign(5))
 		var jobs int
 		b.check(b.db().QueryRowContext(fh.ctx, `SELECT COUNT(*) FROM jobs`).Scan(&jobs), "counting jobs")
 		ran = ran || jobs > 0
@@ -234,6 +233,7 @@ func (b *bot) firstBlockAt(reason string) time.Time {
 }
 
 func TestEveryFleetSendWasAllowedByTheFleet(t *testing.T) {
+	t.Parallel()
 	fh, bot1, bot2 := newFleet(t, []business{brightSmile}, []business{gentleCare})
 	fh.findAndDraft(bot1, bot2)
 	bot1.approveAll()

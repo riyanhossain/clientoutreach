@@ -21,10 +21,11 @@ import (
 var brightSmile = dentist(101, "brightsmile.example.net")
 
 func TestMainPathFoundToReplied(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t, brightSmile)
 
 	// Found, checked and scored on the first pass.
-	h.createCampaign(springfieldCampaign("5"))
+	h.createCampaign(springfieldCampaign(5))
 	h.runOnce()
 	lead := h.leadAt(brightSmile.host)
 	check, ok, err := sitecheck.Latest(h.ctx, h.db(), lead.ID)
@@ -78,8 +79,9 @@ func TestMainPathFoundToReplied(t *testing.T) {
 }
 
 func TestNoSendBypassesTheGuard(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t, brightSmile)
-	h.findAndDraft("5")
+	h.findAndDraft(5)
 	h.approveAll()
 	sent := h.runUntilSent(1)
 	h.mail.Deliver(replyTo(h, sent[0], brightSmile, "Yes, this sounds useful. Could we talk next week?"))
