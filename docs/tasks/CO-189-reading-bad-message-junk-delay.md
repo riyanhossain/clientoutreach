@@ -10,7 +10,7 @@ difficulty: D3
 profile: claude-high
 reviewers: []
 depends_on: [CO-184]
-owns: [internal/channel/email/email.go, internal/channel/email/fetch*.go, internal/channel/email/parse*.go, internal/channel/email/emailtest/emailtest*.go, internal/channel/email/emailtest/imap*.go]
+owns: [internal/channel/email/email.go, internal/channel/email/fetch*.go, internal/channel/email/parse*.go, internal/channel/email/emailtest/emailtest*.go, internal/channel/email/emailtest/imap*.go, internal/inbox/junk_test.go]
 ---
 
 ## Context
