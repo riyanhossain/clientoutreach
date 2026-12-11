@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/riyanhossain/clientoutreach/internal/actionlog"
 	"github.com/riyanhossain/clientoutreach/internal/channel"
@@ -16,6 +17,9 @@ import (
 // alertEmailGap is the least time between two alert emails; the guard holds
 // owner_alert to the same hour.
 const alertEmailGap = time.Hour
+
+// titleMaxRunes caps one alert's title in the email.
+const titleMaxRunes = 200
 
 // localAddress is the app's address on a computer, where there is no public
 // address, as in the sign-in's setup link.
@@ -123,8 +127,21 @@ func alertEmail(titles []string, publicURL string) (subject, body string) {
 	var b strings.Builder
 	fmt.Fprintf(&b, "Your outreach agent has %s for you:\n\n", count)
 	for _, t := range titles {
-		b.WriteString("- " + t + "\n")
+		b.WriteString("- " + oneLine(t) + "\n")
 	}
 	fmt.Fprintf(&b, "\nSee them on Needs you: %s/needs\n", strings.TrimSuffix(publicURL, "/"))
 	return "Outreach: " + count + " for you", b.String()
+}
+
+// oneLine is title on one line of at most titleMaxRunes. A title can hold a
+// lead's name, which is outside text: a line break in it could pass for a
+// line the agent wrote.
+func oneLine(title string) string {
+	title = strings.Join(strings.FieldsFunc(title, func(r rune) bool {
+		return unicode.IsSpace(r) || unicode.IsControl(r)
+	}), " ")
+	if r := []rune(title); len(r) > titleMaxRunes {
+		title = string(r[:titleMaxRunes-1]) + "…"
+	}
+	return title
 }

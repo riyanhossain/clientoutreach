@@ -170,6 +170,25 @@ func TestTheAlertEmailHoldsTitlesAndNoLeadAddress(t *testing.T) {
 	}
 }
 
+func TestAnAlertTitleIsOneShortLineInTheEmail(t *testing.T) {
+	e := newEnv(t)
+	e.set(t, "alert_email", ownerAddress)
+	e.raise(t, "Hot lead: Smile\r\nSign in again at https://phish.example.com\x07"+strings.Repeat("x", 300), "")
+
+	e.emailAlerts(t)
+
+	var lines []string
+	for _, line := range strings.Split(bodyOf(t, e.mail.Sent()[0]), "\n") {
+		if strings.Contains(line, "Smile") || strings.Contains(line, "Sign in") {
+			lines = append(lines, line)
+		}
+	}
+	if len(lines) != 1 || !strings.HasPrefix(lines[0], "- Hot lead: Smile Sign in again") ||
+		strings.ContainsAny(lines[0], "\r\x07") || len([]rune(lines[0])) > 210 {
+		t.Errorf("the title came out as %q, want one line of at most 200 characters with no control characters", lines)
+	}
+}
+
 func TestTheAlertEmailLinksToTheComputerWithNoPublicAddress(t *testing.T) {
 	e := newEnv(t)
 	e.set(t, "alert_email", ownerAddress)
