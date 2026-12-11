@@ -181,3 +181,27 @@ func TestTurningItOffPutsUnreviewedUnsentStepsBackInApprovals(t *testing.T) {
 		t.Errorf("returned item's messages = %+v, want steps 2 and 3 as drafts", ms)
 	}
 }
+
+func TestSettingsRampRoundTripsAsStored(t *testing.T) {
+	f := newApprovalsFixture(t)
+	var got settingsResponse
+	f.ok(f.do(http.MethodGet, agentA, "/settings", nil), &got)
+	if want := (emailRamp{StartPerDay: 5, EndPerDay: 20, Days: 21}); got.EmailRamp != want {
+		t.Errorf("GET email_ramp = %+v, want the stored default %+v", got.EmailRamp, want)
+	}
+
+	var saved struct{ Saved bool }
+	f.ok(f.do(http.MethodPatch, agentA, "/settings", map[string]any{
+		"caps":       []map[string]any{{"channel": "email", "action": "first_contact", "per_day": 12}},
+		"email_ramp": map[string]int{"start_per_day": 3, "end_per_day": 15, "days": 14},
+	}), &saved)
+
+	var stored string
+	if err := f.svc.DB.QueryRowContext(t.Context(), `SELECT value_json FROM settings WHERE key = 'email_ramp'`).
+		Scan(&stored); err != nil {
+		t.Fatalf("reading the stored ramp: %v", err)
+	}
+	if want := `{"StartPerDay":3,"EndPerDay":15,"Days":14}`; stored != want {
+		t.Errorf("stored email_ramp = %s, want %s", stored, want)
+	}
+}

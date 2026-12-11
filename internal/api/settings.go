@@ -21,7 +21,7 @@ import (
 func (s *server) getSettings(w http.ResponseWriter, r *http.Request, _ *app.App, svc app.Services) {
 	var hours settings.WorkingHours
 	var caps []settings.Cap
-	var ramp emailRamp
+	var ramp storedRamp
 	var budget int64
 	var followUp int
 	var models map[string]string
@@ -42,7 +42,7 @@ func (s *server) getSettings(w http.ResponseWriter, r *http.Request, _ *app.App,
 		WorkingHours: workingHoursResponse{Timezone: hours.Timezone, StartHour: hours.StartHour,
 			EndHour: hours.EndHour, Weekdays: append([]time.Weekday{}, hours.Weekdays...)},
 		Caps:      make([]capResponse, 0, len(caps)),
-		EmailRamp: ramp, DailyBudgetMicros: budget, FollowUpNotNowDays: followUp,
+		EmailRamp: emailRamp(ramp), DailyBudgetMicros: budget, FollowUpNotNowDays: followUp,
 		Models: make(map[string]string, len(models)),
 	}
 	for task, model := range models {
@@ -131,7 +131,7 @@ func generalSettingChanges(ctx context.Context, st *settings.Store, input settin
 		if input.EmailRamp.StartPerDay < 0 || input.EmailRamp.EndPerDay < 0 || input.EmailRamp.Days < 0 {
 			fields["email_ramp"] = "Enter whole numbers, 0 or more."
 		} else {
-			changes = append(changes, settingChange{"email_ramp", *input.EmailRamp})
+			changes = append(changes, settingChange{"email_ramp", storedRamp(*input.EmailRamp)})
 		}
 	}
 	return changes, fields, nil

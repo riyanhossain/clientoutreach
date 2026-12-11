@@ -32,6 +32,10 @@ type capResponse struct {
 	PerDay  int    `json:"per_day"`
 }
 
+// storedRamp is email_ramp as the settings table holds it (settings/defaults.go):
+// Go field names, no tags. It converts to and from emailRamp, the API's shape.
+type storedRamp struct{ StartPerDay, EndPerDay, Days int }
+
 type emailRamp struct {
 	StartPerDay int `json:"start_per_day"`
 	EndPerDay   int `json:"end_per_day"`
