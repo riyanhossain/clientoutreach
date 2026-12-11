@@ -65,70 +65,6 @@ func serverEvents(t *testing.T, s *fleet.Store) []string {
 	return got
 }
 
-func TestServerRampCountsEveryBot(t *testing.T) {
-	s, _ := newStore(t)
-	// Three bots share the server: on the ramp's first day it allows 20
-	// first contacts in all, whichever bots send them.
-	claimSends(t, s, 1, serverIP, today, 1, 7)
-	claimSends(t, s, 2, serverIP, today, 1, 7)
-	claimSends(t, s, 3, serverIP, today, 1, 5)
-
-	if got := reasonFor(t, s, ownServer(4, "new@example.com", "first_contact", serverIP, today)); got != "" {
-		t.Fatalf("19 sends counted: bot 4's first contact = %q, want allowed", got)
-	}
-	claimSends(t, s, 3, serverIP, today, 6, 1)
-
-	for slot := 1; slot <= 5; slot++ {
-		if got := reasonFor(t, s, ownServer(slot, "new@example.com", "first_contact", serverIP, today)); got != "server_cap" {
-			t.Errorf("20 sends counted: bot %d's first contact = %q, want server_cap", slot, got)
-		}
-	}
-	for _, tc := range []struct {
-		name string
-		r    fleetclient.CheckRequest
-	}{
-		{"a follow-up", ownServer(1, "new@example.com", "follow_up", serverIP, today)},
-		{"a reply", ownServer(1, "new@example.com", "reply", serverIP, today)},
-		{"another server", ownServer(1, "new@example.com", "first_contact", otherIP, today)},
-		{"no server", fleetclient.CheckRequest{AgentID: agent(1), To: "new@example.com"}},
-		// The ramp climbs: day 1 allows 20 + 280/42, so 26.
-		{"the next day", ownServer(1, "new@example.com", "first_contact", serverIP, "2026-11-17")},
-	} {
-		if got := reasonFor(t, s, tc.r); got != "" {
-			t.Errorf("%s with the server's day full = %q, want allowed", tc.name, got)
-		}
-	}
-}
-
-func TestServerRampClimbsFromItsFirstDay(t *testing.T) {
-	s, _ := newStore(t)
-	claimSends(t, s, 1, serverIP, today, 1, 1)
-	db := fleet.DB(s)
-	for _, tc := range []struct {
-		day   string
-		limit int
-	}{
-		{"2026-12-07", 160}, // day 21 of 42: halfway from 20 to 300
-		{"2027-01-27", 300}, // past day 42 the ramp stays at its end
-	} {
-		// Counts this high are set directly rather than claimed one by one.
-		if _, err := db.ExecContext(t.Context(), `INSERT INTO server_sends (server_ipv4, day, count) VALUES (?, ?, ?)`,
-			serverIP, tc.day, tc.limit-1); err != nil {
-			t.Fatalf("setting %s's count: %v", tc.day, err)
-		}
-		if got := reasonFor(t, s, ownServer(2, "new@example.com", "first_contact", serverIP, tc.day)); got != "" {
-			t.Errorf("%s with %d sends = %q, want allowed", tc.day, tc.limit-1, got)
-		}
-		if _, err := db.ExecContext(t.Context(), `UPDATE server_sends SET count = count + 1 WHERE server_ipv4 = ? AND day = ?`,
-			serverIP, tc.day); err != nil {
-			t.Fatalf("adding a send on %s: %v", tc.day, err)
-		}
-		if got := reasonFor(t, s, ownServer(2, "new@example.com", "first_contact", serverIP, tc.day)); got != "server_cap" {
-			t.Errorf("%s with %d sends = %q, want server_cap", tc.day, tc.limit, got)
-		}
-	}
-}
-
 func TestRepeatedClaimCountsOnce(t *testing.T) {
 	s, clk := newStore(t)
 	claimSends(t, s, 1, serverIP, today, 1, 19)
@@ -275,6 +211,8 @@ func TestServerRequestsAreValidated(t *testing.T) {
 		"a day in another form":  ownServer(1, to, first, serverIP, "16/11/2026"),
 		"no day":                 ownServer(1, to, first, serverIP, ""),
 		"an unknown action":      ownServer(1, to, "preflight_test", serverIP, today),
+		"a reserve with no message": {AgentID: agent(1), To: to, ServerIPv4: serverIP, Action: first, Day: today,
+			Reserve: true},
 	} {
 		if _, err := s.Check(ctx, r); !errors.Is(err, fleet.ErrInvalid) {
 			t.Errorf("Check with %s: err = %v, want ErrInvalid", name, err)

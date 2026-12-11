@@ -40,15 +40,23 @@ func WithFleet(f Fleet) Option {
 }
 
 // fleetReason asks the fleet whether s, to lead l, may go out, and returns ""
-// when it may. On a browser channel it names the channel and the action and
-// asks about the lead's handle there (person). A suppressed answer also puts that address
-// or handle on the local list. A held answer refuses until the hold lapses,
-// or with no retry time when it never will. A paused mail server, or a
-// stopped or not live browser account, refuses until the owner acts; a full
-// server-wide ramp or account cap, until the next local day's working
-// window. No answer at all refuses the send for five minutes: a bot never
-// sends without the fleet's answer.
+// when it may; it takes no place in the server's day. On a browser channel it
+// names the channel and the action and asks about the lead's handle there
+// (person). A suppressed answer also puts that address or handle on the local
+// list. A held answer refuses until the hold lapses, or with no retry time
+// when it never will. A paused mail server, or a stopped or not live browser
+// account, refuses until the owner acts; a server's full day or a full
+// account cap, until the next local day's working window. No answer at all
+// refuses the send for five minutes: a bot never sends without the fleet's
+// answer.
 func (g *Guard) fleetReason(ctx context.Context, l leadInfo, s Send) (string, time.Time, error) {
+	return g.askFleet(ctx, l, s, false)
+}
+
+// askFleet asks the fleet as fleetReason does. With reserve, as Begin asks,
+// a send that names the mail server also takes its message's place in the
+// server's day when the fleet allows it.
+func (g *Guard) askFleet(ctx context.Context, l leadInfo, s Send, reserve bool) (string, time.Time, error) {
 	if g.fleet == nil {
 		return "", time.Time{}, nil
 	}
@@ -63,6 +71,9 @@ func (g *Guard) fleetReason(ctx context.Context, l leadInfo, s Send) (string, ti
 	}
 	if err := g.nameServer(ctx, &r, s); err != nil {
 		return "", time.Time{}, err
+	}
+	if reserve && r.ServerIPv4 != "" {
+		r.MessageID, r.Reserve = s.MessageID, true
 	}
 	res, err := g.fleet.Check(ctx, r)
 	switch {
@@ -94,9 +105,13 @@ func (g *Guard) fleetReason(ctx context.Context, l leadInfo, s Send) (string, ti
 }
 
 // recheckFleet asks the fleet again as Begin starts, so a stop that reached
-// the fleet after Authorize still blocks the send. It runs before Begin's
-// transaction because the database has one connection, which a call over
-// the network must not hold. A post reaches no person, so it never asks.
+// the fleet after Authorize still blocks the send, and an own_server send
+// takes its place in the server's day there, so no two agents both take the
+// twentieth. A place taken stays taken when the send then fails or Begin
+// refuses it after all, and a retry takes another: a day may end below the
+// ceiling and never above it. It runs before Begin's transaction because the
+// database has one connection, which a call over the network must not hold.
+// A post reaches no person, so it never asks.
 func (g *Guard) recheckFleet(ctx context.Context, s Send) error {
 	if g.fleet == nil || s.Action == actionPost {
 		return nil
@@ -105,7 +120,7 @@ func (g *Guard) recheckFleet(ctx context.Context, s Send) error {
 	if err != nil {
 		return err
 	}
-	reason, _, err := g.fleetReason(ctx, l, s)
+	reason, _, err := g.askFleet(ctx, l, s, true)
 	if err != nil {
 		return err
 	}
@@ -116,10 +131,11 @@ func (g *Guard) recheckFleet(ctx context.Context, s Send) error {
 }
 
 // claimSend tells the fleet that the confirmed send in row went out at at:
-// an email's address and business, counted on the server for an own_server
-// first contact, or on a browser channel the person's handle. It never
-// fails the send: SyncFleet claims every confirmed send again, so a claim
-// the fleet missed is made later, and the fleet counts a send once.
+// an email's address and business, naming the server for an own_server
+// first contact (countOnServer), or on a browser channel the person's
+// handle. It never fails the send: SyncFleet claims every confirmed send
+// again, so a claim the fleet missed is made later, and the fleet counts a
+// send once.
 func (g *Guard) claimSend(ctx context.Context, row ledgerRow, at time.Time) {
 	if g.fleet == nil {
 		return

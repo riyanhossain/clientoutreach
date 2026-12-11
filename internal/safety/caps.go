@@ -12,7 +12,7 @@ import (
 
 // ramp is a cap that climbs: StartPerDay until the ramp starts, then a
 // straight line to EndPerDay over Days days, then EndPerDay. The email_ramp
-// setting is one, and the server-wide ramp another.
+// setting is one.
 type ramp struct{ StartPerDay, EndPerDay, Days int }
 
 // at returns r's value on now's local day for a ramp that started at
@@ -33,9 +33,9 @@ type querier interface {
 	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
 }
 
-// limitReason checks today's cap for action from sd, then the server-wide
-// ramp, then working hours, and returns the failed check's reason with the
-// start of the working window to retry at.
+// limitReason checks today's cap for action from sd, then the mail
+// server's ceiling, then working hours, and returns the failed check's
+// reason with the start of the working window to retry at.
 func (g *Guard) limitReason(ctx context.Context, sd sender, action string) (string, time.Time, error) {
 	h, err := loadHours(ctx, g.settings)
 	if err != nil {
@@ -52,7 +52,7 @@ func (g *Guard) limitReason(ctx context.Context, sd sender, action string) (stri
 		retryAt, err := h.nextStart(h.at(now, 1, 0))
 		return reasonCapReached, retryAt, err
 	}
-	full, err := serverFull(ctx, g.db, sd, action, h, now)
+	full, err := serverFull(ctx, g.db, sd, h, now)
 	if err != nil {
 		return "", time.Time{}, err
 	}
@@ -85,12 +85,12 @@ func recheckLimits(ctx context.Context, tx *sql.Tx, st *settings.Store, sd sende
 	if used >= limit {
 		return fmt.Errorf("%w: today's %s/%s cap of %d is reached", ErrNotNow, sd, action, limit)
 	}
-	full, err := serverFull(ctx, tx, sd, action, h, now)
+	full, err := serverFull(ctx, tx, sd, h, now)
 	if err != nil {
 		return err
 	}
 	if full {
-		return fmt.Errorf("%w: today's server-wide ramp for own_server first contacts is reached", ErrNotNow)
+		return fmt.Errorf("%w: today's %d messages from the mail server are reached", ErrNotNow, ServerCeiling)
 	}
 	cond, arg := sd.rows()
 	var recent bool

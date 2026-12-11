@@ -10,17 +10,12 @@ import (
 	"github.com/riyanhossain/clientoutreach/internal/fleetclient"
 )
 
-// The server-wide ramp (architecture-fleet §13.3): every agent's own_server
-// mailboxes send from the owner's one server address, so their first
-// contacts together start at 20 a day and climb in a straight line to 300
-// over 42 days from the server's first counted day. These are the safety
-// package's constants, which hold each agent to the ramp alone; here they hold
-// the fleet to it. Like every guardrail, it is not a setting.
-const (
-	serverRampStartPerDay = 20
-	serverRampEndPerDay   = 300
-	serverRampDays        = 42
-)
+// serverCeiling is how many messages to leads the owner's one mail server
+// sends in a day, from every agent's own_server mailboxes together: first
+// contacts, follow-ups and replies (architecture-r9 §8.2, invariant R9-4).
+// It is the safety package's ServerCeiling, which holds each agent to it
+// alone; here it holds the fleet. Like every guardrail, it is not a setting.
+const serverCeiling = 20
 
 // PauseServer holds every agent's sends from the server at p.ServerIPv4, after
 // the agent p.AgentID saw a refusal or a blocklisting that names it, until the
@@ -78,16 +73,20 @@ func (s *Store) ResumeServer(ctx context.Context, p fleetclient.ServerPause) err
 // serverReason applies Check's last rules to r, which passed the
 // do-not-contact list and the contact register. A send that names no server
 // is allowed. One whose server is paused is "server_paused", whatever its
-// action, replies included. A first contact on a day when the server's
-// counted sends have reached the ramp is "server_cap". A server, day or
-// action that does not parse is ErrInvalid.
+// action, replies included. One on a day when the server's counted messages
+// have reached serverCeiling is "server_cap". Otherwise it is allowed and,
+// with r.Reserve, counted on its day, even when its message was counted
+// before: a message reserved on one day and sent on a later one counts on
+// each, so a day may end below the ceiling and never above it. A server, day
+// or action that does not parse, or a reserve without its message, is
+// ErrInvalid.
 func (s *Store) serverReason(ctx context.Context, tx *sql.Tx, r fleetclient.CheckRequest) (fleetclient.CheckResult, error) {
 	allowed := fleetclient.CheckResult{Allowed: true}
 	if r.ServerIPv4 == "" {
 		return allowed, nil
 	}
 	ip, day, ok := parseServerDay(r.ServerIPv4, r.Day)
-	if !ok || !sendAction(r.Action) {
+	if !ok || !sendAction(r.Action) || (r.Reserve && r.MessageID <= 0) {
 		return fleetclient.CheckResult{}, ErrInvalid
 	}
 	var paused bool
@@ -98,55 +97,28 @@ func (s *Store) serverReason(ctx context.Context, tx *sql.Tx, r fleetclient.Chec
 	if paused {
 		return fleetclient.CheckResult{Reason: "server_paused"}, nil
 	}
-	if r.Action != "first_contact" {
-		return allowed, nil
-	}
-	limit, err := serverCap(ctx, tx, ip, day)
-	if err != nil {
-		return fleetclient.CheckResult{}, err
-	}
 	var used int
 	if err := tx.QueryRowContext(ctx, `SELECT COALESCE((SELECT count FROM server_sends
 		WHERE server_ipv4 = ? AND day = ?), 0)`, ip, day.Format(time.DateOnly)).Scan(&used); err != nil {
 		return fleetclient.CheckResult{}, err
 	}
-	if used >= limit {
+	if used >= serverCeiling {
 		return fleetclient.CheckResult{Reason: "server_cap"}, nil
 	}
-	return allowed, nil
-}
-
-// serverCap returns the server-wide ramp's value on day for the server at
-// ip. The ramp starts on the first day the fleet counted a send from it; a
-// day before that, which an agent in another time zone may name, gets the
-// ramp's start.
-func serverCap(ctx context.Context, tx *sql.Tx, ip string, day time.Time) (int, error) {
-	var first sql.NullString
-	if err := tx.QueryRowContext(ctx, `SELECT MIN(day) FROM server_sends WHERE server_ipv4 = ?`, ip).Scan(&first); err != nil {
-		return 0, err
+	if !r.Reserve {
+		return allowed, nil
 	}
-	if !first.Valid {
-		return serverRampStartPerDay, nil
+	if _, err := claimServerSend(ctx, tx, r.AgentID, r.MessageID); err != nil {
+		return fleetclient.CheckResult{}, err
 	}
-	start, err := time.Parse(time.DateOnly, first.String)
-	if err != nil {
-		return 0, fmt.Errorf("reading the server's first day: %w", err)
-	}
-	days := int(day.Sub(start) / (24 * time.Hour))
-	switch {
-	case days <= 0:
-		return serverRampStartPerDay, nil
-	case days >= serverRampDays:
-		return serverRampEndPerDay, nil
-	}
-	return serverRampStartPerDay + (serverRampEndPerDay-serverRampStartPerDay)*days/serverRampDays, nil
+	return allowed, addServerSend(ctx, tx, ip, day)
 }
 
 // countServerSend counts c's send toward its server's day when c names a
 // server, as the claim for a confirmed own_server first contact does. A
-// send the fleet already counted, by its agent and message id, is not
-// counted again. A server or day that does not parse, or a missing message
-// id, is ErrInvalid.
+// send the fleet already counted, by its agent and message id, whether by an
+// earlier claim or by the reserving check at Begin, is not counted again. A
+// server or day that does not parse, or a missing message id, is ErrInvalid.
 func (s *Store) countServerSend(ctx context.Context, tx *sql.Tx, c fleetclient.Claim) error {
 	if c.ServerIPv4 == "" {
 		return nil
@@ -155,15 +127,28 @@ func (s *Store) countServerSend(ctx context.Context, tx *sql.Tx, c fleetclient.C
 	if !ok || c.MessageID <= 0 {
 		return ErrInvalid
 	}
+	added, err := claimServerSend(ctx, tx, c.AgentID, c.MessageID)
+	if err != nil || !added {
+		return err
+	}
+	return addServerSend(ctx, tx, ip, day)
+}
+
+// claimServerSend records that the fleet counted agentID's message
+// messageID, and reports whether it had not before.
+func claimServerSend(ctx context.Context, tx *sql.Tx, agentID string, messageID int64) (bool, error) {
 	res, err := tx.ExecContext(ctx, `INSERT INTO server_claims (agent_id, message_id) VALUES (?, ?)
-		ON CONFLICT (agent_id, message_id) DO NOTHING`, c.AgentID, c.MessageID)
+		ON CONFLICT (agent_id, message_id) DO NOTHING`, agentID, messageID)
 	if err != nil {
-		return err
+		return false, err
 	}
-	if n, err := res.RowsAffected(); err != nil || n == 0 {
-		return err
-	}
-	_, err = tx.ExecContext(ctx, `INSERT INTO server_sends (server_ipv4, day, count) VALUES (?, ?, 1)
+	n, err := res.RowsAffected()
+	return n > 0, err
+}
+
+// addServerSend counts one message on the server at ip on day.
+func addServerSend(ctx context.Context, tx *sql.Tx, ip string, day time.Time) error {
+	_, err := tx.ExecContext(ctx, `INSERT INTO server_sends (server_ipv4, day, count) VALUES (?, ?, 1)
 		ON CONFLICT (server_ipv4, day) DO UPDATE SET count = count + 1`, ip, day.Format(time.DateOnly))
 	return err
 }

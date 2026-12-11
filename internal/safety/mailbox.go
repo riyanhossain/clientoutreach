@@ -13,8 +13,8 @@ import (
 // WithPool makes the guard count email per mailbox of p (architecture-fleet
 // §13): each mailbox has its own cap, ramp, usage, 90-second gap and next
 // slot; a paused or removed mailbox sends nothing; an own_server mailbox
-// waits for its preflight; and own_server first contacts together keep to
-// the server-wide ramp. Every email Send must then name its mailbox. Without
+// waits for its preflight; and own_server mailboxes together keep to the
+// mail server's ServerCeiling. Every email Send must then name its mailbox. Without
 // it the guard counts email per channel, as in version 1.
 func WithPool(p *pool.Service) Option {
 	return func(g *Guard) { g.pool = p }
@@ -99,8 +99,8 @@ func (g *Guard) mailboxReason(ctx context.Context, sd sender, action string) (st
 // whether its ramp is still climbing, from the formula Authorize and Begin
 // enforce: first contacts climb from the email_ramp setting's start to the
 // mailbox's cap_per_day over the ramp's days from its first confirmed send,
-// and follow-ups and replies take the caps setting. The server-wide ramp,
-// which all own_server mailboxes share, is not part of it.
+// and follow-ups and replies take the caps setting. ServerCeiling, which
+// all own_server mailboxes share, is not part of it.
 func (g *Guard) MailboxCap(ctx context.Context, id int64, action string, at time.Time) (limit int, ramping bool, err error) {
 	sd, err := g.mailboxSender(ctx, id)
 	if err != nil {
@@ -118,9 +118,8 @@ func (g *Guard) MailboxCap(ctx context.Context, id int64, action string, at time
 }
 
 // poolCap is the email cap for action on at's local day with a pool: the
-// sum over the sendable mailboxes, with the own_server mailboxes' first
-// contacts held to the server-wide ramp, and whether any of those ramps
-// still climbs.
+// sum over the sendable mailboxes, with the own_server mailboxes' held to
+// ServerCeiling, and whether any of their ramps still climbs.
 func (g *Guard) poolCap(ctx context.Context, action string, h hours, at time.Time) (int, bool, error) {
 	mailboxes, err := g.pool.Sendable(ctx)
 	if err != nil {
@@ -139,16 +138,7 @@ func (g *Guard) poolCap(ctx context.Context, action string, h hours, at time.Tim
 		}
 		ramping = ramping || r
 	}
-	if action == "first_contact" {
-		server, serverRamping, err := serverCap(ctx, g.db, h, at)
-		if err != nil {
-			return 0, false, err
-		}
-		if server < own {
-			own, ramping = server, ramping || serverRamping
-		}
-	}
-	return other + own, ramping, nil
+	return other + min(own, ServerCeiling), ramping, nil
 }
 
 // startMailboxRamp sets mailbox id's ramp_started_at to now unless its ramp

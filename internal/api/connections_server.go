@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/mail"
 	"slices"
@@ -12,11 +13,21 @@ import (
 	"github.com/riyanhossain/clientoutreach/internal/pool"
 	"github.com/riyanhossain/clientoutreach/internal/safety"
 	"github.com/riyanhossain/clientoutreach/internal/settings"
+	"github.com/riyanhossain/clientoutreach/internal/store"
 )
 
 // mailServer is the owner's mail server, which own_server mailboxes connect
-// to and the domain checks look up records against. It is the form too.
+// to and the domain checks look up records against, and how many of today's
+// Ceiling messages to leads this agent's own_server mailboxes sent.
 type mailServer struct {
+	Host      string `json:"host"`
+	IPv4      string `json:"ipv4"`
+	SentToday int    `json:"sent_today"`
+	Ceiling   int    `json:"ceiling"`
+}
+
+// mailServerForm is the mail server the owner types.
+type mailServerForm struct {
 	Host string `json:"host"`
 	IPv4 string `json:"ipv4"`
 }
@@ -51,7 +62,14 @@ func addMailServer(ctx context.Context, svc app.Services, v *connectionsView, oc
 	if err := svc.Settings.Get(ctx, "mail_server", &srv); err != nil {
 		return err
 	}
-	v.Server = mailServer(srv)
+	v.Server = mailServer{Host: srv.Host, IPv4: srv.IPv4, Ceiling: safety.ServerCeiling}
+	// As the guard counts: a send that failed did not go out.
+	err := svc.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM send_ledger l JOIN mailboxes m ON m.id = l.mailbox_id
+		WHERE m.way = 'own_server' AND l.intent_at >= ? AND l.failed_at IS NULL`,
+		store.Ms(oc.dayStart())).Scan(&v.Server.SentToday)
+	if err != nil {
+		return fmt.Errorf("counting today's own-server sends: %w", err)
+	}
 	domains, err := ownDomains(ctx, svc)
 	if err != nil {
 		return err
@@ -129,7 +147,7 @@ func ownDomains(ctx context.Context, svc app.Services) ([]string, error) {
 
 // saveMailServer keeps the owner's mail server.
 func saveMailServer(w http.ResponseWriter, r *http.Request, _ *app.App, svc app.Services) {
-	var in mailServer
+	var in mailServerForm
 	if err := readJSON(r, &in); err != nil {
 		badRequest(w, "bad_json", err.Error())
 		return

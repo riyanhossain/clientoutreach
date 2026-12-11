@@ -19,16 +19,25 @@ import (
 // sendKind is the job that sends one message.
 const sendKind = "message.send"
 
+// ownServerSpacing is how far apart the sends one tick makes from own_server
+// mailboxes run, so one agent hands the owner's mail server at most 2
+// messages a minute, under its provider's 5 (architecture-r9 §5.4).
+const ownServerSpacing = 30 * time.Second
+
 // sendPayload is message.send's payload.
 type sendPayload struct {
 	MessageID int64 `json:"message_id"`
 }
 
-// HandleTick runs sequence.tick, in order: it schedules the next approved
-// message of every active enrolment and every approved reply, enqueues
-// message.send for at most one due message per mailbox, and alerts the owner
-// to each send whose outcome is unknown.
+// HandleTick runs sequence.tick, in order: it marks sent each message left
+// sending whose send was confirmed, schedules the next approved message of
+// every active enrolment and every approved reply, enqueues message.send for
+// at most one due message per mailbox, and alerts the owner to each send
+// whose outcome is unknown.
 func (r *Runner) HandleTick(ctx context.Context, _ json.RawMessage) error {
+	if err := r.markConfirmed(ctx); err != nil {
+		return err
+	}
 	if err := r.schedule(ctx); err != nil {
 		return err
 	}
@@ -175,16 +184,25 @@ func (r *Runner) workingHours(ctx context.Context) (settings.WorkingHours, *time
 }
 
 const dueQuery = `
-SELECT m.id, m.channel, m.action, coalesce(m.enrollment_id, 0), coalesce(m.step_no, 0), coalesce(m.mailbox_id, 0)
-FROM messages m LEFT JOIN enrollments e ON e.id = m.enrollment_id
+SELECT m.id, m.channel, m.action, coalesce(m.enrollment_id, 0), coalesce(m.step_no, 0), coalesce(m.mailbox_id, 0),
+	coalesce(b.way = 'own_server', 0)
+FROM messages m LEFT JOIN enrollments e ON e.id = m.enrollment_id LEFT JOIN mailboxes b ON b.id = m.mailbox_id
 WHERE m.direction = 'out' AND m.status = 'scheduled' AND m.scheduled_at <= ?
 	AND (m.enrollment_id IS NULL OR e.status = 'active')
 ORDER BY m.scheduled_at, m.id`
 
-// dispatch enqueues message.send for the oldest due message of each mailbox
-// and gives every other due message a new slot, so messages that fell due
-// while the computer slept go out one at a time per mailbox at the normal
-// pace.
+// dueMessage is a scheduled message due now, and whether its mailbox is on
+// the owner's own mail server.
+type dueMessage struct {
+	message.Message
+	ownServer bool
+}
+
+// dispatch enqueues message.send for the first due message of each mailbox,
+// in the order of due, and gives every other due message a new slot, so
+// messages that fell due while the computer slept go out one at a time per
+// mailbox at the normal pace. The sends from own_server mailboxes run
+// ownServerSpacing apart.
 func (r *Runner) dispatch(ctx context.Context) error {
 	due, err := r.due(ctx)
 	if err != nil {
@@ -195,36 +213,44 @@ func (r *Runner) dispatch(ctx context.Context) error {
 		mailboxID int64
 	}
 	taken := map[sender]bool{}
+	now, own := r.clock.Now(), 0
 	for _, m := range due {
 		from := sender{m.Channel, m.MailboxID}
 		if taken[from] {
-			if err := r.reslot(ctx, m); err != nil {
+			if err := r.reslot(ctx, m.Message); err != nil {
 				return err
 			}
 			continue
 		}
 		taken[from] = true
-		_, err := r.jobs.Enqueue(ctx, sendKind, sendPayload{MessageID: m.ID}, jobs.DedupeKey(fmt.Sprintf("send:%d", m.ID)))
-		if err != nil {
+		opts := []jobs.Option{jobs.DedupeKey(fmt.Sprintf("send:%d", m.ID))}
+		if m.ownServer {
+			opts = append(opts, jobs.RunAt(now.Add(time.Duration(own)*ownServerSpacing)))
+			own++
+		}
+		if _, err := r.jobs.Enqueue(ctx, sendKind, sendPayload{MessageID: m.ID}, opts...); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-// due returns the scheduled messages due now, oldest first. A message whose
-// enrolment is no longer active is left out, so it cannot take its mailbox's
-// one send of the tick.
-func (r *Runner) due(ctx context.Context) ([]message.Message, error) {
+// due returns the scheduled messages due now: replies, then follow-ups,
+// then first contacts and the rest, each oldest first, so a day the mail
+// server's ceiling cuts short serves the people already in a conversation
+// (architecture-r9 §8.2). A message whose enrolment is no longer active is
+// left out, so it cannot take its mailbox's one send of the tick.
+func (r *Runner) due(ctx context.Context) ([]dueMessage, error) {
 	rows, err := r.db.QueryContext(ctx, dueQuery, store.Ms(r.clock.Now()))
 	if err != nil {
 		return nil, fmt.Errorf("listing due messages: %w", err)
 	}
 	defer rows.Close()
-	var due []message.Message
+	var due []dueMessage
 	for rows.Next() {
-		var m message.Message
-		if err := rows.Scan(&m.ID, &m.Channel, &m.Action, &m.EnrollmentID, &m.StepNo, &m.MailboxID); err != nil {
+		var m dueMessage
+		if err := rows.Scan(&m.ID, &m.Channel, &m.Action, &m.EnrollmentID, &m.StepNo, &m.MailboxID,
+			&m.ownServer); err != nil {
 			return nil, fmt.Errorf("listing due messages: %w", err)
 		}
 		due = append(due, m)
@@ -232,7 +258,19 @@ func (r *Runner) due(ctx context.Context) ([]message.Message, error) {
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("listing due messages: %w", err)
 	}
+	slices.SortStableFunc(due, func(a, b dueMessage) int { return dueRank(a.Message) - dueRank(b.Message) })
 	return due, nil
+}
+
+// dueRank is m's place in a tick's order: replies, follow-ups, the rest.
+func dueRank(m message.Message) int {
+	switch action(m) {
+	case "reply":
+		return 0
+	case "follow_up":
+		return 1
+	}
+	return 2
 }
 
 // reslot moves scheduled message m to its next slot.
