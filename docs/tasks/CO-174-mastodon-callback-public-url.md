@@ -10,7 +10,7 @@ difficulty: D1
 profile: copilot-auto
 reviewers: []
 depends_on: [CO-160]
-owns: [internal/fleet/publish/mastodon.go, internal/fleet/publish/mastodon_test.go, internal/fleet/publish/publish.go, internal/fleet/publish/publish_test.go, internal/fleet/publish/env_test.go, internal/fleet/publish/export_test.go, internal/fleet/app/wire.go, cmd/outreach/fleet.go, cmd/outreach/fleet_test.go, docs/runbooks/social-publishing.md]
+owns: [internal/fleet/publish/mastodon.go, internal/fleet/publish/mastodon_test.go, internal/fleet/publish/publish.go, internal/fleet/publish/publish_test.go, internal/fleet/publish/env_test.go, internal/fleet/publish/export_test.go, internal/fleet/app/wire.go, cmd/outreach/fleet.go, cmd/outreach/fleet_test.go, docs/runbooks/social-publishing.md, internal/api/publishing_test.go]
 ---
 
 ## Context
