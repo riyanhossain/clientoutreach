@@ -1,4 +1,4 @@
-import { Bot, Compass, FileText, Globe, House, Inbox, ListChecks, Megaphone, MessageSquare, Plug, Users, type LucideIcon } from "lucide-react";
+import { Bot, Compass, FileText, FlaskConical, Globe, House, Inbox, Lightbulb, ListChecks, Megaphone, MessageSquare, Plug, ShieldCheck, Users, type LucideIcon } from "lucide-react";
 
 /** A NavEntry is one sidebar link; to is relative to its scope's root ("" is the scope's overview). */
 export interface NavEntry {
@@ -29,6 +29,9 @@ export const nav: { all: NavEntry[]; agent: NavEntry[] } = {
     { to: "channels", label: "Channels", icon: Plug },
     { to: "brief", label: "Brief", icon: FileText },
     { to: "strategy", label: "Strategy", icon: Compass },
+    { to: "experiments", label: "Experiments", icon: FlaskConical },
+    { to: "quality", label: "Quality", icon: ShieldCheck },
+    { to: "suggestions", label: "Suggestions", icon: Lightbulb },
   ],
 };
 
