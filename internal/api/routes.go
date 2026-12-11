@@ -26,4 +26,11 @@ func (s *server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/pause-all", s.pauseAll)
 	mux.HandleFunc("POST /api/resume-all", s.resumeAll)
 	mux.Handle("GET /api/agents/{id}/overview", s.agent(s.agentOverview))
+	// CO-158 Inbox, Leads and a lead
+	mux.Handle("GET /api/agents/{id}/inbox", s.agent(s.inbox))
+	mux.Handle("GET /api/agents/{id}/leads", s.agent(s.listLeads))
+	mux.Handle("POST /api/agents/{id}/leads", s.agent(s.addLead))
+	mux.Handle("POST /api/agents/{id}/leads/import", s.agent(s.importLeads))
+	mux.Handle("GET /api/agents/{id}/leads/{lid}", s.agent(s.lead))
+	mux.Handle("POST /api/agents/{id}/leads/{lid}/stage", s.agent(s.setStage))
 }
