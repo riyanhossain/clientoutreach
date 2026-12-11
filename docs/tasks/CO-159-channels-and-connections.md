@@ -52,7 +52,7 @@ May edit the paths in `owns`, and append to `internal/api/routes.go`, `web/src/r
 - [ ] `TestConnectionsNeverReturnASecret` (stored key, password and token values never appear in any response body of this slice).
 - [ ] `TestEmptyKeyTestUsesKeptKeyOnlyForSavedProvider`, `TestMailboxTestBindsKeptPasswordToSavedServer`.
 - [ ] `TestResumePostizLinkedInWithoutABrowser` (and resuming a browser LinkedIn account that isn't live still refuses).
-- [ ] `TestApiNeverReadsSecretsStore` (a fake store fails the test on `Get`).
+- [ ] `TestApiNeverReadsSecretsStore`: it type-checks every non-test file in `internal/api` with the standard library and fails on any call to `(*secrets.Store).Get`. `Services.Secrets` is the concrete store, whose `Has` calls `Get`, so a fake store can't be put under the handlers. The PR shows the test failing on a temporary call.
 - [ ] A cross-agent test for every agent route (`internal/api` helper from CO-153).
 - [ ] Vitest tests for any screen logic that is easy to get wrong (grouping, totals, formatting).
 - [ ] Screenshots in the PR of every screen at 1440 px (light and dark) and 390 px (light), with the sample data the tests use.
