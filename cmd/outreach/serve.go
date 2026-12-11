@@ -79,7 +79,8 @@ func runService(ctx context.Context, cfg config.Config, publicURL string, ln net
 		return fmt.Errorf("reading the app's files: %w", err)
 	}
 	srv := &http.Server{ReadHeaderTimeout: 10 * time.Second, Handler: api.New(api.Deps{Agents: agents, Host: agents, Registry: reg,
-		Gate: signIn.Gate, Auth: signIn, UI: ui, Clock: clock.Real{}, Version: cfg.Version})}
+		Gate: signIn.Gate, Auth: signIn, UI: ui, Clock: clock.Real{}, Version: cfg.Version,
+		Browsers: browsers, BrowserKeys: keys})}
 
 	runCtx, cancel := context.WithCancel(ctx)
 	defer cancel()

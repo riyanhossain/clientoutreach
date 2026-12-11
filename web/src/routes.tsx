@@ -19,6 +19,9 @@ import { Brief } from "./routes/brief/Brief";
 import { Strategy } from "./routes/strategy/Strategy";
 import { StrategyEdit } from "./routes/strategy/StrategyEdit";
 import { StrategyVersion } from "./routes/strategy/StrategyVersion";
+import { Browsers } from "./routes/browsers/Browsers";
+import { Browser } from "./routes/browsers/Browser";
+import { BrowserView } from "./routes/browsers/BrowserView";
 
 function NotFound() {
   return (
@@ -57,6 +60,9 @@ export const routes: RouteObject[] = [
       { path: "agents/:agent/strategy", element: <Strategy /> },
       { path: "agents/:agent/strategy/:sid", element: <StrategyVersion /> },
       { path: "agents/:agent/strategy/:sid/edit", element: <StrategyEdit /> },
+      { path: "browsers", element: <Browsers /> },
+      { path: "browsers/:slot", element: <Browser /> },
+      { path: "browsers/:slot/view", element: <BrowserView /> },
       { path: "*", element: <NotFound /> },
     ],
   },
