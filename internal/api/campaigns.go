@@ -5,7 +5,6 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/riyanhossain/clientoutreach/internal/app"
@@ -107,6 +106,10 @@ func (s *server) createCampaign(w http.ResponseWriter, r *http.Request, _ *app.A
 		internalError(w, r, err)
 		return
 	}
+	if fields := campaignEntryErrors(c, variants); len(fields) > 0 {
+		invalid(w, fields)
+		return
+	}
 	saved, err := svc.Campaigns.Save(r.Context(), c, steps, variants)
 	if err != nil {
 		campaignSaveError(w, r, err)
@@ -126,23 +129,6 @@ func campaignSaveError(w http.ResponseWriter, r *http.Request, err error) {
 		return
 	}
 	internalError(w, r, err)
-}
-
-func campaignSaveFields(err error) map[string]string {
-	cases := []struct {
-		prefix, field string
-	}{
-		{"campaign name", "name"}, {"segment", "segment"},
-		{"channel", "channel"}, {"source", "channel"},
-		{"daily cap", "daily_cap"}, {"min score", "min_score"},
-		{"step", "steps"}, {"variant", "variants"},
-	}
-	for _, c := range cases {
-		if strings.Contains(strings.ToLower(err.Error()), c.prefix) {
-			return map[string]string{c.field: campaignInnermost(err)}
-		}
-	}
-	return nil
 }
 
 func campaignInnermost(err error) string {
@@ -254,6 +240,10 @@ func (s *server) patchCampaignFields(w http.ResponseWriter, r *http.Request, svc
 	}
 	if body.Variants == nil {
 		saveVariants = variants
+	}
+	if fields := campaignEntryErrors(c, saveVariants); len(fields) > 0 {
+		invalid(w, fields)
+		return
 	}
 	saved, err := svc.Campaigns.Save(r.Context(), c, saveSteps, saveVariants)
 	if err != nil {
