@@ -103,4 +103,6 @@ func (s *server) routes(mux *http.ServeMux) {
 	mux.Handle("PATCH /api/agents/{id}/settings/profile", s.agent(s.patchProfile))
 	mux.Handle("GET /api/agents/{id}/settings/countries", s.agent(s.getCountries))
 	mux.Handle("PATCH /api/agents/{id}/settings/countries/{code}", s.agent(s.patchCountry))
+	// CO-160 the publisher hand-off
+	mux.HandleFunc("GET /api/publishing/open", s.openPublishing)
 }

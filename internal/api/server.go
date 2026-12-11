@@ -37,16 +37,24 @@ type Deps struct {
 	Browsers      Browsers
 	BrowserKeys   [5]string
 	ViewTransport http.RoundTripper
+
+	// Sessions issues Postiz's host its own session at the hand-off.
+	// PostizURL is Postiz's public origin (OUTREACH_POSTIZ_PUBLIC_URL) and
+	// PostizUI its address inside the stack (OUTREACH_POSTIZ_UI).
+	Sessions  Sessions
+	PostizURL string
+	PostizUI  string
 }
 
 type server struct {
 	Deps
+	handoffs handoffs
 }
 
 // New returns the service's one handler: sign-in, /healthz and the app's
 // files outside the gate, and every other /api/ route behind it (R8-3).
 func New(d Deps) http.Handler {
-	s := &server{d}
+	s := &server{Deps: d}
 	api := http.NewServeMux()
 	s.routes(api)
 	api.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
@@ -57,8 +65,9 @@ func New(d Deps) http.Handler {
 	d.Auth.Routes(mux)
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { fmt.Fprint(w, "ok") })
 	mux.Handle("/api/", d.Gate(api))
+	mux.HandleFunc("GET "+handoffPath, s.handoff)
 	mux.Handle("/", appFiles(d.UI))
-	return mux
+	return s.postiz(mux)
 }
 
 // agent resolves the route's {id} to that agent's instance, so the handler

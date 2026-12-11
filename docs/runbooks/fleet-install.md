@@ -6,10 +6,11 @@ To install, follow the [install guide](../guide/install.md). This page says what
 
 | Container | What it is |
 |---|---|
-| `outreach` | The one service: every agent, the JSON API and the web app, on <http://127.0.0.1:7878>. Its data is in the Docker volume `outreach_outreach-data`: the registry of agents and the shared do-not-contact list in `outreach.db`, the owner account in `auth.db`, and one folder per agent under `agents/`. |
+| `outreach` | The one service: every agent, the JSON API and the web app, on <http://127.0.0.1:7878>, and the only way to the publisher, on <http://localhost:7809> (on a server, its own domain). Its data is in the Docker volume `outreach_outreach-data`: the registry of agents and the shared do-not-contact list in `outreach.db`, the owner account in `auth.db`, and one folder per agent under `agents/`. |
 | `docker-proxy` | Lets `outreach` start and stop the browser and publishing containers, and nothing else. |
 | `browser-1` … `browser-5` | One browser each, for social channels that have no public API. |
 | `postiz` and its four services | Social publishing, off until you turn it on. |
+| `caddy` | Only on a server installed with `sh install.sh --domain`: HTTPS on ports 80 and 443, for the app's domain and the publisher's, both passed to `outreach`. |
 
 Agents run inside `outreach`; there is no container per agent. `outreach` may use up to 1 GB of memory. To change that, add a line such as `OUTREACH_MEMORY=2g` to `.env` and run `sh install.sh` again.
 
@@ -26,6 +27,7 @@ sh scripts/fleet/open.sh
 - `TZ`, your machine's time zone.
 - `OUTREACH_BROWSER_1_KEY` to `OUTREACH_BROWSER_5_KEY`: each browser container's view key. Only `outreach` and that browser hold it, and your browser never does.
 - `POSTIZ_JWT_SECRET`, `POSTIZ_DB_PASSWORD` and `TEMPORAL_DB_PASSWORD`, for the publishing services.
+- On a server only, `OUTREACH_PUBLIC_URL` and `OUTREACH_POSTIZ_PUBLIC_URL`: the app's address and the publisher's, which `sh install.sh --domain` writes and replaces. While they are there, every run starts Caddy too.
 
 If `docker compose up` stops with `.env has no OUTREACH_BROWSER_1_KEY` (or another name), run `sh install.sh` once: it adds the missing line. Lines an older install wrote for its bots (`OUTREACH_BOT_1_TOKEN`, `OUTREACH_FLEET_OWNER_KEY` and the like) are no longer used; you can leave them or delete them.
 
@@ -53,5 +55,6 @@ Each container writes one JSON object per line, and Docker keeps them. Every lin
 | Only the last hour | `docker compose logs --since 1h outreach` |
 | Only errors | `docker compose logs outreach \| grep '"level":"ERROR"'` |
 | The Docker proxy's log | `docker compose logs docker-proxy` |
+| Caddy's log, on a server (certificates) | `docker compose logs caddy` |
 
 Empty browser slots show `Exited (0)`: `outreach` stops them until an environment uses that slot.

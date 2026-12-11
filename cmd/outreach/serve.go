@@ -38,16 +38,30 @@ func serve() error {
 	if err != nil {
 		return fmt.Errorf("listening on %s: %w", cfg.Addr, err)
 	}
+	// Postiz's own port on a computer (R5-7), on the same address as the app.
+	host, _, err := net.SplitHostPort(cfg.Addr)
+	if err != nil {
+		return fmt.Errorf("reading the address %s: %w", cfg.Addr, err)
+	}
+	postizAddr := net.JoinHostPort(host, "7809")
+	postizLn, err := net.Listen("tcp", postizAddr)
+	if err != nil {
+		return errors.Join(fmt.Errorf("listening on %s: %w", postizAddr, err), ln.Close())
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	return runService(ctx, cfg, os.Getenv("OUTREACH_PUBLIC_URL"), ln)
+	return runService(ctx, cfg, os.Getenv("OUTREACH_PUBLIC_URL"), ln, postizLn)
 }
 
-// runService runs, on ln until ctx is cancelled, the registry and the sign-in
-// database in cfg's data directory, every agent, what remains of the fleet
-// service, and the API with the app. publicURL is OUTREACH_PUBLIC_URL.
-func runService(ctx context.Context, cfg config.Config, publicURL string, ln net.Listener) (err error) {
+// runService runs, on ln and the other listeners until ctx is cancelled, the
+// registry and the sign-in database in cfg's data directory, every agent, what
+// remains of the fleet service, and the API with the app. publicURL is
+// OUTREACH_PUBLIC_URL.
+func runService(ctx context.Context, cfg config.Config, publicURL string, ln net.Listener, more ...net.Listener) (err error) {
 	defer ln.Close()
+	for _, l := range more {
+		defer l.Close()
+	}
 	lock, err := lockDataDir(cfg.DataDir)
 	if err != nil {
 		return err
@@ -80,7 +94,8 @@ func runService(ctx context.Context, cfg config.Config, publicURL string, ln net
 	}
 	srv := &http.Server{ReadHeaderTimeout: 10 * time.Second, Handler: api.New(api.Deps{Agents: agents, Host: agents, Publishing: browsers, Registry: reg,
 		Gate: signIn.Gate, Auth: signIn, UI: ui, Clock: clock.Real{}, Version: cfg.Version,
-		Browsers: browsers, BrowserKeys: keys})}
+		Browsers: browsers, BrowserKeys: keys, Sessions: signIn,
+		PostizURL: envOr("OUTREACH_POSTIZ_PUBLIC_URL", "http://localhost:7809"), PostizUI: os.Getenv("OUTREACH_POSTIZ_UI")})}
 
 	runCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -93,7 +108,7 @@ func runService(ctx context.Context, cfg config.Config, publicURL string, ln net
 	})
 	done := make(chan error, 2)
 	go func() { done <- agents.Run(runCtx) }()
-	go func() { done <- serveHTTP(runCtx, srv, ln) }()
+	go func() { done <- serveHTTP(runCtx, srv, append([]net.Listener{ln}, more...)...) }()
 	slog.InfoContext(ctx, "outreach started", "addr", ln.Addr().String(), "data_dir", cfg.DataDir)
 	err = <-done
 	cancel()
@@ -114,17 +129,20 @@ func logSetupLink(ctx context.Context, s *auth.Service) error {
 	return nil
 }
 
-// serveHTTP serves srv on ln until ctx is cancelled, then lets requests in
-// flight finish for up to ten seconds.
-func serveHTTP(ctx context.Context, srv *http.Server, ln net.Listener) error {
-	served := make(chan error, 1)
-	go func() { served <- srv.Serve(ln) }()
+// serveHTTP serves srv on every listener until ctx is cancelled, then lets
+// requests in flight finish for up to ten seconds.
+func serveHTTP(ctx context.Context, srv *http.Server, lns ...net.Listener) error {
+	served := make(chan error, len(lns))
+	for _, ln := range lns {
+		go func() { served <- srv.Serve(ln) }()
+	}
+	// One listener failing stops the others too.
+	var err error
 	select {
-	case err := <-served:
-		return err
+	case err = <-served:
 	case <-ctx.Done():
 	}
 	shutdownCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 	defer cancel()
-	return srv.Shutdown(shutdownCtx)
+	return errors.Join(err, srv.Shutdown(shutdownCtx))
 }

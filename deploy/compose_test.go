@@ -202,8 +202,58 @@ func TestComposePublishesOnlyLoopback(t *testing.T) {
 	for _, p := range cfg.Services["outreach"].Ports {
 		ports = append(ports, fmt.Sprintf("%s:%s:%d", p.HostIP, p.Published, p.Target))
 	}
-	if !slices.Equal(ports, []string{"127.0.0.1:7878:7878"}) {
-		t.Errorf("outreach publishes %v, want only 127.0.0.1:7878:7878", ports)
+	// 7809 is Postiz's own host name on a computer, behind outreach's session.
+	if want := []string{"127.0.0.1:7878:7878", "127.0.0.1:7809:7809"}; !slices.Equal(ports, want) {
+		t.Errorf("outreach publishes %v, want only %v", ports, want)
+	}
+}
+
+// On a server only Caddy publishes ports, and only 80 and 443 (R8-4); every
+// other check holds as on a computer.
+func TestServerProfilePublishesOnlyCaddyOn80And443(t *testing.T) {
+	cfg := loadComposeWith(t, []string{"OUTREACH_PUBLIC_URL=https://outreach.example.com",
+		"OUTREACH_POSTIZ_PUBLIC_URL=https://outreach-postiz.example.com"}, "server", "publishing")
+	caddy, ok := cfg.Services["caddy"]
+	if !ok {
+		t.Fatal("the server profile has no caddy service")
+	}
+	var ports []string
+	for _, p := range caddy.Ports {
+		ports = append(ports, fmt.Sprintf("%s:%d", p.Published, p.Target))
+	}
+	if !slices.Equal(ports, []string{"80:80", "443:443"}) {
+		t.Errorf("caddy publishes %v, want 80:80 and 443:443", ports)
+	}
+	caddy.Ports = nil
+	cfg.Services["caddy"] = caddy
+	if p := problems(cfg); len(p) > 0 {
+		t.Errorf("docker-compose.yml (server profile):\n%s", strings.Join(p, "\n"))
+	}
+	for _, key := range []string{"OUTREACH_PUBLIC_URL", "OUTREACH_POSTIZ_PUBLIC_URL"} {
+		if caddy.Environment[key] == "" || cfg.Services["outreach"].Environment[key] != caddy.Environment[key] {
+			t.Errorf("%s: caddy has %q, outreach %q; want the same address in both", key, caddy.Environment[key],
+				cfg.Services["outreach"].Environment[key])
+		}
+	}
+	postiz := cfg.Services["postiz"].Environment
+	if postiz["MAIN_URL"] != "https://outreach-postiz.example.com" || postiz["FRONTEND_URL"] != postiz["MAIN_URL"] ||
+		postiz["NEXT_PUBLIC_BACKEND_URL"] != "https://outreach-postiz.example.com/api" {
+		t.Errorf("postiz MAIN_URL %q, FRONTEND_URL %q, NEXT_PUBLIC_BACKEND_URL %q; want its own domain",
+			postiz["MAIN_URL"], postiz["FRONTEND_URL"], postiz["NEXT_PUBLIC_BACKEND_URL"])
+	}
+}
+
+// On a computer Postiz answers at localhost:7809, and outreach knows it.
+func TestComputerKeepsPostizOnLocalhost(t *testing.T) {
+	cfg := loadCompose(t, "publishing")
+	if _, ok := cfg.Services["caddy"]; ok {
+		t.Error("caddy runs without the server profile")
+	}
+	if got := cfg.Services["outreach"].Environment["OUTREACH_POSTIZ_PUBLIC_URL"]; got != "http://localhost:7809" {
+		t.Errorf("outreach OUTREACH_POSTIZ_PUBLIC_URL = %q, want http://localhost:7809", got)
+	}
+	if got := cfg.Services["postiz"].Environment["NEXT_PUBLIC_BACKEND_URL"]; got != "http://localhost:7809/api" {
+		t.Errorf("postiz NEXT_PUBLIC_BACKEND_URL = %q, want http://localhost:7809/api", got)
 	}
 }
 

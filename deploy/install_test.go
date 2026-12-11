@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -111,8 +112,8 @@ func TestUninstallRemovesContainersAndKeepsVolumes(t *testing.T) {
 		t.Errorf("output = %q, want where the data volumes are", out)
 	}
 	calls := strings.Join(s.calls(), "\n")
-	if !strings.Contains(calls, "compose --profile publishing down\n") || strings.Contains(calls, "down -v") || strings.Contains(calls, "--volumes") || strings.Contains(calls, "volume rm") {
-		t.Errorf("calls = %q, want compose --profile publishing down without removing volumes", calls)
+	if !strings.Contains(calls, "compose --profile publishing --profile server down\n") || strings.Contains(calls, "down -v") || strings.Contains(calls, "--volumes") || strings.Contains(calls, "volume rm") {
+		t.Errorf("calls = %q, want compose --profile publishing --profile server down without removing volumes", calls)
 	}
 }
 
@@ -185,6 +186,116 @@ func TestInstallWritesBrowserKeysOnceAndKeepsThem(t *testing.T) {
 	for _, v := range addedValues {
 		if !newToken(v) {
 			t.Errorf("an added browser key %q is not 64 hex digits", v)
+		}
+	}
+}
+
+// envLine returns the value of key in env, and whether it is there.
+func envLine(env, key string) (string, bool) {
+	m := regexp.MustCompile(`(?m)^` + key + `=(.*)$`).FindStringSubmatch(env)
+	if m == nil {
+		return "", false
+	}
+	return m[1], true
+}
+
+func TestInstallDomainStartsTheServerProfile(t *testing.T) {
+	const serverUp = "compose --profile server up --detach --build --force-recreate --remove-orphans"
+	tests := []struct {
+		name        string
+		args        []string
+		app, postiz string
+	}{
+		{"default Postiz domain", []string{"--domain", "outreach.example.com"},
+			"https://outreach.example.com", "https://outreach-postiz.example.com"},
+		{"own Postiz domain", []string{"--domain", "outreach.example.com", "--postiz-domain", "social.example.org"},
+			"https://outreach.example.com", "https://social.example.org"},
+		{"local test", []string{"--domain", "outreach.localhost"},
+			"https://outreach.localhost", "https://outreach-postiz.localhost"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s := newScript(t, "install.sh", "Linux", true)
+			if out, ok := s.run(tt.args...); !ok {
+				t.Fatalf("install.sh %v failed:\n%s", tt.args, out)
+			}
+			env := s.read(".env")
+			app, _ := envLine(env, "OUTREACH_PUBLIC_URL")
+			postiz, _ := envLine(env, "OUTREACH_POSTIZ_PUBLIC_URL")
+			if app != tt.app || postiz != tt.postiz {
+				t.Errorf(".env has %q and %q, want %q and %q", app, postiz, tt.app, tt.postiz)
+			}
+			if got := s.mode(".env"); got != 0o600 {
+				t.Errorf(".env mode = %o, want 600", got)
+			}
+			if !slices.Contains(s.calls(), serverUp) {
+				t.Errorf("calls = %q, want %q", s.calls(), serverUp)
+			}
+
+			// A later run without --domain keeps the server as it is.
+			if out, ok := s.run(); !ok {
+				t.Fatalf("re-run failed:\n%s", out)
+			}
+			if got := s.read(".env"); got != env {
+				t.Errorf("re-run changed .env to %q", got)
+			}
+			ups := 0
+			for _, c := range s.calls() {
+				if c == serverUp {
+					ups++
+				}
+			}
+			if ups != 2 {
+				t.Errorf("calls = %q, want the server profile started on both runs", s.calls())
+			}
+		})
+	}
+}
+
+func TestInstallNewDomainReplacesTheOld(t *testing.T) {
+	s := newScript(t, "install.sh", "Linux", true)
+	s.run("--domain", "old.example.com")
+	if out, ok := s.run("--domain", "new.example.com"); !ok {
+		t.Fatalf("second run failed:\n%s", out)
+	}
+	env := s.read(".env")
+	if strings.Count(env, "OUTREACH_PUBLIC_URL=") != 1 || strings.Count(env, "OUTREACH_POSTIZ_PUBLIC_URL=") != 1 ||
+		!strings.Contains(env, "OUTREACH_PUBLIC_URL=https://new.example.com\n") ||
+		!strings.Contains(env, "OUTREACH_POSTIZ_PUBLIC_URL=https://new-postiz.example.com\n") {
+		t.Errorf(".env = %q, want only the new domain's lines", env)
+	}
+}
+
+func TestInstallWithoutDomainChangesNothingForAComputer(t *testing.T) {
+	s := newScript(t, "install.sh", "Darwin", true)
+	if out, ok := s.run(); !ok {
+		t.Fatalf("install.sh failed:\n%s", out)
+	}
+	if _, ok := envLine(s.read(".env"), "OUTREACH_PUBLIC_URL"); ok {
+		t.Error(".env has OUTREACH_PUBLIC_URL without --domain")
+	}
+	for _, c := range s.calls() {
+		if strings.Contains(c, "server") && !strings.Contains(c, "down") {
+			t.Errorf("install.sh ran %q without --domain", c)
+		}
+	}
+}
+
+func TestInstallRefusesABadDomain(t *testing.T) {
+	for _, args := range [][]string{
+		{"--domain"},
+		{"--domain", "localhost"},
+		{"--domain", "https://outreach.example.com"},
+		{"--domain", "outreach.example.com", "--postiz-domain", "a b.example.com"},
+		{"--postiz-domain", "social.example.com"},
+		{"--uninstall", "--domain", "outreach.example.com"},
+	} {
+		s := newScript(t, "install.sh", "Linux", true)
+		if out, ok := s.run(args...); ok || !strings.Contains(out, "usage: sh install.sh") {
+			t.Errorf("install.sh %v: ok %v, output %q; want the usage line", args, ok, out)
+		}
+		if _, err := os.Stat(filepath.Join(s.repo, ".env")); !os.IsNotExist(err) {
+			t.Errorf("install.sh %v wrote .env", args)
 		}
 	}
 }

@@ -1,8 +1,8 @@
-# Installing Outreach on your computer
+# Installing Outreach
 
 This guide is for anyone, including people who have never used a terminal. It takes about fifteen minutes, most of it waiting for downloads. You will paste a few lines into a terminal window; you never need to open or change a file.
 
-Outreach runs in the background on your own Mac or Linux computer. Its screens open in your web browser at an address only your computer can reach.
+Outreach runs in the background on your own Mac or Linux computer, or on a server you rent. On a computer its screens open in your web browser at an address only that computer can reach; on a server, at your own domain over HTTPS, behind your sign-in. Steps 1 to 9 are for a computer. [On a server](#10-on-a-server) and [Behind Dokploy](#11-behind-dokploy-or-another-reverse-proxy) say what changes there.
 
 ## 1. Get Docker
 
@@ -40,40 +40,38 @@ sh install.sh
 It checks that Docker is there, creates your private settings, builds Outreach for your computer and starts it. The first run downloads a few hundred megabytes and can take several minutes. When it is done it says:
 
 ```
-The fleet is running. Open this link in your browser; it lets that browser into every screen:
-http://127.0.0.1:7878/?key=…
-To print the link again, run: sh scripts/fleet/open.sh
+Outreach is running.
+Open this link in your browser to create the owner account. It works once.
+http://127.0.0.1:7878/setup?code=…
+To print this again, run: sh scripts/fleet/open.sh
 ```
 
-The link ends in a long private key, different on every computer. Keep it to yourself: whoever opens it can use your screens.
+The link ends in a long one-time code. Whoever opens it first creates the account, so open it yourself, straight away.
 
 If it stops with a message instead, the message says what to do in one sentence. [If something does not start](#if-something-does-not-start) explains each one.
 
-## 4. Open your link
+## 4. Create your account and sign in
 
-Open the link it printed in your browser. `127.0.0.1` means "this computer": no other computer, not even one on your own network, can open it.
+Open the link it printed. `127.0.0.1` means "this computer": no other computer, not even one on your own network, can open it.
 
-The browser keeps the key and goes straight to the main screen, so the address bar then shows just <http://127.0.0.1:7878>. From then on that address opens in the same browser without the link; you can bookmark it. Each bot also has its own screens at its own address, from `http://127.0.0.1:7801` for bot 1 to `http://127.0.0.1:7805` for bot 5. The main screen links to them, and they open with the same key.
+The **Setup** page asks for an email address and a password of 12 to 256 characters. That is the one owner account; there are no others. Outreach never sends email to that address: it is only your sign-in name. You are signed in as soon as you press the button.
 
-### Open the screens again
+From then on, open <http://127.0.0.1:7878> and sign in with that email and password. You can bookmark it. A browser stays signed in for 30 days.
 
-A page that says it "opens only in the browser of the person who set up Outreach" means this browser does not have the key: it is a new browser, or its cookies were cleared. Open a terminal in the Outreach folder (step 2), paste this line, and open the link it prints:
+- **Print the link again:** open a terminal in the Outreach folder (step 2) and run `sh scripts/fleet/open.sh`. Before the account exists it prints a new setup link, and the old one stops working; afterwards it prints the address to sign in at.
+- **Forgot the password:** open a terminal in the folder and run `docker compose exec -it outreach outreach reset-password`. It asks for the new password twice and signs every browser out.
 
-```sh
-sh scripts/fleet/open.sh
-```
+## 5. Set up your first agent
 
-## 5. What the first run asks for
-
-The first time the main screen opens it walks you through, one step at a time:
+An agent is one search for clients: its own work description, leads, emails, model key and limits. You can run up to five, side by side. The first time you sign in, Outreach walks you through your first one, a step at a time:
 
 1. what Outreach does and the rules it always follows: every email carries a way to opt out, nobody on a do-not-contact list is ever written to, daily limits are never exceeded, and only the countries you allow are contacted;
 2. choosing a starting point and describing the work you want clients for;
 3. connecting a model: you paste a key from your model provider (OpenRouter is the default) and press **Test**;
 4. connecting a way to send email, with its own **Test** button;
-5. the strategy the bot proposes.
+5. the strategy the agent proposes.
 
-You type keys and passwords into these screens. They are stored inside that bot's own storage and never shown again; you can replace them, not read them back. You can skip any step and finish it later.
+You type keys and passwords into these screens. Each is stored with that agent only and never shown again; you can replace it, not read it back. You can skip any step and finish it later. The agent switcher at the top of the sidebar moves between **All agents** and each one.
 
 ## 6. Start it with your computer
 
@@ -98,7 +96,7 @@ When you receive a newer copy of the folder, open a terminal in it (step 2) and 
 sh install.sh
 ```
 
-It rebuilds Outreach and restarts it. Your bots, their history and your settings are kept.
+It rebuilds Outreach and restarts it. Your account, your agents, their history and your settings are kept.
 
 ## 8. Stopping
 
@@ -120,25 +118,82 @@ This keeps your data and prints where it is. Running `sh install.sh` later bring
 
 ## 9. Where your data lives, and backups
 
-Docker keeps everything Outreach knows in six storage areas called volumes: `outreach_fleet-data` for the main screen, and `outreach_bot-1-data` to `outreach_bot-5-data`, one per bot. Each bot's leads, emails, history, keys and passwords are in its own volume and nowhere else. The folder itself holds two small things of its own: `.env` (your time zone and the private token the parts of Outreach use to recognise each other) and `secrets/`.
+Docker keeps everything Outreach knows in storage areas called volumes. `outreach_outreach-data` holds your account, every agent's leads, emails, history, keys and passwords. `outreach_browser-1-data` to `outreach_browser-5-data` hold the browsers' saved sign-ins. The publishing volumes (`outreach_postiz-…` and `outreach_temporal-…`) hold the publisher's own data, if you use it. The folder itself holds one small file of its own, `.env`: your time zone and the private keys the parts of Outreach use to recognise each other.
 
 **To make a backup**, open a terminal in the folder and paste these three lines, one at a time. The first stops Outreach so nothing changes while it is copied; the second writes one file per volume into a new `backups` folder; the third starts Outreach again.
 
 ```sh
 docker compose stop
-mkdir -p backups && chmod 700 backups && for v in fleet-data bot-1-data bot-2-data bot-3-data bot-4-data bot-5-data; do docker run --rm -v outreach_$v:/data:ro -v "$PWD/backups:/backup" busybox:1.37.0 tar czf /backup/$v.tar.gz -C /data .; done
+mkdir -p backups && chmod 700 backups && for v in outreach-data browser-1-data browser-2-data browser-3-data browser-4-data browser-5-data; do docker run --rm -v outreach_$v:/data:ro -v "$PWD/backups:/backup" busybox:1.37.0 tar czf /backup/$v.tar.gz -C /data .; done
 sh install.sh
 ```
 
-Copy the `backups` folder, together with `.env` and `secrets/`, somewhere safe such as an external drive. The backup holds keys and passwords, so keep it private.
+Copy the `backups` folder, together with `.env`, somewhere safe such as an external drive. The backup holds keys and passwords, so keep it private.
 
-**To restore a backup**, put the `backups` folder (and `.env` and `secrets/`, if you kept them) back into the Outreach folder, then paste these lines one at a time. The first removes Outreach's containers; the second **replaces everything Outreach holds now** with the backup; the third starts it again. On a new computer, first get Docker (step 1) and run `sh install.sh` once.
+**To restore a backup**, put the `backups` folder (and `.env`, if you kept it) back into the Outreach folder, then paste these lines one at a time. The first removes Outreach's containers; the second **replaces everything Outreach holds now** with the backup; the third starts it again. On a new computer, first get Docker (step 1) and run `sh install.sh` once.
 
 ```sh
 sh install.sh --uninstall
-for v in fleet-data bot-1-data bot-2-data bot-3-data bot-4-data bot-5-data; do docker volume create --label com.docker.compose.project=outreach --label com.docker.compose.volume=$v outreach_$v >/dev/null && docker run --rm -v outreach_$v:/data -v "$PWD/backups:/backup:ro" busybox:1.37.0 sh -c "find /data -mindepth 1 -delete && tar xzf /backup/$v.tar.gz -C /data && chown -R 65532:65532 /data"; done
+for v in outreach-data browser-1-data browser-2-data browser-3-data browser-4-data browser-5-data; do docker volume create --label com.docker.compose.project=outreach --label com.docker.compose.volume=$v outreach_$v >/dev/null && docker run --rm -v outreach_$v:/data -v "$PWD/backups:/backup:ro" busybox:1.37.0 sh -c "find /data -mindepth 1 -delete && tar xzf /backup/$v.tar.gz -C /data && chown -R 65532:65532 /data"; done
 sh install.sh
 ```
+
+## 10. On a server
+
+Outreach can run on a Linux server you rent, so it works while your computer is off and you can open it from anywhere. The server needs Docker (step 1, the Linux part) and nothing else listening on ports 80 and 443. Outreach puts a small web server called Caddy in front of itself, which gets and renews free HTTPS certificates from Let's Encrypt by itself.
+
+You need two names under a domain you own. Say your domain is `example.com`: Outreach answers at `outreach.example.com`, and the publisher at `outreach-postiz.example.com`. The publisher needs its own name so that its sign-in stays apart from Outreach's.
+
+1. **Point both names at the server.** At the company that runs your domain's DNS (often where you bought the domain), add two `A` records: `outreach` and `outreach-postiz`, each with your server's IP address (IPv4). If the server has an IPv6 address, add two `AAAA` records the same way. On Cloudflare, set each record to **DNS only** (the grey cloud), so the certificate requests reach the server. Wait until `ping outreach.example.com` on your computer answers from the server's address; that can take from a minute to an hour.
+2. **Copy the Outreach folder to the server** and open a terminal in it there, for example over `ssh`.
+3. **Run the one line with your name:**
+
+   ```sh
+   sh install.sh --domain outreach.example.com
+   ```
+
+   To give the publisher another name, add `--postiz-domain social.example.com` (and point that name at the server too).
+
+It prints a setup link such as `https://outreach.example.com/setup?code=…`. Open it in your browser and create the account as in step 4. From then on, sign in at `https://outreach.example.com`.
+
+The domain is kept in `.env`, so upgrading is the same `sh install.sh`, without `--domain`. Run it with `--domain` again only to change the name.
+
+**To try it on your own computer first**, run `sh install.sh --domain outreach.localhost`. Names ending in `.localhost` always mean "this computer", and Caddy uses its own local certificate for them instead of Let's Encrypt. Your browser will warn that it does not know that certificate; that is expected here, and only here.
+
+## 11. Behind Dokploy, or another reverse proxy
+
+If the server already runs a web server that holds ports 80 and 443, as Dokploy does with its Traefik, let it handle HTTPS instead: do not use `--domain`. Outreach needs two routes from it, whatever it is:
+
+- the app's domain to `outreach:7878`;
+- the publisher's domain to `outreach:7809`. Outreach itself lets only you through there, after you sign in, so the proxy needs no sign-in rule of its own.
+
+The DNS records are the same as in step 1 of [On a server](#10-on-a-server), and on Cloudflare they stay **DNS only**, so the proxy can get the certificates.
+
+**On Dokploy:**
+
+1. **Create the app.** In your project, choose **Create Service → Compose**, type **Docker Compose**. Under **General**, pick your copy of the Outreach Git repository and its branch, with the compose path `./docker-compose.yml`, and save.
+2. **Set its environment.** Under **Environment**, paste these lines with your own values. Dokploy saves them in a `.env` file beside the Compose file, which Compose reads. Make each `…` a new random value: run `openssl rand -hex 32` once per line on any computer. Keep a copy; a changed database password locks the publisher out of its own data.
+
+   ```
+   TZ=Europe/London
+   OUTREACH_PUBLIC_URL=https://outreach.example.com
+   OUTREACH_POSTIZ_PUBLIC_URL=https://outreach-postiz.example.com
+   OUTREACH_BROWSER_1_KEY=…
+   OUTREACH_BROWSER_2_KEY=…
+   OUTREACH_BROWSER_3_KEY=…
+   OUTREACH_BROWSER_4_KEY=…
+   OUTREACH_BROWSER_5_KEY=…
+   POSTIZ_JWT_SECRET=…
+   POSTIZ_DB_PASSWORD=…
+   TEMPORAL_DB_PASSWORD=…
+   ```
+
+3. **Add the two domains.** Under **Domains**, add `outreach.example.com` for the service `outreach`, path `/`, container port `7878`, **HTTPS** on, certificate **Let's Encrypt**. Then add `outreach-postiz.example.com` the same way, for the same service `outreach`, with container port `7809`. Dokploy writes Traefik's routes itself; **Preview Compose** shows them.
+4. **Deploy.** When `outreach` is running, open its **Logs** and find the line `No owner account yet. Open the setup link to create it.`, whose `setup_link` is your link. Open it and create the account as in step 4.
+
+Dokploy starts the stack without the `server` profile, so Caddy stays off and Traefik does its job. To upgrade, deploy again from Dokploy.
+
+Social publishing is not ready on Dokploy yet: `sh install.sh` creates the publisher's containers once, and Dokploy does not. Everything else works.
 
 ## If something does not start
 
@@ -146,8 +201,9 @@ sh install.sh
 - **"Docker Compose is missing" or "The Docker Compose plugin is missing"**: on a Mac, update Docker Desktop or OrbStack; on Linux, install the `docker-compose-plugin` package as the message says. Then run the line again.
 - **"Docker is installed but not answering"**: on a Mac, open Docker Desktop or OrbStack and wait until it says it is running. On Linux, paste `sudo systemctl start docker`; if that does not help, you may not yet be allowed to use Docker, so paste the two `sudo` lines at the end of step 1 and log out and back in.
 - **"permission denied" together with "docker.sock"** (Linux): the same fix, the two `sudo` lines at the end of step 1, then log out and back in.
-- **"port is already allocated" or "address already in use"**: another program is using an address Outreach needs, often an older copy of Outreach. Quit it (if it is the older Outreach, follow the [move-in runbook](../runbooks/fleet-install.md)), then run the line again.
-- **"The fleet did not start within three minutes"**: paste `docker compose logs fleet` and read the last lines; they name the problem. Restarting Docker and running `sh install.sh` again fixes most passing problems.
+- **"port is already allocated" or "address already in use"**: another program is using an address Outreach needs (7878 or 7809 on a computer; 80 or 443 on a server), often an older copy of Outreach or another web server. Quit it, then run the line again.
+- **"Outreach did not start within three minutes"**: paste `docker compose logs outreach` and read the last lines; they name the problem. Restarting Docker and running `sh install.sh` again fixes most passing problems.
 - **A download fails while building**: your internet connection dropped. Run the line again; it carries on where it stopped.
-- **The page says it opens only in the browser of the person who set up Outreach**: follow [Open the screens again](#open-the-screens-again).
-- **The page does not open**: check the address is exactly `http://127.0.0.1:7878` (with `http`, not `https`), and paste `docker compose ps` to see which parts are running. The main screen and each bot you created should say `Up`; empty bot slots say `Exited`, which is normal.
+- **The setup link says it is no longer valid**: someone already created the account, or a newer link replaced it. Run `sh scripts/fleet/open.sh`: it prints a new link, or the address to sign in at.
+- **The page does not open**: on a computer, check the address is exactly `http://127.0.0.1:7878` (with `http`, not `https`). Paste `docker compose ps` to see which parts are running: `outreach` should say `Up`; browsers no environment uses say `Exited`, which is normal.
+- **On a server, the browser says the connection is not private**: Caddy could not get a certificate yet. Check that both names point at the server (step 1 of [On a server](#10-on-a-server)), that ports 80 and 443 are open in the server's firewall, and that Cloudflare shows **DNS only**. Then paste `docker compose logs caddy`; it retries by itself.

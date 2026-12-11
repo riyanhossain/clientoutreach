@@ -2,7 +2,7 @@
 
 This runbook explains where Outreach finds leads, what each source sends over the network and keeps, what it refuses to fetch, where contact email addresses come from, and why web search is not included.
 
-None of the built-in lead sources needs an account, a password, a paid subscription, or a terminal command. You choose which ones a bot uses on its **Strategy** screen ([strategy guide](../guide/strategy.md)).
+None of the built-in lead sources needs an account, a password, a paid subscription, or a terminal command. You choose which ones an agent uses on its **Strategy** screen ([strategy guide](../guide/strategy.md)).
 
 ## Summary of sources
 
@@ -28,7 +28,7 @@ OpenStreetMap is a public world map maintained by contributors. It works best fo
 ### What it reads
 
 - From Nominatim: the boundary ID and map box of the town, city, or region.
-- From Overpass: each matching business's name, website address, and city, plus a published email tag only when that volunteer-mapped entry already lists both a website and an email tag (kept for compatibility with version 1; the bot still visits the business's own website next).
+- From Overpass: each matching business's name, website address, and city, plus a published email tag only when that volunteer-mapped entry already lists both a website and an email tag (kept for compatibility with version 1; the agent still visits the business's own website next).
 - **Licence:** OpenStreetMap data is licensed under the **Open Database Licence (ODbL 1.0)** ([openstreetmap.org/copyright](https://www.openstreetmap.org/copyright)). Storing leads inside your own private copy of Outreach on your computer is internal use, not redistributing a map database.
 
 ### What it never reads or fetches
@@ -130,7 +130,7 @@ Without a published email address, a lead is never enrolled in an email campaign
 
 ## 6. Why there is no web search
 
-Every bot's **Strategy** screen notes that **Web search is not set up on this bot**, and offers **Places**, **Map categories**, **Overture categories**, and **Pages to read** rather than search phrases.
+Every agent's **Strategy** screen notes that **Web search is not set up on this agent**, and offers **Places**, **Map categories**, **Overture categories**, and **Pages to read** rather than search phrases.
 
 Before R4 was built, Outreach checked the current terms, `robots.txt` files, and live lead yield of candidate search engines ([R4 lead-supply report](../research/r4-lead-supply.md)):
 
@@ -138,7 +138,7 @@ Before R4 was built, Outreach checked the current terms, `robots.txt` files, and
 2. **Free engines that allow automated access found zero qualified leads.** Across 120 live test searches for sample agency and trades briefs, the four free, no-account search sources whose rules permit automated queries (Wikipedia, Wikidata, YaCy, and Wiby) returned **0 qualified business leads**.
 3. **Useful search APIs require an account and a paid key.** Services that explicitly permit commercial automated search, such as the Brave Search API, Google's Custom Search JSON API, Mojeek's paid API, or Marginalia's commercial subscription, require opening an account, storing an API key, and paying per thousand queries beyond any small monthly credit.
 
-Because Overture Maps Places, OpenStreetMap, and owner-named listing pages supply real business websites at zero cost and with no account, Outreach leaves web search out by default instead of shipping a broken free search box or requiring a paid key on day one. Connecting an optional keyed search API (paced gently across all bots) stays your later choice if you ever want search phrases alongside map data and listing pages.
+Because Overture Maps Places, OpenStreetMap, and owner-named listing pages supply real business websites at zero cost and with no account, Outreach leaves web search out by default instead of shipping a broken free search box or requiring a paid key on day one. Connecting an optional keyed search API (paced gently across all agents) stays your later choice if you ever want search phrases alongside map data and listing pages.
 
 ---
 

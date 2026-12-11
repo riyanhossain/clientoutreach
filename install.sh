@@ -4,10 +4,12 @@
 # (architecture-web §5).
 #
 #   sh install.sh               install, or rebuild and restart in place
+#   sh install.sh --domain outreach.example.com [--postiz-domain social.example.com]
+#                               install on a server, with HTTPS through Caddy
 #   sh install.sh --uninstall   stop and remove the containers, keep the data
 #
-# It never overwrites an existing file and never deletes a volume, so it is
-# safe to run any number of times.
+# It never deletes a volume and changes no line of .env but the domain's, so
+# it is safe to run any number of times.
 
 set -eu
 
@@ -41,15 +43,32 @@ if ! docker info >/dev/null 2>&1; then
 	die "Docker is installed but not answering: start it (or ask whoever manages this machine to let you use it), then run this line again."
 fi
 
-if [ "${1:-}" = --uninstall ]; then
-	docker compose --profile publishing down
+usage="usage: sh install.sh [--domain <name> [--postiz-domain <name>]] | [--uninstall]"
+if [ "${1:-}" = --uninstall ] && [ $# -eq 1 ]; then
+	docker compose --profile publishing --profile server down
 	say "The containers are removed. Your data is still in these Docker volumes:"
 	docker volume ls --quiet --filter label=com.docker.compose.project=outreach
 	say "Run sh install.sh to start again with the same data."
 	exit 0
 fi
-if [ $# -gt 0 ]; then
-	die "usage: sh install.sh [--uninstall]"
+domain=
+postiz_domain=
+while [ $# -gt 0 ]; do
+	case $1 in
+	--domain | --postiz-domain) [ $# -ge 2 ] || die "$usage" ;;
+	*) die "$usage" ;;
+	esac
+	# A lowercase host name with at least one dot, such as outreach.example.com.
+	case $2 in
+	*[!a-z0-9.-]* | .* | *. | *..*) die "$usage" ;;
+	*.*) ;;
+	*) die "$usage" ;;
+	esac
+	if [ "$1" = --domain ]; then domain=$2; else postiz_domain=$2; fi
+	shift 2
+done
+if [ -n "$postiz_domain" ] && [ -z "$domain" ]; then
+	die "$usage"
 fi
 
 # The settings: the machine's time zone, Postiz's secrets and each browser
@@ -80,11 +99,30 @@ for n in 1 2 3 4 5; do
 	fi
 done
 
+# A server (architecture-web §8): the app's address and Postiz's own, by
+# default <first label>-postiz.<rest> so a certificate for *.<rest> covers it.
+# They replace any an earlier --domain wrote; later runs keep them.
+if [ -n "$domain" ]; then
+	postiz_domain=${postiz_domain:-${domain%%.*}-postiz.${domain#*.}}
+	(
+		umask 077
+		grep -v -e '^OUTREACH_PUBLIC_URL=' -e '^OUTREACH_POSTIZ_PUBLIC_URL=' .env >.env.new || true
+		printf 'OUTREACH_PUBLIC_URL=https://%s\nOUTREACH_POSTIZ_PUBLIC_URL=https://%s\n' "$domain" "$postiz_domain" >>.env.new
+		mv .env.new .env
+	)
+	say "Outreach will answer at https://$domain and the publisher at https://$postiz_domain."
+	say "Both names must point at this server, and ports 80 and 443 must be open, for the certificates."
+fi
+# Caddy runs whenever .env holds the server's address.
+if grep -q '^OUTREACH_PUBLIC_URL=.' .env; then
+	set -- --profile server
+fi
+
 # Recreating every container restarts outreach after the browsers, so it
 # stops the browsers of empty slots again. --remove-orphans removes the
 # containers of an older install's fleet and bots, which held the same port;
 # volumes are never removed.
-docker compose up --detach --build --force-recreate --remove-orphans
+docker compose "$@" up --detach --build --force-recreate --remove-orphans
 
 # Create the optional publishing containers without starting them. --no-recreate
 # keeps their running or stopped state and their data untouched on a re-run.
