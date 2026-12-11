@@ -31,9 +31,7 @@ import (
 	"github.com/riyanhossain/clientoutreach/internal/summary"
 )
 
-// Services are one agent's services that the JSON API's screens use: what
-// web.Deps carries, less what only the template screens needed. Fields keep
-// web.Deps' names and order, so a handler ports from internal/web unchanged.
+// Services are one agent's services that the JSON API's screens use.
 type Services struct {
 	DB       *sql.DB
 	Settings *settings.Store

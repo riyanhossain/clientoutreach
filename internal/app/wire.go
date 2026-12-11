@@ -1,7 +1,7 @@
 // wire.go is an append-only registry. Each task adds its own constructor call,
 // job handlers and schedules to build, and never reorders or removes existing
-// lines, so parallel tasks merge cleanly. The dashboard reads every package,
-// so web.New stays the last line of build: append new constructors ABOVE it.
+// lines, so parallel tasks merge cleanly. The JSON API reads every package,
+// so Services stays the last line of build: append new constructors ABOVE it.
 
 package app
 
@@ -50,7 +50,6 @@ import (
 	"github.com/riyanhossain/clientoutreach/internal/store"
 	"github.com/riyanhossain/clientoutreach/internal/strategy"
 	"github.com/riyanhossain/clientoutreach/internal/summary"
-	"github.com/riyanhossain/clientoutreach/internal/web"
 )
 
 // App holds every constructed package that serve runs.
@@ -64,7 +63,6 @@ type App struct {
 	jobs     *jobs.Queue
 	llm      llm.Client
 	notify   *notify.Notifier
-	web      *web.Server
 	leads    *leads.Service
 	// approvals and guard are kept for Build's callers.
 	approvals *approval.Service
@@ -232,18 +230,5 @@ func build(ctx context.Context, cfg config.Config, o Options) (a *App, err error
 		Strategy: strategies, Posts: postStore, PostizAPI: cfg.PostizAPI, Publishers: publishers,
 		Signals: signalStore, Browsers: browserChannels, Fleet: fleet,
 		Results: results.New(db, a.settings, c), Improve: improvements, Experiments: experiments}
-	a.web = web.New(web.Deps{DB: db, Settings: a.settings, Log: a.log, Jobs: a.jobs, Clock: c,
-		Leads: a.leads, Guard: guard, Approvals: approvals, Notifier: a.notify, Messages: messages,
-		Campaigns: campaigns, OSM: osmSource, Email: emailChannel,
-		Container: cfg.Container, Version: cfg.Version, Summary: fleetSummary,
-		Secrets: sec, SecretsFile: file, Mailbox: emailChannel,
-		Model: a.llm,
-		Pool:  mailboxes, Sequences: sequences,
-		Strategy:  strategies,
-		Posts:     postStore,
-		PostizAPI: cfg.PostizAPI, Publishers: publishers,
-		Signals: signalStore, Browsers: browserChannels, Fleet: fleet,
-		Results: results.New(db, a.settings, c), Improve: improvements,
-		Experiments: experiments})
 	return a, nil
 }
