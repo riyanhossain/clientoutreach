@@ -30,6 +30,9 @@ jobs:
           while IFS= read -r path; do
             [ -n "$path" ] || continue
             case "$path" in
+              web/*)
+                docs_only=false
+                ;;
               docs/*|design/*|*.md)
                 ;;
               *)
@@ -87,8 +90,21 @@ jobs:
           [ -n "$pkgs" ] || { echo "no packages in this leg"; exit 0; }
           go test -race -timeout 20m $pkgs
 
+  web:
+    needs: changes
+    if: needs.changes.outputs.code_changed == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: make web-check
+
   verify:
-    needs: [changes, lint, test]
+    needs: [changes, lint, test, web]
     if: always()
     runs-on: ubuntu-latest
     steps:
@@ -97,12 +113,13 @@ jobs:
           CHANGES_RESULT: ${{ needs.changes.result }}
           LINT_RESULT: ${{ needs.lint.result }}
           TEST_RESULT: ${{ needs.test.result }}
+          WEB_RESULT: ${{ needs.web.result }}
         run: |
           if [ "$CHANGES_RESULT" != "success" ]; then
             echo "changes: $CHANGES_RESULT"
             exit 1
           fi
-          for result in "$LINT_RESULT" "$TEST_RESULT"; do
+          for result in "$LINT_RESULT" "$TEST_RESULT" "$WEB_RESULT"; do
             if [ "$result" != "success" ] && [ "$result" != "skipped" ]; then
               echo "needed job result: $result"
               exit 1

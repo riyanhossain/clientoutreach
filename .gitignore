@@ -1,6 +1,10 @@
 # Build output
 /bin/
 /dist/
+# The web app's build is embedded by web/embed.go; the kept file lets go build run without Node.
+/web/dist/*
+!/web/dist/.gitkeep
+/web/node_modules/
 
 # Local data and secrets: never committed
 .data/
