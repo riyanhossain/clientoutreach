@@ -10,7 +10,6 @@ import (
 
 	"github.com/riyanhossain/clientoutreach/internal/jobs"
 	"github.com/riyanhossain/clientoutreach/internal/leads"
-	"github.com/riyanhossain/clientoutreach/internal/safety"
 	"github.com/riyanhossain/clientoutreach/internal/settings"
 	"github.com/riyanhossain/clientoutreach/internal/sources/osm"
 	"github.com/riyanhossain/clientoutreach/internal/store"
@@ -171,7 +170,7 @@ type enrollPayload struct {
 // again for enrolments drafting for more than an hour, then enrols eligible
 // leads in each active email campaign, or only in the payload's campaign_id
 // when one is given. Non-email campaigns are skipped: enrolment and sequences
-// are email's.
+// are email's. A run looks up at most lookupsPerRun recipient domains.
 func (s *Service) HandleEnroll(ctx context.Context, payload json.RawMessage) error {
 	var p enrollPayload
 	if err := json.Unmarshal(payload, &p); err != nil {
@@ -184,11 +183,12 @@ func (s *Service) HandleEnroll(ctx context.Context, payload json.RawMessage) err
 	if err != nil {
 		return err
 	}
+	lookupsLeft := lookupsPerRun
 	for _, c := range campaigns {
 		if c.Channel != "email" {
 			continue
 		}
-		if err := s.enrollFor(ctx, c); err != nil {
+		if err := s.enrollFor(ctx, c, &lookupsLeft); err != nil {
 			return err
 		}
 	}
@@ -227,7 +227,7 @@ func (s *Service) requeueStuckDrafts(ctx context.Context) error {
 // cap of new enrolments per local day, and only while fewer than twice the
 // cap are drafting or awaiting approval, so the approval queue does not
 // flood while the owner is away.
-func (s *Service) enrollFor(ctx context.Context, c Campaign) error {
+func (s *Service) enrollFor(ctx context.Context, c Campaign, lookupsLeft *int) error {
 	dayStart, err := s.localDayStart(ctx)
 	if err != nil {
 		return err
@@ -252,7 +252,7 @@ func (s *Service) enrollFor(ctx context.Context, c Campaign) error {
 		if room == 0 {
 			break
 		}
-		ok, err := s.eligible(ctx, l)
+		ok, err := s.eligible(ctx, l, lookupsLeft)
 		if err != nil {
 			return err
 		}
@@ -321,29 +321,22 @@ func (s *Service) candidates(ctx context.Context, c Campaign) ([]leads.Lead, err
 	return out, nil
 }
 
-// eligible reports whether l has no enrolment in any campaign, has an email
-// identity, and none of its addresses is on the do-not-contact list, even
-// possibly.
-func (s *Service) eligible(ctx context.Context, l leads.Lead) (bool, error) {
+// eligible reports whether l has no enrolment in any campaign and is
+// contactable. The domains of its addresses with no fresh answer are looked
+// up first, while the run has lookups left.
+func (s *Service) eligible(ctx context.Context, l leads.Lead, lookupsLeft *int) (bool, error) {
 	var enrolled bool
 	err := s.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM enrollments WHERE lead_id = ?)`, l.ID).Scan(&enrolled)
 	if err != nil || enrolled {
 		return false, err
 	}
-	ids, err := s.leads.Identities(ctx, l.ID)
-	if err != nil {
+	c, err := s.contactable(ctx, l.ID)
+	if err != nil || c.reason != reasonNotChecked {
+		return len(c.addresses) > 0, err
+	}
+	if err := s.lookUp(ctx, c.unchecked, lookupsLeft); err != nil {
 		return false, err
 	}
-	hasEmail := false
-	for _, id := range ids {
-		if id.Kind != "email" {
-			continue
-		}
-		hasEmail = true
-		m, err := s.guard.Suppressed(ctx, l.ID, id.Value)
-		if err != nil || m != safety.MatchNone {
-			return false, err
-		}
-	}
-	return hasEmail, nil
+	c, err = s.contactable(ctx, l.ID)
+	return len(c.addresses) > 0, err
 }

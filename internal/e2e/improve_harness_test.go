@@ -82,7 +82,7 @@ func newImproveHarness(t *testing.T) *improveHarness {
 	mailCfg := h.mail.Config
 	h.opts = app.Options{
 		Clock: h.clock, Model: model, Email: &mailCfg, OverpassURL: mapSrv.srv.URL,
-		NominatimURL: mapSrv.srv.URL, SiteClient: siteClient(sitesSrv.srv),
+		NominatimURL: mapSrv.srv.URL, SiteClient: siteClient(sitesSrv.srv), Resolver: fakeDNS{},
 		Notify: []notify.Option{notify.WithRunner(noDesktop)},
 	}
 	h.build()

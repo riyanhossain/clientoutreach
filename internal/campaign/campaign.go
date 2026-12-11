@@ -16,6 +16,7 @@ import (
 	"github.com/riyanhossain/clientoutreach/internal/clock"
 	"github.com/riyanhossain/clientoutreach/internal/jobs"
 	"github.com/riyanhossain/clientoutreach/internal/leads"
+	"github.com/riyanhossain/clientoutreach/internal/mailcheck"
 	"github.com/riyanhossain/clientoutreach/internal/safety"
 	"github.com/riyanhossain/clientoutreach/internal/settings"
 	"github.com/riyanhossain/clientoutreach/internal/store"
@@ -58,14 +59,15 @@ type Enrollment struct {
 
 // Service stores campaigns and enrols leads in them.
 type Service struct {
-	db       *sql.DB
-	settings *settings.Store
-	leads    *leads.Service
-	guard    *safety.Guard
-	log      *actionlog.Log
-	clock    clock.Clock
-	jobs     *jobs.Queue
-	intn     func(n int) int // in [0, n), for the variant choice
+	db         *sql.DB
+	settings   *settings.Store
+	leads      *leads.Service
+	guard      *safety.Guard
+	log        *actionlog.Log
+	clock      clock.Clock
+	jobs       *jobs.Queue
+	intn       func(n int) int    // in [0, n), for the variant choice
+	recipients *mailcheck.Checker // nil: no recipient domain is checked
 }
 
 // Option changes how a Service is built.

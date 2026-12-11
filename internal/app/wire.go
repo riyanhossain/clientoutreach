@@ -129,7 +129,8 @@ func build(ctx context.Context, cfg config.Config, o Options) (a *App, err error
 		safety.WithFleet(fleet), safety.WithSignals(signals.New(db, a.log, c)), safety.WithPool(mailboxes),
 		safety.WithCompanyDomain(o.CompanyDomain))
 	scheduleFleetSync(a.jobs, guard)
-	campaigns := campaign.New(db, a.settings, a.leads, guard, a.log, c)
+	campaigns := campaign.New(db, a.settings, a.leads, guard, a.log, c,
+		campaign.WithRecipientCheck(mailcheck.New(o.resolver())))
 
 	a.jobs.Register("system.heartbeat", a.heartbeat)
 	a.jobs.Register("source.osm.fetch", osmSource.HandleFetch)

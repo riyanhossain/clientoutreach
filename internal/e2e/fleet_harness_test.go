@@ -121,7 +121,7 @@ func (fh *fleetHarness) createBot(name string, bs ...business) *bot {
 	mapData, site := startServer(t, b.places), startServer(t, http.HandlerFunc(serveSite))
 	mailConfig := b.mail.Config
 	b.opts = app.Options{Clock: fh.clock, Email: &mailConfig, OverpassURL: mapData.URL, NominatimURL: mapData.URL,
-		SiteClient: siteClient(site), Notify: []notify.Option{notify.WithRunner(noDesktop)}}
+		SiteClient: siteClient(site), Resolver: fakeDNS{}, Notify: []notify.Option{notify.WithRunner(noDesktop)}}
 	fh.bots[b.slot] = b
 	b.build()
 	closeOnCleanup(t, name, b.app.Close)

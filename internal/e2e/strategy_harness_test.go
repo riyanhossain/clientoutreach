@@ -79,6 +79,7 @@ func newStrategyHarness(t *testing.T, ownerProfile settings.OwnerProfile) *strat
 		OverpassURL:        mapSrv.srv.URL,
 		NominatimURL:       mapSrv.srv.URL,
 		SiteClient:         siteClient(sitesSrv.srv),
+		Resolver:           fakeDNS{},
 		Notify:             []notify.Option{notify.WithRunner(noDesktop)},
 	}
 	h.build()
