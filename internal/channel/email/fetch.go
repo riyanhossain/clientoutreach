@@ -15,16 +15,17 @@ import (
 )
 
 // Fetch returns the mail of version 1's mailbox received at or after since:
-// from the inbox, messages addressed to the alias; from sent mail, when
-// IsBotThread is set, the owner's own messages in threads the bot started,
-// without their text. Mailboxes are opened read-only, so nothing is marked,
-// moved or deleted.
+// from the inbox and from the folder the server marks \Junk, messages
+// addressed to the alias; from sent mail, when IsBotThread is set, the
+// owner's own messages in threads the bot started, without their text. A
+// message that cannot be parsed is left out and reported to OnUnreadable.
+// Mailboxes are opened read-only, so nothing is marked, moved or deleted.
 func (c *Channel) Fetch(ctx context.Context, since time.Time) ([]channel.Inbound, error) {
 	cur, err := c.current(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("email fetch: %w", err)
 	}
-	return cur.fetch(ctx, since)
+	return cur.fetch(ctx, 0, since)
 }
 
 // FetchMailbox is Fetch for mailbox id of the pool: it signs in with that
@@ -35,7 +36,7 @@ func (c *Channel) FetchMailbox(ctx context.Context, id int64, since time.Time) (
 	if err != nil {
 		return nil, fmt.Errorf("email fetch: %w", err)
 	}
-	got, err := cur.fetch(ctx, since)
+	got, err := cur.fetch(ctx, id, since)
 	if err != nil {
 		return nil, err
 	}
@@ -45,8 +46,8 @@ func (c *Channel) FetchMailbox(ctx context.Context, id int64, since time.Time) (
 	return got, nil
 }
 
-// fetch reads c's mailbox as Fetch describes.
-func (c *Channel) fetch(ctx context.Context, since time.Time) ([]channel.Inbound, error) {
+// fetch reads c's mailbox, mailbox id of the pool, as Fetch describes.
+func (c *Channel) fetch(ctx context.Context, id int64, since time.Time) ([]channel.Inbound, error) {
 	if !c.configured() {
 		return nil, fmt.Errorf("email fetch: %w", errNotConfigured)
 	}
@@ -56,18 +57,28 @@ func (c *Channel) fetch(ctx context.Context, since time.Time) ([]channel.Inbound
 	if err != nil {
 		return nil, err
 	}
-	got, err := c.fetchInbox(cl, since)
+	got, err := c.fetchAddressed(ctx, cl, id, "INBOX", since)
 	if err != nil {
 		return nil, err
 	}
-	if c.cfg.IsBotThread == nil {
-		return got, nil
-	}
-	owner, err := c.fetchOwnerReplies(ctx, cl, since)
+	boxes, err := cl.List("", "*", nil).Collect()
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("imap list: %w", err)
 	}
-	return append(got, owner...), nil
+	for _, box := range boxes {
+		var more []channel.Inbound
+		switch {
+		case slices.Contains(box.Attrs, imap.MailboxAttrJunk):
+			more, err = c.fetchAddressed(ctx, cl, id, box.Mailbox, since)
+		case slices.Contains(box.Attrs, imap.MailboxAttrSent) && c.cfg.IsBotThread != nil:
+			more, err = c.fetchSentHeaders(ctx, cl, box.Mailbox, since)
+		}
+		if err != nil {
+			return nil, err
+		}
+		got = append(got, more...)
+	}
+	return got, nil
 }
 
 // dialIMAP connects with implicit TLS and logs in. The connection is closed
@@ -86,18 +97,18 @@ func (c *Channel) dialIMAP(ctx context.Context) (*imapclient.Client, error) {
 	return cl, nil
 }
 
-// fetchInbox reads the inbox in two steps because IMAP SEARCH matches
+// fetchAddressed reads mailbox in two steps because IMAP SEARCH matches
 // substrings: first only the address headers of the candidates, then the
 // whole of each message that is addressed to the alias exactly.
-func (c *Channel) fetchInbox(cl *imapclient.Client, since time.Time) ([]channel.Inbound, error) {
-	uids, err := examineAndSearch(cl, "INBOX", since, aliasCriteria(c.cfg.Address))
+func (c *Channel) fetchAddressed(ctx context.Context, cl *imapclient.Client, id int64, mailbox string, since time.Time) ([]channel.Inbound, error) {
+	uids, err := examineAndSearch(cl, mailbox, since, aliasCriteria(c.cfg.Address))
 	if err != nil || len(uids) == 0 {
 		return nil, err
 	}
 	fields := &imap.FetchItemBodySection{Specifier: imap.PartSpecifierHeader, HeaderFields: []string{"To", "Cc", "Delivered-To"}, Peek: true}
 	heads, err := cl.Fetch(imap.UIDSetNum(uids...), &imap.FetchOptions{UID: true, InternalDate: true, BodySection: []*imap.FetchItemBodySection{fields}}).Collect()
 	if err != nil {
-		return nil, fmt.Errorf("imap fetch inbox addresses: %w", err)
+		return nil, fmt.Errorf("imap fetch %s addresses: %w", mailbox, err)
 	}
 	var ours []imap.UID
 	for _, m := range heads {
@@ -111,15 +122,20 @@ func (c *Channel) fetchInbox(cl *imapclient.Client, since time.Time) ([]channel.
 	whole := &imap.FetchItemBodySection{Peek: true}
 	msgs, err := cl.Fetch(imap.UIDSetNum(ours...), &imap.FetchOptions{UID: true, InternalDate: true, BodySection: []*imap.FetchItemBodySection{whole}}).Collect()
 	if err != nil {
-		return nil, fmt.Errorf("imap fetch inbox: %w", err)
+		return nil, fmt.Errorf("imap fetch %s: %w", mailbox, err)
 	}
 	var out []channel.Inbound
 	for _, m := range msgs {
-		in, err := parseInbound(m.FindBodySection(whole))
+		in, notFailed, err := parseInbound(m.FindBodySection(whole))
 		if err != nil {
-			return nil, fmt.Errorf("inbox message %d: %w", m.UID, err)
+			// One bad message must not stop reading, nor sending, which
+			// re-reads the mailbox first.
+			if c.cfg.OnUnreadable != nil {
+				c.cfg.OnUnreadable(ctx, id)
+			}
+			continue
 		}
-		if c.isOwnSend(in.ExternalID) {
+		if notFailed || c.isOwnSend(in.ExternalID) {
 			continue
 		}
 		in.ReceivedAt = m.InternalDate
@@ -128,27 +144,8 @@ func (c *Channel) fetchInbox(cl *imapclient.Client, since time.Time) ([]channel.
 	return out, nil
 }
 
-// fetchOwnerReplies reads the headers, and only the headers, of every
+// fetchSentHeaders reads the headers, and only the headers, of mailbox, a
 // mailbox marked \Sent, so the owner's own text is never seen.
-func (c *Channel) fetchOwnerReplies(ctx context.Context, cl *imapclient.Client, since time.Time) ([]channel.Inbound, error) {
-	boxes, err := cl.List("", "*", nil).Collect()
-	if err != nil {
-		return nil, fmt.Errorf("imap list: %w", err)
-	}
-	var out []channel.Inbound
-	for _, box := range boxes {
-		if !slices.Contains(box.Attrs, imap.MailboxAttrSent) {
-			continue
-		}
-		got, err := c.fetchSentHeaders(ctx, cl, box.Mailbox, since)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, got...)
-	}
-	return out, nil
-}
-
 func (c *Channel) fetchSentHeaders(ctx context.Context, cl *imapclient.Client, mailbox string, since time.Time) ([]channel.Inbound, error) {
 	uids, err := examineAndSearch(cl, mailbox, since, imap.SearchCriteria{})
 	if err != nil || len(uids) == 0 {

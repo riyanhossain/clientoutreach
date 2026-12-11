@@ -50,13 +50,16 @@ type Servers struct {
 	rejectLogin     bool
 	rejectRecipient bool
 	noTLS           bool
+	noJunkFolder    bool
+	readInFull      int // messages whose text an IMAP FETCH returned
 }
 
 // account is one login on the servers.
 type account struct {
-	password  string
-	addresses []string // what it may send as
-	user      *imapmemserver.User
+	password   string
+	addresses  []string // what it may send as
+	user       *imapmemserver.User
+	unreadable []imap.UID // inbox messages DeliverUnreadable put there
 }
 
 // NewServers starts both servers, holding one mailbox, and stops them when
@@ -78,7 +81,7 @@ func NewServers(t *testing.T) *Servers {
 
 // AddMailbox lets login, signing in with password, send as address, and
 // returns the Config that reaches that mailbox. A new login gets an empty
-// inbox and sent mailbox of its own; a login added again keeps its mail and
+// inbox, sent mailbox and junk folder of its own; a login added again keeps its mail and
 // gains address as an alias, as Gmail's "Send mail as" does.
 func (s *Servers) AddMailbox(address, login, password string) email.Config {
 	s.t.Helper()
@@ -87,7 +90,7 @@ func (s *Servers) AddMailbox(address, login, password string) email.Config {
 	a, ok := s.accounts[login]
 	if !ok {
 		a = &account{password: password, user: imapmemserver.NewUser(login, password)}
-		for _, name := range []string{"INBOX", sentMailbox} {
+		for _, name := range []string{"INBOX", sentMailbox, junkMailbox} {
 			if err := a.user.Create(name, nil); err != nil {
 				s.t.Fatalf("emailtest: create mailbox %s: %v", name, err)
 			}

@@ -24,27 +24,30 @@ import (
 // shorter.
 const maxBodyChars = 20000
 
-// parseInbound reads a whole inbound message.
-func parseInbound(raw []byte) (channel.Inbound, error) {
+// parseInbound reads a whole inbound message. notFailed reports a delivery
+// report whose every action is other than failed (RFC 3464): a delay or a
+// success is neither a bounce nor a reply.
+func parseInbound(raw []byte) (in channel.Inbound, notFailed bool, err error) {
 	e, err := message.Read(bytes.NewReader(raw))
 	if e == nil { // Read still returns a readable entity for an unknown charset or encoding
-		return channel.Inbound{}, fmt.Errorf("read message: %w", err)
+		return channel.Inbound{}, false, fmt.Errorf("read message: %w", err)
 	}
 	h := mail.Header{Header: e.Header}
-	in := headerFields(h)
+	in = headerFields(h)
 	c := readContent(e)
 	body := c.plain
 	if strings.TrimSpace(body) == "" {
 		body = stripTags(c.html)
 	}
 	in.Body = cut(strings.TrimSpace(strings.ReplaceAll(body, "\r\n", "\n")), maxBodyChars)
-	in.Bounce = c.report || isMailSystem(in.From)
+	// A report that names no action is read as before: a bounce.
+	in.Bounce = c.failed || (!c.notFailed && (c.report || isMailSystem(in.From)))
 	in.Refused, in.RefusedIPs = c.refused, c.refusedIPs
 	if in.Bounce && c.reportedID != "" {
 		in.InReplyTo = c.reportedID
 	}
 	in.AutoReply = isAutoReply(h)
-	return in, nil
+	return in, c.notFailed && !c.failed, nil
 }
 
 // parseHeader reads a message's header lines alone.
@@ -72,6 +75,8 @@ func headerFields(h mail.Header) channel.Inbound {
 type content struct {
 	plain, html string
 	report      bool   // a delivery-status report is attached
+	failed      bool   // the report names a recipient whose action is failed
+	notFailed   bool   // the report names a recipient whose action is another
 	reportedID  string // the Message-ID of the message the report is about
 	refused     bool   // the report says a recipient refused it as spam, by policy or for a blocklist
 	refusedIPs  []string
@@ -93,9 +98,10 @@ func readContent(e *message.Entity) content {
 			appendPart(&htmlText, part.Body)
 		case "message/delivery-status":
 			c.report = true
-			refused, ips := readRefusal(part.Body)
-			c.refused = c.refused || refused
-			c.refusedIPs = append(c.refusedIPs, ips...)
+			r := readReport(part.Body)
+			c.failed, c.notFailed = c.failed || r.failed, c.notFailed || r.notFailed
+			c.refused = c.refused || r.refused
+			c.refusedIPs = append(c.refusedIPs, r.refusedIPs...)
 		case "message/rfc822", "text/rfc822-headers":
 			c.reportedID = reportedID(part.Body)
 		}
@@ -132,26 +138,33 @@ var refusalWords = []string{"spam", "unsolicited", "policy", "reputation", "bloc
 // status code.
 var blocklistNames = []string{"spamhaus", "spamcop", "barracuda", "sorbs", "abuseat", "uceprotect", "mailspike", "psbl"}
 
-// readRefusal reads a delivery-status part (RFC 3464): a per-message group,
-// then one group per recipient, separated by blank lines. It reports whether
-// any recipient was refused and the IPv4 addresses those refusals name. What
-// can't be read is not a refusal, because a false one can pause a server.
-func readRefusal(r io.Reader) (bool, []string) {
+// readReport reads a delivery-status part (RFC 3464): a per-message group,
+// then one group per recipient, separated by blank lines. It reports the
+// recipients' actions, whether any recipient was refused and the IPv4
+// addresses those refusals name. What can't be read is not a refusal,
+// because a false one can pause a server.
+func readReport(r io.Reader) content {
 	// A real report is a few kilobytes; the cap keeps a crafted one cheap.
 	tp := textproto.NewReader(bufio.NewReader(io.LimitReader(r, 64<<10)))
-	refused := false
-	var ips []string
+	var c content
 	for {
 		group, err := tp.ReadMIMEHeader()
 		if err != nil && !errors.Is(err, io.EOF) {
-			return refused, ips
+			return c
+		}
+		switch strings.ToLower(strings.TrimSpace(group.Get("Action"))) {
+		case "":
+		case "failed":
+			c.failed = true
+		default:
+			c.notFailed = true
 		}
 		if diagnostic := group.Get("Diagnostic-Code"); isRefusal(group.Get("Status"), diagnostic) {
-			refused = true
-			ips = appendIPv4s(ips, diagnostic)
+			c.refused = true
+			c.refusedIPs = appendIPv4s(c.refusedIPs, diagnostic)
 		}
 		if err != nil {
-			return refused, ips
+			return c
 		}
 	}
 }

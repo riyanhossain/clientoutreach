@@ -56,6 +56,9 @@ type Config struct {
 	// Outbound's mailbox and FetchMailbox reads one of them. The fields
 	// above are then version 1's file, which serves mailbox 1 only.
 	Pool *pool.Service
+	// OnUnreadable, when set, is told of each message a fetch skipped because
+	// it could not be parsed; mailboxID is 0 for version 1's mailbox.
+	OnUnreadable func(ctx context.Context, mailboxID int64)
 }
 
 // Channel sends and reads email for the owner's mailboxes.
