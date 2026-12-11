@@ -24,6 +24,10 @@ const (
 // business with a website, when it is a business at the same domain, unless
 // that is a free-mail domain or a shared platform such as facebook.com.
 //
+// An address no person reads (IsUnattended) is never stored. When a source
+// found it published, it is left out and the lead kept; when the owner gave
+// it, Upsert refuses the lead with an error that starts with "email".
+//
 // A new lead starts at found and records lead.found. A match gains n's new
 // identities and fills its empty fields without overwriting any, and records
 // lead.merged with the rule in Detail. Finding the same Source and SourceRef
@@ -84,6 +88,9 @@ func prepare(n NewLead) (NewLead, string, error) {
 	ids := make([]Identity, 0, len(n.Identities))
 	for _, i := range n.Identities {
 		i, err := prepareIdentity(i)
+		if dropped(i, err) {
+			continue
+		}
 		if err != nil {
 			return n, "", err
 		}

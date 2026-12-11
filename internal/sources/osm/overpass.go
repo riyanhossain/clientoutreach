@@ -111,8 +111,11 @@ func toLead(e element, country string) (leads.NewLead, bool) {
 		Source:    "osm",
 		SourceRef: fmt.Sprintf("osm:%s/%d", e.Type, e.ID),
 	}
-	// An address that does not parse would make Upsert refuse the whole lead.
-	if email := firstValue(e.Tags, "email", "contact:email"); leads.NormalizeEmail(email) != "" {
+	// The site check's rule: an address elsewhere is likely a supplier's or an
+	// agency's. One that does not parse would make Upsert refuse the whole lead.
+	email := firstValue(e.Tags, "email", "contact:email")
+	_, domain, _ := strings.Cut(leads.NormalizeEmail(email), "@")
+	if domain != "" && (domain == leads.NormalizeDomain(website) || leads.IsFreeMail(domain)) {
 		n.Identities = []leads.Identity{{Channel: "email", Kind: "email", Value: email, Published: true}}
 	}
 	return n, true

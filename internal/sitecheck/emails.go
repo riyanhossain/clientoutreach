@@ -23,8 +23,9 @@ var (
 )
 
 // emails returns up to maxEmails addresses published on the home page and
-// on the first page it links to that looks like a contact page.
-func (c *Checker) emails(ctx context.Context, doc *html.Node, home *url.URL, robots string) []string {
+// on the first page it links to that looks like a contact page. An address
+// is the site's own at leadDomain or at the domain home was redirected to.
+func (c *Checker) emails(ctx context.Context, doc *html.Node, home *url.URL, robots, leadDomain string) []string {
 	found := addresses(doc)
 	if link, ok := contactLink(doc, home); ok && !disallowed(robots, link.RequestURI()) {
 		p, err := c.fetch(ctx, link.String())
@@ -34,7 +35,7 @@ func (c *Checker) emails(ctx context.Context, doc *html.Node, home *url.URL, rob
 			}
 		}
 	}
-	return keepPublished(found, leads.NormalizeDomain(home.String()))
+	return keepPublished(found, leadDomain, leads.NormalizeDomain(home.String()))
 }
 
 // addresses returns the mailto: targets and the addresses written in the
@@ -88,18 +89,19 @@ func mentionsContact(s string) bool {
 }
 
 // keepPublished normalises found and keeps, once each and at most
-// maxEmails, the addresses at the site's own domain or at a free-mail
-// provider. Template placeholders and image names that look like addresses
-// ("logo@2x.png") are dropped.
-func keepPublished(found []string, siteDomain string) []string {
+// maxEmails, the addresses at one of the site's own domains or at a
+// free-mail provider. Addresses no person reads, template placeholders and
+// image names that look like addresses ("logo@2x.png") are dropped first, so
+// they never take a place.
+func keepPublished(found []string, siteDomains ...string) []string {
 	kept := []string{}
 	for _, a := range found {
 		a = leads.NormalizeEmail(a)
 		_, domain, _ := strings.Cut(a, "@")
 		switch {
-		case a == "", isPlaceholder(domain), isImageName(a), slices.Contains(kept, a):
+		case a == "", leads.IsUnattended(a), isPlaceholder(domain), isImageName(a), slices.Contains(kept, a):
 			continue
-		case domain == siteDomain || leads.IsFreeMail(domain):
+		case slices.Contains(siteDomains, domain) || leads.IsFreeMail(domain):
 			kept = append(kept, a)
 		}
 		if len(kept) == maxEmails {

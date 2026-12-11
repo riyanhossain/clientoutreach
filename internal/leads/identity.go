@@ -21,6 +21,11 @@ const (
 // lead.
 var ErrIdentityTaken = errors.New("identity belongs to another lead")
 
+// errUnattended refuses an address no person reads (IsUnattended). It starts
+// with "email" because the API shows it as that field's error.
+var errUnattended = invalidError{msg: "email goes to a machine, a desk such as jobs@ or privacy@, " +
+	"or a template placeholder, so no person would read it; use an address the business answers"}
+
 // prepareIdentity trims i and sets its Normalized form by kind: an email
 // address through NormalizeEmail, a url through NormalizeDomain, a handle in
 // lower case without its leading "@".
@@ -44,7 +49,18 @@ func prepareIdentity(i Identity) (Identity, error) {
 	if i.Normalized == "" {
 		return i, invalidf("%s identity is not valid", i.Kind)
 	}
+	if i.Kind == identityEmail && IsUnattended(i.Normalized) {
+		return i, errUnattended
+	}
 	return i, nil
+}
+
+// dropped reports whether prepareIdentity refused i only because it is an
+// unattended address a source found published. Such an address is left out
+// and the lead kept, so the site check can still find a better one; one the
+// owner typed is refused, so they hear why.
+func dropped(i Identity, err error) bool {
+	return i.Published && errors.Is(err, errUnattended)
 }
 
 // identityOwner returns the lead that holds i's normalised form on i's
@@ -76,10 +92,13 @@ func addIdentityTx(ctx context.Context, tx *sql.Tx, leadID int64, i Identity) (b
 }
 
 // AddIdentity adds i to lead i.LeadID, normalising it by kind. Adding one the
-// lead already has does nothing; one that belongs to another lead returns
-// ErrIdentityTaken.
+// lead already has, or a published address no person reads, does nothing;
+// one that belongs to another lead returns ErrIdentityTaken.
 func (s *Service) AddIdentity(ctx context.Context, i Identity) error {
 	i, err := prepareIdentity(i)
+	if dropped(i, err) {
+		return nil
+	}
 	if err == nil {
 		err = store.InTx(ctx, s.db, func(tx *sql.Tx) error {
 			_, err := addIdentityTx(ctx, tx, i.LeadID, i)
