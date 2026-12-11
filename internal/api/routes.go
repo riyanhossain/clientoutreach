@@ -7,4 +7,9 @@ package api
 import "net/http"
 
 func (s *server) routes(mux *http.ServeMux) {
+	mux.Handle("GET /api/agents/{id}/posts", s.agent(s.postsWeek))
+	mux.Handle("POST /api/agents/{id}/posts/week/{week}/approve", s.agent(s.approvePostWeek))
+	mux.Handle("POST /api/agents/{id}/posts/{pid}/edit", s.agent(s.editPost))
+	mux.Handle("POST /api/agents/{id}/posts/{pid}/reject", s.agent(s.rejectPost))
+	mux.Handle("POST /api/agents/{id}/posts/{pid}/cancel", s.agent(s.cancelPost))
 }

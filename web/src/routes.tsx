@@ -2,6 +2,7 @@ import type { RouteObject } from "react-router";
 import { AppShell } from "./components/AppShell";
 import { Setup } from "./routes/setup/Setup";
 import { SignIn } from "./routes/sign-in/SignIn";
+import { Posts } from "./routes/posts/Posts";
 
 function NotFound() {
   return (
@@ -22,6 +23,9 @@ export const routes: RouteObject[] = [
   { path: "/setup", element: <Setup /> },
   {
     element: <AppShell />,
-    children: [{ path: "*", element: <NotFound /> }],
+    children: [
+      { path: "agents/:id/posts", element: <Posts /> },
+      { path: "*", element: <NotFound /> },
+    ],
   },
 ];
