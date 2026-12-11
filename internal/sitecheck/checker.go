@@ -19,6 +19,7 @@ import (
 	"golang.org/x/net/html"
 
 	"github.com/riyanhossain/clientoutreach/internal/clock"
+	"github.com/riyanhossain/clientoutreach/internal/leads"
 )
 
 // Finding is one problem seen on a site. Code is one of the constants below;
@@ -94,13 +95,14 @@ func (c *Checker) check(ctx context.Context, rawURL string) Result {
 			lastErr = err
 			continue
 		}
-		return c.examine(ctx, p, robots)
+		return c.examine(ctx, p, robots, leads.NormalizeDomain(rawURL))
 	}
 	return unreachable(site.String(), 0, reason(lastErr))
 }
 
-// examine turns a fetched home page into a Result.
-func (c *Checker) examine(ctx context.Context, p page, robots string) Result {
+// examine turns a fetched home page into a Result. leadDomain is the domain
+// the lead's website was at before any redirect.
+func (c *Checker) examine(ctx context.Context, p page, robots, leadDomain string) Result {
 	if p.status >= 400 {
 		return unreachable(p.url.String(), p.status, fmt.Sprintf("status %d", p.status))
 	}
@@ -116,7 +118,7 @@ func (c *Checker) examine(ctx context.Context, p page, robots string) Result {
 		Status:   p.status,
 		LoadMs:   p.loadMs,
 		Findings: c.findings(ctx, doc, p),
-		Emails:   c.emails(ctx, doc, p.url, robots),
+		Emails:   c.emails(ctx, doc, p.url, robots, leadDomain),
 	}
 }
 

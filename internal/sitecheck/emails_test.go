@@ -3,6 +3,7 @@ package sitecheck_test
 import (
 	"io"
 	"net/http"
+	"net/netip"
 	"slices"
 	"testing"
 )
@@ -54,6 +55,42 @@ d@bakery.example e@bakery.example f@bakery.example</body></html>`, nil)
 	r := mustCheck(t, ck, "bakery.example")
 
 	want := []string{"a@bakery.example", "b@bakery.example", "c@bakery.example", "d@bakery.example", "e@bakery.example"}
+	if !slices.Equal(r.Emails, want) {
+		t.Errorf("emails = %v, want %v", r.Emails, want)
+	}
+}
+
+func TestSiteCheckDropsUnattendedAddressesBeforeItsLimit(t *testing.T) {
+	plain := page(`<html><body>noreply@bakery.example jobs@bakery.example privacy@bakery.example
+postmaster@bakery.example webmaster@bakery.example yourname@gmail.com
+a@bakery.example b@bakery.example c@bakery.example d@bakery.example e@bakery.example</body></html>`, nil)
+	ck, _ := newChecker(serveSite(t, "bakery.example", nil, plain))
+
+	r := mustCheck(t, ck, "bakery.example")
+
+	want := []string{"a@bakery.example", "b@bakery.example", "c@bakery.example", "d@bakery.example", "e@bakery.example"}
+	if !slices.Equal(r.Emails, want) {
+		t.Errorf("emails = %v, want %v", r.Emails, want)
+	}
+}
+
+func TestSiteCheckKeepsAnAddressAtTheRedirectTargetsDomain(t *testing.T) {
+	site := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Host == "old-bakery.example" {
+			http.Redirect(w, r, "http://new-bakery.example/", http.StatusMovedPermanently)
+			return
+		}
+		page(`<html><body>info@new-bakery.example orders@old-bakery.example
+sales@flour-supplier.example</body></html>`, nil)(w, r)
+	})
+	f := newFakeNet(t, site)
+	f.hosts["old-bakery.example"] = []netip.Addr{publicAddr}
+	f.hosts["new-bakery.example"] = []netip.Addr{publicAddr}
+	ck, _ := newChecker(f.client())
+
+	r := mustCheck(t, ck, "old-bakery.example")
+
+	want := []string{"info@new-bakery.example", "orders@old-bakery.example"}
 	if !slices.Equal(r.Emails, want) {
 		t.Errorf("emails = %v, want %v", r.Emails, want)
 	}

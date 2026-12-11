@@ -56,19 +56,33 @@ func validHost(host string) bool {
 }
 
 // NormalizeEmail returns an address trimmed and in lower case, or "" when it
-// does not have exactly one "@" with a dotted domain after it. Dots and
-// "+tags" in the local part are kept: they are a different mailbox at most
-// providers, and suppressing or merging on a guess would be wrong.
+// does not have exactly one "@" with a dotted domain after it, or when a mail
+// server would refuse its local part (see validLocal). Dots and "+tags" in
+// the local part are kept: they are a different mailbox at most providers,
+// and suppressing or merging on a guess would be wrong.
 func NormalizeEmail(s string) string {
 	s = strings.ToLower(strings.TrimSpace(s))
 	local, domain, ok := strings.Cut(s, "@")
-	if !ok || local == "" || strings.Contains(domain, "@") || strings.ContainsFunc(s, unicode.IsSpace) {
+	if !ok || !validLocal(local) || strings.Contains(domain, "@") || strings.ContainsFunc(s, unicode.IsSpace) {
 		return ""
 	}
 	if !strings.Contains(domain, ".") || strings.HasPrefix(domain, ".") || strings.HasSuffix(domain, ".") {
 		return ""
 	}
 	return s
+}
+
+// validLocal reports whether local is an unquoted local part as RFC 5321
+// allows it: 1 to 64 characters from letters, digits and
+// ".!#$%&'*+/=?^_{|}~-", with no dot at either end and no two dots in a row.
+func validLocal(local string) bool {
+	if local == "" || len(local) > 64 || local[0] == '.' || local[len(local)-1] == '.' ||
+		strings.Contains(local, "..") {
+		return false
+	}
+	return !strings.ContainsFunc(local, func(r rune) bool {
+		return !(r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || strings.ContainsRune(".!#$%&'*+/=?^_{|}~-", r))
+	})
 }
 
 // normalizeHandle returns a social handle in lower case without its leading

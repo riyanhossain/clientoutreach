@@ -26,7 +26,8 @@ type ImportResult struct {
 	Errors                   []RowError
 }
 
-// RowError is why the row starting at Line (1 is the header) was skipped.
+// RowError is why the row starting at Line (1 is the header) was skipped, or
+// why its address was left out of the lead it was imported as.
 type RowError struct {
 	Line    int
 	Message string
@@ -52,7 +53,8 @@ type csvRow struct {
 // for a site on a shared platform the host and path ("facebook.com/joespizza"),
 // since the bare domain would make every such row one lead.
 // Rows that cannot be read or stored are skipped and listed in the result;
-// the rest are imported. A file without a name column or with more than
+// the rest are imported. A row's address that no person reads (IsUnattended)
+// is left out and listed; the row is skipped only when it has no website. A file without a name column or with more than
 // 10,000 rows is refused whole. A database error stops the import, keeping
 // the rows already stored, and returns the result so far.
 func (s *Service) ImportCSV(ctx context.Context, r io.Reader) (ImportResult, error) {
@@ -66,7 +68,7 @@ func (s *Service) ImportCSV(ctx context.Context, r io.Reader) (ImportResult, err
 			res.skip(row.line, row.problem)
 			continue
 		}
-		n, err := row.newLead()
+		n, dropped, err := row.newLead()
 		created := false
 		if err == nil {
 			_, created, err = s.Upsert(ctx, n)
@@ -81,6 +83,9 @@ func (s *Service) ImportCSV(ctx context.Context, r io.Reader) (ImportResult, err
 			res.Created++
 		default:
 			res.Merged++
+		}
+		if err == nil && dropped != "" {
+			res.Errors = append(res.Errors, RowError{Line: row.line, Message: dropped})
 		}
 	}
 	return res, nil
@@ -133,22 +138,32 @@ func readCSV(r io.Reader) ([]csvRow, error) {
 	}
 }
 
-// newLead builds the row's lead. Upsert checks the rest, so a bad email or
-// website also comes back as an invalidError.
-func (row csvRow) newLead() (NewLead, error) {
+// newLead builds the row's lead, and says why when it left out the row's
+// address because no person reads it. Upsert checks the rest, so a bad email
+// or website also comes back as an invalidError.
+func (row csvRow) newLead() (NewLead, string, error) {
 	v := row.values
-	if v["email"] == "" && v["website"] == "" {
-		return NewLead{}, invalidf("a row needs an email or a website")
+	email, dropped := v["email"], ""
+	if IsUnattended(email) {
+		email = ""
+		dropped = fmt.Sprintf("Imported without %s: no person reads that address.", NormalizeEmail(v["email"]))
+		if v["website"] == "" {
+			return NewLead{}, "", invalidf("%s is an address no person reads, and the row has no website",
+				NormalizeEmail(v["email"]))
+		}
+	}
+	if email == "" && v["website"] == "" {
+		return NewLead{}, "", invalidf("a row needs an email or a website")
 	}
 	n := NewLead{
 		Kind: kindBusiness, Name: v["name"], Website: v["website"],
 		Country: v["country"], City: v["city"], Segment: v["segment"],
-		Source: csvSource, SourceRef: SourceRef(v["email"], v["website"]),
+		Source: csvSource, SourceRef: SourceRef(email, v["website"]),
 	}
-	if v["email"] != "" {
-		n.Identities = []Identity{{Channel: "email", Kind: identityEmail, Value: v["email"]}}
+	if email != "" {
+		n.Identities = []Identity{{Channel: "email", Kind: identityEmail, Value: email}}
 	}
-	return n, nil
+	return n, dropped, nil
 }
 
 // SourceRef is the source_ref a lead added by hand or from a file is stored

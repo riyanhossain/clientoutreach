@@ -124,3 +124,29 @@ func TestFetchCapsLimitAtFiveHundred(t *testing.T) {
 		}
 	}
 }
+
+func TestMapSourceKeepsATaggedAddressOnlyAtTheSitesDomainOrFreeMail(t *testing.T) {
+	f := newFixture(t, respond(`{"version":0.6,"elements":[
+		{"type":"node","id":1,"tags":{"name":"Own Domain","website":"https://www.shop.example/","email":"Info@Shop.example"}},
+		{"type":"node","id":2,"tags":{"name":"Free Mail","website":"https://cafe.example","contact:email":"cafe.owner@gmail.com"}},
+		{"type":"node","id":3,"tags":{"name":"Elsewhere","website":"https://clinic.example","email":"bookings@agency.example"}}
+	]}`))
+
+	got, err := f.src.Fetch(t.Context(), osm.Query{Area: austin, Categories: []string{"amenity=dentist"}})
+	if err != nil {
+		t.Fatalf("Fetch: %v", err)
+	}
+	want := map[string]string{"osm:node/1": "Info@Shop.example", "osm:node/2": "cafe.owner@gmail.com", "osm:node/3": ""}
+	if len(got) != len(want) {
+		t.Fatalf("Fetch = %+v, want %d leads", got, len(want))
+	}
+	for _, n := range got {
+		address := ""
+		if len(n.Identities) == 1 {
+			address = n.Identities[0].Value
+		}
+		if len(n.Identities) > 1 || address != want[n.SourceRef] {
+			t.Errorf("%s identities = %+v, want address %q", n.SourceRef, n.Identities, want[n.SourceRef])
+		}
+	}
+}
