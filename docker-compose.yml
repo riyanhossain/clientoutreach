@@ -1,8 +1,11 @@
 # The outreach stack (architecture-web §5): one service runs every agent, the
-# API and the web app; five browser environments; a Docker proxy; and the
-# optional publisher (Postiz). install.sh creates .env and starts it.
+# API and the web app; five browser environments; a Docker proxy; the optional
+# publisher (Postiz); and, on a server, Caddy. install.sh creates .env and
+# starts it.
 #
-# On a computer the one published port is 127.0.0.1:7878 (R8-4). Agents run
+# On a computer outreach publishes only on 127.0.0.1: 7878 for the app, and
+# 7809 for Postiz's own host name, localhost:7809 (R8-4, R5-7). On a server
+# only Caddy publishes ports, 80 and 443 (profile "server"). Agents run
 # inside outreach, so no container is ever made for one, and the Docker proxy
 # starts and stops only browsers and publishing services (invariant 12). Each
 # browser environment has its own network shared only with outreach, so
@@ -62,7 +65,11 @@ services:
       OUTREACH_POSTIZ_UI: http://postiz:5000
       OUTREACH_POSTIZ_API: http://postiz:5000/api/public/v1
       OUTREACH_PUBLISHING_DIR: /publishing
-    ports: ["127.0.0.1:7878:7878"]
+      # Empty on a computer; on a server, the addresses install.sh --domain
+      # wrote (architecture-web §8).
+      OUTREACH_PUBLIC_URL: ${OUTREACH_PUBLIC_URL:-}
+      OUTREACH_POSTIZ_PUBLIC_URL: ${OUTREACH_POSTIZ_PUBLIC_URL:-http://localhost:7809}
+    ports: ["127.0.0.1:7878:7878", "127.0.0.1:7809:7809"]
     volumes: ["outreach-data:/data", "publishing-config:/publishing"]
     labels: {outreach.role: fleet}
     networks: [control, publish-net, browser-1-net, browser-2-net, browser-3-net, browser-4-net, browser-5-net]
@@ -272,9 +279,10 @@ services:
       <<: *env
       # Its own host name: its sign-in cookies are readable by script, and
       # cookies ignore ports, so pages on 127.0.0.1 must never see them (R5-7).
-      MAIN_URL: http://localhost:7809
-      FRONTEND_URL: http://localhost:7809
-      NEXT_PUBLIC_BACKEND_URL: http://localhost:7809/api
+      # On a server, the Postiz domain install.sh --domain wrote.
+      MAIN_URL: ${OUTREACH_POSTIZ_PUBLIC_URL:-http://localhost:7809}
+      FRONTEND_URL: ${OUTREACH_POSTIZ_PUBLIC_URL:-http://localhost:7809}
+      NEXT_PUBLIC_BACKEND_URL: ${OUTREACH_POSTIZ_PUBLIC_URL:-http://localhost:7809}/api
       BACKEND_INTERNAL_URL: http://localhost:3000
       JWT_SECRET: ${POSTIZ_JWT_SECRET:?run install.sh; .env has no POSTIZ_JWT_SECRET}
       DATABASE_URL: postgresql://postiz-user:${POSTIZ_DB_PASSWORD}@postiz-postgres:5432/postiz-db-local
@@ -300,6 +308,27 @@ services:
       temporal:
         condition: service_healthy
 
+  # HTTPS on a plain server (architecture-web §8): the one service that
+  # publishes beyond loopback, and only 80 and 443. It reaches outreach on
+  # publish-net, and Postiz only through outreach's 7809 listener. Docker lets
+  # a container bind ports below 1024
+  # without NET_BIND_SERVICE, so it keeps every capability dropped.
+  caddy:
+    <<: *hardened
+    profiles: [server]
+    container_name: outreach-caddy
+    image: caddy:2.11.9-alpine
+    mem_limit: 256m
+    tmpfs: [/tmp]
+    environment:
+      <<: *env
+      OUTREACH_PUBLIC_URL: ${OUTREACH_PUBLIC_URL:-}
+      OUTREACH_POSTIZ_PUBLIC_URL: ${OUTREACH_POSTIZ_PUBLIC_URL:-}
+    ports: ["80:80", "443:443"]
+    volumes: ["./deploy/caddy:/etc/caddy:ro", "caddy-data:/data", "caddy-config:/config"]
+    networks: [publish-net]
+    depends_on: [outreach]
+
 networks:
   control:
   publish-net:
@@ -322,3 +351,5 @@ volumes:
   browser-3-data:
   browser-4-data:
   browser-5-data:
+  caddy-data:
+  caddy-config:

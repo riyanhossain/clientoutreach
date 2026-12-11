@@ -1,19 +1,19 @@
 # Your own mail server
 
-This guide sets up a mail server on a machine you rent, so your bots can send more email than a Gmail mailbox allows. It is optional: a bot that sends through Gmail or another mailbox works without it ([PRD-v2 §9.4](../PRD-v2.md#94-three-ways-to-send-chosen-per-bot)).
+This guide sets up a mail server on a machine you rent, so your agents can send more email than a Gmail mailbox allows. It is optional: an agent that sends through Gmail or another mailbox works without it ([PRD-v2 §9.4](../PRD-v2.md#94-three-ways-to-send-chosen-per-bot)).
 
 You do every step yourself, in a web browser, a terminal connected to the rented machine, and your domain's DNS settings. You never edit a file in the Outreach folder.
 
-**No part of Outreach, and no agent or worker that builds or runs it, ever logs in to your mail server.** Your bots reach it only the way any email program does: each mailbox signs in with its own password to send (SMTP) and to read replies (IMAP). The administrator password stays with you. Outreach also reads your domains' public DNS records and looks your server's address up on public blocklists; neither needs a login.
+**No part of Outreach, and no agent or worker that builds or runs it, ever logs in to your mail server.** Your agents reach it only the way any email program does: each mailbox signs in with its own password to send (SMTP) and to read replies (IMAP). The administrator password stays with you. Outreach also reads your domains' public DNS records and looks your server's address up on public blocklists; neither needs a login.
 
 Every name, address and password below is a placeholder. `example.com`, `example.net` and `mail.example.com` stand for your domains and your server's name; `192.0.2.10` stands for your server's address. Use your own.
 
 ## What you will end up with
 
 - One rented Linux machine running **Stalwart**, an open-source mail server, named `mail.example.com`, at `192.0.2.10`.
-- **One domain for each bot**, such as `example.com` for bot 1 and `example.net` for bot 2. Two different businesses never share a domain.
+- **One domain for each agent**, such as `example.com` for one agent and `example.net` for another. Two different businesses never share a domain.
 - **3 to 5 mailboxes on each domain**, such as `anna@example.com`, `ben@example.com` and `chris@example.com`.
-- Each mailbox added to its bot on the bot's **Settings → Connections** screen, with its domain's preflight passed.
+- Each mailbox added to its agent on the agent's **Settings → Connections** screen, with its domain's preflight passed.
 
 Plan on about two hours, much of it waiting for DNS changes to spread.
 
@@ -39,15 +39,15 @@ If the provider has a firewall, allow incoming connections on these ports:
 | 22 | Your own login, to install Stalwart (step 3) |
 | 25 | Mail from other servers |
 | 443 | The web admin, and the server's certificate |
-| 587 | Your bots sending mail |
-| 993 | Your bots reading replies |
+| 587 | Your agents sending mail |
+| 993 | Your agents reading replies |
 | 8080 | The setup page only; close it again in step 4.2 |
 
 ## 2. Buy the domains and point them at the server
 
-### 2.1 One domain per bot
+### 2.1 One domain per agent
 
-Buy one domain for each bot that will send from this server, from any domain seller. Don't use your main business domain: a problem with cold email should never touch the address your customers already write to.
+Buy one domain for each agent that will send from this server, from any domain seller. Don't use your main business domain: a problem with cold email should never touch the address your customers already write to.
 
 ### 2.2 Give the server a name
 
@@ -57,7 +57,7 @@ In the DNS settings of the **first** domain (`example.com` here), add an **A rec
 |---|---|---|
 | A | `mail.example.com` | `192.0.2.10` |
 
-`mail.example.com` is now the server's name. Every bot domain, `example.net` included, uses this same name for its mail.
+`mail.example.com` is now the server's name. Every agent domain, `example.net` included, uses this same name for its mail.
 
 ### 2.3 Set the reverse name
 
@@ -107,7 +107,7 @@ A new temporary password is made each time the server starts in setup mode, so u
 
 After the restart Stalwart opens its mail ports and the web admin on port 443, and gets a certificate from Let's Encrypt [S8]. That needs the A record from step 2.2 to be in place. From now on the web admin is at `https://mail.example.com/admin` [S8].
 
-## 4. Make the server ready for your bots
+## 4. Make the server ready for your agents
 
 Do these in the web admin, `https://mail.example.com/admin`, signed in as your administrator.
 
@@ -126,27 +126,27 @@ Outreach sends on port 587 with STARTTLS, as it does with Gmail. Stalwart does n
 
 Stalwart advises removing the plain-HTTP listener on port 8080 before real use [S2]. In **Settings › Network › Listeners**, delete the `http` listener on port 8080 [S10], restart the server, and close port 8080 in the provider's firewall.
 
-### 4.3 Add the other bot domains
+### 4.3 Add the other agent domains
 
-For each further bot domain (`example.net` here), open **Management › Domains › Domains** and create a domain with that name; the name is the only field you must fill in [S11]. Leave its DNS management manual, for the reason in step 3.3. Stalwart makes the domain's DKIM keys when you add it [S9, S11].
+For each further agent domain (`example.net` here), open **Management › Domains › Domains** and create a domain with that name; the name is the only field you must fill in [S11]. Leave its DNS management manual, for the reason in step 3.3. Stalwart makes the domain's DKIM keys when you add it [S9, S11].
 
 ### 4.4 Add 3 to 5 mailboxes per domain
 
 For each mailbox, open **Management › Directory › Accounts** and create an account [S12]:
 
 - **Name:** the part before the `@`, such as `anna`. Stalwart builds the address from the name and the domain [S12].
-- **Domain:** the bot's domain, such as `example.com`.
+- **Domain:** the agent's domain, such as `example.com`.
 - **Password:** a long random password, different for each mailbox. The mailbox signs in with its full address, such as `anna@example.com` [S12], and this password.
 
-Use people's first names, not words like "sales" or "outreach". Keep each password in your password manager: you paste it into the bot in step 6, and Outreach never shows it again.
+Use people's first names, not words like "sales" or "outreach". Keep each password in your password manager: you paste it into the agent in step 6, and Outreach never shows it again.
 
-Three mailboxes per domain is a good start. Add a fourth and a fifth when the bot keeps reaching its cap.
+Three mailboxes per domain is a good start. Add a fourth and a fifth when the agent keeps reaching its cap.
 
 ## 5. Publish the DNS records
 
 Stalwart shows the records each domain needs: open **Management › Domains › Domains**, open the domain's menu, and choose **View Zone File** [S5, S11]. It lists more records than the preflight checks, such as MTA-STS, TLS reporting, SRV and autoconfiguration records [S5]. Those are optional.
 
-The five below are the ones the preflight checks, and **every bot domain needs all five**. Add them in the DNS settings of each bot domain. The examples are for `example.com`; for `example.net`, change only the domain part and keep `mail.example.com` and `192.0.2.10` as they are.
+The five below are the ones the preflight checks, and **every agent domain needs all five**. Add them in the DNS settings of each agent domain. The examples are for `example.com`; for `example.net`, change only the domain part and keep `mail.example.com` and `192.0.2.10` as they are.
 
 | Check | Type | Name | Value |
 |---|---|---|---|
@@ -158,24 +158,24 @@ The five below are the ones the preflight checks, and **every bot domain needs a
 
 What each one is for:
 
-- **MX** tells the world which server receives mail for the domain. Without it, replies to your bots are not delivered [S5].
+- **MX** tells the world which server receives mail for the domain. Without it, replies to your agents are not delivered [S5].
 - **SPF** says which address may send for the domain. Write the server's address out as `ip4:192.0.2.10`, as above, even though Stalwart's zone file suggests `v=spf1 mx -all` [S5]: the preflight looks for the server's address in the record. A domain may have only **one** SPF record [S5]; if your domain seller added one, replace it.
 - **DKIM** lets receivers check that a message really came from your server, unchanged. Stalwart makes two keys per domain, one RSA and one Ed25519, and signs every message with both; a receiver that cannot check Ed25519 checks the RSA signature instead [S9]. Copy **both** DKIM records from the zone file exactly. The part before `._domainkey` is the **selector**, built from a version, the key type and a date, such as `v1-ed25519-20260101` [S9]. Write down the selector of the **RSA** key: the preflight asks for it.
 - **DMARC** tells receivers what to do with mail that fails SPF and DKIM. Stalwart suggests starting with `p=none`, which asks receivers only to watch [S5]. The preflight checks that a DMARC record exists.
 - **PTR** is the reverse name from step 2.3. The preflight checks that `192.0.2.10` names `mail.example.com`, and that `mail.example.com` leads back to `192.0.2.10`.
 
-## 6. Add the mailboxes to the bot
+## 6. Add the mailboxes to the agent
 
-Open the bot's own screens (bot 1 is at `http://127.0.0.1:7801`) and go to **Settings → Connections**.
+Sign in to Outreach, choose the agent in the agent switcher at the top of the sidebar, and go to **Settings → Connections**.
 
-1. **The mail server.** In the mail-server panel, enter the server's name, `mail.example.com`, and its address, `192.0.2.10`. Every bot that uses this server gets the same two values.
+1. **The mail server.** In the mail-server panel, enter the server's name, `mail.example.com`, and its address, `192.0.2.10`. Every agent that uses this server gets the same two values.
 2. **Each mailbox.** Under **Add a mailbox**, choose **Your own mail server**, then enter:
    - the address, such as `anna@example.com`;
    - the mailbox's password from step 4.4;
    - if the form asks for them, the sending server `mail.example.com:587` and the reading server `mail.example.com:993`.
 
-   Press **Test connection**. It signs in and sends nothing. When it works, add the mailbox. The password is stored inside that bot and is never shown again.
-3. Repeat for every mailbox on that bot's domain. Each bot gets only its own domain's mailboxes.
+   Press **Test connection**. It signs in and sends nothing. When it works, add the mailbox. The password is stored inside that agent and is never shown again.
+3. Repeat for every mailbox on that agent's domain. Each agent gets only its own domain's mailboxes.
 
 A new own-server mailbox shows as **not ready**, and sends nothing, until its domain has passed the preflight.
 
@@ -184,7 +184,7 @@ A new own-server mailbox shows as **not ready**, and sends nothing, until its do
 The preflight runs once per domain, on the same screen.
 
 1. **Check the records.** Enter the RSA selector from step 5 if asked, and run the check. It reads the five records from public DNS and names, in plain words, each one that is missing or wrong. Fix any that fail at your domain seller or machine provider, wait a few minutes, and check again.
-2. **Send a test.** Type an address of your own that no bot will ever write to, such as a personal mailbox, and press **Send a test**. The bot sends one short message through your server. A test can go only to an address you type, never to a lead or an address on the do-not-contact list, and at most once an hour per domain.
+2. **Send a test.** Type an address of your own that no agent will ever write to, such as a personal mailbox, and press **Send a test**. The agent sends one short message through your server. A test can go only to an address you type, never to a lead or an address on the do-not-contact list, and at most once an hour per domain.
 3. **Look at what arrived.** It should be in the inbox, not in spam. Most mail programs can show a message's headers (in Gmail, **Show original**); they should say SPF, DKIM and DMARC **pass**.
 4. **Confirm it.** Press **It arrived**. The domain is now ready, and its mailboxes start sending at their next slot.
 
@@ -192,10 +192,10 @@ If the test doesn't arrive, or lands in spam, don't confirm it. Check each recor
 
 ## 8. The first six weeks
 
-Everything your server sends leaves from one address, `192.0.2.10`, and receivers form their opinion of a new address slowly. Two ramps keep your bots within that. You don't set them; they are built in. The figures are the current planning figures ([architecture-fleet §13.3](../architecture-fleet.md#133-rules)).
+Everything your server sends leaves from one address, `192.0.2.10`, and receivers form their opinion of a new address slowly. Two ramps keep your agents within that. You don't set them; they are built in. The figures are the current planning figures ([architecture-fleet §13.3](../architecture-fleet.md#133-rules)).
 
 - **Each mailbox** starts at 5 new contacts a day and rises to its own cap, 30 by default, over 21 days.
-- **The whole server** starts at 20 new contacts a day, counting every mailbox of every bot on it, and rises evenly to 300 a day over 42 days from its first send.
+- **The whole server** starts at 20 new contacts a day, counting every mailbox of every agent on it, and rises evenly to 300 a day over 42 days from its first send.
 
 On any day the **lower** limit wins. If the mailboxes together would allow more than the server does, the server's figure holds and they share it.
 
@@ -212,8 +212,8 @@ So for the first weeks your server sends little, however many mailboxes you add.
 
 ## 9. When something goes wrong
 
-- **A mailbox pauses itself** when too many of its messages bounce, too many people ask it to stop, or a receiving server refuses its mail as spam. Only that mailbox stops, and the bot tells you.
-- **Every own-server mailbox pauses at once** when a refusal names your server's address, or the daily blocklist lookup finds the address listed. This holds for every bot that uses the server.
+- **A mailbox pauses itself** when too many of its messages bounce, too many people ask it to stop, or a receiving server refuses its mail as spam. Only that mailbox stops, and the agent tells you.
+- **Every own-server mailbox pauses at once** when a refusal names your server's address, or the daily blocklist lookup finds the address listed. This holds for every agent that uses the server.
 - **A paused mailbox sends nothing, not even replies**, until you press **Resume** on the Connections screen. Replies waiting to go out stay visible. Find out what caused the pause before you resume.
 - **A mailbox stopped because its login was rejected**: its password changed on the server. Enter the new password for it on the Connections screen, test the connection, and press **Resume**.
 - **The server itself** (its queue, logs and disk) is yours to look after, in the web admin. Outreach cannot see inside it, because it never logs in.

@@ -52,7 +52,7 @@ type errorBody struct {
 }
 
 func TestUnknownAgentIs404(t *testing.T) {
-	s := &server{Deps{Agents: apitest.Agents{}}}
+	s := &server{Deps: Deps{Agents: apitest.Agents{}}}
 	mux := http.NewServeMux()
 	mux.Handle("GET /api/agents/{id}/leads", s.agent(func(w http.ResponseWriter, r *http.Request, a *app.App, svc app.Services) {
 		t.Error("the handler ran for an agent that does not exist")

@@ -1,0 +1,16 @@
+# HTTPS for a plain server (architecture-web §8), under the Compose profile
+# "server". Both addresses come from .env, which install.sh --domain writes.
+# Caddy gets and renews each certificate itself.
+
+# The app: outreach checks the session itself.
+{$OUTREACH_PUBLIC_URL} {
+	reverse_proxy outreach:7878
+}
+
+# Postiz on its own host name, for its cookies (R5-7), through outreach's
+# Postiz listener: it answers the hand-off, passes a request on only with a
+# valid session for this host, and removes outreach's session cookie first, so
+# Postiz's open sign-up reaches only the owner.
+{$OUTREACH_POSTIZ_PUBLIC_URL} {
+	reverse_proxy outreach:7809
+}
