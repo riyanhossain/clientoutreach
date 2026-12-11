@@ -115,4 +115,8 @@ func (s *server) routes(mux *http.ServeMux) {
 	mux.Handle("POST /api/agents/{id}/leads/{lid}/reply", s.agent(s.writeReply))
 	// CO-187 the do-not-contact list as a file
 	mux.HandleFunc("GET /api/suppressions.csv", s.suppressionsCSV)
+	// CO-192 alerts reach the owner by email
+	mux.Handle("GET /api/agents/{id}/system/alerts", s.agent(s.systemAlerts))
+	mux.Handle("PUT /api/agents/{id}/system/alerts", s.agent(s.saveSystemAlerts))
+	mux.Handle("POST /api/agents/{id}/system/alerts/test", s.agent(s.testSystemAlert))
 }
