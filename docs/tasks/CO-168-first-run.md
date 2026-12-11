@@ -10,7 +10,7 @@ difficulty: D3
 profile: claude-high
 reviewers: []
 depends_on: [CO-156, CO-159, CO-163]
-owns: [internal/api/welcome*.go, internal/api/starts*.go, web/src/routes/welcome/**, web/src/routes/new-agent/**]
+owns: [internal/api/welcome*.go, internal/api/starts*.go, web/src/routes/welcome/**, web/src/routes/new-agent/**, web/src/routes/overview/Overview.tsx]
 ---
 
 ## Context
