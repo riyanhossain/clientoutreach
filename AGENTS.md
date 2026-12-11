@@ -1,6 +1,6 @@
 # AGENTS.md — Client Outreach Bot
 
-An outreach product anyone can run for their own work: a designer, a marketer, an engineer, an agency. Releases R0 and R1 built one bot as a single Go program that finds potential clients, drafts and sends cold email, reads replies, and records every action for a local dashboard. Version 2 (R2 onward) turns it into a fleet of up to five bots, each in its own container on the owner's Mac or Linux machine, with one main screen. "The owner" means whoever installed the copy; never assume they write code. This file is for **any coding agent** working in this repo. Humans should read it too.
+An outreach product anyone can run for their own work: a designer, a marketer, an engineer, an agency. Releases R0 and R1 built one bot as a single Go program that finds potential clients, drafts and sends cold email, reads replies, and records every action for a local dashboard. Version 2 (R2 onward) turned it into a fleet of bots. From R8, one `outreach` service runs any number of **agents**, each with its own ID and data. It runs on the owner's computer or a server, and the owner uses it through a signed-in web app (React over a JSON API). "The owner" means whoever installed the copy; never assume they write code. This file is for **any coding agent** working in this repo. Humans should read it too.
 
 ## Read first
 
@@ -11,7 +11,7 @@ An outreach product anyone can run for their own work: a designer, a marketer, a
 | [docs/engineering/coding-standards.md](docs/engineering/coding-standards.md) | **How code must be written**, and the self-check before opening a PR |
 | [docs/tasks/README.md](docs/tasks/README.md) | The plan: task index, global constraints, review focus, conflict rules |
 | [docs/PRD-v2.md](docs/PRD-v2.md) and [docs/architecture-fleet.md](docs/architecture-fleet.md) | **Version 2, the fleet:** up to five bots, each in its own container, and the authoritative names for the fleet service |
-| [design/README.md](design/README.md) | **The approved dashboard design**: one HTML file per screen, the tokens, and the Figma link |
+| [design/README.md](design/README.md) | Where the designs live. Before R8 the screens were server-rendered; from R8 the approved look is in `design/web/` |
 | [docs/architecture-web.md](docs/architecture-web.md) and [design/web/](design/web/) | **R8, the web app:** one service runs every agent, the JSON API, the React app, sign-in; the approved R8 mockups. Wins over the fleet docs where they differ |
 | [docs/agents/](docs/agents/) | Routing, the PM playbook, brief templates |
 | `docs/tasks/CO-xxx-*.md` | **Your task spec**: Target, Change, Interfaces, Constraints, Ownership, Acceptance |
