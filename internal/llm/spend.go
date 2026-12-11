@@ -21,26 +21,41 @@ func SpendSince(ctx context.Context, db *sql.DB, since time.Time) (int64, error)
 	return total, nil
 }
 
-// overBudget reports whether the spend since local midnight has reached the
-// daily budget. "Local" is the working-hours timezone, so the budget resets
-// when the owner's day starts, not at UTC midnight.
-func (o *openRouter) overBudget(ctx context.Context) (bool, error) {
+// budgetError is ErrBudgetExceeded with the time the budget's next day
+// starts.
+type budgetError struct{ retryAt time.Time }
+
+func (e budgetError) Error() string { return ErrBudgetExceeded.Error() }
+func (e budgetError) Unwrap() error { return ErrBudgetExceeded }
+
+// RetryAt is when the budget's next day starts, so the job queue can wait
+// for it instead of counting the call as a failure.
+func (e budgetError) RetryAt() time.Time { return e.retryAt }
+
+// overBudget returns a budgetError once the spend since local midnight has
+// reached the daily budget, and nil before. "Local" is the working-hours
+// timezone, so the budget resets when the owner's day starts, not at UTC
+// midnight.
+func (o *openRouter) overBudget(ctx context.Context) (*budgetError, error) {
 	wh, err := o.settings.WorkingHours(ctx)
 	if err != nil {
-		return false, fmt.Errorf("checking llm budget: %w", err)
+		return nil, fmt.Errorf("checking llm budget: %w", err)
 	}
 	loc, err := time.LoadLocation(wh.Timezone)
 	if err != nil {
-		return false, fmt.Errorf("checking llm budget: %w", err)
+		return nil, fmt.Errorf("checking llm budget: %w", err)
 	}
 	y, m, d := o.clock.Now().In(loc).Date()
 	spent, err := SpendSince(ctx, o.db, time.Date(y, m, d, 0, 0, 0, 0, loc))
 	if err != nil {
-		return false, fmt.Errorf("checking llm budget: %w", err)
+		return nil, fmt.Errorf("checking llm budget: %w", err)
 	}
 	budget, err := o.settings.DailyBudgetMicros(ctx)
 	if err != nil {
-		return false, fmt.Errorf("checking llm budget: %w", err)
+		return nil, fmt.Errorf("checking llm budget: %w", err)
 	}
-	return spent >= budget, nil
+	if spent < budget {
+		return nil, nil
+	}
+	return &budgetError{retryAt: time.Date(y, m, d+1, 0, 0, 0, 0, loc)}, nil
 }

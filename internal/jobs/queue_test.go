@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -225,24 +226,19 @@ func TestUnknownKindIsDead(t *testing.T) {
 	}
 }
 
-func TestStaleRunningJobIsRequeuedOnStart(t *testing.T) {
+func TestEveryRunningJobIsRequeuedOnStart(t *testing.T) {
 	f := newFixture(t)
 	h := &counter{}
 	f.q.Register("lead.score", h.handle)
-	stale := f.mustEnqueue(t, "lead.score")
-	fresh := f.mustEnqueue(t, "lead.score")
-	f.setRunning(t, stale, t0.Add(-16*time.Minute))
-	f.setRunning(t, fresh, t0.Add(-5*time.Minute))
+	id := f.mustEnqueue(t, "lead.score")
+	f.setRunning(t, id, t0.Add(-time.Second))
 
-	if n := f.mustRunOnce(t); n != 1 {
-		t.Fatalf("RunOnce ran %d jobs, want only the stale one", n)
+	if n := f.mustRunOnce(t); n != 1 || h.calls != 1 {
+		t.Fatalf("RunOnce ran %d jobs with %d handler calls, want the job locked a second ago to run again", n, h.calls)
 	}
 
-	if job := f.mustJob(t, stale); job.status != "done" || job.attempts != 0 {
-		t.Errorf("stale job = %+v, want done with no attempt counted", job)
-	}
-	if job := f.mustJob(t, fresh); job.status != "running" {
-		t.Errorf("recently locked job = %+v, want still running", job)
+	if job := f.mustJob(t, id); job.status != "done" || job.attempts != 0 {
+		t.Errorf("job = %+v, want done with no attempt counted", job)
 	}
 }
 
@@ -252,5 +248,69 @@ func (f fixture) setRunning(t *testing.T, id int64, lockedAt time.Time) {
 		`UPDATE jobs SET status = 'running', locked_at = ? WHERE id = ?`, store.Ms(lockedAt), id)
 	if err != nil {
 		t.Fatalf("marking job %d running: %v", id, err)
+	}
+}
+
+// budgetSpent is shaped like the error llm returns once the day's budget is
+// spent: the queue knows it only by its RetryAt method.
+type budgetSpent struct{ retryAt time.Time }
+
+func (e budgetSpent) Error() string      { return "daily budget exceeded" }
+func (e budgetSpent) RetryAt() time.Time { return e.retryAt }
+
+func TestBudgetErrorRequeuesForTheNextBudgetDay(t *testing.T) {
+	f := newFixture(t)
+	calls := 0
+	f.q.Register("lead.score", func(context.Context, json.RawMessage) error {
+		calls++
+		if calls > 3 {
+			return nil
+		}
+		return fmt.Errorf("scoring lead 1: %w", budgetSpent{retryAt: f.clk.Now().Add(15 * time.Hour)})
+	})
+	id := f.mustEnqueue(t, "lead.score", jobs.MaxAttempts(1))
+
+	for day := range 3 {
+		f.mustRunOnce(t)
+		job := f.mustJob(t, id)
+		if job.status != "queued" || job.attempts != 0 || !job.runAt.Equal(f.clk.Now().Add(15*time.Hour)) {
+			t.Fatalf("day %d: job = %+v, want queued for the next budget day with no attempt counted", day, job)
+		}
+		f.clk.Advance(15*time.Hour - time.Second)
+		if n := f.mustRunOnce(t); n != 0 {
+			t.Fatalf("day %d: RunOnce ran %d jobs before the budget's next day", day, n)
+		}
+		f.clk.Advance(time.Second)
+	}
+	f.mustRunOnce(t)
+
+	if job := f.mustJob(t, id); job.status != "done" || job.attempts != 0 || calls != 4 {
+		t.Errorf("job = %+v after %d calls, want done after 4 with no attempt counted", job, calls)
+	}
+	if counts := f.mustCountActions(t); counts[actionlog.JobFailed] != 0 || counts[actionlog.JobDead] != 0 {
+		t.Errorf("actions = %v, want no job.failed or job.dead for a budget wait", counts)
+	}
+}
+
+func TestOnDeadIsCalledOnceWhenAJobDies(t *testing.T) {
+	f := newFixture(t)
+	f.q.Register("lead.score", (&counter{err: errors.New("model busy")}).handle)
+	id := f.mustEnqueue(t, "lead.score", jobs.MaxAttempts(2))
+	var deaths []string
+	f.q.OnDead(func(_ context.Context, kind string, jobID int64) {
+		deaths = append(deaths, fmt.Sprintf("%s %d %s", kind, jobID, f.mustJob(t, jobID).status))
+	})
+
+	f.mustRunOnce(t)
+	if len(deaths) != 0 {
+		t.Fatalf("OnDead called for a job that will retry: %v", deaths)
+	}
+	f.clk.Advance(time.Minute)
+	f.mustRunOnce(t)
+	f.clk.Advance(24 * time.Hour)
+	f.mustRunOnce(t)
+
+	if want := fmt.Sprintf("lead.score %d dead", id); len(deaths) != 1 || deaths[0] != want {
+		t.Errorf("OnDead calls = %q, want [%q]: once, after the job is stored as dead", deaths, want)
 	}
 }

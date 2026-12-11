@@ -18,18 +18,18 @@ import (
 	"github.com/riyanhossain/clientoutreach/internal/store"
 )
 
-// staleLock is how long a job may stay running before a start assumes its
-// process died and runs it again.
-const staleLock = 15 * time.Minute
-
 // backoff is the wait after each failed attempt; the last value repeats.
 var backoff = []time.Duration{time.Minute, 5 * time.Minute, 30 * time.Minute, 2 * time.Hour}
 
 var errNoHandler = errors.New("no handler")
 
 // Handler runs one job of a kind. The queue runs a job at least once, not
-// exactly once: a handler may run again after a crash, a stale lock or a
+// exactly once: a handler may run again after a crash, a restart or a
 // failed write of its outcome, so it must be safe to run more than once.
+//
+// An error with a RetryAt() time.Time method, such as the model budget's,
+// is a wait, not a failure: the job runs again at that time, with no attempt
+// counted.
 type Handler func(ctx context.Context, payload json.RawMessage) error
 
 // Queue stores, claims and runs jobs. Register handlers and schedules before
@@ -40,6 +40,7 @@ type Queue struct {
 	log       *actionlog.Log
 	handlers  map[string]Handler
 	schedules map[string]schedule
+	onDead    func(ctx context.Context, kind string, jobID int64)
 }
 
 // job is a claimed row.
@@ -50,10 +51,18 @@ type job struct {
 	attempts, maxAttempts int
 }
 
-// New returns a Queue over db that takes time from c and records failures in l.
+// New returns a Queue over db that takes time from c and records failures in
+// l. It handles jobs.prune itself; schedule that kind to run it.
 func New(db *sql.DB, c clock.Clock, l *actionlog.Log) *Queue {
-	return &Queue{db: db, clock: c, log: l, handlers: map[string]Handler{}, schedules: map[string]schedule{}}
+	q := &Queue{db: db, clock: c, log: l, handlers: map[string]Handler{}, schedules: map[string]schedule{},
+		onDead: func(context.Context, string, int64) {}}
+	q.Register("jobs.prune", q.prune)
+	return q
 }
+
+// OnDead sets fn to be called once for each job that dies, after the
+// transaction that stores it as dead commits.
+func (q *Queue) OnDead(fn func(ctx context.Context, kind string, jobID int64)) { q.onDead = fn }
 
 // Register sets the handler for jobs of kind.
 func (q *Queue) Register(kind string, h Handler) { q.handlers[kind] = h }
@@ -135,13 +144,13 @@ func (q *Queue) RunOnce(ctx context.Context) (int, error) {
 	}
 }
 
-// start returns jobs left running by a process that died to the queue,
-// without counting an attempt, and stores the registered schedules.
+// start returns every running job to the queue, without counting an
+// attempt, and stores the registered schedules. One process holds a data
+// directory, so a job still running at start was left by one that stopped.
 func (q *Queue) start(ctx context.Context) error {
-	_, err := q.db.ExecContext(ctx, `UPDATE jobs SET status = 'queued', locked_at = NULL
-		WHERE status = 'running' AND locked_at < ?`, store.Ms(q.clock.Now().Add(-staleLock)))
+	_, err := q.db.ExecContext(ctx, `UPDATE jobs SET status = 'queued', locked_at = NULL WHERE status = 'running'`)
 	if err != nil {
-		return fmt.Errorf("requeueing stale jobs: %w", err)
+		return fmt.Errorf("requeueing running jobs: %w", err)
 	}
 	return q.syncSchedules(ctx)
 }
@@ -171,8 +180,12 @@ func (q *Queue) execute(ctx context.Context, j job) error {
 	if h, ok := q.handlers[j.kind]; ok {
 		runErr = call(ctx, h, j)
 	}
-	if err := q.finish(ctx, j, runErr); err != nil {
+	dead, err := q.finish(ctx, j, runErr)
+	if err != nil {
 		return fmt.Errorf("finishing job %d (%s): %w", j.id, j.kind, err)
+	}
+	if dead {
+		q.onDead(ctx, j.kind, j.id)
 	}
 	return nil
 }
@@ -189,19 +202,26 @@ func call(ctx context.Context, h Handler, j job) (err error) {
 	return h(ctx, json.RawMessage(j.payload))
 }
 
-// finish stores the outcome of one run, with its actions, in one transaction.
-func (q *Queue) finish(ctx context.Context, j job, runErr error) error {
+// finish stores the outcome of one run, with its actions, in one
+// transaction, and reports whether the job is now dead.
+func (q *Queue) finish(ctx context.Context, j job, runErr error) (dead bool, err error) {
 	now := q.clock.Now()
-	return store.InTx(ctx, q.db, func(tx *sql.Tx) error {
+	var wait interface{ RetryAt() time.Time }
+	if errors.As(runErr, &wait) {
+		_, err = q.db.ExecContext(ctx, `UPDATE jobs SET status = 'queued', last_error = ?, run_at = ?,
+			locked_at = NULL WHERE id = ?`, runErr.Error(), store.Ms(wait.RetryAt()), j.id)
+		return false, err
+	}
+	attempts := j.attempts + 1
+	var perm *permanentError
+	dead = runErr != nil && (attempts >= j.maxAttempts || errors.As(runErr, &perm))
+	return dead, store.InTx(ctx, q.db, func(tx *sql.Tx) error {
 		if runErr == nil {
 			_, err := tx.ExecContext(ctx, `UPDATE jobs SET status = 'done', finished_at = ?,
 				locked_at = NULL, dedupe_key = NULL WHERE id = ?`, store.Ms(now), j.id)
 			return err
 		}
 
-		attempts := j.attempts + 1
-		var perm *permanentError
-		dead := attempts >= j.maxAttempts || errors.As(runErr, &perm)
 		var err error
 		if dead {
 			_, err = tx.ExecContext(ctx, `UPDATE jobs SET status = 'dead', attempts = ?, last_error = ?,

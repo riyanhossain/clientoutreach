@@ -93,9 +93,9 @@ func (o *openRouter) Complete(ctx context.Context, r Request) (Response, error) 
 	if err != nil {
 		return Response{}, err
 	}
-	if over {
+	if over != nil {
 		return Response{}, o.record(ctx, r, call{
-			at: o.clock.Now(), status: statusBudget, resp: Response{Model: model}, err: ErrBudgetExceeded,
+			at: o.clock.Now(), status: statusBudget, resp: Response{Model: model}, err: over,
 		})
 	}
 

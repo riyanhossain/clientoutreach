@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"testing"
 	"time"
 
@@ -58,6 +59,23 @@ func (f fixture) mustRunOnce(t *testing.T) int {
 		t.Fatalf("RunOnce: %v", err)
 	}
 	return n
+}
+
+// mustRunKilled runs due jobs as a process killed mid-job: a handler calls
+// the cancel of ctx, so the run stops before that job's outcome is stored and
+// the job is left running.
+func (f fixture) mustRunKilled(t *testing.T, ctx context.Context) {
+	t.Helper()
+	if _, err := f.q.RunOnce(ctx); !errors.Is(err, context.Canceled) {
+		t.Fatalf("killed RunOnce = %v, want it stopped before storing the outcome", err)
+	}
+}
+
+// restart is a new queue over the same database, as after the process is
+// started again.
+func (f fixture) restart() fixture {
+	f.q = jobs.New(f.db, f.clk, f.log)
+	return f
 }
 
 // jobRow is the stored state of one job, read directly because status,

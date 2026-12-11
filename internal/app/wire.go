@@ -10,6 +10,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"time"
 
@@ -223,6 +224,14 @@ func build(ctx context.Context, cfg config.Config, o Options) (a *App, err error
 	a.jobs.Schedule("experiment.watch", "experiment.watch", time.Hour)
 	a.jobs.Register("improve.weekly", improvements.HandleWeekly(experiments))
 	a.jobs.Schedule("improve.weekly", "improve.weekly", 24*time.Hour)
+	a.jobs.OnDead(func(ctx context.Context, kind string, _ int64) {
+		err := a.notify.Alert(ctx, notify.KindNeedsReview, "Job "+kind+" stopped",
+			"It failed on every try and will not run again on its own. Its last error is on the System screen.", 0)
+		if err != nil {
+			slog.ErrorContext(ctx, "raising the alert for a dead job", "kind", kind, "err", err)
+		}
+	})
+	a.jobs.Schedule("jobs.prune", "jobs.prune", 24*time.Hour)
 	a.services = Services{DB: db, Settings: a.settings, Log: a.log, Jobs: a.jobs, Clock: c,
 		Leads: a.leads, Guard: guard, Approvals: approvals, Notifier: a.notify, Campaigns: campaigns,
 		OSM: osmSource, Email: emailChannel, Messages: messages, Version: cfg.Version, Summary: fleetSummary,
