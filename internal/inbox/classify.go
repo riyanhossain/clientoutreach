@@ -28,15 +28,14 @@ type verdict struct {
 	model          string
 }
 
-// classify returns a reply's class: stop when its own text asks to stop,
+// classify returns a reply's class: stop when it asks to stop (isStop),
 // otherwise the model's choice. A model failure or a reply that is not a
 // known class is an error, so the job retries.
 func (s *Service) classify(ctx context.Context, m message.Message) (verdict, error) {
-	text := ownText(m.Body)
-	if isStopRequest(text) {
+	if isStop(m.Subject, m.Body) {
 		return verdict{class: "stop", summary: "Asked not to be contacted again."}, nil
 	}
-	user, err := classifyUser(m.Subject, text)
+	user, err := classifyUser(m.Subject, ownText(m.Body))
 	if err != nil {
 		return verdict{}, err
 	}
@@ -92,6 +91,19 @@ func quoteHeaderLines(lines []string, i int) int {
 		return 2
 	}
 	return 0
+}
+
+// isStop reports whether a message asks to stop: its subject is a header
+// unsubscribe (isUnsubscribe), or its own text holds a stop phrase.
+func isStop(subject, body string) bool {
+	return isUnsubscribe(subject) || isStopRequest(ownText(body))
+}
+
+// isUnsubscribe reports whether subject, trimmed and in lower case, is
+// exactly "unsubscribe": what a mail program sends from the List-Unsubscribe
+// header of the bot's email, with an empty body and no quoted message.
+func isUnsubscribe(subject string) bool {
+	return strings.ToLower(strings.TrimSpace(subject)) == "unsubscribe"
 }
 
 // isStopRequest reports whether text is just "stop" or contains a stop

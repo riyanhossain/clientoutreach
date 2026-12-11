@@ -167,18 +167,51 @@ func (s *Service) process(ctx context.Context, in channel.Inbound) error {
 		return err
 	}
 	m, ok, err := s.match(ctx, in)
-	if err != nil || !ok {
+	if err != nil {
 		return err
+	}
+	if !ok {
+		return s.unmatched(ctx, in)
 	}
 	switch {
 	case in.FromOwner:
 		return s.ownerReply(ctx, s.fetcher.Name(), in, m.leadID)
 	case in.Bounce:
 		return s.bounce(ctx, in, m)
-	case in.AutoReply:
+	case in.AutoReply && !isStop(in.Subject, in.Body):
 		return s.autoReply(ctx, in, m)
 	}
+	// A stop, automatic or not, is a reply: storing it cancels the planned
+	// steps, and inbox.classify honours it in code, never asking the model.
 	return s.reply(ctx, s.fetcher.Name(), in, m.leadID)
+}
+
+// unmatched handles a message that belongs to no lead. An unsubscribe still
+// puts its sender's address on the do-not-contact list, and it and a delivery
+// report each raise an alert, kept to one while unread as every alert is.
+// Anything else is not ours and is left alone. Neither alert repeats an
+// address from the message, which may be a stranger's.
+func (s *Service) unmatched(ctx context.Context, in channel.Inbound) error {
+	switch {
+	case in.Bounce:
+		mb, err := s.pool.Get(ctx, in.MailboxID)
+		if err != nil {
+			return err
+		}
+		return s.notify.Alert(ctx, notify.KindNeedsReview, "A delivery report matched no email the bot sent",
+			"It reached the mailbox "+mb.Address+". Nothing was suppressed: open the report there to see "+
+				"which address failed.", 0)
+	// Without a valid sender there is no one to suppress, and Suppress would
+	// fail the read at this message every time.
+	case isUnsubscribe(in.Subject) && leads.NormalizeEmail(in.From) != "":
+		err := s.guard.Suppress(ctx, safety.Suppression{Kind: "email", Value: in.From, Reason: "stop"})
+		if err != nil {
+			return err
+		}
+		return s.notify.Alert(ctx, notify.KindNeedsReview, "Someone who is no lead unsubscribed",
+			"Their address is on the do-not-contact list for good, so nothing will reach it.", 0)
+	}
+	return nil
 }
 
 // ownerReply records a message the owner sent by hand on channel name in the
