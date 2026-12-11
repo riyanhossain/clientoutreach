@@ -77,6 +77,27 @@ func TestCreateAgentNeedsAName(t *testing.T) {
 	}
 }
 
+func TestListAgentsKeepsCreationOrderWithinTheSameInstant(t *testing.T) {
+	s, _ := newStore(t)
+	want := []string{
+		createAgent(t, s, "First").ID,
+		createAgent(t, s, "Second").ID,
+		createAgent(t, s, "Third").ID,
+	}
+
+	agents, err := s.ListAgents(t.Context())
+	if err != nil {
+		t.Fatalf("ListAgents: %v", err)
+	}
+	var got []string
+	for _, a := range agents {
+		got = append(got, a.ID)
+	}
+	if fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Errorf("ListAgents = %v, want agents in creation order %v", got, want)
+	}
+}
+
 func TestNoCapOnAgents(t *testing.T) {
 	s, clk := newStore(t)
 	var want []string
