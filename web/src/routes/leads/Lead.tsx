@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Link, useLocation, useParams } from "react-router";
 import { api, ApiError } from "../../api/client";
 import { Empty } from "../../components/Empty";
@@ -10,8 +10,9 @@ import { Button } from "../../components/ui/button";
 import { Input } from "../../components/ui/input";
 import { relativeTime } from "../../lib/format";
 import { agentOf } from "../../nav";
-import { classTone, shortDate, stageTone, stripSteps } from "./format";
+import { classTone, replyStart, shortDate, stageTone, stripSteps } from "./format";
 import type { LeadDetail } from "./types";
+import { StopContact, WriteMyOwn } from "./LeadActions";
 import { Evidence, MarkIcon, Timeline } from "./LeadEvidence";
 import { selectClass } from "./Leads";
 
@@ -58,6 +59,7 @@ export function Lead() {
             {l.stage_label}
           </Pill>
           {lastReply && <Pill tone={classTone(lastReply.class)}>{lastReply.class_label}</Pill>}
+          {l.stage !== "do_not_contact" && <StopContact data={data} agent={agent} />}
           {data.answer && (
             <Button asChild>
               <a href="#answer">See the drafted answer</a>
@@ -94,14 +96,15 @@ export function Lead() {
 }
 
 function Conversation({ data, agent }: { data: LeadDetail; agent: string }) {
-  const queryClient = useQueryClient();
-  const approve = useMutation({
-    // through the Approvals route (CO-157): approving still passes the safety guard there
-    mutationFn: (item: number) => api(`/api/agents/${agent}/approvals/${item}/approve`, { method: "POST" }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["lead", agent] }),
-  });
+  const [writing, setWriting] = useState(false);
+  const start = replyStart(data);
   const a = data.answer;
   if (data.conversation.length === 0 && !a) return <Empty>Nothing sent or received yet.</Empty>;
+  const writeButton = start && (
+    <Button variant="ghost" onClick={() => setWriting(true)}>
+      Write my own
+    </Button>
+  );
 
   return (
     <section aria-label="Conversation" className="grid gap-3">
@@ -123,26 +126,52 @@ function Conversation({ data, agent }: { data: LeadDetail; agent: string }) {
           </article>
         );
       })}
-      {a && (
-        <article id="answer" className="rounded-card border border-chart-1 p-4">
-          <header className="mb-2 flex flex-wrap justify-between gap-x-3 text-small">
-            <b className="font-medium">Your answer, drafted</b>
-            <span className="text-muted">Waiting for you since {relativeTime(a.since, new Date())}</span>
-          </header>
-          {a.subject && <p className="mb-1 font-medium">{a.subject}</p>}
-          <p className="whitespace-pre-line">{a.body}</p>
-          {approve.isError && <p className="mt-2 text-small text-negative">{approve.error.message}</p>}
-          <div className="mt-3 flex flex-wrap justify-end gap-2">
-            <Button variant="ghost" asChild>
-              <Link to={`/agents/${agent}/approvals?item=${a.item_id}`}>Edit or reject in Approvals</Link>
-            </Button>
-            <Button variant="primary" disabled={approve.isPending} onClick={() => approve.mutate(a.item_id)}>
-              Approve and send
-            </Button>
-          </div>
-        </article>
+      {writing && start ? (
+        <WriteMyOwn data={data} agent={agent} start={start} onClose={() => setWriting(false)} />
+      ) : a ? (
+        <DraftedAnswer answer={a} agent={agent} writeButton={writeButton} />
+      ) : (
+        writeButton && <div className="flex justify-end">{writeButton}</div>
       )}
     </section>
+  );
+}
+
+/** DraftedAnswer is the answer waiting in Approvals, approved here through the Approvals route. */
+function DraftedAnswer({
+  answer: a,
+  agent,
+  writeButton,
+}: {
+  answer: NonNullable<LeadDetail["answer"]>;
+  agent: string;
+  writeButton: ReactNode;
+}) {
+  const queryClient = useQueryClient();
+  const approve = useMutation({
+    // through the Approvals route (CO-157): approving still passes the safety guard there
+    mutationFn: (item: number) => api(`/api/agents/${agent}/approvals/${item}/approve`, { method: "POST" }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["lead", agent] }),
+  });
+  return (
+    <article id="answer" className="rounded-card border border-chart-1 p-4">
+      <header className="mb-2 flex flex-wrap justify-between gap-x-3 text-small">
+        <b className="font-medium">Your answer, drafted</b>
+        <span className="text-muted">Waiting for you since {relativeTime(a.since, new Date())}</span>
+      </header>
+      {a.subject && <p className="mb-1 font-medium">{a.subject}</p>}
+      <p className="whitespace-pre-line">{a.body}</p>
+      {approve.isError && <p className="mt-2 text-small text-negative">{approve.error.message}</p>}
+      <div className="mt-3 flex flex-wrap justify-end gap-2">
+        {writeButton}
+        <Button variant="ghost" asChild>
+          <Link to={`/agents/${agent}/approvals?item=${a.item_id}`}>Edit or reject in Approvals</Link>
+        </Button>
+        <Button variant="primary" disabled={approve.isPending} onClick={() => approve.mutate(a.item_id)}>
+          Approve and send
+        </Button>
+      </div>
+    </article>
   );
 }
 

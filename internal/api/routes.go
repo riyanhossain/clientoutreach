@@ -110,4 +110,7 @@ func (s *server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/starts", s.listStarts)
 	mux.HandleFunc("GET /api/welcome/{step}", s.getWelcome)
 	mux.HandleFunc("POST /api/welcome/{step}", s.postWelcome)
+	// CO-180 Stop contact and the owner's own answer on a lead
+	mux.Handle("POST /api/agents/{id}/leads/{lid}/stop", s.agent(s.stopContact))
+	mux.Handle("POST /api/agents/{id}/leads/{lid}/reply", s.agent(s.writeReply))
 }

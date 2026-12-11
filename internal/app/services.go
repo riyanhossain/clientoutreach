@@ -13,6 +13,7 @@ import (
 	"github.com/riyanhossain/clientoutreach/internal/experiment"
 	"github.com/riyanhossain/clientoutreach/internal/fleetclient"
 	"github.com/riyanhossain/clientoutreach/internal/improve"
+	"github.com/riyanhossain/clientoutreach/internal/inbox"
 	"github.com/riyanhossain/clientoutreach/internal/jobs"
 	"github.com/riyanhossain/clientoutreach/internal/leads"
 	"github.com/riyanhossain/clientoutreach/internal/llm"
@@ -47,6 +48,7 @@ type Services struct {
 	OSM       *osm.Source
 	Email     channel.Channel // Health only: the screens never send
 	Messages  *message.Store
+	Inbox     *inbox.Service
 	Version   string
 	Summary   *summary.Service
 	// Secrets only ever answers whether a key or password is set (R8-5).

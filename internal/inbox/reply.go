@@ -69,10 +69,11 @@ func (s *Service) draftReply(ctx context.Context, m message.Message, lead leads.
 	case len(problems) > 0:
 		return s.escalate(ctx, m, lead, "the draft broke the rules twice: "+strings.Join(problems, "; "))
 	}
-	return s.submitDraft(ctx, m, lead, message.Message{LeadID: lead.ID, MailboxID: m.MailboxID, Channel: m.Channel,
+	_, err = s.submitDraft(ctx, m, lead, message.Message{LeadID: lead.ID, MailboxID: m.MailboxID, Channel: m.Channel,
 		Direction: message.DirectionOut, To: m.From, From: m.To, Subject: replySubject(m.Subject),
 		Body: out.Body + signature(p), Status: message.StatusDraft, InReplyTo: m.ExternalID,
 		PromptID: replyPromptID, PromptVersion: replyPromptVersion, Model: resp.Model}, urgent)
+	return err
 }
 
 // askDraft makes one reply-draft call and lists what is wrong with the
@@ -123,22 +124,31 @@ func (s *Service) conversation(ctx context.Context, leadID int64) ([]turn, error
 }
 
 // submitDraft stores the draft and queues it for the owner's approval in
-// one transaction, so a draft never exists outside the queue.
-func (s *Service) submitDraft(ctx context.Context, m message.Message, lead leads.Lead, d message.Message, urgent bool) error {
-	return store.InTx(ctx, s.db, func(tx *sql.Tx) error {
+// one transaction, so a draft never exists outside the queue, and returns
+// the approval item's id.
+func (s *Service) submitDraft(ctx context.Context, m message.Message, lead leads.Lead, d message.Message,
+	urgent bool) (int64, error) {
+	var item int64
+	err := store.InTx(ctx, s.db, func(tx *sql.Tx) error {
 		id, err := s.messages.InsertTx(ctx, tx, d)
 		if err != nil {
 			return err
 		}
+		detail := map[string]any{"message_id": id, "in_reply_to": m.ID}
+		if d.PromptID == "" { // only the owner's own answer has no prompt
+			detail["written_by"] = "owner"
+		}
 		_, err = s.log.RecordTx(ctx, tx, actionlog.Entry{Type: actionlog.DraftCreated, Channel: d.Channel,
 			LeadID: lead.ID, PromptID: d.PromptID, PromptVersion: d.PromptVersion, Model: d.Model,
-			Result: actionlog.ResultSuccess, Detail: map[string]any{"message_id": id, "in_reply_to": m.ID}})
+			Result: actionlog.ResultSuccess, Detail: detail})
 		if err != nil {
 			return err
 		}
-		_, err = s.approvals.SubmitTx(ctx, tx, approval.Item{Kind: "reply", LeadID: lead.ID, Urgent: urgent}, []int64{id})
+		item, err = s.approvals.SubmitTx(ctx, tx, approval.Item{Kind: "reply", LeadID: lead.ID, Urgent: urgent},
+			[]int64{id})
 		return err
 	})
+	return item, err
 }
 
 // escalate records why no draft was submitted and asks the owner to answer

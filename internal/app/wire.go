@@ -229,6 +229,7 @@ func build(ctx context.Context, cfg config.Config, o Options) (a *App, err error
 		Secrets: sec, Mailbox: emailChannel, Model: a.llm, Pool: mailboxes, Sequences: sequences,
 		Strategy: strategies, Posts: postStore, PostizAPI: cfg.PostizAPI, Publishers: publishers,
 		Signals: signalStore, Browsers: browserChannels, Fleet: fleet,
-		Results: results.New(db, a.settings, c), Improve: improvements, Experiments: experiments}
+		Results: results.New(db, a.settings, c), Improve: improvements, Experiments: experiments,
+		Inbox: inboxService}
 	return a, nil
 }
