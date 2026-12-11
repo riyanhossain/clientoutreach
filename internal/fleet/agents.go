@@ -55,7 +55,7 @@ func (s *Store) CreateAgent(ctx context.Context, name, goal string) (Agent, erro
 
 // ListAgents returns every agent, oldest first.
 func (s *Store) ListAgents(ctx context.Context) ([]Agent, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT `+agentColumns+` FROM agents ORDER BY created_at, id`)
+	rows, err := s.db.QueryContext(ctx, `SELECT `+agentColumns+` FROM agents ORDER BY created_at, rowid`)
 	if err != nil {
 		return nil, fmt.Errorf("listing agents: %w", err)
 	}
