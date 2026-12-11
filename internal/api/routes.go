@@ -113,4 +113,6 @@ func (s *server) routes(mux *http.ServeMux) {
 	// CO-180 Stop contact and the owner's own answer on a lead
 	mux.Handle("POST /api/agents/{id}/leads/{lid}/stop", s.agent(s.stopContact))
 	mux.Handle("POST /api/agents/{id}/leads/{lid}/reply", s.agent(s.writeReply))
+	// CO-187 the do-not-contact list as a file
+	mux.HandleFunc("GET /api/suppressions.csv", s.suppressionsCSV)
 }

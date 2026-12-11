@@ -46,6 +46,11 @@ func migrate(ctx context.Context, db *sql.DB) error {
 	if newest := migrations[len(migrations)-1].version; current > newest {
 		return fmt.Errorf("database schema version %d is newer than this binary's %d; run a newer outreach", current, newest)
 	}
+	if newest := migrations[len(migrations)-1].version; current > 0 && current < newest {
+		if err := BackupBeforeMigration(ctx, db, current); err != nil {
+			return fmt.Errorf("copying the database before migrating it: %w", err)
+		}
+	}
 
 	for _, m := range migrations {
 		if m.version <= current {

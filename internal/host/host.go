@@ -150,8 +150,14 @@ func (h *Host) Agent(id string) (*app.App, bool) {
 // Run starts every agent in the registry, running or paused, and runs every
 // started agent's queue until ctx is cancelled; it then stops them all and
 // returns. An agent that fails to start is logged and left out, so one
-// broken agent never stops the others.
+// broken agent never stops the others. Meanwhile it makes the daily backup
+// pass (architecture-r9 §9.3).
 func (h *Host) Run(ctx context.Context) error {
+	backupCtx, stopBackups := context.WithCancel(ctx)
+	var backups sync.WaitGroup
+	backups.Go(func() { h.backUpDaily(backupCtx) })
+	defer backups.Wait()
+	defer stopBackups()
 	h.mu.Lock()
 	h.runCtx = ctx
 	for id, ag := range h.agents {

@@ -17,8 +17,12 @@ var migrations embed.FS
 // than the database's user_version. The files are numbered from 0001 without
 // gaps, so the Nth in name order is version N. It refuses a database newer
 // than this binary before changing anything.
-func migrate(ctx context.Context, db *sql.DB) error {
-	names, err := fs.Glob(migrations, "migrations/*.sql")
+func migrate(ctx context.Context, db *sql.DB) error { return migrateFrom(ctx, db, migrations) }
+
+// migrateFrom is migrate with the migration files given, so a test can have
+// one waiting.
+func migrateFrom(ctx context.Context, db *sql.DB, files fs.FS) error {
+	names, err := fs.Glob(files, "migrations/*.sql")
 	if err != nil {
 		return fmt.Errorf("listing auth migrations: %w", err)
 	}
@@ -29,8 +33,13 @@ func migrate(ctx context.Context, db *sql.DB) error {
 	if version > len(names) {
 		return fmt.Errorf("auth database schema version %d is newer than this binary's %d; run a newer outreach", version, len(names))
 	}
+	if version > 0 && version < len(names) {
+		if err := store.BackupBeforeMigration(ctx, db, version); err != nil {
+			return fmt.Errorf("copying the auth database before migrating it: %w", err)
+		}
+	}
 	for i := version; i < len(names); i++ {
-		body, err := migrations.ReadFile(names[i])
+		body, err := fs.ReadFile(files, names[i])
 		if err != nil {
 			return fmt.Errorf("reading auth migration %s: %w", names[i], err)
 		}
