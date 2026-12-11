@@ -176,7 +176,7 @@ func TestBounceSuppressesAddressAndStops(t *testing.T) {
 	}
 }
 
-func TestAutoReplyDelaysStepsSevenDaysWithoutStopping(t *testing.T) {
+func TestPlainOutOfOfficeOnlyDelaysTheSequence(t *testing.T) {
 	e := newEnv(t)
 	s := e.contacted(t, "acme")
 	e.deliver("From: "+s.address+"\nTo: outreach@example.com\nMessage-ID: <ooo@acme.example.com>\n"+
@@ -203,6 +203,9 @@ func TestAutoReplyDelaysStepsSevenDaysWithoutStopping(t *testing.T) {
 	}
 	if n := e.count(t, `SELECT COUNT(*) FROM jobs WHERE kind = 'inbox.classify'`); n != 0 {
 		t.Errorf("%d inbox.classify jobs queued, want 0", n)
+	}
+	if n := e.count(t, `SELECT COUNT(*) FROM suppressions`); n != 0 {
+		t.Errorf("%d suppressions, want none", n)
 	}
 }
 
