@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"path/filepath"
 	"strconv"
 	"testing"
 	"time"
@@ -18,7 +17,6 @@ import (
 	"github.com/riyanhossain/clientoutreach/internal/campaign"
 	"github.com/riyanhossain/clientoutreach/internal/channel/email/emailtest"
 	"github.com/riyanhossain/clientoutreach/internal/clock"
-	"github.com/riyanhossain/clientoutreach/internal/config"
 	"github.com/riyanhossain/clientoutreach/internal/evidence"
 	"github.com/riyanhossain/clientoutreach/internal/experiment"
 	"github.com/riyanhossain/clientoutreach/internal/fleetclient"
@@ -81,11 +79,8 @@ func newImproveHarness(t *testing.T) *improveHarness {
 	mapSrv, sitesSrv, model := newStrategyMap(t, nil), newFakeSites(t, nil), newPromptModels()
 	model.fakes["strategy.propose"] = llmtest.NewFake(twoAngleProposal())
 	model.fakes["draft.fact_check"] = llmtest.NewFake(`{"statements":[]}`)
-	h := &harness{
-		t: t, ctx: t.Context(), clock: clock.NewFake(start), mail: emailtest.NewServers(t),
-		cfg: config.Config{DataDir: dir, DBPath: filepath.Join(dir, "outreach.db"),
-			SecretsPath: filepath.Join(dir, "secrets.env"), Addr: "127.0.0.1:7878"},
-	}
+	h := &harness{t: t, ctx: t.Context(), clock: clock.NewFake(start), mail: emailtest.NewServers(t)}
+	h.hostAgent(dir, "")
 	mailCfg := h.mail.Config
 	h.opts = app.Options{
 		Clock: h.clock, Model: model, Email: &mailCfg, OverpassURL: mapSrv.srv.URL,

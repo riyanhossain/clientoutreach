@@ -9,17 +9,23 @@ import (
 )
 
 // stubDocker logs every call to $STUB_LOG and answers the few the scripts
-// read. STUB_NO_COMPOSE makes `docker compose version` fail, STUB_UNREADABLE
-// makes the bots' user unable to read a mounted file, and STUB_BOT1_DATA
-// makes bot 1's volume exist with a database in it.
+// read. STUB_NO_COMPOSE makes `docker compose version` fail; outreach's
+// setup-link prints a setup link, the sign-in address with STUB_OWNER, and
+// fails with STUB_DOWN, as when the stack is not running.
 const stubDocker = `#!/bin/sh
 echo "$*" >>"$STUB_LOG"
 case "$*" in
 "compose version") [ -z "$STUB_NO_COMPOSE" ] ;;
-"compose ps --quiet fleet") echo fleet-id ;;
+"compose ps --quiet outreach") echo outreach-id ;;
 "inspect --format"*) echo healthy ;;
-"run --rm --user"*) [ -z "$STUB_UNREADABLE" ] ;;
-"volume inspect"* | *"test -e /data/outreach.db") [ -n "$STUB_BOT1_DATA" ] ;;
+"compose exec -T outreach outreach setup-link")
+	[ -z "$STUB_DOWN" ] || exit 1
+	if [ -n "$STUB_OWNER" ]; then
+		echo "An owner account exists. Sign in at http://127.0.0.1:7878."
+	else
+		echo "http://127.0.0.1:7878/setup?code=stub-setup-code"
+	fi
+	;;
 esac
 `
 

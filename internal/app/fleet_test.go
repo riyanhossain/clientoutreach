@@ -2,6 +2,9 @@ package app
 
 import (
 	"context"
+	"errors"
+	"io/fs"
+	"os"
 	"testing"
 	"time"
 
@@ -65,7 +68,6 @@ func (f *fakeRegistry) Accounts(context.Context, string) ([]fleetclient.Account,
 
 // withRegistry is cfg for agent testAgentID, whose registry is f in-process.
 func withRegistry(cfg config.Config, f *fakeRegistry) config.Config {
-	cfg.AgentID = testAgentID
 	cfg.Registry = fleetclient.Local(fleetclient.LocalDeps{Registry: f, Browsers: f}, testAgentID)
 	return cfg
 }
@@ -99,11 +101,20 @@ func buildWith(t *testing.T, cfg config.Config) *App {
 	return a
 }
 
-func TestNoRegistrySchedulesNoSync(t *testing.T) {
-	a := buildWith(t, testConfig(t))
+func TestBuildRefusesConfigWithoutRegistry(t *testing.T) {
+	cfg := testConfig(t)
+	cfg.Registry = nil
 
-	if s, ok := fleetSchedule(t, a); ok {
-		t.Errorf("fleet.sync is scheduled (%+v) for an agent without a registry", s)
+	a, err := Build(t.Context(), cfg, testOptions(clock.NewFake(t0)))
+
+	if !errors.Is(err, errNoRegistry) {
+		if a != nil {
+			a.Close()
+		}
+		t.Fatalf("Build without a registry = %v, want errNoRegistry", err)
+	}
+	if _, statErr := os.Stat(cfg.DBPath); !errors.Is(statErr, fs.ErrNotExist) {
+		t.Errorf("Build created the database before refusing: %v", statErr)
 	}
 }
 
@@ -124,28 +135,6 @@ func TestRegistrySyncsAtStartAndEveryFiveMinutesAsItsAgent(t *testing.T) {
 	want := fleetclient.Suppression{AgentID: testAgentID, Kind: "email", Value: "info@example.com", Reason: "stop"}
 	if len(f.suppressions) != 1 || f.suppressions[0] != want {
 		t.Errorf("the registry received %+v, want %+v", f.suppressions, want)
-	}
-}
-
-func TestNoRegistryBuildsNoBrowserChannel(t *testing.T) {
-	a := buildWith(t, testConfig(t))
-
-	if a.linkedin != nil {
-		t.Fatalf("an agent without a registry built browser channel %+v, want nil", a.linkedin)
-	}
-	if _, err := a.Jobs().Enqueue(t.Context(), "source.posts.search", map[string]any{"campaign_id": 1, "phrase": "need a site"}); err != nil {
-		t.Fatalf("enqueueing source.posts.search: %v", err)
-	}
-	if _, err := a.Jobs().RunOnce(t.Context()); err != nil {
-		t.Fatalf("RunOnce: %v", err)
-	}
-	var status, lastErr string
-	if err := a.DB().QueryRowContext(t.Context(),
-		`SELECT status, last_error FROM jobs WHERE kind = 'source.posts.search'`).Scan(&status, &lastErr); err != nil {
-		t.Fatalf("reading source.posts.search job: %v", err)
-	}
-	if status != "dead" || lastErr != "no handler" {
-		t.Errorf("source.posts.search job = status %q err %q, want dead with no handler", status, lastErr)
 	}
 }
 

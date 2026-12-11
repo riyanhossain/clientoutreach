@@ -15,7 +15,6 @@ import (
 	"github.com/riyanhossain/clientoutreach/internal/app"
 	"github.com/riyanhossain/clientoutreach/internal/channel/postiz/postiztest"
 	"github.com/riyanhossain/clientoutreach/internal/clock"
-	"github.com/riyanhossain/clientoutreach/internal/config"
 	"github.com/riyanhossain/clientoutreach/internal/llm/llmtest"
 	"github.com/riyanhossain/clientoutreach/internal/notify"
 	"github.com/riyanhossain/clientoutreach/internal/posts"
@@ -62,19 +61,8 @@ func newPublishHarness(t *testing.T, fake *postiztest.Server, key string, replie
 	if len(replies) == 0 {
 		replies = slices.Repeat([]string{postBatchJSON(defaultPostBodies...)}, 10)
 	}
-	dir := t.TempDir()
-	clearPublishEnv(t, dir, fake.URL)
-	cfg, err := config.Load()
-	if err != nil {
-		t.Fatalf("loading config: %v", err)
-	}
-
-	h := &harness{
-		t:     t,
-		ctx:   t.Context(),
-		clock: clock.NewFake(start),
-		cfg:   cfg,
-	}
+	h := &harness{t: t, ctx: t.Context(), clock: clock.NewFake(start)}
+	h.hostAgent(t.TempDir(), fake.URL)
 	h.opts = app.Options{
 		Clock:  h.clock,
 		Model:  llmtest.NewFake(replies...),

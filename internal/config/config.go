@@ -17,16 +17,14 @@ const defaultAddr = "127.0.0.1:7878"
 // Config holds the paths and listen address the program runs with. Container
 // is true when OUTREACH_CONTAINER=1, which lets Addr be any address. Version
 // is the build's version; main sets it, Load leaves it empty. PostizAPI is
-// Postiz's public API as this bot reaches it, empty when the bot does not
-// publish. AgentID and Registry are the agent's identity and its in-process
-// registry client, bound to that ID; Load sets neither, and without a
-// Registry the agent works alone.
+// Postiz's public API as the service reaches it, empty when nothing
+// publishes. Registry is an agent's in-process registry client, bound to its
+// ID (R8-2): the host sets it for each agent, Load never does.
 type Config struct {
 	DataDir, DBPath, SecretsPath, Addr string
 	Container                          bool
 	Version                            string
 	PostizAPI                          string
-	AgentID                            string
 	Registry                           fleetclient.Client
 }
 

@@ -2,11 +2,14 @@ package main
 
 import (
 	"fmt"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/riyanhossain/clientoutreach/internal/clock"
+	"github.com/riyanhossain/clientoutreach/internal/fleet"
 	fleetapp "github.com/riyanhossain/clientoutreach/internal/fleet/app"
 )
 
@@ -31,7 +34,7 @@ func TestFleetConfigReadsPublishingEnv(t *testing.T) {
 	}
 }
 
-// setBrowserKeys gives the fleet every browser view key and returns their values.
+// setBrowserKeys gives the service every browser view key and returns their values.
 func setBrowserKeys(t *testing.T) []string {
 	t.Helper()
 	var values []string
@@ -43,32 +46,34 @@ func setBrowserKeys(t *testing.T) []string {
 	return values
 }
 
-func TestFleetRefusesToStartWithoutBrowserKeys(t *testing.T) {
+func TestContainerRefusesToStartWithoutBrowserKeys(t *testing.T) {
 	for i := range 5 {
 		missing := fmt.Sprintf("OUTREACH_BROWSER_%d_KEY", i+1)
 		t.Run(missing, func(t *testing.T) {
 			values := setBrowserKeys(t)
 			t.Setenv(missing, "")
 
-			err := runFleet()
+			_, err := browserKeys(true)
 
 			if err == nil || !strings.Contains(err.Error(), missing) {
-				t.Fatalf("runFleet = %v, want an error naming %s", err, missing)
+				t.Fatalf("browserKeys = %v, want an error naming %s", err, missing)
 			}
 			for _, v := range values {
 				if strings.Contains(err.Error(), v) {
 					t.Errorf("the error shows a key's value: %v", err)
 				}
 			}
+			if _, err := browserKeys(false); err != nil {
+				t.Errorf("outside a container browserKeys = %v, want no error", err)
+			}
 		})
 	}
 }
 
 func TestFleetRegistersLinkedIn(t *testing.T) {
-	t.Setenv("OUTREACH_FLEET_DATA_DIR", t.TempDir())
-	st, err := openRegistry(t.Context())
+	st, err := fleet.Open(t.Context(), filepath.Join(t.TempDir(), "outreach.db"), clock.Real{})
 	if err != nil {
-		t.Fatalf("openRegistry: %v", err)
+		t.Fatalf("opening the registry: %v", err)
 	}
 	defer st.Close()
 

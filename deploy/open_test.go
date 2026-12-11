@@ -1,40 +1,41 @@
 package deploy
 
 import (
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 )
 
-func TestOpenPrintsTheOwnersLinkAgain(t *testing.T) {
+func TestOpenPrintsTheSetupLinkWhileNeeded(t *testing.T) {
 	s := newScript(t, "scripts/fleet/open.sh", "Darwin", true)
-	fleetKey, botKey := strings.Repeat("ab", 32), strings.Repeat("cd", 32)
-	env := "TZ=UTC\nOUTREACH_FLEET_OWNER_KEY=" + fleetKey + "\nOUTREACH_BOT_1_OWNER_KEY=" + botKey + "\n"
-	if err := os.WriteFile(filepath.Join(s.repo, ".env"), []byte(env), 0o600); err != nil {
-		t.Fatal(err)
-	}
 
 	out, ok := s.run()
 
-	m := ownerLink.FindStringSubmatch(out)
-	if !ok || m == nil || m[1] != fleetKey {
-		t.Fatalf("open.sh printed %q, want the link with the fleet's owner key", out)
+	if !ok || !strings.Contains(out, setupLink) {
+		t.Fatalf("open.sh printed %q, want the setup link", out)
 	}
-	if strings.Contains(out, botKey) {
-		t.Errorf("open.sh printed a bot's owner key: %q", out)
+	if calls := strings.Join(s.calls(), "\n"); calls != "compose exec -T outreach outreach setup-link" {
+		t.Errorf("open.sh ran %q, want only outreach setup-link", calls)
 	}
-	if calls := s.calls(); len(calls) > 0 {
-		t.Errorf("open.sh ran docker: %v", calls)
+}
+
+func TestOpenPrintsTheAddressOnceTheOwnerExists(t *testing.T) {
+	s := newScript(t, "scripts/fleet/open.sh", "Linux", true)
+	s.env = append(s.env, "STUB_OWNER=1")
+
+	out, ok := s.run()
+
+	if !ok || strings.TrimSpace(out) != "An owner account exists. Sign in at http://127.0.0.1:7878." {
+		t.Errorf("open.sh printed %q, want only where to sign in", out)
 	}
 }
 
 func TestOpenBeforeInstallSaysToInstall(t *testing.T) {
 	s := newScript(t, "scripts/fleet/open.sh", "Linux", true)
+	s.env = append(s.env, "STUB_DOWN=1")
 
 	out, ok := s.run()
 
-	if ok || !strings.Contains(out, "sh install.sh") || ownerLink.MatchString(out) {
-		t.Errorf("open.sh with no owner key: succeeded %v, printed %q; want a failure saying to run sh install.sh", ok, out)
+	if ok || !strings.Contains(out, "sh install.sh") || strings.Contains(out, "/setup?code=") {
+		t.Errorf("open.sh with outreach down: succeeded %v, printed %q; want a failure saying to run sh install.sh", ok, out)
 	}
 }

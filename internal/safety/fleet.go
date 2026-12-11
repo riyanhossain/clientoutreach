@@ -27,12 +27,14 @@ type Fleet interface {
 	ResumeServer(ctx context.Context, p fleetclient.ServerPause) error
 }
 
-// WithFleet makes the guard work as one bot of a fleet: it asks f before
-// every send, naming the owner's mail server for a send from an own_server
-// mailbox; claims the address and business of every email it confirms; and
-// shares every email and domain suppression, and every pause and resume of
-// the mail server. Built WithSignals too, it does the same for handles on
-// browser channels. Without it the guard works alone, as in version 1.
+// WithFleet makes the guard ask the registry f, as one agent among others:
+// it asks f before every send, naming the owner's mail server for a send from
+// an own_server mailbox; claims the address and business of every email it
+// confirms; and shares every email and domain suppression, and every pause
+// and resume of the mail server. Built WithSignals too, it does the same for
+// handles on browser channels. Every agent's guard is built with it, since
+// app.Build refuses an agent without its registry; only unit fixtures build a
+// guard without it, which then asks no registry.
 func WithFleet(f Fleet) Option {
 	return func(g *Guard) { g.fleet = f }
 }

@@ -58,6 +58,7 @@ func newBrowserHarness(t *testing.T) *browserHarness {
 	fh.check(fh.fleet.Prepare(fh.ctx), "the fleet's start steps")
 	bh := &browserHarness{fleetHarness: fh, dialer: dialer, leases: newLeaseCheck(t, fh.fleet), model: model}
 	fh.browsers, fh.checkJobs = bh.leases, bh.requireNoUnexpectedJobs
+	fh.newHost()
 	return bh
 }
 

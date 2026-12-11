@@ -3,14 +3,7 @@ package app
 import (
 	"context"
 	"database/sql"
-	"errors"
-	"io"
-	"io/fs"
-	"net"
-	"net/http"
-	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 
@@ -31,95 +24,44 @@ func testOptions(c clock.Clock) Options {
 	return Options{Clock: c, Notify: []notify.Option{notify.WithRunner(noDesktop)}}
 }
 
+// testConfig is an agent on a temporary data directory whose registry is a
+// fake that allows everything.
 func testConfig(t *testing.T) config.Config {
 	t.Helper()
 	dir := t.TempDir()
-	return config.Config{
+	return withRegistry(config.Config{
 		DataDir:     dir,
 		DBPath:      filepath.Join(dir, "outreach.db"),
 		SecretsPath: filepath.Join(dir, "secrets.env"),
-		Addr:        freeAddr(t),
-	}
+	}, &fakeRegistry{})
 }
 
-// freeAddr returns a loopback address whose port nothing is listening on.
-func freeAddr(t *testing.T) string {
-	t.Helper()
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatalf("finding a free port: %v", err)
-	}
-	addr := ln.Addr().String()
-	if err := ln.Close(); err != nil {
-		t.Fatalf("freeing port: %v", err)
-	}
-	return addr
-}
-
-// running is an app started by startApp. err is set before done is closed.
+// running is an agent's Run in its own goroutine. err is set before done is
+// closed.
 type running struct {
-	cfg    config.Config
 	cancel context.CancelFunc
 	done   chan struct{}
 	err    error
 }
 
-// startApp runs the app on cfg with a fake clock and returns once the
-// dashboard answers.
-func startApp(t *testing.T, cfg config.Config) *running {
+// runApp builds the agent on cfg with a fake clock and runs it.
+func runApp(t *testing.T, cfg config.Config) *running {
 	t.Helper()
+	a := buildWith(t, cfg)
 	ctx, cancel := context.WithCancel(t.Context())
-	r := &running{cfg: cfg, cancel: cancel, done: make(chan struct{})}
+	r := &running{cancel: cancel, done: make(chan struct{})}
 	go func() {
-		r.err = run(ctx, cfg, testOptions(clock.NewFake(t0)))
+		r.err = a.Run(ctx)
 		close(r.done)
 	}()
 	t.Cleanup(func() {
 		cancel()
 		<-r.done
 	})
-	r.waitFor(t, "/system", "<h1>System</h1>")
 	return r
 }
 
-// waitFor fetches path until its body contains want. The dashboard listens
-// from its own goroutine and gives no signal when it is ready, so this polls,
-// failing after five seconds or as soon as the app stops.
-func (r *running) waitFor(t *testing.T, path, want string) string {
-	t.Helper()
-	client := &http.Client{Timeout: 2 * time.Second}
-	deadline := time.After(5 * time.Second)
-	for {
-		if body, err := fetch(client, "http://"+r.cfg.Addr+path); err == nil && strings.Contains(body, want) {
-			return body
-		}
-		select {
-		case <-r.done:
-			t.Fatalf("app stopped before %s showed %q: %v", path, want, r.err)
-		case <-deadline:
-			t.Fatalf("%s did not show %q within 5 s", path, want)
-		case <-time.After(10 * time.Millisecond):
-		}
-	}
-}
-
-func fetch(client *http.Client, url string) (string, error) {
-	resp, err := client.Get(url)
-	if err != nil {
-		return "", err
-	}
-	defer resp.Body.Close()
-	body, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return "", err
-	}
-	if resp.StatusCode != http.StatusOK {
-		return "", errors.New(resp.Status)
-	}
-	return string(body), nil
-}
-
-// stop cancels the app and returns what run returned.
+// stop cancels the agent and returns what Run returned.
 func (r *running) stop(t *testing.T) error {
 	t.Helper()
 	r.cancel()
@@ -127,12 +69,12 @@ func (r *running) stop(t *testing.T) error {
 	case <-r.done:
 		return r.err
 	case <-time.After(10 * time.Second):
-		t.Fatal("app did not stop within 10 s of cancellation")
+		t.Fatal("the agent did not stop within 10 s of cancellation")
 		return nil
 	}
 }
 
-// openDB reopens a stopped app's database.
+// openDB opens the agent's database a second time.
 func openDB(t *testing.T, cfg config.Config) *sql.DB {
 	t.Helper()
 	db, err := store.Open(t.Context(), cfg.DBPath)
@@ -143,56 +85,48 @@ func openDB(t *testing.T, cfg config.Config) *sql.DB {
 	return db
 }
 
-func TestServeRunsHeartbeatAndShowsItOnSystemPage(t *testing.T) {
-	cfg := testConfig(t)
-	r := startApp(t, cfg)
-
-	// The queue's first pass runs the new heartbeat schedule at once. Other
-	// packages' schedules run then too, so this waits for the heartbeat job
-	// itself rather than a count of finished jobs.
-	db := openDB(t, cfg)
+// waitFor polls db until query finds a row, failing after five seconds or as
+// soon as the agent stops. The queue runs on real time and gives no signal.
+func (r *running) waitFor(t *testing.T, db *sql.DB, what, query string) {
+	t.Helper()
 	deadline := time.After(5 * time.Second)
 	for {
-		var done bool
-		err := db.QueryRow(`SELECT EXISTS (SELECT 1 FROM jobs WHERE kind = 'system.heartbeat' AND status = 'done')`).Scan(&done)
-		if err != nil {
-			t.Fatalf("reading heartbeat job: %v", err)
+		var found bool
+		if err := db.QueryRow(`SELECT EXISTS (` + query + `)`).Scan(&found); err != nil {
+			t.Fatalf("waiting for %s: %v", what, err)
 		}
-		if done {
-			break
+		if found {
+			return
 		}
 		select {
 		case <-r.done:
-			t.Fatalf("app stopped before system.heartbeat was done: %v", r.err)
+			t.Fatalf("the agent stopped before %s: %v", what, r.err)
 		case <-deadline:
-			t.Fatal("system.heartbeat was not done within 5 s")
+			t.Fatalf("no %s within 5 s", what)
 		case <-time.After(10 * time.Millisecond):
 		}
 	}
-	row := `<td class="id">Heartbeat</td><td class="opt"><span class="muted">Every minute</span></td><td class="num">`
-	if body := r.waitFor(t, "/system", row); strings.Contains(body, row+"Never<") {
-		t.Error("system page shows the heartbeat schedule as never run")
-	}
-	if err := r.stop(t); err != nil {
-		t.Fatalf("run returned %v, want nil", err)
-	}
+}
 
-	var status string
-	err := openDB(t, cfg).QueryRow(`SELECT status FROM jobs WHERE kind = 'system.heartbeat'`).Scan(&status)
-	if err != nil {
-		t.Fatalf("reading heartbeat job: %v", err)
-	}
-	if status != "done" {
-		t.Errorf("heartbeat job status = %q, want done", status)
+func TestRunRunsTheHeartbeat(t *testing.T) {
+	cfg := testConfig(t)
+	r := runApp(t, cfg)
+
+	// The queue's first pass runs the new heartbeat schedule at once.
+	r.waitFor(t, openDB(t, cfg), "a done heartbeat",
+		`SELECT 1 FROM jobs WHERE kind = 'system.heartbeat' AND status = 'done'`)
+	if err := r.stop(t); err != nil {
+		t.Fatalf("Run returned %v, want nil", err)
 	}
 }
 
 func TestStartAndStopAreRecorded(t *testing.T) {
 	cfg := testConfig(t)
-	r := startApp(t, cfg)
+	r := runApp(t, cfg)
+	r.waitFor(t, openDB(t, cfg), "the start", `SELECT 1 FROM actions WHERE type = 'system.started'`)
 
 	if err := r.stop(t); err != nil {
-		t.Fatalf("run returned %v, want nil", err)
+		t.Fatalf("Run returned %v, want nil", err)
 	}
 
 	log := actionlog.New(openDB(t, cfg), clock.NewFake(t0))
@@ -204,31 +138,5 @@ func TestStartAndStopAreRecorded(t *testing.T) {
 		if counts[typ] != 1 {
 			t.Errorf("%s recorded %d times, want 1", typ, counts[typ])
 		}
-	}
-}
-
-func TestSecondInstanceIsRefused(t *testing.T) {
-	cfg := testConfig(t)
-	startApp(t, cfg)
-
-	second := cfg
-	second.Addr = freeAddr(t)
-	err := run(t.Context(), second, testOptions(clock.NewFake(t0)))
-
-	if err == nil || !strings.Contains(err.Error(), "already running") {
-		t.Fatalf("second run returned %v, want an \"already running\" error", err)
-	}
-}
-
-func TestServeStartsWithoutSecretsFile(t *testing.T) {
-	cfg := testConfig(t)
-	if _, err := os.Stat(cfg.SecretsPath); !errors.Is(err, fs.ErrNotExist) {
-		t.Fatalf("secrets file should not exist: %v", err)
-	}
-
-	r := startApp(t, cfg)
-
-	if err := r.stop(t); err != nil {
-		t.Fatalf("run returned %v, want nil", err)
 	}
 }

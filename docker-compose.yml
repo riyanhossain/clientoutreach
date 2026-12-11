@@ -1,23 +1,15 @@
-# The fleet: one main screen, up to five bots, five browser environments and
-# a Docker proxy (architecture-fleet §3, §16.2). install.sh creates .env and
-# secrets/ and starts it.
+# The outreach stack (architecture-web §5): one service runs every agent, the
+# API and the web app; five browser environments; a Docker proxy; and the
+# optional publisher (Postiz). install.sh creates .env and starts it.
 #
-# Every published port is on 127.0.0.1 only (invariant 13), and every one is
-# the fleet's: the main screen on 7878, bot n's dashboard on 7800+n, and the
-# optional publisher (Postiz) on 7809, which the fleet passes on without the
-# owner cookie and answers only as localhost:7809. A browser sends its cookies
-# to every port of a host, so neither bots, browser environments nor
-# publishing services publish a port (architecture-fleet §3, §15.1, §16.2).
-# Each bot has its own network shared only with the fleet and Postiz, and each
-# browser environment has its own network shared only with the fleet, so bots
-# and browsers never reach each other, other bots or browsers, the Docker
-# proxy, or Postiz's backing services (invariants 11 and 12, R6-1). Networks
-# are not the boundary: on some runtimes a container reaches the published
-# ports through host.docker.internal. Credentials are the boundary: bot-N
-# holds only its own token (OUTREACH_FLEET_TOKEN) and owner key
-# (OUTREACH_OWNER_KEY), browser-N holds only its own view key
-# (OUTREACH_VIEW_KEY), and the fleet holds all of them (architecture-fleet §2,
-# §16.2).
+# On a computer the one published port is 127.0.0.1:7878 (R8-4). Agents run
+# inside outreach, so no container is ever made for one, and the Docker proxy
+# starts and stops only browsers and publishing services (invariant 12). Each
+# browser environment has its own network shared only with outreach, so
+# browsers never reach each other, the Docker proxy or Postiz (R6-1). Postiz
+# and outreach meet on publish-net; Postiz's backing services stay on
+# postiz-net. outreach holds every browser's view key (OUTREACH_BROWSER_N_KEY),
+# and browser-N only its own (OUTREACH_VIEW_KEY).
 
 name: outreach
 
@@ -26,17 +18,6 @@ x-hardened: &hardened
   read_only: true
   cap_drop: [ALL]
   security_opt: ["no-new-privileges:true"]
-
-x-app: &app
-  <<: *hardened
-  build: .
-  image: outreach:local
-  mem_limit: 256m
-  tmpfs: [/tmp]
-  healthcheck:
-    interval: 30s
-    start_period: 60s
-    start_interval: 2s
 
 # Browser environments (CO-110 contract): ordinary Chromium on a virtual display
 # with --disable-dev-shm-usage, so /tmp tmpfs holds shared-memory scratch files
@@ -51,12 +32,6 @@ x-browser: &browser
 x-env: &env
   TZ: ${TZ:?run install.sh first; .env has no TZ}
 
-x-bot-env: &bot-env
-  <<: *env
-  OUTREACH_FLEET_URL: http://fleet:7870
-  OUTREACH_SECRETS: /run/secrets/outreach.env
-  OUTREACH_POSTIZ_API: http://postiz:5000/api/public/v1
-
 x-publishing-store: &publishing-store
   <<: *hardened
   profiles: [publishing]
@@ -64,119 +39,40 @@ x-publishing-store: &publishing-store
   networks: [postiz-net]
 
 services:
-  fleet:
-    <<: *app
-    # Fixed like the bots': the sampler stores readings under the name Docker
-    # reports, and the main screen reads the fleet's row as "fleet". Compose's
-    # default would be outreach-fleet-1.
-    container_name: fleet
-    command: [fleet]
+  outreach:
+    <<: *hardened
+    build: .
+    image: outreach:local
+    # Fixed: the sampler stores readings under the name Docker reports, and
+    # the Docker proxy answers only this name.
+    container_name: outreach
+    mem_limit: ${OUTREACH_MEMORY:-1g}
+    tmpfs: [/tmp]
+    healthcheck:
+      interval: 30s
+      start_period: 60s
+      start_interval: 2s
     environment:
       <<: *env
-      OUTREACH_FLEET_ADDR: 0.0.0.0:7878
-      OUTREACH_BOT_1_TOKEN: ${OUTREACH_BOT_1_TOKEN:?run install.sh; .env has no OUTREACH_BOT_1_TOKEN}
-      OUTREACH_BOT_2_TOKEN: ${OUTREACH_BOT_2_TOKEN:?run install.sh; .env has no OUTREACH_BOT_2_TOKEN}
-      OUTREACH_BOT_3_TOKEN: ${OUTREACH_BOT_3_TOKEN:?run install.sh; .env has no OUTREACH_BOT_3_TOKEN}
-      OUTREACH_BOT_4_TOKEN: ${OUTREACH_BOT_4_TOKEN:?run install.sh; .env has no OUTREACH_BOT_4_TOKEN}
-      OUTREACH_BOT_5_TOKEN: ${OUTREACH_BOT_5_TOKEN:?run install.sh; .env has no OUTREACH_BOT_5_TOKEN}
-      OUTREACH_OWNER_KEY: ${OUTREACH_FLEET_OWNER_KEY:?run install.sh; .env has no OUTREACH_FLEET_OWNER_KEY}
-      OUTREACH_BOT_1_OWNER_KEY: ${OUTREACH_BOT_1_OWNER_KEY:?run install.sh; .env has no OUTREACH_BOT_1_OWNER_KEY}
-      OUTREACH_BOT_2_OWNER_KEY: ${OUTREACH_BOT_2_OWNER_KEY:?run install.sh; .env has no OUTREACH_BOT_2_OWNER_KEY}
-      OUTREACH_BOT_3_OWNER_KEY: ${OUTREACH_BOT_3_OWNER_KEY:?run install.sh; .env has no OUTREACH_BOT_3_OWNER_KEY}
-      OUTREACH_BOT_4_OWNER_KEY: ${OUTREACH_BOT_4_OWNER_KEY:?run install.sh; .env has no OUTREACH_BOT_4_OWNER_KEY}
-      OUTREACH_BOT_5_OWNER_KEY: ${OUTREACH_BOT_5_OWNER_KEY:?run install.sh; .env has no OUTREACH_BOT_5_OWNER_KEY}
       OUTREACH_BROWSER_1_KEY: ${OUTREACH_BROWSER_1_KEY:?run install.sh; .env has no OUTREACH_BROWSER_1_KEY}
       OUTREACH_BROWSER_2_KEY: ${OUTREACH_BROWSER_2_KEY:?run install.sh; .env has no OUTREACH_BROWSER_2_KEY}
       OUTREACH_BROWSER_3_KEY: ${OUTREACH_BROWSER_3_KEY:?run install.sh; .env has no OUTREACH_BROWSER_3_KEY}
       OUTREACH_BROWSER_4_KEY: ${OUTREACH_BROWSER_4_KEY:?run install.sh; .env has no OUTREACH_BROWSER_4_KEY}
       OUTREACH_BROWSER_5_KEY: ${OUTREACH_BROWSER_5_KEY:?run install.sh; .env has no OUTREACH_BROWSER_5_KEY}
       OUTREACH_POSTIZ_UI: http://postiz:5000
+      OUTREACH_POSTIZ_API: http://postiz:5000/api/public/v1
       OUTREACH_PUBLISHING_DIR: /publishing
-    # One listener for every screen: the fleet tells them apart by port.
-    ports:
-      - 127.0.0.1:7878:7878
-      - 127.0.0.1:7801:7878
-      - 127.0.0.1:7802:7878
-      - 127.0.0.1:7803:7878
-      - 127.0.0.1:7804:7878
-      - 127.0.0.1:7805:7878
-      - 127.0.0.1:7809:7878
-    volumes: ["fleet-data:/data", "publishing-config:/publishing"]
+    ports: ["127.0.0.1:7878:7878"]
+    volumes: ["outreach-data:/data", "publishing-config:/publishing"]
     labels: {outreach.role: fleet}
-    networks: [control, publish-net, bot-1-net, bot-2-net, bot-3-net, bot-4-net, bot-5-net, browser-1-net, browser-2-net, browser-3-net, browser-4-net, browser-5-net]
-    # The fleet stops the containers of empty slots when it starts and learns
-    # bot and browser addresses from its first listing, so it starts after them.
-    # Publishing services stay optional and are never included in depends_on
-    # (invariant R5-8).
-    depends_on: [docker-proxy, bot-1, bot-2, bot-3, bot-4, bot-5, browser-1, browser-2, browser-3, browser-4, browser-5]
-
-  bot-1:
-    <<: *app
-    container_name: bot-1
-    command: [serve]
-    environment:
-      <<: *bot-env
-      OUTREACH_BOT_SLOT: "1"
-      OUTREACH_FLEET_TOKEN: ${OUTREACH_BOT_1_TOKEN:?run install.sh; .env has no OUTREACH_BOT_1_TOKEN}
-      OUTREACH_OWNER_KEY: ${OUTREACH_BOT_1_OWNER_KEY:?run install.sh; .env has no OUTREACH_BOT_1_OWNER_KEY}
-    volumes: ["bot-1-data:/data", "./secrets/bot-1.env:/run/secrets/outreach.env:ro"]
-    labels: {outreach.role: bot, outreach.slot: "1"}
-    networks: [bot-1-net]
-
-  bot-2:
-    <<: *app
-    container_name: bot-2
-    command: [serve]
-    environment:
-      <<: *bot-env
-      OUTREACH_BOT_SLOT: "2"
-      OUTREACH_FLEET_TOKEN: ${OUTREACH_BOT_2_TOKEN:?run install.sh; .env has no OUTREACH_BOT_2_TOKEN}
-      OUTREACH_OWNER_KEY: ${OUTREACH_BOT_2_OWNER_KEY:?run install.sh; .env has no OUTREACH_BOT_2_OWNER_KEY}
-    volumes: ["bot-2-data:/data", "./secrets/bot-2.env:/run/secrets/outreach.env:ro"]
-    labels: {outreach.role: bot, outreach.slot: "2"}
-    networks: [bot-2-net]
-
-  bot-3:
-    <<: *app
-    container_name: bot-3
-    command: [serve]
-    environment:
-      <<: *bot-env
-      OUTREACH_BOT_SLOT: "3"
-      OUTREACH_FLEET_TOKEN: ${OUTREACH_BOT_3_TOKEN:?run install.sh; .env has no OUTREACH_BOT_3_TOKEN}
-      OUTREACH_OWNER_KEY: ${OUTREACH_BOT_3_OWNER_KEY:?run install.sh; .env has no OUTREACH_BOT_3_OWNER_KEY}
-    volumes: ["bot-3-data:/data", "./secrets/bot-3.env:/run/secrets/outreach.env:ro"]
-    labels: {outreach.role: bot, outreach.slot: "3"}
-    networks: [bot-3-net]
-
-  bot-4:
-    <<: *app
-    container_name: bot-4
-    command: [serve]
-    environment:
-      <<: *bot-env
-      OUTREACH_BOT_SLOT: "4"
-      OUTREACH_FLEET_TOKEN: ${OUTREACH_BOT_4_TOKEN:?run install.sh; .env has no OUTREACH_BOT_4_TOKEN}
-      OUTREACH_OWNER_KEY: ${OUTREACH_BOT_4_OWNER_KEY:?run install.sh; .env has no OUTREACH_BOT_4_OWNER_KEY}
-    volumes: ["bot-4-data:/data", "./secrets/bot-4.env:/run/secrets/outreach.env:ro"]
-    labels: {outreach.role: bot, outreach.slot: "4"}
-    networks: [bot-4-net]
-
-  bot-5:
-    <<: *app
-    container_name: bot-5
-    command: [serve]
-    environment:
-      <<: *bot-env
-      OUTREACH_BOT_SLOT: "5"
-      OUTREACH_FLEET_TOKEN: ${OUTREACH_BOT_5_TOKEN:?run install.sh; .env has no OUTREACH_BOT_5_TOKEN}
-      OUTREACH_OWNER_KEY: ${OUTREACH_BOT_5_OWNER_KEY:?run install.sh; .env has no OUTREACH_BOT_5_OWNER_KEY}
-    volumes: ["bot-5-data:/data", "./secrets/bot-5.env:/run/secrets/outreach.env:ro"]
-    labels: {outreach.role: bot, outreach.slot: "5"}
-    networks: [bot-5-net]
+    networks: [control, publish-net, browser-1-net, browser-2-net, browser-3-net, browser-4-net, browser-5-net]
+    # It stops the browsers of empty environment slots when it starts, so it
+    # starts after them. Publishing services stay optional and are never in
+    # depends_on (invariant R5-8).
+    depends_on: [docker-proxy, browser-1, browser-2, browser-3, browser-4, browser-5]
 
   # Browser environments (architecture-fleet §16.2): each holds its own
-  # profile volume and view key, shares a network only with the fleet, and
+  # profile volume and view key, shares a network only with outreach, and
   # publishes no port.
   browser-1:
     <<: *browser
@@ -228,7 +124,7 @@ services:
     labels: {outreach.role: env, outreach.env: "5"}
     networks: [browser-5-net]
 
-  # wollomatic/socket-proxy answers only the fleet, and only the calls in
+  # wollomatic/socket-proxy answers only outreach, and only the calls in
   # internal/fleet/docker: list, inspect and stats (GET), start, stop and
   # restart (POST). Every other request is refused.
   docker-proxy:
@@ -242,7 +138,7 @@ services:
       TZ: ${TZ:?run install.sh first; .env has no TZ}
     command:
       - -listenip=0.0.0.0
-      - -allowfrom=fleet
+      - -allowfrom=outreach
       - -allowGET=/v1\.[0-9]+/containers/(json|[a-zA-Z0-9_.-]+/(json|stats))
       - -allowPOST=/v1\.[0-9]+/containers/[a-zA-Z0-9_.-]+/(start|stop|restart)
     volumes: ["/var/run/docker.sock:/var/run/docker.sock:ro"]
@@ -251,8 +147,8 @@ services:
 
   # Optional social publishing stack (architecture-fleet §15.1, CO-094 facts).
   # Created at install in profile "publishing" and never started by install.sh;
-  # the fleet starts and stops it on the owner's button. No publishing service
-  # publishes a port (invariant 13).
+  # outreach starts and stops it on the owner's button. No publishing service
+  # publishes a port (R8-4).
 
   postiz-postgres:
     <<: *publishing-store
@@ -345,7 +241,7 @@ services:
         condition: service_healthy
 
   # gitroomhq/postiz-app runs as root: nginx drops workers to user www
-  # (SETUID, SETGID, CHOWN, FOWNER) and reads fleet-owned /config/postiz.env
+  # (SETUID, SETGID, CHOWN, FOWNER) and reads outreach-owned /config/postiz.env
   # (DAC_OVERRIDE), while pm2, prisma and nginx write under /root, /var and
   # /run. It therefore cannot run read-only or drop those five capabilities.
   postiz:
@@ -365,8 +261,8 @@ services:
       - SYS_CHROOT
     security_opt: ["no-new-privileges:true"]
     mem_limit: 2048m
-    # Source optional network settings (MASTODON_*, LINKEDIN_*) written by the
-    # fleet before running the image's default command through its unchanged
+    # Source optional network settings (MASTODON_*, LINKEDIN_*) written by
+    # outreach before running the image's default command through its unchanged
     # entrypoint.
     command:
       - sh
@@ -395,7 +291,7 @@ services:
       - postiz-uploads:/uploads
       - publishing-config:/config:ro
     labels: {outreach.role: service, outreach.group: publishing}
-    networks: [publish-net, postiz-net, bot-1-net, bot-2-net, bot-3-net, bot-4-net, bot-5-net]
+    networks: [publish-net, postiz-net]
     depends_on:
       postiz-postgres:
         condition: service_healthy
@@ -408,11 +304,6 @@ networks:
   control:
   publish-net:
   postiz-net:
-  bot-1-net:
-  bot-2-net:
-  bot-3-net:
-  bot-4-net:
-  bot-5-net:
   browser-1-net:
   browser-2-net:
   browser-3-net:
@@ -420,17 +311,12 @@ networks:
   browser-5-net:
 
 volumes:
-  fleet-data:
+  outreach-data:
   publishing-config:
   postiz-postgres-data:
   postiz-redis-data:
   temporal-postgres-data:
   postiz-uploads:
-  bot-1-data:
-  bot-2-data:
-  bot-3-data:
-  bot-4-data:
-  bot-5-data:
   browser-1-data:
   browser-2-data:
   browser-3-data:
