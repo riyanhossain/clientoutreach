@@ -8,12 +8,13 @@ import { NeedRow } from "./NeedRow";
 export function Needs() {
   const { data, isError } = useQuery({
     queryKey: ["needs"],
-    queryFn: () => api<{ needs: Need[] }>("/api/needs"),
+    queryFn: () => api<{ needs?: Need[] | null }>("/api/needs"),
     refetchInterval: 30_000,
   });
   if (isError) return <p role="alert" className="text-negative">What needs you could not be read. Try again.</p>;
   if (!data) return null;
-  const n = data.needs.length;
+  const needs = data.needs ?? [];
+  const n = needs.length;
 
   return (
     <>
@@ -29,7 +30,7 @@ export function Needs() {
         <Empty>Nothing needs you right now.</Empty>
       ) : (
         <div className="max-w-3xl rounded-card border px-5">
-          {data.needs.map((need, i) => (
+          {needs.map((need, i) => (
             <NeedRow key={i} need={need} />
           ))}
         </div>

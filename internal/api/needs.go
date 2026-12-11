@@ -66,7 +66,7 @@ func (s *server) browserNeeds(ctx context.Context, agents []agentNow) ([]needJSO
 	if err != nil {
 		return nil, err
 	}
-	var items []needJSON
+	items := []needJSON{} // never nil, so the answer is "needs": [] and not null
 	for _, e := range envs {
 		var users []string
 		for _, a := range agents {
@@ -127,7 +127,7 @@ func agentNeeds(a agentNow) []needJSON {
 		{n.Alerts, "alert unread", "alerts unread", "Hot leads, stopped channels and budget warnings", "Open", "inbox", 7},
 		{n.Suggestions, "suggestion", "suggestions", "From the weekly review", "Review", "suggestions", 8},
 	}
-	var items []needJSON
+	items := []needJSON{}
 	for _, it := range all {
 		if it.count > 0 {
 			items = append(items, needJSON{What: countOf(it.count, it.one, it.many), Count: it.count, AgentID: id,

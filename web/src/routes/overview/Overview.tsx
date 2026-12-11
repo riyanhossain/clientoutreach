@@ -106,7 +106,7 @@ export function Overview() {
             <h2 id="needs-h" className="mb-2 text-section font-semibold">
               Needs you <span className="text-small font-normal text-faint">Most urgent first</span>
             </h2>
-            {data.needs.length === 0 ? (
+            {!data.needs?.length ? (
               <Empty>Nothing needs you right now.</Empty>
             ) : (
               <>
