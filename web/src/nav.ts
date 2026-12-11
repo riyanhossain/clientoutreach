@@ -1,4 +1,4 @@
-import { Bot, House, Inbox, ListChecks, Megaphone, Users, type LucideIcon } from "lucide-react";
+import { Bot, House, Inbox, ListChecks, Megaphone, MessageSquare, Users, type LucideIcon } from "lucide-react";
 
 /** A NavEntry is one sidebar link; to is relative to its scope's root ("" is the scope's overview). */
 export interface NavEntry {
@@ -24,6 +24,7 @@ export const nav: { all: NavEntry[]; agent: NavEntry[] } = {
     { to: "inbox", label: "Inbox", icon: Inbox },
     { to: "leads", label: "Leads", icon: Users },
     { to: "campaigns", label: "Campaigns", icon: Megaphone },
+    { to: "posts", label: "Posts", icon: MessageSquare },
   ],
 };
 
