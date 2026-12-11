@@ -407,6 +407,8 @@ Channel names: `email` (R1); `linkedin`, `x`, `reddit`, `facebook`, `instagram` 
 
 ## 8. Web
 
+> **From R8 this section is history.** The `html/template` screens, htmx and `design/styles.css` were removed by CO-170. The screens are a React app over a JSON API, behind a sign-in. See [architecture-web.md](./architecture-web.md) §9 and §10. The origin rule below still holds; `auth.Gate` applies it.
+
 The look is fixed by the approved design in [`design/`](../design/README.md): one HTML file per screen and the tokens in `design/styles.css`.
 
 Server-rendered HTML from `html/template`, with [htmx](https://htmx.org) for partial updates, both embedded in the binary with `embed`. Charts are inline SVG rendered on the server. No JavaScript build step and no runtime besides the binary.

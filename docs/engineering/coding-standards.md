@@ -44,12 +44,12 @@ Write code a senior Go engineer would be happy to inherit, as if one careful per
 - Run with `-race`. Tests must pass on a machine with no secrets file.
 - Untested branches in `safety`, `sequence` and `channel/email` are blockers.
 
-## 7. Web
+## 7. The JSON API (`internal/api`)
 
-- Handlers are thin: parse, call a package, render. No SQL in `web` beyond read-only dashboard queries.
-- Templates escape by default; never use `template.HTML` on text that came from a lead, a site or a model.
-- Every `POST` passes the origin check (architecture §8).
-- Screens are proved by screenshots in the PR, in light and dark mode.
+- Handlers are thin: parse, call a package, answer JSON. No SQL in `internal/api` beyond read-only queries for a screen.
+- Text from a lead, a site or a model is data. The React app shows it as text (§10).
+- Every change passes the origin check and the session (`auth.Gate`, architecture-web §7).
+- Screens are proved by screenshots in the PR, in light and dark mode (§10).
 
 ## 8. Comments and commits
 
