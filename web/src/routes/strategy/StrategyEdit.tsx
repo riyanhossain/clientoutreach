@@ -207,7 +207,7 @@ function Editor({ agent, v }: { agent: string; v: VersionPage }) {
         }
       >
         {[1, 2, 3].map((n) => (
-          <div key={n} className="grid gap-4 min-[521px]:grid-cols-[96px_minmax(0,1fr)]">
+          <div key={n} className="grid items-start gap-4 min-[521px]:grid-cols-[96px_minmax(0,1fr)]">
             {input(`step_${n}_day` as keyof Form, `Step ${n} day`)}
             {area(`step_${n}_brief` as keyof Form, `What step ${n} says`)}
           </div>

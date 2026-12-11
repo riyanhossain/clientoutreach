@@ -173,7 +173,7 @@ export function Decide({ agent, v, note, onDone }: { agent: string; v: Version; 
   const proposed = v.status === "proposed";
   return (
     <div className="flex flex-wrap items-center gap-2 border-t px-5 py-3">
-      <span className="mr-auto basis-full text-small text-muted frame:basis-auto">{note}</span>
+      <span className="min-w-0 flex-1 basis-full text-small text-muted frame:basis-0">{note}</span>
       {decide.error && (
         <span role="alert" className="text-small text-negative">
           {decide.error.message}
