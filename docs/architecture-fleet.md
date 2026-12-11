@@ -873,7 +873,7 @@ func (s *Service) On(ctx) error   // starts every outreach.group=publishing cont
 func (s *Service) Off(ctx) error  // stops them in the reverse order
 func (s *Service) SetNetwork(ctx, n Network) error // Mastodon with no client id registers an app on n.Server; writes postiz.env; restarts Postiz when on
 func (s *Service) UIURL() string
-// fleet/app: Config gains PostizUI, PublishingDir; func (a *App) Publisher() *publish.Service
+// fleet/app: Config gains PostizUI, PublishingDir, PostizPublicURL (R8, CO-174: OUTREACH_POSTIZ_PUBLIC_URL, the Mastodon callback's origin); func (a *App) Publisher() *publish.Service
 // fleet/web: App gains Publisher() *publish.Service
 ```
 
