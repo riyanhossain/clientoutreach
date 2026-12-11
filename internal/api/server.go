@@ -31,6 +31,9 @@ type Deps struct {
 	UI         fs.FS
 	Clock      clock.Clock
 	Version    string
+	// PublicURL is OUTREACH_PUBLIC_URL: the app's address on a server, and
+	// empty on a computer.
+	PublicURL string
 
 	// The browser environments (CO-166). BrowserKeys[n-1] is browser-n's view
 	// key, which never leaves the server; a nil ViewTransport is the default.
@@ -67,7 +70,21 @@ func New(d Deps) http.Handler {
 	mux.Handle("/api/", d.Gate(api))
 	mux.HandleFunc("GET "+handoffPath, s.handoff)
 	mux.Handle("/", appFiles(d.UI))
-	return s.postiz(mux)
+	return s.postiz(safeHeaders(mux, strings.HasPrefix(d.PublicURL, "https://")))
+}
+
+// safeHeaders adds the security headers to every answer of next. Postiz's
+// own answers keep the headers Postiz chose.
+func safeHeaders(next http.Handler, https bool) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		// A browser ignores this header over plain HTTP, and on a computer the
+		// app is plain HTTP on 127.0.0.1, so it is sent only on a server.
+		if https {
+			w.Header().Set("Strict-Transport-Security", "max-age=31536000")
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 // agent resolves the route's {id} to that agent's instance, so the handler
