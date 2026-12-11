@@ -10,7 +10,7 @@ difficulty: D2
 profile: copilot-auto
 reviewers: []
 depends_on: [CO-155]
-owns: [internal/api/publishing*.go, internal/api/resources*.go, internal/api/account*.go, web/src/routes/publishing/**, web/src/routes/resources/**, web/src/routes/account/**]
+owns: [internal/api/publishing*.go, internal/api/resources*.go, internal/api/account*.go, web/src/routes/publishing/**, web/src/routes/resources/**, web/src/routes/account/**, internal/api/server.go, cmd/outreach/serve.go]
 ---
 
 ## Context
@@ -20,7 +20,7 @@ R8 rebuilds every screen as React over a JSON API ([architecture-web.md](../arch
 The install-wide Publishing switch and networks, Resources, and the owner's account settings.
 
 ## Change
-1. **Routes:** `GET /api/publishing`, `POST /api/publishing/on`, `/off`, `POST /api/publishing/networks/{network}` (as today's fleet routes; `GET /api/publishing/open` is CO-160's); `GET /api/resources` (the service's memory and processor, each browser and Postiz container from the sampler, and per agent its model spend, tokens and jobs run, §6.4); the account screen uses CO-151's `POST /api/auth/password` and sign-out.
+1. **Routes:** the publishing switch is reached through one `api.Deps` field, `Publishing` (an interface satisfied by the fleet app, set in `serve.go`). `GET /api/publishing`, `POST /api/publishing/on`, `/off`, `POST /api/publishing/networks/{network}` (as today's fleet routes; `GET /api/publishing/open` is CO-160's); `GET /api/resources` (the service's memory and processor, each browser and Postiz container from the sampler, read through `Deps.Registry.Samples` as the Overview does, and per agent its model spend, tokens and jobs run, §6.4); the account screen uses CO-151's `POST /api/auth/password` and sign-out.
 2. **Screens:** Publishing and Resources as in `design/out/fleet-publishing.html` and the old Resources screen, in the R8 look; Account with the email shown, a password change, and Sign out.
 
 ## Interfaces
