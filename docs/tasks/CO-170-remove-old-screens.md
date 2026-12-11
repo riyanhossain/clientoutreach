@@ -9,7 +9,7 @@ area: web
 difficulty: D2
 profile: copilot-auto
 reviewers: []
-depends_on: [CO-169]
+depends_on: [CO-169, CO-177]
 owns: [internal/web/**, internal/app/wire.go, internal/app/build.go, design/out/**, design/build.mjs, design/styles.css, design/README.md]
 ---
 
