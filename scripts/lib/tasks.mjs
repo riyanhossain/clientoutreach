@@ -25,7 +25,7 @@ const REQUIRED_KEYS = [
 ];
 const LIST_KEYS = new Set(['depends_on', 'owns', 'reviewers']);
 // Releases from docs/PRD.md §9.
-const MILESTONES = new Set(['R0', 'R1', 'R2', 'R3', 'R4', 'R5', 'R6', 'R7', 'R8']);
+const MILESTONES = new Set(['R0', 'R1', 'R2', 'R3', 'R4', 'R5', 'R6', 'R7', 'R8', 'R9']);
 
 function parseFrontmatter(text, file) {
   const match = text.match(/^---\n([\s\S]*?)\n---\n?([\s\S]*)$/);
