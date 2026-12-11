@@ -203,3 +203,25 @@ func TestDeleteAgentKeepsSuppressionsAndHolds(t *testing.T) {
 		t.Errorf("after the delete, the check for a person who replied = %+v, want held by %s", res, a.ID)
 	}
 }
+
+func TestRenameAgentChangesOnlyItsName(t *testing.T) {
+	s, _ := newStore(t)
+	a := createAgent(t, s, "Web clients, Austin")
+
+	if err := s.RenameAgent(t.Context(), a.ID, "Web clients, Dallas"); err != nil {
+		t.Fatalf("RenameAgent: %v", err)
+	}
+	got, err := s.GetAgent(t.Context(), a.ID)
+	if err != nil {
+		t.Fatalf("GetAgent: %v", err)
+	}
+	a.Name = "Web clients, Dallas"
+	if got != a {
+		t.Errorf("after RenameAgent the agent is %+v, want %+v", got, a)
+	}
+	for _, c := range []struct{ id, name string }{{a.ID, ""}, {"ag_7k2m9x4qpz3c", "Somebody"}} {
+		if err := s.RenameAgent(t.Context(), c.id, c.name); !errors.Is(err, fleet.ErrInvalid) {
+			t.Errorf("RenameAgent(%q, %q) = %v, want ErrInvalid", c.id, c.name, err)
+		}
+	}
+}

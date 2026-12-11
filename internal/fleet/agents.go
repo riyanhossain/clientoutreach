@@ -114,6 +114,27 @@ func (s *Store) SetAgentState(ctx context.Context, id, state string) error {
 	return nil
 }
 
+// RenameAgent sets the agent id's name. It records no event: the agent's
+// event kinds are only created, paused, resumed and deleted
+// (architecture-web §6.2). An empty name, or an unknown id, is ErrInvalid.
+func (s *Store) RenameAgent(ctx context.Context, id, name string) error {
+	if name == "" {
+		return fmt.Errorf("renaming agent %s without a name: %w", id, ErrInvalid)
+	}
+	res, err := s.db.ExecContext(ctx, `UPDATE agents SET name = ? WHERE id = ?`, name, id)
+	if err != nil {
+		return fmt.Errorf("renaming agent %s: %w", id, err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("renaming agent %s: %w", id, err)
+	}
+	if n == 0 {
+		return fmt.Errorf("there is no agent %s: %w", id, ErrInvalid)
+	}
+	return nil
+}
+
 // DeleteAgent removes the agent id's row and records agent.deleted with the
 // row's fields, so its history outlives it. Its suppressions and its holds
 // in the contact register stay (architecture-web §6.3). An unknown id is

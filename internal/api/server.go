@@ -23,6 +23,7 @@ type Agents interface {
 // auth.Service whose sign-in routes stay outside it, and UI is the built app.
 type Deps struct {
 	Agents   Agents
+	Host     Lifecycle
 	Registry *fleet.Store
 	Gate     func(http.Handler) http.Handler
 	Auth     interface{ Routes(*http.ServeMux) }

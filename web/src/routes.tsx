@@ -1,5 +1,9 @@
 import type { RouteObject } from "react-router";
 import { AppShell } from "./components/AppShell";
+import { AgentOverview } from "./routes/agent-overview/AgentOverview";
+import { Agents } from "./routes/agents/Agents";
+import { Needs } from "./routes/needs/Needs";
+import { Overview } from "./routes/overview/Overview";
 import { Setup } from "./routes/setup/Setup";
 import { SignIn } from "./routes/sign-in/SignIn";
 import { Approvals } from "./routes/approvals/Approvals";
@@ -25,6 +29,10 @@ export const routes: RouteObject[] = [
     element: <AppShell />,
     children: [
       { path: "agents/:agent/approvals", element: <Approvals /> },
+      { index: true, element: <Overview /> },
+      { path: "needs", element: <Needs /> },
+      { path: "agents", element: <Agents /> },
+      { path: "agents/:id", element: <AgentOverview /> },
       { path: "*", element: <NotFound /> },
     ],
   },
