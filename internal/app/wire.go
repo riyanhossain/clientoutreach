@@ -158,6 +158,7 @@ func build(ctx context.Context, cfg config.Config, o Options) (a *App, err error
 	emailConfig.Settings, emailConfig.Secrets = a.settings, sec
 	emailConfig.Pool = mailboxes
 	emailConfig.IsBotThread = func(ctx context.Context, ids []string) bool { return inboxService.IsBotThread(ctx, ids) }
+	emailConfig.OnUnreadable = unreadableAlert(a.notify, mailboxes)
 	emailChannel := email.New(emailConfig)
 	inboxService = inbox.New(db, emailChannel, mailboxes, messages, a.leads, campaigns, guard, approvals, a.llm,
 		a.settings, a.notify, a.jobs, a.log, c, inboxOpts...)
@@ -241,4 +242,21 @@ func build(ctx context.Context, cfg config.Config, o Options) (a *App, err error
 		Results: results.New(db, a.settings, c), Improve: improvements, Experiments: experiments,
 		Inbox: inboxService}
 	return a, nil
+}
+
+// unreadableAlert raises one needs_review alert naming the mailbox a message
+// was skipped in because it could not be read; while it is unread, later
+// skips in that mailbox raise no other.
+func unreadableAlert(n *notify.Notifier, mailboxes *pool.Service) func(context.Context, int64) {
+	return func(ctx context.Context, id int64) {
+		name := fmt.Sprintf("mailbox %d", id)
+		if m, err := mailboxes.Get(ctx, id); err == nil {
+			name = m.Address
+		}
+		err := n.Alert(ctx, notify.KindNeedsReview, "A message in "+name+" could not be read",
+			"Outreach skipped it and read the rest of the mail. Open it in your mail program to see what it says.", 0)
+		if err != nil {
+			slog.ErrorContext(ctx, "raising the alert for an unreadable message", "mailbox", id, "err", err)
+		}
+	}
 }
