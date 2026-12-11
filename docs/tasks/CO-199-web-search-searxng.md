@@ -10,7 +10,7 @@ difficulty: D4
 profile: claude-xhigh
 reviewers: []
 depends_on: [CO-188, CO-193, CO-197]
-owns: [internal/searxng/**, deploy/searxng/**, docker-compose.yml, deploy/compose_test.go, cmd/outreach/serve*.go, internal/app/build*.go]
+owns: [internal/searxng/**, deploy/searxng/**, docker-compose.yml, deploy/compose_test.go, cmd/outreach/serve*.go, internal/app/build*.go, deploy/compose_searxng_test.go]
 ---
 
 ## Context
