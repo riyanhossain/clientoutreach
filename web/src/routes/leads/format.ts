@@ -1,5 +1,6 @@
 import type { Step } from "../../components/SequenceStrip";
 import { count } from "../../lib/format";
+import type { LeadDetail } from "./types";
 
 type Tone = "neutral" | "positive" | "negative" | "warning";
 
@@ -56,4 +57,16 @@ export function stripSteps(strip: StripData): Step[] {
     const tagged = i === 0 || i === last || s.kind === "reply";
     return { day: s.day, kind: s.kind, label, tag: tagged ? date : undefined };
   });
+}
+
+/**
+ * replyStart is what the owner's own answer starts from: the drafted answer when one waits, otherwise an empty
+ * answer to the lead's last email, or null when there is no email to answer or contact has stopped.
+ */
+export function replyStart(data: LeadDetail): { subject: string; body: string } | null {
+  if (data.lead.stage === "do_not_contact") return null;
+  if (data.answer) return { subject: data.answer.subject, body: data.answer.body };
+  const last = data.conversation.findLast((m) => m.direction === "in" && m.channel === "email");
+  if (!last) return null;
+  return { subject: /^re:/i.test(last.subject) ? last.subject : `Re: ${last.subject}`, body: "" };
 }

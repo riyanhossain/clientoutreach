@@ -185,28 +185,37 @@ func (s *Service) scheduleFollowUp(ctx context.Context, m message.Message) error
 // the sender is a handle, which the guard shares with every bot of the
 // fleet, and there is no mailbox.
 func (s *Service) honourStop(ctx context.Context, m message.Message, lead leads.Lead) error {
-	sups := []safety.Suppression{{Kind: "lead", LeadID: lead.ID}}
+	var from []safety.Suppression
 	if m.From != "" {
 		kind := "email"
 		if m.Channel != "email" {
 			kind = "handle"
 		}
-		sups = append(sups, safety.Suppression{Kind: kind, Value: m.From})
+		from = append(from, safety.Suppression{Kind: kind, Value: m.From})
 	}
-	if lead.Kind == "business" && lead.Domain != "" && !leads.IsFreeMail(lead.Domain) {
-		sups = append(sups, safety.Suppression{Kind: "domain", Value: lead.Domain})
-	}
-	for _, sup := range sups {
-		sup.Reason, sup.LeadID, sup.SourceMessageID = "stop", lead.ID, m.ID
-		if err := s.guard.Suppress(ctx, sup); err != nil {
-			return err
-		}
-	}
-	if err := s.setStage(ctx, lead.ID, leads.StageDoNotContact, "stop_request"); err != nil {
+	if err := s.suppressLead(ctx, lead, from, m.ID, "stop_request"); err != nil {
 		return err
 	}
 	if m.Channel != "email" {
 		return nil
 	}
 	return s.recordStop(ctx, m)
+}
+
+// suppressLead puts lead, the addresses and handles in from and, for a
+// business with its own domain, that domain on the do-not-contact list for
+// good, then moves the lead to do_not_contact with cause.
+func (s *Service) suppressLead(ctx context.Context, lead leads.Lead, from []safety.Suppression, sourceID int64,
+	cause string) error {
+	sups := append([]safety.Suppression{{Kind: "lead"}}, from...)
+	if lead.Kind == "business" && lead.Domain != "" && !leads.IsFreeMail(lead.Domain) {
+		sups = append(sups, safety.Suppression{Kind: "domain", Value: lead.Domain})
+	}
+	for _, sup := range sups {
+		sup.Reason, sup.LeadID, sup.SourceMessageID = "stop", lead.ID, sourceID
+		if err := s.guard.Suppress(ctx, sup); err != nil {
+			return err
+		}
+	}
+	return s.setStage(ctx, lead.ID, leads.StageDoNotContact, cause)
 }
