@@ -10,7 +10,7 @@ difficulty: D4
 profile: claude-xhigh
 reviewers: []
 depends_on: [CO-186, CO-188]
-owns: [internal/safety/caps*.go, internal/safety/fleet.go, internal/safety/fleet_test.go, internal/safety/fleetsync_test.go, internal/fleet/servers*.go, internal/fleetclient/**, internal/sequence/jobs*.go, internal/api/connections_server*.go, web/src/routes/connections/MailServer.tsx]
+owns: [internal/safety/caps*.go, internal/safety/fleet.go, internal/safety/fleet_test.go, internal/safety/fleetsync_test.go, internal/fleet/servers*.go, internal/fleetclient/**, internal/sequence/jobs*.go, internal/api/connections_server*.go, web/src/routes/connections/MailServer.tsx, internal/safety/mailbox.go, internal/safety/guard.go, internal/safety/ledger.go, internal/safety/fleetserver.go, internal/sequence/send.go, web/src/routes/connections/types.ts]
 ---
 
 ## Context
