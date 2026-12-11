@@ -50,6 +50,24 @@ type Inbound struct {
 // message; any other error means the outcome is unknown.
 var ErrNotSent = errors.New("not sent")
 
+// Send wraps one of these, with ErrNotSent, to say why an email was not
+// sent, so the sender knows whether to blame the message, the mailbox or the
+// network:
+//   - ErrRecipientRefused: the server refused the recipient for good, a 5xx
+//     answer to RCPT. It is a bounce. A 4xx answer to RCPT, a refusal for
+//     now, wraps none of the three.
+//   - ErrSenderRefused: the server refused the sender, any answer but 250 to
+//     MAIL FROM, or a 5xx answer to a step before it (the greeting, EHLO or
+//     STARTTLS), as over a daily limit.
+//   - ErrUnreachable: the server was not reached. DNS, the connection or TLS
+//     failed, the server stopped answering before DATA, or it answered a step
+//     before MAIL FROM with a 4xx, as 421 "service not available" does.
+var (
+	ErrRecipientRefused = errors.New("recipient refused")
+	ErrSenderRefused    = errors.New("sender refused")
+	ErrUnreachable      = errors.New("server unreachable")
+)
+
 // Channel is the part every channel shares.
 type Channel interface {
 	Name() string

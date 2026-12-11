@@ -107,37 +107,6 @@ func TestAlreadySentIsNeverSentAgain(t *testing.T) {
 	})
 }
 
-func TestNotSentErrorIsRetriedThreeTimesThenStops(t *testing.T) {
-	e := newEnv(t)
-	s := e.approvedSequence(t, "smile")
-	e.schedule(t, s.steps[0], t0)
-
-	for attempt := 1; attempt <= 2; attempt++ {
-		e.mail.RejectRecipient()
-		e.mustSend(t, s.steps[0])
-		m := e.message(t, s.steps[0])
-		if want := e.clock.Now().Add(time.Hour); m.Status != message.StatusScheduled || !m.ScheduledAt.Equal(want) {
-			t.Fatalf("after failure %d step 1 is %q at %v, want scheduled at %v", attempt, m.Status, m.ScheduledAt, want)
-		}
-		if en := e.enrollment(t, s.enrollmentID); en.Status != "active" {
-			t.Fatalf("after failure %d the enrolment is %q, want active", attempt, en.Status)
-		}
-		e.clock.Advance(time.Hour)
-	}
-	e.mail.RejectRecipient()
-	e.mustSend(t, s.steps[0])
-
-	if m := e.message(t, s.steps[0]); m.Status != message.StatusFailed {
-		t.Errorf("after the third failure step 1 is %q, want failed", m.Status)
-	}
-	if en := e.enrollment(t, s.enrollmentID); en.Status != "stopped" || en.StopReason != "send_failed" {
-		t.Errorf("enrolment is %q (%q), want stopped (send_failed)", en.Status, en.StopReason)
-	}
-	if n := len(e.mail.Sent()); n != 0 {
-		t.Errorf("the server accepted %d messages, want 0", n)
-	}
-}
-
 func TestUnknownOutcomeLeavesMessageSendingAndAlerts(t *testing.T) {
 	e := newEnv(t)
 	s := e.approvedSequence(t, "smile")

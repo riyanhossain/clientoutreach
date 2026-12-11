@@ -13,6 +13,7 @@ import (
 	"net"
 	"net/mail"
 	"net/smtp"
+	"net/textproto"
 	"strings"
 	"time"
 
@@ -130,30 +131,35 @@ func (c *Channel) submit(ctx context.Context, rcpt string, msg []byte) error {
 	return nil
 }
 
-// dialSMTP connects, insists on STARTTLS and logs in. The connection is
-// closed when ctx ends.
+// dialSMTP connects, greets the server as the mailbox's domain, insists on
+// STARTTLS and logs in. The connection is closed when ctx ends.
 func (c *Channel) dialSMTP(ctx context.Context) (*smtp.Client, error) {
 	host, _, err := net.SplitHostPort(c.cfg.SMTPAddr)
 	if err != nil {
-		return nil, fmt.Errorf("address: %w", err)
+		return nil, connectFailed(fmt.Errorf("address: %w", err))
 	}
 	var d net.Dialer
 	conn, err := d.DialContext(ctx, "tcp", c.cfg.SMTPAddr)
 	if err != nil {
-		return nil, err
+		return nil, connectFailed(err)
 	}
 	context.AfterFunc(ctx, func() { _ = conn.Close() })
 	cl, err := smtp.NewClient(conn, host)
 	if err != nil {
-		return nil, err
+		return nil, connectFailed(err)
+	}
+	// Without Hello, net/smtp introduces itself as localhost, which receiving
+	// servers hold against the mail.
+	if err := cl.Hello(c.domain()); err != nil {
+		return nil, connectFailed(fmt.Errorf("ehlo: %w", err))
 	}
 	// net/smtp would send the password in plain text to a loopback server,
 	// so the TLS requirement is checked here rather than left to Auth.
 	if ok, _ := cl.Extension("STARTTLS"); !ok {
-		return nil, errors.New("server does not offer STARTTLS")
+		return nil, connectFailed(errors.New("server does not offer STARTTLS"))
 	}
 	if err := cl.StartTLS(&tls.Config{ServerName: host, RootCAs: c.cfg.RootCAs}); err != nil {
-		return nil, fmt.Errorf("starttls: %w", err)
+		return nil, connectFailed(fmt.Errorf("starttls: %w", err))
 	}
 	if err := cl.Auth(smtp.PlainAuth("", c.cfg.Login, c.cfg.AppPassword, host)); err != nil {
 		return nil, fmt.Errorf("login: %w: %w", err, ErrAuth)
@@ -161,15 +167,39 @@ func (c *Channel) dialSMTP(ctx context.Context) (*smtp.Client, error) {
 	return cl, nil
 }
 
+// connectFailed is failed for a step before MAIL FROM other than the login.
+func connectFailed(err error) error {
+	return failed("connect", err, channel.ErrSenderRefused, channel.ErrUnreachable)
+}
+
 // startData sends the envelope and opens the message data.
 func startData(cl *smtp.Client, from, rcpt string) (io.WriteCloser, error) {
 	if err := cl.Mail(from); err != nil {
-		return nil, fmt.Errorf("sender refused: %w", err)
+		return nil, failed("sender", err, channel.ErrSenderRefused, channel.ErrSenderRefused)
 	}
 	if err := cl.Rcpt(rcpt); err != nil {
-		return nil, fmt.Errorf("recipient refused: %w", err)
+		return nil, failed("recipient", err, channel.ErrRecipientRefused, nil)
 	}
 	return cl.Data()
+}
+
+// failed wraps err, the failure of step before DATA, in what it means for
+// the sender (see channel.ErrRecipientRefused): channel.ErrUnreachable
+// when the server gave no answer, permanent when it answered with a 5xx, and
+// temporary when it answered with a 4xx. A nil kind adds nothing.
+func failed(step string, err error, permanent, temporary error) error {
+	kind := temporary
+	var answer *textproto.Error
+	switch {
+	case !errors.As(err, &answer):
+		kind = channel.ErrUnreachable
+	case answer.Code >= 500:
+		kind = permanent
+	}
+	if kind == nil {
+		return fmt.Errorf("%s: %w", step, err)
+	}
+	return fmt.Errorf("%s: %w: %w", step, err, kind)
 }
 
 // bareID strips the angle brackets a message id may arrive with.

@@ -69,21 +69,21 @@ func TestRepeatedStopsFromOneLeadCountOnce(t *testing.T) {
 	}
 }
 
-func TestFiveStopsFromFivePeoplePause(t *testing.T) {
+func TestThreeStopsFromThreePeoplePause(t *testing.T) {
 	e := newEnv(t)
 	replies := e.stopsFromPeople(t)
 
-	e.classifyAll(t, replies[:4]...)
+	e.classifyAll(t, replies[:2]...)
 	if got := e.mailbox(t, 1); got.Status != "ok" {
-		t.Fatalf("mailbox 1 = %s (%s) after four people asked to stop, want ok", got.Status, got.PauseReason)
+		t.Fatalf("mailbox 1 = %s (%s) after two people asked to stop, want ok", got.Status, got.PauseReason)
 	}
-	e.classifyAll(t, replies[4])
+	e.classifyAll(t, replies[2])
 
 	if got := e.mailbox(t, 1); got.Status != "paused" || got.PauseReason != "stop_requests" {
 		t.Errorf("mailbox 1 = %s (%s), want paused (stop_requests)", got.Status, got.PauseReason)
 	}
-	if n := e.stops(t); n != len(people) {
-		t.Errorf("%d stop requests recorded, want %d", n, len(people))
+	if n := e.stops(t); n != 3 {
+		t.Errorf("%d stop requests recorded, want 3", n)
 	}
 }
 
@@ -91,12 +91,12 @@ func TestReviewAllRunsOnRetryAfterAPause(t *testing.T) {
 	e := newEnv(t)
 	replies := e.stopsFromPeople(t)
 	e.exec(t, `UPDATE campaigns SET trust = 'trusted'`)
-	e.classifyAll(t, replies[:4]...)
-	// ReviewAll fails once, after the fifth stop request's pause commits.
+	e.classifyAll(t, replies[:2]...)
+	// ReviewAll fails once, after the third stop request's pause commits.
 	e.exec(t, `CREATE TRIGGER trust_locked BEFORE UPDATE OF trust ON campaigns
 		BEGIN SELECT RAISE(ABORT, 'trust is locked'); END`)
 
-	if err := e.classify(t, replies[4]); err == nil {
+	if err := e.classify(t, replies[2]); err == nil {
 		t.Fatal("classify succeeded while trust could not change, want ReviewAll's error")
 	}
 	if got := e.mailbox(t, 1); got.Status != "paused" || got.PauseReason != "stop_requests" {
@@ -104,8 +104,8 @@ func TestReviewAllRunsOnRetryAfterAPause(t *testing.T) {
 			got.PauseReason)
 	}
 	e.exec(t, `DROP TRIGGER trust_locked`)
-	if err := e.classify(t, replies[4]); err != nil {
-		t.Fatalf("retrying the fifth reply: %v", err)
+	if err := e.classify(t, replies[2]); err != nil {
+		t.Fatalf("retrying the third reply: %v", err)
 	}
 
 	if n := e.count(t, `SELECT COUNT(*) FROM campaigns WHERE trust = 'review_all'`); n != len(people) {
