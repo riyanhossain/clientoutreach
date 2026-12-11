@@ -1,0 +1,105 @@
+package api
+
+import (
+	"time"
+
+	"github.com/riyanhossain/clientoutreach/internal/settings"
+)
+
+type workingHoursResponse struct {
+	Timezone  string         `json:"timezone"`
+	StartHour int            `json:"start_hour"`
+	EndHour   int            `json:"end_hour"`
+	Weekdays  []time.Weekday `json:"weekdays"`
+}
+
+type capResponse struct {
+	Channel string `json:"channel"`
+	Action  string `json:"action"`
+	PerDay  int    `json:"per_day"`
+}
+
+type emailRamp struct {
+	StartPerDay int `json:"start_per_day"`
+	EndPerDay   int `json:"end_per_day"`
+	Days        int `json:"days"`
+}
+
+type settingsResponse struct {
+	WorkingHours       workingHoursResponse `json:"working_hours"`
+	Caps               []capResponse        `json:"caps"`
+	EmailRamp          emailRamp            `json:"email_ramp"`
+	DailyBudgetMicros  int64                `json:"llm_daily_budget_micros"`
+	FollowUpNotNowDays int                  `json:"follow_up_not_now_days"`
+	Models             map[string]string    `json:"llm_models"`
+}
+
+type workingHoursInput struct {
+	Timezone  string         `json:"timezone"`
+	StartHour int            `json:"start_hour"`
+	EndHour   int            `json:"end_hour"`
+	Weekdays  []time.Weekday `json:"weekdays"`
+}
+
+type capInput struct {
+	Channel string `json:"channel"`
+	Action  string `json:"action"`
+	PerDay  int    `json:"per_day"`
+}
+
+type settingsPatch struct {
+	WorkingHours       *workingHoursInput `json:"working_hours"`
+	Caps               *[]capInput        `json:"caps"`
+	EmailRamp          *emailRamp         `json:"email_ramp"`
+	DailyBudgetMicros  *int64             `json:"llm_daily_budget_micros"`
+	FollowUpNotNowDays *int               `json:"follow_up_not_now_days"`
+	Models             *map[string]string `json:"llm_models"`
+}
+
+type ownerProfilePayload struct {
+	Name            string          `json:"name"`
+	BusinessName    string          `json:"business_name"`
+	BusinessAddress string          `json:"business_address"`
+	BookingURL      string          `json:"booking_url"`
+	Services        []string        `json:"services"`
+	Technologies    []string        `json:"technologies"`
+	Portfolio       []portfolioItem `json:"portfolio"`
+	PriceRanges     []priceRange    `json:"price_ranges"`
+	Availability    string          `json:"availability"`
+	ToneExamples    []string        `json:"tone_examples"`
+}
+
+type profileResponse ownerProfilePayload
+
+type portfolioItem struct {
+	Title   string `json:"title"`
+	URL     string `json:"url"`
+	Summary string `json:"summary"`
+}
+
+type priceRange struct {
+	Service  string `json:"service"`
+	From     int    `json:"from"`
+	To       int    `json:"to"`
+	Currency string `json:"currency"`
+}
+
+type countryResponse struct {
+	Code       string             `json:"code"`
+	Name       string             `json:"name"`
+	Tier       int                `json:"tier"`
+	EmailMode  settings.EmailMode `json:"email_mode"`
+	Note       string             `json:"note"`
+	VerifiedAt *time.Time         `json:"verified_at,omitempty"`
+}
+
+type countriesResponse struct {
+	On        int               `json:"on"`
+	Total     int               `json:"total"`
+	Countries []countryResponse `json:"countries"`
+}
+
+type countryPatch struct {
+	EmailMode settings.EmailMode `json:"email_mode"`
+	Note      string             `json:"note"`
+}

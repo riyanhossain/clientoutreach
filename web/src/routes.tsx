@@ -6,6 +6,11 @@ import { Needs } from "./routes/needs/Needs";
 import { Overview } from "./routes/overview/Overview";
 import { Channels } from "./routes/channels/Channels";
 import { Connections } from "./routes/connections/Connections";
+import { Costs } from "./routes/costs/Costs";
+import { System } from "./routes/system/System";
+import { Countries } from "./routes/settings/Countries";
+import { Profile } from "./routes/settings/Profile";
+import { Settings } from "./routes/settings/Settings";
 import { Setup } from "./routes/setup/Setup";
 import { SignIn } from "./routes/sign-in/SignIn";
 import { Approvals } from "./routes/approvals/Approvals";
@@ -72,6 +77,11 @@ export const routes: RouteObject[] = [
       { path: "agents/:agent/experiments", element: <Experiments /> },
       { path: "agents/:agent/quality", element: <Quality /> },
       { path: "agents/:agent/suggestions", element: <Suggestions /> },
+      { path: "agents/:agent/costs", element: <Costs /> },
+      { path: "agents/:agent/system", element: <System /> },
+      { path: "agents/:agent/settings", element: <Settings /> },
+      { path: "agents/:agent/settings/profile", element: <Profile /> },
+      { path: "agents/:agent/settings/countries", element: <Countries /> },
       { path: "publishing", element: <Publishing /> },
       { path: "resources", element: <Resources /> },
       { path: "account", element: <Account /> },
