@@ -196,7 +196,7 @@ export function AddMailbox({ agent, v }: { agent: string; v: ConnectionsView }) 
               </label>
             ))}
           </fieldset>
-          <div className="grid gap-4 md:grid-cols-3">
+          <div className="grid items-start gap-4 md:grid-cols-3">
             <Field id="address" label="Address" type="email" autoComplete="off" spellCheck={false} placeholder="you@example.com"
               value={address} onChange={(e) => setAddress(e.target.value)} error={addressError} />
             <div className="grid gap-2">
