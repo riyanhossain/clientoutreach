@@ -10,7 +10,7 @@ difficulty: D4
 profile: claude-xhigh
 reviewers: []
 depends_on: [CO-181]
-owns: [internal/config/**, cmd/outreach/serve*.go, internal/app/build*.go, internal/safety/guard*.go, internal/safety/ledger*.go, internal/safety/mailbox*.go, internal/safety/fleetserver*.go, internal/safety/companydomain*.go, internal/safety/owneralert*.go, internal/safety/fixture_test.go, internal/mailcheck/sender*.go, internal/pool/preflight*.go, internal/pool/ready*.go, internal/api/connections.go, internal/api/connections_test.go, internal/api/connections_mailbox*.go, web/src/routes/connections/Connections.tsx, web/src/routes/connections/Mailboxes.tsx, web/src/routes/connections/parts.tsx, web/src/routes/connections/types.ts, install.sh, deploy/install_test.go]
+owns: [internal/config/**, cmd/outreach/serve*.go, internal/app/build*.go, internal/safety/guard*.go, internal/safety/ledger*.go, internal/safety/mailbox*.go, internal/safety/fleetserver*.go, internal/safety/companydomain*.go, internal/safety/owneralert*.go, internal/safety/fixture_test.go, internal/mailcheck/sender*.go, internal/pool/preflight*.go, internal/pool/ready*.go, internal/api/connections.go, internal/api/connections_test.go, internal/api/connections_mailbox*.go, web/src/routes/connections/Connections.tsx, web/src/routes/connections/Mailboxes.tsx, web/src/routes/connections/parts.tsx, web/src/routes/connections/types.ts, install.sh, deploy/install_test.go, internal/actionlog/types.go, internal/actionlog/types_test.go, internal/app/services.go]
 ---
 
 ## Context
