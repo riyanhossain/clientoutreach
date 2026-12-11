@@ -174,7 +174,7 @@ In both setups:
 - **The client address** for sign-in throttling is the proxy's `X-Forwarded-For` hop, taken only when the request comes from the proxy's private network. Otherwise it is the connection's address.
 - **The setup code** (§7) is made by the service on its first start while no owner account exists. It writes the setup link to its log and prints it again on `outreach setup-link`. `install.sh` runs that command, and on Dokploy the link is in the app's logs.
 - **Postiz** needs its own host name for its cookies, as on a computer (R5-7). Use a one-level subdomain such as `<name>-postiz.<domain>`, so a Cloudflare certificate for `*.<domain>` covers it. The proxy sends the Postiz domain to `outreach:7809`, as on a computer. That listener lets a request through to Postiz only with the right host and a valid session. It strips `outreach_session` before Postiz sees the request, and it answers `/__outreach/handoff`. No `forward_auth` or ForwardAuth middleware is needed, so Dokploy's Domains tab is enough. Postiz's open sign-up therefore still reaches only the owner.
-- **The browser remote view** (noVNC) keeps going through `outreach`, behind the session.
+- **The browser remote view** keeps going through `outreach`, behind the session. The noVNC client is bundled in the app (`@novnc/novnc`). `outreach` proxies only the `/websockify` connection, with the view key added server-side, and never serves a file from the browser container. So a compromised container can't run script on the app's origin.
 
 On a computer nothing changes: `127.0.0.1:7878`, plain HTTP, and the session cookie without `Secure`.
 
