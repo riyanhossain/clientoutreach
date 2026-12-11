@@ -1,4 +1,4 @@
-import type { LucideIcon } from "lucide-react";
+import { ListChecks, type LucideIcon } from "lucide-react";
 
 /** A NavEntry is one sidebar link; to is relative to its scope's root ("" is the scope's overview). */
 export interface NavEntry {
@@ -14,7 +14,7 @@ export interface NavEntry {
  */
 export const nav: { all: NavEntry[]; agent: NavEntry[] } = {
   all: [],
-  agent: [],
+  agent: [{ to: "approvals", label: "Approvals", icon: ListChecks }],
 };
 
 // An agent ID is ag_ and 12 lowercase base32 characters (architecture-web §6.1).
