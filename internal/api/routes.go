@@ -61,7 +61,6 @@ func (s *server) routes(mux *http.ServeMux) {
 	mux.Handle("POST /api/agents/{id}/connections/domains/{domain}/arrived", s.agent(confirmDomainTest))
 	mux.Handle("POST /api/agents/{id}/connections/publishing", s.agent(savePublishing))
 	mux.Handle("POST /api/agents/{id}/connections/publishing/test", s.agent(testPublishing))
-
 	// CO-163 Brief and Strategy
 	mux.HandleFunc("GET /api/agents/{id}/brief", s.agent(s.getBrief))
 	mux.HandleFunc("PUT /api/agents/{id}/brief", s.agent(s.putBrief))
@@ -88,4 +87,10 @@ func (s *server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/agents/{id}/suggestions", s.agent(s.getSuggestions))
 	mux.HandleFunc("POST /api/agents/{id}/suggestions/{sid}/apply", s.agent(s.applySuggestion))
 	mux.HandleFunc("POST /api/agents/{id}/suggestions/{sid}/dismiss", s.agent(s.dismissSuggestion))
+	// CO-167 Publishing and Resources.
+	mux.HandleFunc("GET /api/publishing", s.getPublishing)
+	mux.HandleFunc("POST /api/publishing/on", s.publishingOn)
+	mux.HandleFunc("POST /api/publishing/off", s.publishingOff)
+	mux.HandleFunc("POST /api/publishing/networks/{network}", s.setPublishingNetwork)
+	mux.HandleFunc("GET /api/resources", s.resources)
 }

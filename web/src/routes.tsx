@@ -25,6 +25,9 @@ import { BrowserView } from "./routes/browsers/BrowserView";
 import { Experiments } from "./routes/experiments/Experiments";
 import { Quality } from "./routes/quality/Quality";
 import { Suggestions } from "./routes/suggestions/Suggestions";
+import { Publishing } from "./routes/publishing/Publishing";
+import { Resources } from "./routes/resources/Resources";
+import { Account } from "./routes/account/Account";
 
 function NotFound() {
   return (
@@ -69,6 +72,9 @@ export const routes: RouteObject[] = [
       { path: "agents/:agent/experiments", element: <Experiments /> },
       { path: "agents/:agent/quality", element: <Quality /> },
       { path: "agents/:agent/suggestions", element: <Suggestions /> },
+      { path: "publishing", element: <Publishing /> },
+      { path: "resources", element: <Resources /> },
+      { path: "account", element: <Account /> },
       { path: "*", element: <NotFound /> },
     ],
   },
