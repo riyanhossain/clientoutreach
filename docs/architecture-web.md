@@ -109,13 +109,15 @@ The fleet database gains a migration that replaces every `slot` and `holder_slot
 A new package, `internal/host`, owns the running agents:
 
 ```go
-func New(cfg Config, reg *fleet.Store, clk clock.Clock) *Host
+func New(cfg Config, reg *fleet.Store, deps Deps, clk clock.Clock) *Host
 func (h *Host) Start(ctx context.Context, id string) error   // builds and runs one agent: app.Build with its own data dir, its jobs, its schedules
 func (h *Host) Stop(ctx context.Context, id string) error    // drains its jobs and closes its database
 func (h *Host) Agent(id string) (*app.App, bool)            // the running instance, for the API
 func (h *Host) Run(ctx context.Context) error                // starts every agent marked running, stops all on shutdown
 ```
 
+- `Deps` holds what every agent's instance shares: the `fleetclient.LocalDeps` each agent's in-process registry client calls, and a per-agent `app.Options` function (tests use it to hand in fakes).
+- `app.Build` refuses a `config.Config` without a registry, so every agent's `safety.Guard` asks the registry in the product. `safety.WithFleet` stays optional only for package unit tests.
 - `app.Build` takes everything from its `config.Config`: the data dir, the agent ID, and the in-process registry client (below). It reads nothing from the environment. Today `wire.go` reads `OUTREACH_BOT_SLOT`, `OUTREACH_FLEET_URL`, `OUTREACH_FLEET_TOKEN` and `OUTREACH_OWNER_KEY` directly. Those reads are removed.
 - **The registry client is in-process.** The agent-side `fleetclient` interface stays the contract that safety, browser channels, posts and the summary already use. Its HTTP implementation is replaced by an adapter that calls `fleet.Store` directly, **bound to one agent ID at construction**, so an agent can only ever act as itself (invariant R8-2).
 - Each agent's log lines carry `agent=<id>` (a `slog` attribute on the instance's logger).
