@@ -72,4 +72,14 @@ func (s *server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/agents/{id}/strategy/{sid}/edit", s.agent(s.editStrategy))
 	mux.HandleFunc("POST /api/agents/{id}/strategy/{sid}/approve", s.agent(s.approveStrategy))
 	mux.HandleFunc("POST /api/agents/{id}/strategy/{sid}/discard", s.agent(s.discardStrategy))
+	// CO-166: Browsers, one browser and its remote view.
+	mux.HandleFunc("GET /api/environments", s.listEnvironments)
+	mux.HandleFunc("POST /api/environments", s.createEnvironment)
+	mux.HandleFunc("GET /api/environments/{slot}", s.getEnvironment)
+	mux.HandleFunc("POST /api/environments/{slot}/archive", s.archiveEnvironment)
+	mux.HandleFunc("POST /api/environments/{slot}/accounts", s.addAccount)
+	mux.HandleFunc("POST /api/environments/{slot}/accounts/{network}/check", s.checkSignIn)
+	mux.HandleFunc("POST /api/environments/{slot}/accounts/{network}/live", s.goLive)
+	mux.HandleFunc("GET /api/environments/{slot}/view/websockify", s.passView)
+	mux.Handle("PUT /api/agents/{id}/environment", s.agent(s.useEnvironment))
 }

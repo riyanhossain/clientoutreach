@@ -30,6 +30,12 @@ type Deps struct {
 	UI       fs.FS
 	Clock    clock.Clock
 	Version  string
+
+	// The browser environments (CO-166). BrowserKeys[n-1] is browser-n's view
+	// key, which never leaves the server; a nil ViewTransport is the default.
+	Browsers      Browsers
+	BrowserKeys   [5]string
+	ViewTransport http.RoundTripper
 }
 
 type server struct {
