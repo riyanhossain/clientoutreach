@@ -121,10 +121,16 @@ func (s *Service) promote(ctx context.Context, tx *sql.Tx, campaignID int64) err
 }
 
 // approveTrusted approves sequence item itemID, whose facts all matched,
-// when its campaign is trusted (invariant 18). Every tenth sequence approved
-// this way since the campaign became trusted is also queued as a spot check
-// on the same messages, which the owner sees after they have gone out.
+// when the owner turned send_without_review on and its campaign is trusted
+// (invariants 18, R9-6); trust alone approves nothing. Every tenth sequence
+// approved this way since the campaign became trusted is also queued as a
+// spot check on the same messages, which the owner sees after they have
+// gone out.
 func (s *Service) approveTrusted(ctx context.Context, tx *sql.Tx, itemID int64, it Item, messageIDs []int64) error {
+	on, err := s.settings.WithTx(tx).SendWithoutReview(ctx)
+	if err != nil || !on {
+		return err
+	}
 	campaignID, err := campaignOf(ctx, tx, it.EnrollmentID)
 	if err != nil {
 		return err

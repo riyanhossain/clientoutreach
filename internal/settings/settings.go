@@ -180,14 +180,13 @@ func defaultBrowserCap(channel, action string) int {
 	return 0
 }
 
-// AutoMode reports whether a channel and action may run without the owner's
-// approval. It is off unless the owner turned it on.
-func (s *Store) AutoMode(ctx context.Context, channel, action string) (bool, error) {
-	var modes map[string]bool
-	if err := s.Get(ctx, "auto_mode", &modes); err != nil {
-		return false, err
-	}
-	return modes[channel+"/"+action], nil
+// SendWithoutReview reports whether the owner lets a trusted campaign's
+// fact-checked sequences go out without waiting in Approvals
+// (architecture-r9 §8.4). It is off unless the owner turned it on.
+func (s *Store) SendWithoutReview(ctx context.Context) (bool, error) {
+	var on bool
+	err := s.Get(ctx, "send_without_review", &on)
+	return on, err
 }
 
 // ModelFor returns the model the owner chose for an LLM task, or ErrNoModel.

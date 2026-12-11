@@ -94,25 +94,6 @@ func TestPendingOrdersUrgentThenOldest(t *testing.T) {
 	}
 }
 
-func TestAutoModeNoLongerApproves(t *testing.T) {
-	f := newFixture(t)
-	if err := f.settings.Set(t.Context(), "auto_mode",
-		map[string]bool{"email/first_contact": true, "email/follow_up": true}); err != nil {
-		t.Fatalf("setting auto_mode: %v", err)
-	}
-	itemID, ids := f.submitSequence(t)
-
-	if got := f.item(t, itemID).Status; got != "pending" {
-		t.Errorf("item status = %q, want pending", got)
-	}
-	if got := f.statuses(t, ids); !slices.Equal(got, []string{"draft", "draft"}) {
-		t.Errorf("message statuses = %v, want draft", got)
-	}
-	if n := len(f.actions(t, actionlog.ApprovalApproved)); n != 0 {
-		t.Errorf("approval.approved actions = %d, want 0", n)
-	}
-}
-
 func TestActionsNeverContainMessageText(t *testing.T) {
 	f := newFixture(t)
 	const body = "Body text that must stay out of the log."

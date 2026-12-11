@@ -135,7 +135,18 @@ export function bearsOn(code: string): string {
   return { what: "What they do", who: "Who they serve", need: "Visible need" }[code] ?? "Quote";
 }
 
-/** approveLabel names the one primary action for an item's kind. */
-export function approveLabel(kind: Kind): string {
-  return { reply: "Approve reply", spot: "Looks right", sequence: "Approve sequence", social: "Approve" }[kind];
+/** approveLabel names an item's one primary action; a sequence's counts its emails: "Approve all 3 emails". */
+export function approveLabel(item: Item): string {
+  const n = item.messages.length;
+  if (item.kind === "sequence") return n === 1 ? "Approve 1 email" : `Approve all ${n} emails`;
+  return { reply: "Approve reply", spot: "Looks right", social: "Approve" }[item.kind];
+}
+
+/** sequenceLine says when approving sends each email: "Email 1 goes at the next free time, email 2 on day 4 … unless they reply or ask to stop." */
+export function sequenceLine(item: Item): string {
+  const parts = item.messages.map((m, i) => {
+    const when = m.day === 0 ? "at the next free time" : `on day ${m.day}`;
+    return i === 0 ? `Email 1 goes ${when}` : `email ${i + 1} ${when}`;
+  });
+  return `${andList(parts)}, unless they reply or ask to stop.`;
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -36,12 +37,50 @@ var (
 	inventedFact = fact{"I doubled a clinic's bookings", "", false}
 )
 
-// trust makes the test campaign trusted.
+// trust makes the test campaign trusted and turns send_without_review on,
+// which a trusted campaign needs to send without waiting.
 func (e env) trust(t *testing.T) {
+	t.Helper()
+	e.trustOnly(t)
+	e.sendWithoutReview(t)
+}
+
+// trustOnly makes the test campaign trusted and leaves the setting as it is.
+func (e env) trustOnly(t *testing.T) {
 	t.Helper()
 	if err := e.approvals.SetTrust(t.Context(), e.enrollment.CampaignID, "trusted", "test"); err != nil {
 		t.Fatalf("SetTrust: %v", err)
 	}
+}
+
+func (e env) sendWithoutReview(t *testing.T) {
+	t.Helper()
+	if err := e.settings.Set(t.Context(), "send_without_review", true); err != nil {
+		t.Fatalf("turning send_without_review on: %v", err)
+	}
+}
+
+// statuses returns the statuses of the test enrolment's messages by step.
+func (e env) statuses(t *testing.T) []string {
+	t.Helper()
+	rows, err := e.db.QueryContext(t.Context(), `SELECT status FROM messages WHERE enrollment_id = ? ORDER BY step_no`,
+		e.enrollment.ID)
+	if err != nil {
+		t.Fatalf("reading messages: %v", err)
+	}
+	defer rows.Close()
+	var got []string
+	for rows.Next() {
+		var st string
+		if err := rows.Scan(&st); err != nil {
+			t.Fatalf("scanning message: %v", err)
+		}
+		got = append(got, st)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatalf("reading messages: %v", err)
+	}
+	return got
 }
 
 // assertWaits checks that the sequence is queued for the owner, not approved.
@@ -110,7 +149,35 @@ func TestRunsOnlyForTrusted(t *testing.T) {
 	}
 }
 
-func TestAllMatchedSetsFactsMatched(t *testing.T) {
+func TestWithTheSettingOffATrustedCampaignsSequenceWaits(t *testing.T) {
+	e := newDefaultEnv(t, reply(t, cleanSteps()), factReply(t, httpFact, clinicFact))
+	e.trustOnly(t)
+	e.mustRun(t)
+
+	e.assertWaits(t)
+	if got := e.statuses(t); slices.ContainsFunc(got, func(s string) bool { return s != "draft" }) {
+		t.Errorf("message statuses = %v, want every step a draft, none scheduled", got)
+	}
+	if n := len(e.llm.Requests()); n != 1 {
+		t.Errorf("model requests = %d, want only the draft call, no fact check", n)
+	}
+	if n := len(e.actions(t, actionlog.DraftChecked)); n != 0 {
+		t.Errorf("draft.checked actions = %d, want 0", n)
+	}
+}
+
+func TestWithTheSettingOnAnUntrustedCampaignStillWaits(t *testing.T) {
+	e := newDefaultEnv(t, reply(t, cleanSteps()), factReply(t, httpFact, clinicFact))
+	e.sendWithoutReview(t)
+	e.mustRun(t)
+
+	e.assertWaits(t)
+	if n := len(e.llm.Requests()); n != 1 {
+		t.Errorf("model requests = %d, want only the draft call, no fact check", n)
+	}
+}
+
+func TestWithTheSettingOnATrustedFactCheckedSequenceGoesOut(t *testing.T) {
 	e := newDefaultEnv(t, reply(t, cleanSteps()), factReply(t, httpFact, clinicFact))
 	e.trust(t)
 	e.mustRun(t)
@@ -124,6 +191,9 @@ func TestAllMatchedSetsFactsMatched(t *testing.T) {
 	}
 	if en := e.currentEnrollment(t); en.Status != "active" {
 		t.Errorf("enrolment status = %q, want active", en.Status)
+	}
+	if got := e.statuses(t); slices.ContainsFunc(got, func(s string) bool { return s != "approved" }) {
+		t.Errorf("message statuses = %v, want every step approved for the runner", got)
 	}
 	a := e.checked(t)
 	if a.Result != actionlog.ResultSuccess || a.LeadID != e.leadID || a.CampaignID != e.enrollment.CampaignID ||
@@ -142,7 +212,7 @@ func TestAllMatchedSetsFactsMatched(t *testing.T) {
 	}
 }
 
-func TestUnmatchedStatementWaits(t *testing.T) {
+func TestAFailedFactCheckStillWaits(t *testing.T) {
 	e := newDefaultEnv(t, reply(t, cleanSteps()), factReply(t, httpFact, inventedFact))
 	e.trust(t)
 	e.mustRun(t)

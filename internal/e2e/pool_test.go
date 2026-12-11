@@ -3,6 +3,7 @@ package e2e
 import (
 	"fmt"
 	"maps"
+	"net/http"
 	"slices"
 	"strconv"
 	"testing"
@@ -253,6 +254,7 @@ func TestVersionOneBecomesPoolOfOne(t *testing.T) {
 func TestTrustedCampaignWithSpotChecks(t *testing.T) {
 	t.Parallel()
 	h := newPoolHarness(t, dentists(601, 20)...)
+	h.do(http.MethodPatch, "/settings", map[string]bool{"send_without_review": true}, nil)
 	h.findAndDraft(50)
 
 	// Twenty sequences approved without an edit earn the campaign trust.

@@ -33,8 +33,6 @@ func lookupKey(key string) (keySpec, bool) {
 		return keySpec{func() any { return new(map[string]string) }, `{}`}, true
 	case "llm_daily_budget_micros":
 		return keySpec{func() any { return new(int64) }, `1000000`}, true
-	case "auto_mode":
-		return keySpec{func() any { return new(map[string]bool) }, `{}`}, true
 	case "follow_up_not_now_days":
 		return keySpec{func() any { return new(int) }, `60`}, true
 	case "owner_profile":
@@ -59,6 +57,8 @@ func lookupKey(key string) (keySpec, bool) {
 		return keySpec{func() any { return new(int) }, `3`}, true
 	case "browser_cursors":
 		return keySpec{func() any { return new(map[string]time.Time) }, `{}`}, true
+	case "send_without_review":
+		return keySpec{func() any { return new(bool) }, `false`}, true
 	}
 	return keySpec{}, false
 }

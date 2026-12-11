@@ -214,8 +214,8 @@ func TestNoRouteTurnsOffAGuardrail(t *testing.T) {
 			t.Errorf("PATCH %s with %s = %d, want 400", tc.path, tc.body, rec.Code)
 		}
 	}
-	if enabled, err := svc.Settings.AutoMode(t.Context(), "email", "first_contact"); err != nil || enabled {
-		t.Errorf("email first-contact auto mode = %v, %v; want false", enabled, err)
+	if on, err := svc.Settings.SendWithoutReview(t.Context()); err != nil || on {
+		t.Errorf("send without review = %v, %v; want false", on, err)
 	}
 
 	rec := costsTestRequest(h, http.MethodPatch, "/api/agents/"+costsTestAgentA+"/settings/countries/GB",

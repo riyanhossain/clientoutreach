@@ -18,23 +18,10 @@ import (
 	"github.com/riyanhossain/clientoutreach/internal/store"
 )
 
-type settingChange struct {
-	key   string
-	value any
-}
-
-type invalidSetting struct {
-	field string
-	err   error
-}
-
-func (e invalidSetting) Error() string { return e.err.Error() }
-func (e invalidSetting) Unwrap() error { return e.err }
-
 func (s *server) getSettings(w http.ResponseWriter, r *http.Request, _ *app.App, svc app.Services) {
 	var hours settings.WorkingHours
 	var caps []settings.Cap
-	var ramp emailRamp
+	var ramp storedRamp
 	var budget int64
 	var followUp int
 	var models map[string]string
@@ -55,7 +42,7 @@ func (s *server) getSettings(w http.ResponseWriter, r *http.Request, _ *app.App,
 		WorkingHours: workingHoursResponse{Timezone: hours.Timezone, StartHour: hours.StartHour,
 			EndHour: hours.EndHour, Weekdays: append([]time.Weekday{}, hours.Weekdays...)},
 		Caps:      make([]capResponse, 0, len(caps)),
-		EmailRamp: ramp, DailyBudgetMicros: budget, FollowUpNotNowDays: followUp,
+		EmailRamp: emailRamp(ramp), DailyBudgetMicros: budget, FollowUpNotNowDays: followUp,
 		Models: make(map[string]string, len(models)),
 	}
 	for task, model := range models {
@@ -63,6 +50,10 @@ func (s *server) getSettings(w http.ResponseWriter, r *http.Request, _ *app.App,
 	}
 	for _, cap := range caps {
 		response.Caps = append(response.Caps, capResponse{Channel: cap.Channel, Action: cap.Action, PerDay: cap.PerDay})
+	}
+	if err := addSendWithoutReview(r.Context(), svc, &response); err != nil {
+		internalError(w, r, err)
+		return
 	}
 	writeJSON(w, http.StatusOK, response)
 }
@@ -80,6 +71,10 @@ func (s *server) patchSettings(w http.ResponseWriter, r *http.Request, _ *app.Ap
 	}
 	if len(fields) > 0 {
 		invalid(w, fields)
+		return
+	}
+	if err := saveSendWithoutReview(r.Context(), svc, input.SendWithoutReview); err != nil {
+		internalError(w, r, err)
 		return
 	}
 	if err := saveSettingChanges(r.Context(), svc, changes); err != nil {
@@ -136,7 +131,7 @@ func generalSettingChanges(ctx context.Context, st *settings.Store, input settin
 		if input.EmailRamp.StartPerDay < 0 || input.EmailRamp.EndPerDay < 0 || input.EmailRamp.Days < 0 {
 			fields["email_ramp"] = "Enter whole numbers, 0 or more."
 		} else {
-			changes = append(changes, settingChange{"email_ramp", *input.EmailRamp})
+			changes = append(changes, settingChange{"email_ramp", storedRamp(*input.EmailRamp)})
 		}
 	}
 	return changes, fields, nil

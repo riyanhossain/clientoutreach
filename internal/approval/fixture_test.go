@@ -113,6 +113,14 @@ func (f fixture) decide(t *testing.T, how string) {
 	}
 }
 
+// sendWithoutReview sets the owner's send_without_review setting.
+func (f fixture) sendWithoutReview(t *testing.T, on bool) {
+	t.Helper()
+	if err := f.settings.Set(t.Context(), "send_without_review", on); err != nil {
+		t.Fatalf("setting send_without_review: %v", err)
+	}
+}
+
 // setTrusted makes campaignID trusted in SQL, so no action is recorded.
 func (f fixture) setTrusted(t *testing.T, campaignID int64) {
 	t.Helper()
@@ -152,13 +160,14 @@ func (f fixture) wantTrustChanged(t *testing.T, campaignID int64, from, to, caus
 	}
 }
 
-// spotCheck makes the fixture's campaign trusted and submits ten sequences
-// whose facts matched, so the tenth is also queued as a spot check. It
-// returns the spot check and its messages: the first sent, the second
-// scheduled.
+// spotCheck makes the fixture's campaign trusted, turns send_without_review
+// on and submits ten sequences whose facts matched, so the tenth is also
+// queued as a spot check. It returns the spot check and its messages: the
+// first sent, the second scheduled.
 func (f fixture) spotCheck(t *testing.T) (approval.Item, []int64) {
 	t.Helper()
 	f.setTrusted(t, f.campaignID)
+	f.sendWithoutReview(t, true)
 	var ids []int64
 	for range 10 {
 		_, ids = f.newSequence(t, true)

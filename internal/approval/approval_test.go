@@ -331,6 +331,7 @@ func TestSubmitTxSeesDraftsInsertedInTheSameTransaction(t *testing.T) {
 func TestSubmitTxRollsBackWithTheCallersTransaction(t *testing.T) {
 	f := newFixture(t)
 	f.setTrusted(t, f.campaignID)
+	f.sendWithoutReview(t, true)
 	id := f.draft(t, 1, "Body.")
 	callerErr := errors.New("caller failed after submitting")
 	it := f.sequenceItem()

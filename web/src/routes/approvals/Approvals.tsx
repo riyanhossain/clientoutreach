@@ -54,7 +54,7 @@ export function Approvals() {
         <span className="hidden text-small text-faint frame:block">
           {social
             ? "Every comment, connection request and message waits for you one at a time, beside the signal that allows it."
-            : "Only a trusted campaign sends without waiting. Replies always wait for you."}
+            : "Emails wait for you here unless you let trusted campaigns send without your review in Settings. Replies always wait for you."}
         </span>
       </div>
       {queue.isError && <p role="alert">The queue could not be read. {queue.error.message}</p>}

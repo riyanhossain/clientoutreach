@@ -24,6 +24,9 @@ export interface SettingsData {
   llm_daily_budget_micros: number;
   follow_up_not_now_days: number;
   llm_models: Record<string, string>;
+  send_without_review: boolean;
+  // will_start are the campaigns that send without review at once when it is turned on.
+  will_start: { id: number; name: string }[];
 }
 
 export const taskLabels: Record<string, string> = {
