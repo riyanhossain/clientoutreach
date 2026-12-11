@@ -4,6 +4,8 @@ import { AgentOverview } from "./routes/agent-overview/AgentOverview";
 import { Agents } from "./routes/agents/Agents";
 import { Needs } from "./routes/needs/Needs";
 import { Overview } from "./routes/overview/Overview";
+import { Channels } from "./routes/channels/Channels";
+import { Connections } from "./routes/connections/Connections";
 import { Setup } from "./routes/setup/Setup";
 import { SignIn } from "./routes/sign-in/SignIn";
 import { Approvals } from "./routes/approvals/Approvals";
@@ -45,6 +47,8 @@ export const routes: RouteObject[] = [
       { path: "agents/:id/campaigns", element: <Campaigns /> },
       { path: "agents/:id/campaigns/:cid", element: <Campaign /> },
       { path: "agents/:agent/posts", element: <Posts /> },
+      { path: "agents/:agent/channels", element: <Channels /> },
+      { path: "agents/:agent/connections", element: <Connections /> },
       { path: "*", element: <NotFound /> },
     ],
   },
