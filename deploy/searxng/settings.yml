@@ -1,0 +1,41 @@
+# SearXNG for lead verification (architecture-r9 §6.5). Only outreach asks
+# it, on search-net, and it is never published. Anything not set here is
+# SearXNG's own default, and nothing changes how it asks an engine: no proxy,
+# no other address, no other user agent. deploy/compose_searxng_test.go pins
+# these lines.
+#
+# The secret key is not in this file: the container writes a random one into
+# its own volume at its first start and passes it as SEARXNG_SECRET.
+
+# Only these engines exist; every other engine of the defaults is removed.
+use_default_settings:
+  engines:
+    keep_only:
+      - duckduckgo
+      - brave
+
+general:
+  enable_metrics: false
+
+# JSON for outreach only. Autocomplete and favicons would ask other services.
+search:
+  autocomplete: ""
+  favicon_resolver: ""
+  formats:
+    - json
+
+# The limiter guards a public instance from bots; only outreach asks this one.
+server:
+  limiter: false
+  image_proxy: false
+
+# No plugins: outreach reads the plain results, and the tracker remover would
+# fetch its rules from the web at every start.
+plugins: {}
+
+# Brave is off in SearXNG's defaults, so both are turned on here.
+engines:
+  - name: duckduckgo
+    disabled: false
+  - name: brave
+    disabled: false

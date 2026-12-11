@@ -1,7 +1,7 @@
 # The outreach stack (architecture-web §5): one service runs every agent, the
-# API and the web app; five browser environments; a Docker proxy; the optional
-# publisher (Postiz); and, on a server, Caddy. install.sh creates .env and
-# starts it.
+# API and the web app; five browser environments; a Docker proxy; SearXNG for
+# verification's web search; the optional publisher (Postiz); and, on a server,
+# Caddy. install.sh creates .env and starts it.
 #
 # On a computer outreach publishes only on 127.0.0.1: 7878 for the app, and
 # 7809 for Postiz's own host name, localhost:7809 (R8-4, R5-7). On a server
@@ -80,10 +80,12 @@ services:
       OUTREACH_POSTIZ_PUBLIC_URL: ${OUTREACH_POSTIZ_PUBLIC_URL:-http://localhost:7809}
       # The owner's own domain, which never sends outreach (R9-3); empty when unset.
       OUTREACH_COMPANY_DOMAIN: ${OUTREACH_COMPANY_DOMAIN:-}
+      # The install's one searcher (R9-8); empty turns search off.
+      OUTREACH_SEARXNG_URL: ${OUTREACH_SEARXNG_URL:-http://searxng:8080}
     ports: ["127.0.0.1:7878:7878", "127.0.0.1:7809:7809"]
     volumes: ["outreach-data:/data", "publishing-config:/publishing"]
     labels: {outreach.role: fleet}
-    networks: [control, publish-net, browser-1-net, browser-2-net, browser-3-net, browser-4-net, browser-5-net]
+    networks: [control, publish-net, browser-1-net, browser-2-net, browser-3-net, browser-4-net, browser-5-net, search-net]
     # It stops the browsers of empty environment slots when it starts, so it
     # starts after them. Publishing services stay optional and are never in
     # depends_on (invariant R5-8).
@@ -162,6 +164,39 @@ services:
     volumes: ["/var/run/docker.sock:/var/run/docker.sock:ro"]
     labels: {outreach.role: service}
     networks: [control]
+
+  # Web search for verification (architecture-r9 §6.5): the official image,
+  # unmodified, reached only by outreach on search-net and never published.
+  # It asks only the engines in deploy/searxng/settings.yml, mounted read-only.
+  # SearXNG will not start with its stock secret key, and its entrypoint writes
+  # a key only into a settings file it creates itself, so the first start
+  # writes a random key into searxng-data and every start passes it as
+  # SEARXNG_SECRET: no key is in git and the owner does nothing. It runs as the
+  # image's own searxng user, so the entrypoint skips its root-only steps.
+  searxng:
+    <<: *hardened
+    image: searxng/searxng:2026.12.11-810901eb5
+    container_name: searxng
+    user: "977:977"
+    mem_limit: 512m
+    cpus: 0.5
+    # A tmpfs, not the anonymous volume the image declares there, which
+    # every down and up would leave behind.
+    tmpfs: [/tmp, "/etc/searxng:uid=977,gid=977"]
+    entrypoint:
+      - sh
+      - -c
+      - |
+        set -eu
+        key=/var/cache/searxng/secret_key
+        [ -s "$$key" ] || (umask 077; head -c 32 /dev/urandom | base64 | tr -dc A-Za-z0-9 > "$$key")
+        [ -s "$$key" ]
+        SEARXNG_SECRET=$$(cat "$$key") exec /usr/local/searxng/entrypoint.sh
+    environment:
+      <<: *env
+    volumes: ["./deploy/searxng/settings.yml:/etc/searxng/settings.yml:ro", "searxng-data:/var/cache/searxng"]
+    labels: {outreach.role: service}
+    networks: [search-net]
 
   # Optional social publishing stack (architecture-fleet §15.1, CO-094 facts).
   # Created at install in profile "publishing" and never started by install.sh;
@@ -351,6 +386,7 @@ networks:
   browser-3-net:
   browser-4-net:
   browser-5-net:
+  search-net:
 
 volumes:
   outreach-data:
@@ -366,3 +402,4 @@ volumes:
   browser-5-data:
   caddy-data:
   caddy-config:
+  searxng-data:

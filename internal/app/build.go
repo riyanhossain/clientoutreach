@@ -17,6 +17,7 @@ import (
 	"github.com/riyanhossain/clientoutreach/internal/safety"
 	"github.com/riyanhossain/clientoutreach/internal/sitecheck"
 	"github.com/riyanhossain/clientoutreach/internal/sources/osm"
+	"github.com/riyanhossain/clientoutreach/internal/verify"
 )
 
 // Options replaces what the application reaches outside the process with,
@@ -38,6 +39,17 @@ type Options struct {
 	// PublicURL is OUTREACH_PUBLIC_URL, which alert emails link to. "": the
 	// app is on a computer.
 	PublicURL string
+	// Searcher is the install's one web searcher, shared by every agent so
+	// its pace holds across them (R9-8). nil: verification runs without
+	// search.
+	Searcher verify.Searcher
+}
+
+func (o Options) verifyOptions() []verify.Option {
+	if o.Searcher == nil {
+		return nil
+	}
+	return []verify.Option{verify.WithSearcher(o.Searcher)}
 }
 
 func (o Options) osmOptions() []osm.Option {
