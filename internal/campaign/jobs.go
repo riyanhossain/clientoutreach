@@ -13,6 +13,7 @@ import (
 	"github.com/riyanhossain/clientoutreach/internal/settings"
 	"github.com/riyanhossain/clientoutreach/internal/sources/osm"
 	"github.com/riyanhossain/clientoutreach/internal/store"
+	"github.com/riyanhossain/clientoutreach/internal/verify"
 )
 
 // stuckAfter is how long an enrolment may stay drafting before its
@@ -283,7 +284,7 @@ func (s *Service) localDayStart(ctx context.Context) (time.Time, error) {
 // listPage is the most leads.List returns at once.
 const listPage = 500
 
-// candidates returns c's qualified leads of its segment with at least its
+// candidates returns c's qualified leads of its segment that meet its
 // minimum score, in its countries whose email mode is not off, highest score
 // first.
 func (s *Service) candidates(ctx context.Context, c Campaign) ([]leads.Lead, error) {
@@ -303,7 +304,11 @@ func (s *Service) candidates(ctx context.Context, c Campaign) ([]leads.Lead, err
 				return nil, err
 			}
 			for _, l := range page {
-				if l.Score >= c.MinScore {
+				ok, err := s.meetsMinScore(ctx, l, c.MinScore)
+				if err != nil {
+					return nil, err
+				}
+				if ok {
 					out = append(out, l)
 				}
 			}
@@ -319,6 +324,22 @@ func (s *Service) candidates(ctx context.Context, c Campaign) ([]leads.Lead, err
 		return int(a.ID - b.ID)
 	})
 	return out, nil
+}
+
+// WithOwnerVerdicts lets a qualified lead the owner marked real in v meet a
+// campaign's minimum score whatever its score: a lead with no website is
+// never scored.
+func WithOwnerVerdicts(v *verify.Service) Option {
+	return func(s *Service) { s.verdicts = v }
+}
+
+// meetsMinScore reports whether l scores at least minScore or, failing
+// that, the owner marked it real.
+func (s *Service) meetsMinScore(ctx context.Context, l leads.Lead, minScore int) (bool, error) {
+	if l.Score >= minScore || s.verdicts == nil {
+		return l.Score >= minScore, nil
+	}
+	return s.verdicts.OwnerVerified(ctx, l.ID)
 }
 
 // eligible reports whether l has no enrolment in any campaign and is

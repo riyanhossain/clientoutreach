@@ -118,6 +118,13 @@ func (s *Service) Latest(ctx context.Context, leadID int64) (Verdict, bool, erro
 	return v, true, nil
 }
 
+// OwnerVerified reports whether the newest verdict of lead leadID is the
+// owner's own "verified".
+func (s *Service) OwnerVerified(ctx context.Context, leadID int64) (bool, error) {
+	v, ok, err := s.Latest(ctx, leadID)
+	return ok && v.Verdict == Verified && v.DecidedBy == "owner", err
+}
+
 // Decide stores the owner's own verdict on lead leadID, with note as its
 // reason, and moves the lead as the agent's verdict would: verified to
 // qualified, also from disqualified, and reject to disqualified. A lead
