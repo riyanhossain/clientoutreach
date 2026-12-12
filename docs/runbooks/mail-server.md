@@ -1,19 +1,21 @@
 # Your own mail server
 
-This guide sets up a mail server on a machine you rent, so your agents can send more email than a Gmail mailbox allows. It is optional: an agent that sends through Gmail or another mailbox works without it ([PRD-v2 §9.4](../PRD-v2.md#94-three-ways-to-send-chosen-per-bot)).
+This guide sets up one mail server on a machine you rent. It carries your company's own mail and your agents' outreach mail, each from its own domain ([§10](#10-company-mail-and-outreach-mail-on-one-server)). It is optional: an agent that sends through Gmail or another mailbox works without it ([PRD-v2 §9.4](../PRD-v2.md#94-three-ways-to-send-chosen-per-bot)).
 
 You do every step yourself, in a web browser, a terminal connected to the rented machine, and your domain's DNS settings. You never edit a file in the Outreach folder.
 
-**No part of Outreach, and no agent or worker that builds or runs it, ever logs in to your mail server.** Your agents reach it only the way any email program does: each mailbox signs in with its own password to send (SMTP) and to read replies (IMAP). The administrator password stays with you. Outreach also reads your domains' public DNS records and looks your server's address up on public blocklists; neither needs a login.
+**Nobody but you logs in to your mail server.** No part of Outreach, and no agent or worker that builds or runs it, ever does. Your agents reach it only the way any email program does: each mailbox signs in with its own password to send (SMTP) and to read replies (IMAP). The administrator password stays with you. Outreach also reads your domains' public DNS records and looks your server's address up on public blocklists; neither needs a login.
 
-Every name, address and password below is a placeholder. `example.com`, `example.net` and `mail.example.com` stand for your domains and your server's name; `192.0.2.10` stands for your server's address. Use your own.
+Every name, address and password below is a placeholder. `example.com` stands for your company domain, `example.net` for your outreach domain, `mail.example.com` for your server's name and `192.0.2.10` for its address. Use your own.
 
 ## What you will end up with
 
-- One rented Linux machine running **Stalwart**, an open-source mail server, named `mail.example.com`, at `192.0.2.10`.
-- **One domain for each agent**, such as `example.com` for one agent and `example.net` for another. Two different businesses never share a domain.
-- **3 to 5 mailboxes on each domain**, such as `anna@example.com`, `ben@example.com` and `chris@example.com`.
-- Each mailbox added to its agent on the agent's **Settings → Connections** screen, with its domain's preflight passed.
+- One rented Linux machine running **Stalwart**, an open-source mail server, named `mail.example.com`, at `192.0.2.10`. It keeps that one name and one reverse name, under your company domain.
+- **Your company domain**, `example.com`, with the mailboxes your people use, such as `info@example.com`. They are never added to Outreach.
+- **One outreach domain for each agent**, such as `example.net`. Two different businesses never share a domain.
+- **3 mailboxes on each outreach domain** to start, such as `anna@example.net`, `ben@example.net` and `chris@example.net`.
+- Each outreach mailbox added to its agent on the agent's **Settings → Connections** screen, with its domain's preflight passed.
+- One limit in Stalwart that holds everything the server sends to 3 messages a minute.
 
 Plan on about two hours, much of it waiting for DNS changes to spread.
 
@@ -45,29 +47,29 @@ If the provider has a firewall, allow incoming connections on these ports:
 
 ## 2. Buy the domains and point them at the server
 
-### 2.1 One domain per agent
+### 2.1 One outreach domain per agent
 
-Buy one domain for each agent that will send from this server, from any domain seller. Don't use your main business domain: a problem with cold email should never touch the address your customers already write to.
+Buy one outreach domain for each agent that will send from this server, from any domain seller. Never use your company domain: a problem with cold email should never touch the address your customers already write to, and Outreach refuses to send from it once it is named at install ([install.md](../guide/install.md)). §10 says more.
 
 ### 2.2 Give the server a name
 
-In the DNS settings of the **first** domain (`example.com` here), add an **A record**:
+In the DNS settings of your **company domain** (`example.com` here), add an **A record**:
 
 | Type | Name | Value |
 |---|---|---|
 | A | `mail.example.com` | `192.0.2.10` |
 
-`mail.example.com` is now the server's name. Every agent domain, `example.net` included, uses this same name for its mail.
+`mail.example.com` is now the server's name. Every domain on the server, your outreach domains included, uses this same name for its mail.
 
 ### 2.3 Set the reverse name
 
-In the **machine provider's** control panel, set the reverse name of `192.0.2.10` to `mail.example.com`. It must match the A record exactly: the preflight checks that the address names the server, and that the name leads back to the address.
+In the **machine provider's** control panel, set the reverse name of `192.0.2.10` to `mail.example.com`. It must match the A record exactly: the preflight checks that the address names the server, and that the name leads back to the address. One address has only one reverse name, so the server keeps this one, under your company domain, whatever domains it serves.
 
 DNS changes take from a few minutes to a day to appear everywhere. Carry on with step 3 meanwhile.
 
 ## 3. Install Stalwart
 
-Every fact about Stalwart in this guide was checked against its official documentation on 17 November 2026, when its newest release was v1.1.1 [S7]. Each one names its source in square brackets; the [sources](#sources) are listed at the end. If a screen looks different, follow Stalwart's own page.
+Every fact about Stalwart in this guide was checked against its official documentation on 17 November 2026, when its newest release was v1.1.1 [S7]. Step 4.5 was checked on 12 December 2026, when it was v1.2.4 [S13]. Each one names its source in square brackets; the [sources](#sources) are listed at the end. If a screen looks different, follow Stalwart's own page.
 
 ### 3.1 Is it free?
 
@@ -96,7 +98,7 @@ A new temporary password is made each time the server starts in setup mode, so u
 
 1. Open `http://192.0.2.10:8080/admin` in your browser. It must start with `http://`, not `https://` [S2].
 2. Sign in as `admin` with the temporary password.
-3. The wizard asks for the **server hostname** and the **first mail domain** [S8]. Enter `mail.example.com` and `example.com`.
+3. The wizard asks for the **server hostname** and the **first mail domain** [S8]. Enter `mail.example.com` and your company domain, `example.com`.
 4. If it offers to manage your DNS through your DNS provider, **don't choose a provider**. You will add the records by hand in step 5. When records are added by hand, Stalwart makes each domain's DKIM keys once and never changes them [S9], so the record you publish stays the one the preflight checks.
 5. Create the permanent administrator account the wizard asks for [S8]. Choose a long password and keep it in your password manager. **No one else needs it: not Outreach, and not any agent.**
 6. When the wizard has finished, restart the server [S2]:
@@ -126,34 +128,49 @@ Outreach sends on port 587 with STARTTLS, as it does with Gmail. Stalwart does n
 
 Stalwart advises removing the plain-HTTP listener on port 8080 before real use [S2]. In **Settings › Network › Listeners**, delete the `http` listener on port 8080 [S10], restart the server, and close port 8080 in the provider's firewall.
 
-### 4.3 Add the other agent domains
+### 4.3 Add the outreach domains
 
-For each further agent domain (`example.net` here), open **Management › Domains › Domains** and create a domain with that name; the name is the only field you must fill in [S11]. Leave its DNS management manual, for the reason in step 3.3. Stalwart makes the domain's DKIM keys when you add it [S9, S11].
+For each outreach domain (`example.net` here), open **Management › Domains › Domains** and create a domain with that name; the name is the only field you must fill in [S11]. Leave its DNS management manual, for the reason in step 3.3. Stalwart makes the domain's DKIM keys when you add it [S9, S11].
 
-### 4.4 Add 3 to 5 mailboxes per domain
+### 4.4 Add 3 mailboxes per outreach domain
 
-For each mailbox, open **Management › Directory › Accounts** and create an account [S12]:
+Your company domain's mailboxes are yours to add as you like; Outreach never uses them. For each outreach mailbox, open **Management › Directory › Accounts** and create an account [S12]:
 
 - **Name:** the part before the `@`, such as `anna`. Stalwart builds the address from the name and the domain [S12].
-- **Domain:** the agent's domain, such as `example.com`.
-- **Password:** a long random password, different for each mailbox. The mailbox signs in with its full address, such as `anna@example.com` [S12], and this password.
+- **Domain:** the agent's outreach domain, such as `example.net`.
+- **Password:** a long random password, different for each mailbox. The mailbox signs in with its full address, such as `anna@example.net` [S12], and this password.
 
 Use people's first names, not words like "sales" or "outreach". Keep each password in your password manager: you paste it into the agent in step 6, and Outreach never shows it again.
 
-Three mailboxes per domain is a good start. Add a fourth and a fifth when the agent keeps reaching its cap.
+Three mailboxes per outreach domain are enough: the whole server sends at most 20 messages a day to leads (§8), so more mailboxes add nothing.
+
+### 4.5 Hold the server to 3 messages a minute
+
+Some hosting providers allow only a few messages a minute from a rented machine, and every mailbox that has a message due may send at the same moment. One limit in Stalwart holds everything the server sends, company mail and delivery reports included, to 3 messages a minute. Outreach also spaces its own sends 30 seconds apart, but only Stalwart sees all of the server's mail.
+
+1. Open **Settings › MTA › Rates & Quotas › Outbound Rate Limits** [S13, S14] and create a new rate limit.
+2. Fill in its fields [S14]:
+   - **Description:** a name for it, such as `Everything, 3 a minute`.
+   - **Key:** choose none of the keys (MX Host, Remote IP, Local IP, Sender, Sender Domain, Recipient Domain). With no key, one counter covers every delivery from the server [S13].
+   - **Match:** leave it as it is. Its default, `true`, applies the limit to every message [S14].
+   - **Rate:** count `3`, period one minute (`60000` if it asks in milliseconds) [S13, S14].
+   - **Enable:** on, the default [S14].
+3. Save it.
+
+**A message over the limit is not lost.** Stalwart puts it back in its queue with the status *Rate limited* and sends it as soon as the limit allows. It does not count as a failed attempt [S13]. At 20 outreach messages a day and your company's own mail, a message waits a minute or two at most. Each time it happens, Stalwart's log records a `delivery.rate-limit-exceeded` or `queue.rate-limit-exceeded` event [S13].
 
 ## 5. Publish the DNS records
 
 Stalwart shows the records each domain needs: open **Management › Domains › Domains**, open the domain's menu, and choose **View Zone File** [S5, S11]. It lists more records than the preflight checks, such as MTA-STS, TLS reporting, SRV and autoconfiguration records [S5]. Those are optional.
 
-The five below are the ones the preflight checks, and **every agent domain needs all five**. Add them in the DNS settings of each agent domain. The examples are for `example.com`; for `example.net`, change only the domain part and keep `mail.example.com` and `192.0.2.10` as they are.
+The five below are the ones the preflight checks, and **every outreach domain needs all five**. Add them in the DNS settings of each outreach domain. Your company domain needs the same MX, SPF, DKIM and DMARC records, so its own mail is delivered well; the preflight does not check it. The examples are for `example.net`; for another domain, change only the domain part and keep `mail.example.com` and `192.0.2.10` as they are.
 
 | Check | Type | Name | Value |
 |---|---|---|---|
-| **MX** | MX | `example.com` | `10 mail.example.com.` |
-| **SPF** | TXT | `example.com` | `v=spf1 ip4:192.0.2.10 -all` |
-| **DKIM** | TXT | `<selector>._domainkey.example.com` | `v=DKIM1; k=rsa; p=<public key from the zone file>` |
-| **DMARC** | TXT | `_dmarc.example.com` | `v=DMARC1; p=none` |
+| **MX** | MX | `example.net` | `10 mail.example.com.` |
+| **SPF** | TXT | `example.net` | `v=spf1 ip4:192.0.2.10 -all` |
+| **DKIM** | TXT | `<selector>._domainkey.example.net` | `v=DKIM1; k=rsa; p=<public key from the zone file>` |
+| **DMARC** | TXT | `_dmarc.example.net` | `v=DMARC1; p=none` |
 | **PTR** | set at the machine provider (step 2.3) | `192.0.2.10` | `mail.example.com` |
 
 What each one is for:
@@ -170,12 +187,14 @@ Sign in to Outreach, choose the agent in the agent switcher at the top of the si
 
 1. **The mail server.** In the mail-server panel, enter the server's name, `mail.example.com`, and its address, `192.0.2.10`. Every agent that uses this server gets the same two values.
 2. **Each mailbox.** Under **Add a mailbox**, choose **Your own mail server**, then enter:
-   - the address, such as `anna@example.com`;
+   - the address, such as `anna@example.net`;
    - the mailbox's password from step 4.4;
    - if the form asks for them, the sending server `mail.example.com:587` and the reading server `mail.example.com:993`.
 
    Press **Test connection**. It signs in and sends nothing. When it works, add the mailbox. The password is stored inside that agent and is never shown again.
-3. Repeat for every mailbox on that agent's domain. Each agent gets only its own domain's mailboxes.
+3. Repeat for every mailbox on that agent's outreach domain. Each agent gets only its own domain's mailboxes.
+
+Never add a mailbox at your company domain. Outreach refuses it: *This is your company's domain. Outreach never sends from it. Use a mailbox on a separate outreach domain.* The Connections screen shows the company domain the install was given.
 
 A new own-server mailbox shows as **not ready**, and sends nothing, until its domain has passed the preflight.
 
@@ -192,35 +211,98 @@ If the test doesn't arrive, or lands in spam, don't confirm it. Check each recor
 
 ## 8. The first six weeks
 
-Everything your server sends leaves from one address, `192.0.2.10`, and receivers form their opinion of a new address slowly. Two ramps keep your agents within that. You don't set them; they are built in. The figures are the current planning figures ([architecture-fleet §13.3](../architecture-fleet.md#133-rules)).
+Everything your server sends leaves from one address, `192.0.2.10`, and receivers form their opinion of a new address slowly. Two limits keep your agents within that. You don't set them, and nothing on a screen changes them.
 
-- **Each mailbox** starts at 5 new contacts a day and rises to its own cap, 30 by default, over 21 days.
-- **The whole server** starts at 20 new contacts a day, counting every mailbox of every agent on it, and rises evenly to 300 a day over 42 days from its first send.
+- **The whole server sends at most 20 messages a day to leads.** Every message counts: first contacts, follow-ups and the replies you approve, from every mailbox of every agent on the server. It does not climb. When the day is full, a message waits for the next day, replies first, then follow-ups, then first contacts. Only the preflight test and the alerts Outreach emails to you are outside the count, and they go only to your own addresses.
+- **Each mailbox** starts at 5 new contacts a day and rises to its own cap, 30 by default, over 21 days from its first send.
 
-On any day the **lower** limit wins. If the mailboxes together would allow more than the server does, the server's figure holds and they share it.
+On any day the **lower** limit wins, so with three mailboxes the server's 20 holds almost from the start:
 
-| Week | Each mailbox, about | The whole server, about |
-|---|---|---|
-| 1 | 5 to 12 a day | 20 to 60 a day |
-| 2 | 13 to 20 | 65 to 105 |
-| 3 | 22 to 29 | 115 to 155 |
-| 4 | 30 | 160 to 200 |
-| 5 | 30 | 205 to 245 |
-| 6 | 30 | 255 to 300 |
+| Week | Each mailbox, new contacts a day, about | Three mailboxes together | The whole server, every message |
+|---|---|---|---|
+| 1 | 5 to 12 | 15 to 36 | 20 |
+| 2 | 13 to 20 | 39 to 60 | 20 |
+| 3 | 22 to 29 | 66 to 87 | 20 |
+| 4 to 6 | 30 | 90 | 20 |
 
-So for the first weeks your server sends little, however many mailboxes you add. That is on purpose. The ramps limit new contacts only: follow-ups and replies to people already in a conversation have caps of their own. The Connections screen shows where each mailbox is in its ramp.
+With three emails to each business, 20 a day is about 6 new businesses a day once follow-ups and replies are flowing. That is on purpose. The **Your mail server** panel on Connections shows how many of today's 20 are used.
+
+In these weeks, watch the free services and the weekly Spamhaus lookup in the go-live runbook ([go-live-email.md §1.5 and §1.6](go-live-email.md#15-free-monitoring-sign-ups)). Your company mail leaves from the same address, so also notice if it starts to land in spam.
 
 ## 9. When something goes wrong
 
 - **A mailbox pauses itself** when too many of its messages bounce, too many people ask it to stop, or a receiving server refuses its mail as spam. Only that mailbox stops, and the agent tells you.
 - **Every own-server mailbox pauses at once** when a refusal names your server's address, or the daily blocklist lookup finds the address listed. This holds for every agent that uses the server.
 - **A paused mailbox sends nothing, not even replies**, until you press **Resume** on the Connections screen. Replies waiting to go out stay visible. Find out what caused the pause before you resume.
-- **A mailbox stopped because its login was rejected**: its password changed on the server. Enter the new password for it on the Connections screen, test the connection, and press **Resume**.
+- **A mailbox stopped because its login was rejected**: its password changed on the server. Add the mailbox again on the Connections screen with the new password, and press **Resume**.
+- **A mailbox stopped because the server refused to send from it**, or because the server could not be reached three times in a row: look at the mailbox and the server in the web admin, then press **Resume**.
+- **A refusal that names your server's address, or a blocklist listing,** affects your company mail as well. It is a reason to move outreach to its own server (§10).
 - **The server itself** (its queue, logs and disk) is yours to look after, in the web admin. Outreach cannot see inside it, because it never logs in.
+
+## 10. Company mail and outreach mail on one server
+
+### What runs where
+
+| | Company mail | Outreach mail |
+|---|---|---|
+| Domain | Your company domain, `example.com` | A separate outreach domain, `example.net`, bought for this |
+| Mailboxes | `info@`, `support@` and your people | 3 named mailboxes, used only by one agent |
+| Server and address | This one Stalwart server, `mail.example.com` at `192.0.2.10` | The same server and the same address |
+| Who sends | People, from a mail program | Outreach, through its safety checks |
+| Volume | Ordinary business mail between people | At most 20 messages a day, every message to a lead counted |
+
+Each domain publishes its own MX, SPF, DKIM and DMARC records (§5). The server keeps one name and one reverse name, `mail.example.com`, under your company domain. Only the outreach domain's mailboxes are added to Outreach.
+
+### Why the domains are separate
+
+Receivers judge mail by its domain as well as by its address. If people mark cold email as spam, the outreach domain's name suffers, not the one your customers already write to. That is why cold email never comes from your company domain: Outreach is told the company domain at install, and refuses to send from it or to add a mailbox there.
+
+### The risk you accepted
+
+The two domains share one address. Receivers judge mail partly by its address, so if outreach mail is reported as spam or the address is put on a blocklist, your company mail is delivered worse too. Hosting providers also often advise against sending to people who did not ask for mail, and one could act against the machine. You accepted both, for a start at low volume. What keeps it small:
+
+- the ceiling of 20 messages a day (§8), and each mailbox's slow start;
+- a person reads and approves every email, unless you turned on **Send without my review**, and only verified leads are drafted;
+- a mailbox pauses itself on bounces, stop requests or refusals, and only you can resume it;
+- Outreach looks the address up on public blocklists every day, and a listing pauses every own-server mailbox;
+- the limit of 3 messages a minute (§4.5).
+
+### What to watch
+
+| What | Where | How often |
+|---|---|---|
+| Bounces and stop requests | Outreach, the agent's **Channels** screen | Every day |
+| Paused mailboxes and alerts | Outreach, **Needs you**, and the alert emails | Every day |
+| Spam rate and compliance status for both domains | Google Postmaster Tools | Weekly |
+| Filter result, complaints and blocks for the address | Microsoft SNDS | Weekly |
+| Complaint reports | Yahoo's feedback loop, by email | As they come |
+| A blocklist listing of the address or the outreach domain | Spamhaus's checker | Weekly in the first month |
+| Company mail landing in spam | Your own people, and replies from customers | Always |
+
+[go-live-email.md §1.5 and §1.6](go-live-email.md#15-free-monitoring-sign-ups) says how to sign up for each, and why their charts may stay empty at this volume.
+
+### When outreach moves to its own server
+
+Move it when any one of these happens:
+
+- you want to send more than 20 a day: more needs its own server first;
+- the address is on any blocklist;
+- a mailbox pauses because a receiving server refused its mail as spam, refused mail from your server, or found your server on a blocklist;
+- Postmaster Tools shows a spam rate that keeps rising or a compliance status of **Needs work**, or company mail starts to land in spam;
+- any warning from your hosting provider.
+
+### How to move it
+
+1. Rent a second machine and follow this guide on it for the **outreach domain only**: give it a name under the outreach domain, such as `mail.example.net`, with its own reverse name (§2), install Stalwart (§3), and add the outreach domain, its mailboxes and the limit of 3 a minute (§4).
+2. In the outreach domain's DNS, point the MX record at the new server, put the new address in the SPF record, and replace the DKIM records with the new server's (§5).
+3. In Outreach, on the agent's **Settings → Connections**, change the mail server's name and address, add the mailboxes again with their new passwords, and pass the preflight again (§6, §7).
+4. When the preflight passes, delete the outreach domain and its mailboxes from the first server. That server keeps your company mail.
+
+The ceiling stays 20 a day at the new address.
 
 ## Sources
 
-Every fact about Stalwart above cites one of these. All were read on **17 November 2026**.
+Every fact about Stalwart above cites one of these. S1 to S12 were read on **17 November 2026**, and S13 and S14 on **12 December 2026**.
 
 | | Source | What it supports |
 |---|---|---|
@@ -236,3 +318,5 @@ Every fact about Stalwart above cites one of these. All were read on **17 Novemb
 | S10 | [Listeners](https://stalw.art/docs/server/listener/) | The default listeners (25, 465, 993, 995, 4190, 443, 8080), without 587; a `submission` listener on `[::]:587` offering STARTTLS, under Settings › Network › Listeners; changes apply after a restart |
 | S11 | [Domains](https://stalw.art/docs/domains/) | Creating a domain under Management › Domains › Domains with only a name; DKIM keys made with the domain; View Zone File |
 | S12 | [Accounts](https://stalw.art/docs/auth/accounts/) and [Managing accounts](https://stalw.art/docs/auth/accounts/manage) | Creating an account under Management › Directory › Accounts; the name is the part before `@` and the address is derived; the account signs in with its address; the password is set when the account is created |
+| S13 | [Outbound rate limits](https://stalw.art/docs/mta/outbound/rate-limit/) and [Stalwart on GitHub](https://github.com/stalwartlabs/stalwart/releases) | Outbound rate limits under Settings › MTA › Rates & Quotas › Outbound Rate Limits; with no key one counter covers every delivery; a delivery over the limit is postponed, not refused, put back in the queue as *Rate limited*, and not counted as a failed attempt; the `delivery.rate-limit-exceeded` and `queue.rate-limit-exceeded` events; the newest release v1.2.4, of 7 December 2026 |
+| S14 | [MtaOutboundThrottle](https://stalw.art/docs/ref/object/mta-outbound-throttle/) | The fields of an outbound rate limit: Enable (on by default), Description (required), Key (MX Host, Remote IP, Local IP, Sender, Sender Domain, Recipient Domain), Match (default `true`), and Rate as a count over a period |
