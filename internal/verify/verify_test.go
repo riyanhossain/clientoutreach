@@ -251,3 +251,38 @@ func TestTheModelSeesTheStartOfALongPageOnly(t *testing.T) {
 		t.Errorf("excerpt = %d characters, want the first 1500", n)
 	}
 }
+
+func TestOnlyTheOwnersNewestVerifiedCountsAsOwnerVerified(t *testing.T) {
+	e := newEnv(t, setup{hosts: clinic(homePage), replies: []string{verifiedReply}})
+	l := e.addLead("Harbor Dental", "http://clinic.example/")
+	ownerVerified := func() bool {
+		t.Helper()
+		ok, err := e.svc.OwnerVerified(t.Context(), l.ID)
+		if err != nil {
+			t.Fatalf("OwnerVerified: %v", err)
+		}
+		return ok
+	}
+	decide := func(verdict string) {
+		t.Helper()
+		if err := e.svc.Decide(t.Context(), l.ID, verdict, ""); err != nil {
+			t.Fatalf("deciding %s: %v", verdict, err)
+		}
+	}
+
+	if ownerVerified() {
+		t.Error("with no verdict: owner verified, want not")
+	}
+	e.mustRun(l.ID)
+	if ownerVerified() {
+		t.Error("verified by the agent: owner verified, want not")
+	}
+	decide(verify.Verified)
+	if !ownerVerified() {
+		t.Error("the owner said it is real: not owner verified, want it")
+	}
+	decide(verify.Unsure)
+	if ownerVerified() {
+		t.Error("the owner's newest verdict is unsure: owner verified, want not")
+	}
+}

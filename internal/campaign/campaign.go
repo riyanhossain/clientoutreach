@@ -20,6 +20,7 @@ import (
 	"github.com/riyanhossain/clientoutreach/internal/safety"
 	"github.com/riyanhossain/clientoutreach/internal/settings"
 	"github.com/riyanhossain/clientoutreach/internal/store"
+	"github.com/riyanhossain/clientoutreach/internal/verify"
 )
 
 // Campaign is a named combination of segment, lead source, channel, message
@@ -68,6 +69,7 @@ type Service struct {
 	jobs       *jobs.Queue
 	intn       func(n int) int    // in [0, n), for the variant choice
 	recipients *mailcheck.Checker // nil: no recipient domain is checked
+	verdicts   *verify.Service    // nil: only the score meets a campaign's minimum
 }
 
 // Option changes how a Service is built.
