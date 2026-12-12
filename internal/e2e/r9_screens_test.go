@@ -15,8 +15,8 @@ import (
 // The screens the R9 exit check drives, through the JSON API as the web app
 // calls it.
 
-// lead is a business the owner imports or types in: in segment B, so the
-// map campaign (segment A) never takes it, at host with a website when site.
+// lead is a business the owner imports or types in, at host. Its rows and
+// forms put it in segment B, which the map campaign (segment A) never takes.
 func lead(name, host string) business { return business{name: name, host: host} }
 
 // row is b as a line of a CSV file, with its website when site.
