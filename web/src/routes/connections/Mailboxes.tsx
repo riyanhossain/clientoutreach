@@ -33,8 +33,8 @@ export function Mailboxes({ agent, rows }: { agent: string; rows: MailboxRow[] }
             lead's whole conversation stays on the mailbox that started it.
           </p>
           <p>
-            A mailbox pauses itself and tells you when, in the last 7 days or since you last resumed it, at least 5 of its
-            sends bounced and they are over 5% of its sends; when at least 5 people asked it to stop and they are over 3% of
+            A mailbox pauses itself and tells you when, in the last 7 days or since you last resumed it, at least 3 of its
+            sends bounced and they are over 5% of its sends; when at least 3 people asked it to stop and they are over 3% of
             those it wrote to; or when a receiving server refused its mail as spam. It also pauses when its password is
             refused.
           </p>
