@@ -196,7 +196,7 @@ func TestComposePublishesOnlyLoopback(t *testing.T) {
 	if p := problems(cfg); len(p) > 0 {
 		t.Errorf("docker-compose.yml:\n%s", strings.Join(p, "\n"))
 	}
-	want := []string{"browser-1", "browser-2", "browser-3", "browser-4", "browser-5", "docker-proxy", "outreach"}
+	want := []string{"browser-1", "browser-2", "browser-3", "browser-4", "browser-5", "docker-proxy", "outreach", "searxng"}
 	if got := slices.Sorted(maps.Keys(cfg.Services)); !slices.Equal(got, want) {
 		t.Errorf("services = %v, want %v", got, want)
 	}

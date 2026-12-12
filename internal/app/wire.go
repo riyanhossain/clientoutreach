@@ -243,7 +243,7 @@ func build(ctx context.Context, cfg config.Config, o Options) (a *App, err error
 		return err
 	})
 	a.jobs.Schedule("alerts.email", "alerts.email", 15*time.Minute)
-	verifier := verify.New(db, o.siteClient(), a.llm, a.leads, a.log, c)
+	verifier := verify.New(db, o.siteClient(), a.llm, a.leads, a.log, c, o.verifyOptions()...)
 	a.jobs.Register("lead.verify", verifier.HandleVerify)
 	a.services = Services{DB: db, Settings: a.settings, Log: a.log, Jobs: a.jobs, Clock: c,
 		Leads: a.leads, Guard: guard, Approvals: approvals, Notifier: a.notify, Campaigns: campaigns,

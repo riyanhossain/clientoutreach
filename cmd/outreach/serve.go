@@ -23,6 +23,8 @@ import (
 	"github.com/riyanhossain/clientoutreach/internal/fleet"
 	"github.com/riyanhossain/clientoutreach/internal/fleetclient"
 	"github.com/riyanhossain/clientoutreach/internal/host"
+	"github.com/riyanhossain/clientoutreach/internal/searxng"
+	"github.com/riyanhossain/clientoutreach/internal/verify"
 	webui "github.com/riyanhossain/clientoutreach/web"
 )
 
@@ -87,9 +89,14 @@ func runService(ctx context.Context, cfg config.Config, publicURL string, ln net
 	}
 
 	browsers := newFleetApp(reg, keys)
+	// One searcher for the install, handed to every agent, so its pace holds
+	// across them (R9-8).
+	search := newSearcher(os.Getenv("OUTREACH_SEARXNG_URL"))
 	// Every agent's guard refuses its mailboxes at the install's company domain,
 	// and its alert emails link to the public address.
-	agentOptions := func(string) app.Options { return app.Options{CompanyDomain: cfg.CompanyDomain, PublicURL: publicURL} }
+	agentOptions := func(string) app.Options {
+		return app.Options{CompanyDomain: cfg.CompanyDomain, PublicURL: publicURL, Searcher: search}
+	}
 	agents := host.New(host.Config{DataDir: cfg.DataDir, Version: cfg.Version, PostizAPI: cfg.PostizAPI}, reg,
 		host.Deps{Local: fleetclient.LocalDeps{Registry: reg, Browsers: browsers}, Options: agentOptions}, clock.Real{})
 	ui, err := fs.Sub(webui.Dist, "dist")
@@ -119,6 +126,15 @@ func runService(ctx context.Context, cfg config.Config, publicURL string, ln net
 	err = errors.Join(err, <-done)
 	sampling.Wait()
 	return err
+}
+
+// newSearcher returns a client of the SearXNG service at url, or none when url
+// is empty: search is then off and verification runs without it.
+func newSearcher(url string) verify.Searcher {
+	if url == "" {
+		return nil
+	}
+	return searxng.New(url, &http.Client{}, clock.Real{})
 }
 
 // logSetupLink writes the one-time setup link to the log while no owner
