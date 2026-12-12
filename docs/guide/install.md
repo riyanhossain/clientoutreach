@@ -50,6 +50,16 @@ The link ends in a long one-time code. Whoever opens it first creates the accoun
 
 If it stops with a message instead, the message says what to do in one sentence. [If something does not start](#if-something-does-not-start) explains each one.
 
+**Your company domain.** If your company has its own email domain, say `example.com`, name it once, so Outreach never sends cold email from it or from any name under it:
+
+```sh
+sh install.sh --company-domain example.com
+```
+
+You can add it to any run of the line, and later runs keep it. Run it with `--company-domain` again only to change the name. The agent's **Settings → Connections** screen shows the name the install was given, and refuses a mailbox at that domain.
+
+**Web search needs no step.** The line also starts a small search service, SearXNG, that agents use to check a lead is a real business. It may use up to about 512 MB of memory. It asks only two search engines, DuckDuckGo and Brave, and identifies itself as SearXNG does by default. Those engines do not allow automated searches, so they may block it; then lead checks carry on without search.
+
 ## 4. Create your account and sign in
 
 Open the link it printed. `127.0.0.1` means "this computer": no other computer, not even one on your own network, can open it.
@@ -138,6 +148,43 @@ for v in outreach-data browser-1-data browser-2-data browser-3-data browser-4-da
 sh install.sh
 ```
 
+**Copies Outreach makes by itself.** Every night Outreach copies each agent's data, your account and its own list of agents, keeping the last 7 copies, and writes the do-not-contact list to a file. Before an upgrade changes how its data is stored, it makes one more copy. These copies stay inside `outreach_outreach-data`, so a backup made as above includes them. They protect against a bad upgrade or a damaged file, not against losing the computer or the server. The agent's **System** screen shows when `system.backup` last ran, and **All agents → Account** has **Download the do-not-contact list**.
+
+### On a server, or behind Dokploy
+
+The same backup works on a server, with two changes: the names of the storage areas, and how you stop and start Outreach. Do it in a terminal connected to the server (`ssh root@192.0.2.10`, with your server's address).
+
+1. **Find the prefix.** Paste this line:
+
+   ```sh
+   docker volume ls --format '{{.Name}}' | grep 'outreach-data$'
+   ```
+
+   It prints one name, such as `outreach_outreach-data` after `sh install.sh`, or the Dokploy app's own name followed by `_outreach-data`. The part before `_outreach-data` is the prefix. In the lines below, put it in place of `PREFIX`.
+2. **Stop Outreach.** After `sh install.sh`, run `docker compose stop` in the Outreach folder. Behind Dokploy, stop the app on its **General** page.
+3. **Make the backup:**
+
+   ```sh
+   p=PREFIX; mkdir -p "$HOME/outreach-backups" && chmod 700 "$HOME/outreach-backups" && for v in outreach-data browser-1-data browser-2-data browser-3-data browser-4-data browser-5-data; do docker run --rm -v ${p}_$v:/data:ro -v "$HOME/outreach-backups:/backup" busybox:1.37.0 tar czf /backup/$v.tar.gz -C /data .; done
+   ```
+
+4. **Start Outreach again:** `sh install.sh` in the Outreach folder, or **Deploy** in Dokploy.
+5. **Copy it to your own computer.** In a terminal on your computer, paste:
+
+   ```sh
+   scp -r root@192.0.2.10:outreach-backups ./outreach-backups
+   ```
+
+   Keep it somewhere safe, with a copy of `.env` from the server's Outreach folder, or of the app's **Environment** in Dokploy. It holds keys and passwords, so keep it private.
+
+**To restore it on a server**, copy the folder back with `scp -r ./outreach-backups root@192.0.2.10:` from your computer, find the prefix and stop Outreach (steps 1 and 2 above), then paste this line on the server. It **replaces everything Outreach holds now** with the backup. On a new server, install and start Outreach once first, so its storage areas exist.
+
+```sh
+p=PREFIX; for v in outreach-data browser-1-data browser-2-data browser-3-data browser-4-data browser-5-data; do docker run --rm -v ${p}_$v:/data -v "$HOME/outreach-backups:/backup:ro" busybox:1.37.0 sh -c "find /data -mindepth 1 -delete && tar xzf /backup/$v.tar.gz -C /data && chown -R 65532:65532 /data"; done
+```
+
+Then start Outreach again (step 4).
+
 ## 10. On a server
 
 Outreach can run on a Linux server you rent, so it works while your computer is off and you can open it from anywhere. The server needs Docker (step 1, the Linux part) and nothing else listening on ports 80 and 443. Outreach puts a small web server called Caddy in front of itself, which gets and renews free HTTPS certificates from Let's Encrypt by itself.
@@ -149,10 +196,10 @@ You need two names under a domain you own. Say your domain is `example.com`: Out
 3. **Run the one line with your name:**
 
    ```sh
-   sh install.sh --domain outreach.example.com
+   sh install.sh --domain outreach.example.com --company-domain example.com
    ```
 
-   To give the publisher another name, add `--postiz-domain social.example.com` (and point that name at the server too).
+   `--company-domain` names your company's own email domain, as in [step 3](#3-run-the-one-line); leave it out if you have none. To give the publisher another name, add `--postiz-domain social.example.com` (and point that name at the server too).
 
 It prints a setup link such as `https://outreach.example.com/setup?code=…`. Open it in your browser and create the account as in step 4. From then on, sign in at `https://outreach.example.com`.
 
@@ -186,7 +233,10 @@ The DNS records are the same as in step 1 of [On a server](#10-on-a-server), and
    POSTIZ_JWT_SECRET=…
    POSTIZ_DB_PASSWORD=…
    TEMPORAL_DB_PASSWORD=…
+   OUTREACH_COMPANY_DOMAIN=example.com
    ```
+
+   `OUTREACH_COMPANY_DOMAIN` is your company's own email domain, which Outreach never sends from ([step 3](#3-run-the-one-line)); leave the line out if you have none. The search service needs no line of its own.
 
 3. **Add the two domains.** Under **Domains**, add `outreach.example.com` for the service `outreach`, path `/`, container port `7878`, **HTTPS** on, certificate **Let's Encrypt**. Then add `outreach-postiz.example.com` the same way, for the same service `outreach`, with container port `7809`. Dokploy writes Traefik's routes itself; **Preview Compose** shows them.
 4. **Set the deploy command.** Under **Advanced → Run Command**, paste this line into **Command** and save:
@@ -198,7 +248,7 @@ The DNS records are the same as in step 1 of [On a server](#10-on-a-server), and
    The first half is what Dokploy runs anyway. The second half, the same step `sh install.sh` takes on a computer, gets the social publisher ready without starting it: publishing stays off until you turn it on in Outreach.
 5. **Deploy.** When `outreach` is running, open its **Logs** and find the line `No owner account yet. Open the setup link to create it.`, whose `setup_link` is your link. Open it and create the account as in [step 4](#4-create-your-account-and-sign-in).
 
-Dokploy starts the stack without the `server` profile, so Caddy stays off and Traefik does its job. To upgrade, deploy again from Dokploy; the publisher keeps its data, and stays on or off as you left it.
+Dokploy starts the stack without the `server` profile, so Caddy stays off and Traefik does its job. To upgrade, deploy again from Dokploy; the publisher keeps its data, and stays on or off as you left it. To make a backup or restore one, see [On a server, or behind Dokploy](#on-a-server-or-behind-dokploy) in step 9.
 
 ## If something does not start
 
