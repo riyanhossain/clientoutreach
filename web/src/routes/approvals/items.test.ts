@@ -1,4 +1,7 @@
+import { render, screen } from "@testing-library/react";
+import { createElement } from "react";
 import { expect, test } from "vitest";
+import { Email } from "./Email";
 import { approveLabel, type Item, type Message, plan, type Queue, sequenceLine, summary, tabDate } from "./items";
 
 const queue = (counts: Partial<Queue["counts"]>, total: number): Queue => ({
@@ -30,6 +33,7 @@ const msg = (m: Partial<Message>): Message => ({
   locked: false,
   read_only: false,
   sent: false,
+  threaded: false,
   problems: [],
   ...m,
 });
@@ -87,4 +91,21 @@ test("a one-step sequence's button and line name its one email", () => {
 test("other kinds keep their own button", () => {
   expect(approveLabel({ kind: "reply", messages: [msg({})] } as Item)).toBe("Approve reply");
   expect(approveLabel({ kind: "spot", messages: [msg({})] } as Item)).toBe("Looks right");
+});
+
+const editing = (m: Message) =>
+  render(createElement(Email, { m, editing: true, saving: false, saved: false, onSave: () => {}, onCancel: () => {} }));
+
+test("a threaded email shows its reply subject and the line, with no subject field while editing", () => {
+  editing(msg({ heading: "Step 2", subject: "Re: Your booking page", threaded: true }));
+  expect(screen.getByText("Re: Your booking page")).toBeInTheDocument();
+  expect(screen.getByText("Sent as a reply in email 1's thread")).toBeInTheDocument();
+  expect(screen.queryByLabelText("Subject of Step 2")).toBeNull();
+  expect(screen.getByLabelText("Body of Step 2")).toBeInTheDocument();
+});
+
+test("email 1 keeps its subject field while editing", () => {
+  editing(msg({ heading: "Step 1", subject: "Your booking page" }));
+  expect(screen.getByLabelText("Subject of Step 1")).toHaveValue("Your booking page");
+  expect(screen.queryByText("Sent as a reply in email 1's thread")).toBeNull();
 });

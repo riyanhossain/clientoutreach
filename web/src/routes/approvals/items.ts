@@ -87,6 +87,8 @@ export interface Message {
   locked: boolean;
   read_only: boolean;
   sent: boolean;
+  // threaded: goes out as a reply in email 1's thread, under the subject shown, which is not editable.
+  threaded: boolean;
   problems: string[];
 }
 

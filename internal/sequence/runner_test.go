@@ -35,7 +35,7 @@ func TestApprovedSequenceSendsOnDaysZeroFourAndTen(t *testing.T) {
 		if wd := when.Weekday(); wd == time.Saturday || wd == time.Sunday || when.Hour() < 9 || when.Hour() >= 17 {
 			t.Errorf("step %d went out at %v, outside working hours", i+1, when)
 		}
-		if got, want := header(t, sent[i], "Subject"), fmt.Sprintf("Step %d for smile", i+1); got != want {
+		if got, want := header(t, sent[i], "Subject"), []string{"Step 1 for smile", "Re: Step 1 for smile", "Re: Step 1 for smile"}[i]; got != want {
 			t.Errorf("message %d has subject %q, want %q", i+1, got, want)
 		}
 	}
