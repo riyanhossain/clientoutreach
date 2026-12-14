@@ -11,7 +11,8 @@ import (
 // editMessage saves the owner's subject and body of one queued step and
 // answers with its item. A sequence message gets the footer appended again,
 // so it cannot be changed or removed (architecture §9, invariant 5); a reply
-// is stored as written.
+// is stored as written. A step threaded to step 1 keeps its stored subject,
+// its fallback: it goes out under step 1's.
 func (s *server) editMessage(w http.ResponseWriter, r *http.Request, _ *app.App, svc app.Services) {
 	ctx := r.Context()
 	msgID, ok := pathInt64(w, r, "mid")
@@ -56,6 +57,14 @@ func (s *server) editMessage(w http.ResponseWriter, r *http.Request, _ *app.App,
 	}
 	if m.EnrollmentID != 0 {
 		body += message.Footer(p)
+	}
+	_, msgs, err := svc.Approvals.Get(ctx, itemID)
+	if err != nil {
+		internalError(w, r, err)
+		return
+	}
+	if _, threaded := threadFirst(m, msgs); threaded {
+		req.Subject = m.Subject
 	}
 	if err := svc.Approvals.EditMessage(ctx, msgID, req.Subject, body); err != nil {
 		approvalFailed(w, r, err)

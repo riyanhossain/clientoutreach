@@ -20,12 +20,12 @@ import (
 // PromptVersion is the version of the draft.sequence prompt for a bot with
 // no brief. Raise it with any change to systemPrompt or that user message, so
 // drafts written by different prompts can be told apart.
-const PromptVersion = 1
+const PromptVersion = 3
 
 // briefPromptVersion is draft.sequence's version for a bot with a brief
 // (architecture-fleet §14.3). Raise it with any change to briefSystemPrompt
 // or its user message.
-const briefPromptVersion = 2
+const briefPromptVersion = 4
 
 const (
 	promptID = "draft.sequence"
@@ -51,6 +51,8 @@ Rules for every email:
 
 Step 1 must be under 90 words and built on exactly one finding.
 
+Steps after the first are sent as replies in the same email thread, under step 1's subject, so write each as a short continuation of that conversation: do not repeat step 1 and do not introduce the owner again. Still give every step a subject.
+
 If a brief cannot be met without a fact the profile and findings do not give you, do not guess: list each missing fact in "missing_facts".
 
 Reply with one JSON object and nothing else, in this shape, with one entry in "steps" per step in the user message, numbered as given, and subjects of at most 80 characters:
@@ -75,13 +77,15 @@ Rules for every email:
 
 Step 1 must be under 90 words and built on exactly one piece of evidence: one quote or one finding. Name it in "built_on": the quote's id or the finding's code.
 
+Steps after the first are sent as replies in the same email thread, under step 1's subject, so write each as a short continuation of that conversation: do not repeat step 1 and do not introduce the owner again. Still give every step a subject.
+
 If a step's brief or the variant brief cannot be met without a fact the brief, identity and evidence do not give you, do not guess: list each missing fact in "missing_facts".
 
 Reply with one JSON object and nothing else, in this shape, with one entry in "steps" per step in the user message, numbered as given, and subjects of at most 80 characters:
 {"steps":[{"step_no":1,"subject":"...","body":"..."}],"built_on":"...","missing_facts":[]}`
 
-// draftPrompt returns draft.sequence's system message and version: version 2
-// with a brief, version 1 without.
+// draftPrompt returns draft.sequence's system message and version: the
+// brief's prompt with a brief, systemPrompt without.
 func draftPrompt(brief string) (string, int) {
 	if brief == "" {
 		return systemPrompt, PromptVersion
@@ -92,7 +96,7 @@ func draftPrompt(brief string) (string, int) {
 // promptData is the user message. Only finding codes and details and the
 // quotes themselves are sent, never page content, page addresses or the
 // addresses found on the site. Brief and Quotes are empty without a brief,
-// which leaves version 1's message as it was.
+// which leaves the message without a brief as it was.
 type promptData struct {
 	Brief        string              `json:"brief,omitempty"`
 	Lead         promptLead          `json:"lead"`
@@ -173,8 +177,8 @@ func retryMessage(user string, problems []string) string {
 		"without them:\n- " + strings.Join(problems, "\n- ")
 }
 
-// draftReply is the JSON object the model is asked for. Only version 2 asks
-// for BuiltOn.
+// draftReply is the JSON object the model is asked for. Only the prompt with
+// a brief asks for BuiltOn.
 type draftReply struct {
 	Steps        []draftStep `json:"steps"`
 	BuiltOn      string      `json:"built_on"`

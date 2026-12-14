@@ -91,6 +91,7 @@ type approvalMessage struct {
 	Locked     bool     `json:"locked"` // the profile changed after drafting
 	ReadOnly   bool     `json:"read_only"`
 	Sent       bool     `json:"sent"`
+	Threaded   bool     `json:"threaded"` // goes out as a reply in step 1's thread, under its subject
 	Problems   []string `json:"problems"`
 }
 
@@ -198,6 +199,9 @@ func (rd approvalReader) addMessages(v *approvalItem, msgs []message.Message, of
 		if mv.Sent {
 			mv.Planned = rd.sentHeading(m.SentAt)
 		}
+		if first, ok := threadFirst(m, msgs); ok {
+			mv.Subject, mv.Threaded = message.ReplySubject(first.Subject), true
+		}
 		if mv.Footer != "" && len(v.Messages) > 0 {
 			mv.Footer, mv.SameFooter = "", true
 		}
@@ -265,6 +269,23 @@ func editableBody(m message.Message, p settings.OwnerProfile) (string, bool) {
 // still edit it, as approval.EditMessage allows.
 func stillToCome(m message.Message) bool {
 	return slices.Contains([]string{message.StatusDraft, message.StatusApproved, message.StatusScheduled}, m.Status)
+}
+
+// threadFirst returns step 1 of msgs, an item's messages, when m will go
+// out as a reply in step 1's thread: m is an email step after the first
+// still to come, and step 1 is an email that is not cancelled or rejected.
+// sequence decides it again at send time, from whether step 1 really went.
+func threadFirst(m message.Message, msgs []message.Message) (message.Message, bool) {
+	if m.StepNo < 2 || m.Channel != "email" || !stillToCome(m) {
+		return message.Message{}, false
+	}
+	for _, f := range msgs {
+		if f.StepNo == 1 && f.Channel == "email" && f.Status != message.StatusCancelled &&
+			f.Status != message.StatusRejected {
+			return f, true
+		}
+	}
+	return message.Message{}, false
 }
 
 // answered finds the inbound message a reply item's draft answers, with the

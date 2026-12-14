@@ -7,7 +7,8 @@ import type { Message } from "./items";
 /**
  * Email shows one drafted message as it will be sent: the part the owner
  * may edit, then the footer the agent adds, which cannot be edited. While
- * editing, it is a form whose save calls onSave.
+ * editing, it is a form whose save calls onSave. A threaded follow-up's
+ * subject is email 1's, so it is shown, never edited.
  */
 export function Email({
   m,
@@ -52,7 +53,7 @@ export function Email({
             )}
             <dt className="text-muted">Subject</dt>
             <dd className="min-w-0 font-medium">
-              {editing ? (
+              {editing && !m.threaded ? (
                 <Input
                   aria-label={`Subject of ${m.heading}`}
                   value={subject}
@@ -62,6 +63,7 @@ export function Email({
               ) : (
                 m.subject
               )}
+              {m.threaded && <p className="text-small font-normal text-muted">Sent as a reply in email 1's thread</p>}
             </dd>
           </>
         )}

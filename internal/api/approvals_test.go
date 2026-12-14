@@ -98,7 +98,7 @@ func TestItemShowsTheEmailsAndWhyTheLeadQualified(t *testing.T) {
 	}
 	m := it.Messages[1]
 	if m.ID != ids[1] || m.Heading != "Step 2" || m.Planned != "Day 4, Fri 20 Nov" || m.Day != 4 ||
-		m.Subject != "Step 2 subject" || m.Body != "Drafted step 2." || m.Words != 3 || m.ReadOnly {
+		m.Subject != "Re: Step 1 subject" || m.Body != "Drafted step 2." || m.Words != 3 || m.ReadOnly {
 		t.Errorf("step 2 = %+v", m)
 	}
 	if footer := it.Messages[0].Footer; !strings.Contains(footer, message.OptOutLine) || it.Messages[1].Footer != "" ||
@@ -239,14 +239,14 @@ func TestEditStepChangesOnlyThatStep(t *testing.T) {
 	f.ok(f.do(http.MethodPost, agentA, fmt.Sprintf("/messages/%d", ids[1]),
 		map[string]string{"subject": "A new subject", "body": "A new body.\r\nOn two lines."}), &it)
 
-	if it.ID != itemID || it.Messages[1].Body != "A new body.\nOn two lines." || it.Messages[1].Subject != "A new subject" {
+	if it.ID != itemID || it.Messages[1].Body != "A new body.\nOn two lines." || it.Messages[1].Subject != "Re: Step 1 subject" {
 		t.Errorf("the item after the edit = %d, step 2 %+v", it.ID, it.Messages[1])
 	}
 	_, ms := f.item(itemID)
 	for i, m := range ms {
 		wantSubject, wantBody := fmt.Sprintf("Step %d subject", i+1), fmt.Sprintf("Drafted step %d.", i+1)
 		if i == 1 {
-			wantSubject, wantBody = "A new subject", "A new body.\nOn two lines."
+			wantBody = "A new body.\nOn two lines."
 		}
 		if m.Subject != wantSubject || m.Body != wantBody+message.Footer(approvalsProfile) {
 			t.Errorf("step %d = %q %q, want %q and %q with the footer", i+1, m.Subject, m.Body, wantSubject, wantBody)

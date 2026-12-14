@@ -138,8 +138,8 @@ func requireDraftBuiltOnQuote(t *testing.T, h *strategyHarness, host, quote stri
 	}
 	msgs, err := h.messages().ListByLead(h.ctx, lead.ID)
 	h.check(err, "listing lead messages")
-	if len(msgs) == 0 || msgs[0].StepNo != 1 || msgs[0].Status != message.StatusDraft || msgs[0].PromptVersion != 2 {
-		t.Fatalf("%s drafts = %+v, want step 1 draft from prompt version 2", host, msgs)
+	if len(msgs) == 0 || msgs[0].StepNo != 1 || msgs[0].Status != message.StatusDraft || msgs[0].PromptVersion != 4 {
+		t.Fatalf("%s drafts = %+v, want step 1 draft from prompt version 4", host, msgs)
 	}
 	if !strings.Contains(msgs[0].Body, quote) {
 		t.Errorf("%s step 1 draft does not build on quote %q:\n%s", host, quote, msgs[0].Body)

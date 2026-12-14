@@ -117,7 +117,12 @@ func (r *Runner) outbound(ctx context.Context, m message.Message) (channel.Outbo
 	if m.InReplyTo != "" {
 		o.InReplyTo, o.References = m.InReplyTo, []string{m.InReplyTo}
 	}
-	return o, nil
+	first, threaded, err := r.threadStart(ctx, m)
+	if threaded {
+		o.InReplyTo, o.References = first.ExternalID, []string{first.ExternalID}
+		o.Subject = message.ReplySubject(first.Subject)
+	}
+	return o, err
 }
 
 // enrolled reports whether m's enrolment still lets it go out. A reply has
@@ -175,10 +180,12 @@ func (r *Runner) stop(ctx context.Context, m message.Message, reason string) err
 }
 
 // deliver marks m sending and sends it as o through sender; the ledger holds
-// its intent as ledgerID.
+// its intent as ledgerID. The row takes o's subject, so a follow-up threaded
+// to step 1 shows the subject the lead received.
 func (r *Runner) deliver(ctx context.Context, m message.Message, sender channel.Sender, o channel.Outbound,
 	ledgerID int64) error {
-	res, err := r.db.ExecContext(ctx, `UPDATE messages SET status = 'sending' WHERE id = ? AND status = 'scheduled'`, m.ID)
+	res, err := r.db.ExecContext(ctx, `UPDATE messages SET status = 'sending', subject = ?
+		WHERE id = ? AND status = 'scheduled'`, o.Subject, m.ID)
 	if err != nil {
 		return fmt.Errorf("marking message %d sending: %w", m.ID, err)
 	}

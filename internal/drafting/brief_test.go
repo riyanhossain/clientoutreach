@@ -17,9 +17,10 @@ const (
 	brief     = "I keep the books for small bakeries. Proof: the books of 40 bakeries, kept for five years. Never promise tax savings."
 	quoteText = "We bake wedding cakes every weekend."
 
-	// v1Golden holds both requests of a trusted campaign's drafting with no
-	// brief, written by version 1 before briefs existed.
-	v1Golden = "testdata/v1_requests.txt"
+	// v3Golden holds both requests of a trusted campaign's drafting with no
+	// brief, by version 3: version 1's, which predates briefs, plus the rule
+	// that follow-ups are replies in step 1's thread.
+	v3Golden = "testdata/v3_requests.txt"
 )
 
 // newBriefEnv is newDefaultEnv for a bot with a brief. Its test lead has one
@@ -74,8 +75,8 @@ func TestStepOneBuiltOnOneQuote(t *testing.T) {
 	e.mustRun(t)
 
 	reqs := e.llm.Requests()
-	if len(reqs) != 1 || reqs[0].PromptID != "draft.sequence" || reqs[0].PromptVersion != 2 {
-		t.Fatalf("requests = %+v, want one draft.sequence v2 call", reqs)
+	if len(reqs) != 1 || reqs[0].PromptID != "draft.sequence" || reqs[0].PromptVersion != 4 {
+		t.Fatalf("requests = %+v, want one draft.sequence v4 call", reqs)
 	}
 	user := reqs[0].User
 	for _, w := range []string{brief, "Example Dental", "Austin", "US", quoteText, `"id": "` + quoteID + `"`,
@@ -96,13 +97,13 @@ func TestStepOneBuiltOnOneQuote(t *testing.T) {
 		t.Fatalf("messages = %d, want 3", len(ms))
 	}
 	for _, m := range ms {
-		if m.PromptVersion != 2 {
-			t.Errorf("message step %d prompt version = %d, want 2", m.StepNo, m.PromptVersion)
+		if m.PromptVersion != 4 {
+			t.Errorf("message step %d prompt version = %d, want 4", m.StepNo, m.PromptVersion)
 		}
 	}
 	for _, a := range e.actions(t, actionlog.DraftCreated) {
-		if a.PromptVersion != 2 {
-			t.Errorf("draft.created prompt version = %d, want 2", a.PromptVersion)
+		if a.PromptVersion != 4 {
+			t.Errorf("draft.created prompt version = %d, want 4", a.PromptVersion)
 		}
 	}
 	e.assertWaits(t)
@@ -169,8 +170,8 @@ func TestStepOneNotBuiltOnTheLeadsEvidenceGetsOneRetryThenEscalates(t *testing.T
 			if p := e.escalatedProblems(t); !strings.Contains(p, "built_on") {
 				t.Errorf("escalated problems = %s, want the built_on problem", p)
 			}
-			if a := e.actions(t, actionlog.DraftEscalated)[0]; a.PromptVersion != 2 {
-				t.Errorf("draft.escalated prompt version = %d, want 2", a.PromptVersion)
+			if a := e.actions(t, actionlog.DraftEscalated)[0]; a.PromptVersion != 4 {
+				t.Errorf("draft.escalated prompt version = %d, want 4", a.PromptVersion)
 			}
 			e.assertStoppedInvalid(t)
 		})
@@ -229,7 +230,7 @@ func TestMissingFactsStillEscalate(t *testing.T) {
 		t.Errorf("model requests = %d, want 1", n)
 	}
 	es := e.actions(t, actionlog.DraftEscalated)
-	if len(es) != 1 || es[0].PromptVersion != 2 || fmt.Sprint(es[0].Detail["missing_facts"]) != "["+missing+"]" {
+	if len(es) != 1 || es[0].PromptVersion != 4 || fmt.Sprint(es[0].Detail["missing_facts"]) != "["+missing+"]" {
 		t.Fatalf("draft.escalated = %+v, want one v2 entry carrying the missing fact", es)
 	}
 	if alerts := e.alerts(t); len(alerts) != 1 || !strings.Contains(alerts[0], "Example Dental") ||
@@ -286,31 +287,31 @@ func TestFactCheckMatchesQuotesAndIdentity(t *testing.T) {
 	}
 }
 
-func TestVersionOneDraftUnchangedWithoutBrief(t *testing.T) {
+func TestVersionThreeDraftUnchangedWithoutBrief(t *testing.T) {
 	e := newDefaultEnv(t, reply(t, cleanSteps()), factReply(t, httpFact, clinicFact))
 	e.trust(t)
 	e.mustRun(t)
 
-	want, err := os.ReadFile(v1Golden)
+	want, err := os.ReadFile(v3Golden)
 	if err != nil {
-		t.Fatalf("reading %s: %v", v1Golden, err)
+		t.Fatalf("reading %s: %v", v3Golden, err)
 	}
 	if got := requestsText(e.llm.Requests()); got != string(want) {
-		t.Errorf("version 1 requests changed; got:\n%s\nwant (%s):\n%s", got, v1Golden, want)
+		t.Errorf("version 3 requests changed; got:\n%s\nwant (%s):\n%s", got, v3Golden, want)
 	}
 	ms, err := e.messages.ListByEnrollment(t.Context(), e.enrollment.ID)
 	if err != nil {
 		t.Fatalf("listing messages: %v", err)
 	}
 	for _, m := range ms {
-		if m.PromptVersion != 1 {
-			t.Errorf("message step %d prompt version = %d, want 1", m.StepNo, m.PromptVersion)
+		if m.PromptVersion != 3 {
+			t.Errorf("message step %d prompt version = %d, want 3", m.StepNo, m.PromptVersion)
 		}
 	}
 }
 
 // requestsText writes each request's prompt, version, system and user
-// message, the form v1Golden is kept in.
+// message, the form v3Golden is kept in.
 func requestsText(reqs []llm.Request) string {
 	var b strings.Builder
 	for _, r := range reqs {
