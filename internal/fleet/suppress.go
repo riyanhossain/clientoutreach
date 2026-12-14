@@ -20,9 +20,11 @@ var ErrFreeMailDomain = errors.New("a free-mail domain cannot be suppressed")
 // on a network, to the shared do-not-contact list with its value
 // normalised, and records suppression.added without the value. An entry
 // already on the list is left as it is: added is false and nothing is
-// recorded. Entries are permanent; nothing edits or removes one.
+// recorded. Entries are permanent; nothing edits or removes one. An empty
+// AgentID is the owner's own entry, for the whole install: an agent's client
+// always fills in its own ID.
 func (s *Store) Suppress(ctx context.Context, e fleetclient.Suppression) (added bool, err error) {
-	if !validAgentID(e.AgentID) {
+	if e.AgentID != "" && !validAgentID(e.AgentID) {
 		return false, fmt.Errorf("suppressing for agent %q: %w", e.AgentID, ErrInvalid)
 	}
 	var value string

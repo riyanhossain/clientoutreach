@@ -14,7 +14,10 @@ import (
 	"github.com/riyanhossain/clientoutreach/internal/fleetclient"
 )
 
-func TestSuppressionsCSVHoldsEverySharedEntryAndNeedsASession(t *testing.T) {
+// newSuppressionFixture serves the API over a real registry and sign-in, and
+// returns the handler, the registry and a signed-in owner's session.
+func newSuppressionFixture(t *testing.T) (http.Handler, *fleet.Store, string) {
+	t.Helper()
 	dir, clk := t.TempDir(), clock.NewFake(t0)
 	reg, err := fleet.Open(t.Context(), filepath.Join(dir, "outreach.db"), clk)
 	if err != nil {
@@ -35,6 +38,25 @@ func TestSuppressionsCSVHoldsEverySharedEntryAndNeedsASession(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateOwner: %v", err)
 	}
+	h := New(Deps{Agents: apitest.Agents{}, Registry: reg, Gate: signIn.Gate, Auth: signIn, UI: testUI, Clock: clk})
+	return h, reg, session
+}
+
+// downloadSuppressions downloads the shared list as the signed-in owner.
+func downloadSuppressions(t *testing.T, h http.Handler, session string) string {
+	t.Helper()
+	req := httptest.NewRequest(http.MethodGet, "/api/suppressions.csv", nil)
+	req.AddCookie(&http.Cookie{Name: auth.CookieName, Value: session})
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("downloading the list: %d %s, want 200", rec.Code, rec.Body)
+	}
+	return rec.Body.String()
+}
+
+func TestSuppressionsCSVHoldsEverySharedEntryAndNeedsASession(t *testing.T) {
+	h, reg, session := newSuppressionFixture(t)
 	a, err := reg.CreateAgent(t.Context(), "Agent", "book_calls")
 	if err != nil {
 		t.Fatalf("registering an agent: %v", err)
@@ -47,7 +69,6 @@ func TestSuppressionsCSVHoldsEverySharedEntryAndNeedsASession(t *testing.T) {
 			t.Fatalf("Suppress: %v", err)
 		}
 	}
-	h := New(Deps{Agents: apitest.Agents{}, Registry: reg, Gate: signIn.Gate, Auth: signIn, UI: testUI, Clock: clk})
 
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/suppressions.csv", nil))
