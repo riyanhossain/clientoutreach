@@ -3,6 +3,7 @@ import { useState } from "react";
 import { api, ApiError } from "../../api/client";
 import { Panel } from "../../components/Panel";
 import { Button } from "../../components/ui/button";
+import { AddToDoNotContact } from "./DoNotContact";
 
 /** Account shows the signed-in email and lets the owner change their password or sign out. */
 export function Account() {
@@ -95,6 +96,7 @@ export function Account() {
             <a href="/api/suppressions.csv" download="do-not-contact.csv">Download the do-not-contact list</a>
           </Button>
         </div>
+        <AddToDoNotContact />
       </Panel>
 
       <Panel title="Sign out">

@@ -92,7 +92,6 @@ func TestSuppressRefusesInvalidEntries(t *testing.T) {
 		{AgentID: agent(1), Kind: "", Value: "info@example.com", Reason: "stop"},
 		{AgentID: agent(1), Kind: "email", Value: "not an address", Reason: "stop"},
 		{AgentID: agent(1), Kind: "domain", Value: "localhost", Reason: "stop"},
-		{AgentID: "", Kind: "email", Value: "info@example.com", Reason: "stop"},
 		{AgentID: "bot-6", Kind: "email", Value: "info@example.com", Reason: "stop"},
 	} {
 		if added, err := s.Suppress(t.Context(), e); !errors.Is(err, fleet.ErrInvalid) || added {
@@ -123,4 +122,62 @@ func TestHandleSuppressionBlocksEveryBot(t *testing.T) {
 		t.Errorf("suppressing the handle again = %v, %v, want not added", added, err)
 	}
 	wantNoHandleInEvents(t, s)
+}
+
+// suppressionAgent returns the agent_id stored with the only suppression.
+func suppressionAgent(t *testing.T, s *fleet.Store) string {
+	t.Helper()
+	var id string
+	if err := fleet.DB(s).QueryRowContext(t.Context(), `SELECT agent_id FROM suppressions`).Scan(&id); err != nil {
+		t.Fatalf("reading the suppression's agent: %v", err)
+	}
+	return id
+}
+
+func TestSuppressTakesAnEntryWithNoAgentAsTheOwners(t *testing.T) {
+	s, _ := newStore(t)
+
+	added, err := s.Suppress(t.Context(), fleetclient.Suppression{Kind: "email", Value: " Client@Example.COM ", Reason: "owner_import"})
+	if err != nil || !added {
+		t.Fatalf("Suppress with no agent = %v, %v, want added", added, err)
+	}
+	if got, want := suppressions(t, s), []string{"email client@example.com"}; !slices.Equal(got, want) {
+		t.Errorf("suppressions = %q, want %q", got, want)
+	}
+	if got := suppressionAgent(t, s); got != "" {
+		t.Errorf("stored agent_id = %q, want empty", got)
+	}
+	got := events(t, s)
+	if len(got) != 1 || got[0].kind != "suppression.added" || got[0].agentID != nil || got[0].detail != `{"kind":"email"}` {
+		t.Errorf("events = %+v, want one suppression.added with no agent naming only the kind", got)
+	}
+}
+
+func TestSuppressStillRefusesAMalformedAgentID(t *testing.T) {
+	s, _ := newStore(t)
+
+	for _, id := range []string{" ", "bot-6", "ag_short", "AG_BBBBBBBBBBBB", agent(1) + " "} {
+		e := fleetclient.Suppression{AgentID: id, Kind: "email", Value: "info@example.com", Reason: "owner_import"}
+		if added, err := s.Suppress(t.Context(), e); !errors.Is(err, fleet.ErrInvalid) || added {
+			t.Errorf("Suppress(agent %q) = %v, %v, want ErrInvalid", id, added, err)
+		}
+	}
+	if n := count(t, s, "suppressions") + count(t, s, "events"); n != 0 {
+		t.Errorf("%d rows written for refused entries, want 0", n)
+	}
+}
+
+func TestAnAgentsClientNeverWritesAnEntryWithNoAgent(t *testing.T) {
+	s, _ := newStore(t)
+	c := fleetclient.Local(fleetclient.LocalDeps{Registry: s}, agent(2))
+
+	if err := c.Suppress(t.Context(), fleetclient.Suppression{AgentID: "", Kind: "email", Value: "info@example.com", Reason: "stop"}); err != nil {
+		t.Fatalf("Suppress through the agent's client: %v", err)
+	}
+	if got := suppressionAgent(t, s); got != agent(2) {
+		t.Errorf("stored agent_id = %q, want the client's own %q", got, agent(2))
+	}
+	if got := events(t, s); len(got) != 1 || got[0].agentID == nil || *got[0].agentID != agent(2) {
+		t.Errorf("events = %+v, want suppression.added by agent 2", got)
+	}
 }
