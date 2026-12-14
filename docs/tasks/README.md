@@ -66,6 +66,22 @@ From task CO-182 on, the plan implements [architecture-r9.md](../architecture-r9
 - **Routing:** D4 tasks run on `claude-xhigh` and every other task on `claude-high`. Copilot's quota is used up, so `copilot-auto` is not used ([routing.md](../agents/routing.md)).
 - **Never the owner's details:** the repo is public. No task, test, fixture or document names the owner's domain, the server's address or the provider.
 
+## R10: Ready for real replies
+
+From task CO-203 on, the plan implements [architecture-r10.md](../architecture-r10.md), which wins over the earlier documents where they differ. Every R9 rule above still holds. R9 made the first send safe; R10 is what must hold once people answer and the owner works leads by hand. What R10 changes in the constraints:
+
+- **A lead the owner moved to Replied or later, or out of the pipeline, gets no automatic follow-up** (R10-1). It is not a suppression.
+- **The owner can add to the shared do-not-contact list.** Entries are permanent, as every entry is, and every agent honours them at send time.
+- **Follow-ups are replies in email 1's thread,** decided when each is sent. No email carries "Re:" unless it really answers one the agent sent.
+- **A Sent copy never changes a send** (R10-2): not its outcome, not its count, and never a retry. Gmail mailboxes get none.
+- **Mail that belongs to no lead is never stored** (R10-3). Its alert holds a count and the mailbox, nothing from the mail.
+- **A note is the owner's own words in the action log,** permanent, and logged nowhere.
+- **No migration.** No R10 task adds a table, a column or a setting.
+- **Ownership:** tasks in one wave share no file but the shared registries. `web/src/routes/leads/Lead.tsx` passes from CO-203 to CO-209. Tests in `internal/api` share one package, so a new test helper carries its task's own word in its name.
+- **Shared registry files** are as in R9, with `internal/actionlog/types.go`.
+- **Routing:** every task runs on `claude-high`; none is D4 ([routing.md](../agents/routing.md)).
+- **Never the owner's details,** as in R9.
+
 ## Global constraints
 
 Every task's requirements include these.
@@ -303,6 +319,15 @@ Five failure modes the PRD implies but does not spell out. Each is pinned by a t
 | CO-199 | Web search for verification: the SearXNG service and the Searcher | R9 | 58 | D4 | 188, 193, 197 |
 | CO-194 | The go-live runbook for R8, and company mail beside outreach mail | R9 | 59 | D2 | 187, 188, 190, 192, 193, 196, 198, 199 |
 | CO-195 | R9 end to end | R9 | 59 | D3 | 182–193, 196–199 |
+| CO-203 | A stage change by the owner stops the lead's follow-ups | R10 | 61 | D2 | 202 |
+| CO-204 | The owner adds addresses and domains to the do-not-contact list | R10 | 61 | D3 | 202 |
+| CO-205 | Follow-ups are replies in email 1's thread | R10 | 61 | D3 | 202 |
+| CO-207 | Mail that matches no lead raises one alert a day | R10 | 61 | D2 | 202 |
+| CO-208 | Replies by step on the campaign screen | R10 | 61 | D2 | 202 |
+| CO-206 | A copy of each sent email in the Sent folder | R10 | 62 | D3 | 207 |
+| CO-209 | A note on a lead | R10 | 62 | D2 | 203 |
+| CO-210 | The Leads list downloads as a CSV file | R10 | 62 | D2 | 203 |
+| CO-211 | R10 end to end | R10 | 63 | D3 | 203–210 |
 | CO-026 | Integration pass and go-live runbook | R1 | 8 | D3 | 010, 014, 015, 018, 020, 021, 022, 023, 024, 025 |
 
 A task's wave is one more than the highest wave among its dependencies. Tasks in the same wave can run in parallel.

@@ -219,7 +219,7 @@ function codingLoad(issues) {
 }
 
 function startPm() {
-  const milestone = args.find((a) => /^R\d$/.test(a)) ?? '';
+  const milestone = args.find((a) => /^R\d+$/.test(a)) ?? '';
   const prompt = `/outreach-pm ${milestone}`.trim();
   console.log(
     `Launching the Claude PM in Orca (${launchFlags('pm').slice(1).join(' ')}) with "${prompt}"`,
