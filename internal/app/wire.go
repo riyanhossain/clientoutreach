@@ -163,6 +163,7 @@ func build(ctx context.Context, cfg config.Config, o Options) (a *App, err error
 	emailConfig.Pool = mailboxes
 	emailConfig.IsBotThread = func(ctx context.Context, ids []string) bool { return inboxService.IsBotThread(ctx, ids) }
 	emailConfig.OnUnreadable = unreadableAlert(a.notify, mailboxes)
+	emailConfig.OnSentCopyFailed = sentCopyAlert(a.notify, mailboxes)
 	emailChannel := email.New(emailConfig)
 	inboxService = inbox.New(db, emailChannel, mailboxes, messages, a.leads, campaigns, guard, approvals, a.llm,
 		a.settings, a.notify, a.jobs, a.log, c, inboxOpts...)
@@ -270,6 +271,23 @@ func unreadableAlert(n *notify.Notifier, mailboxes *pool.Service) func(context.C
 			"Outreach skipped it and read the rest of the mail. Open it in your mail program to see what it says.", 0)
 		if err != nil {
 			slog.ErrorContext(ctx, "raising the alert for an unreadable message", "mailbox", id, "err", err)
+		}
+	}
+}
+
+// sentCopyAlert raises a needs_review alert naming the mailbox whose sent
+// message could not be saved to its Sent folder, at most one a day for each
+// mailbox. It holds no recipient, subject or text.
+func sentCopyAlert(n *notify.Notifier, mailboxes *pool.Service) func(context.Context, int64) {
+	return func(ctx context.Context, id int64) {
+		name := fmt.Sprintf("mailbox %d", id)
+		if m, err := mailboxes.Get(ctx, id); err == nil {
+			name = m.Address
+		}
+		err := n.AlertDaily(ctx, notify.KindNeedsReview, "Sent mail from "+name+" could not be saved to its Sent folder",
+			"The email itself went out; only its copy is missing. Look at this mailbox's Sent folder on its mail server.")
+		if err != nil {
+			slog.ErrorContext(ctx, "raising the alert for a Sent copy that failed", "mailbox", id, "err", err)
 		}
 	}
 }

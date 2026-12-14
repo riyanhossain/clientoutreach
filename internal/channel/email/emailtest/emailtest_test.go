@@ -1,11 +1,14 @@
 package emailtest_test
 
 import (
+	"crypto/tls"
 	"errors"
 	"slices"
 	"strconv"
 	"testing"
 	"time"
+
+	"github.com/emersion/go-imap/v2/imapclient"
 
 	"github.com/riyanhossain/clientoutreach/internal/channel"
 	"github.com/riyanhossain/clientoutreach/internal/channel/email"
@@ -127,5 +130,57 @@ func TestFakeServerGivesALoginSeveralAddresses(t *testing.T) {
 
 	if sent := srv.Sent(); err != nil || len(sent) != 1 || sent[0].From != "alias@example.com" || sent[0].Login != srv.Config.Login {
 		t.Errorf("Send from an alias of the first login: err = %v, sent %+v; want one message from alias@example.com", err, sent)
+	}
+}
+
+// appendTo signs in to srv's IMAP server as its first mailbox and appends a
+// message to folder.
+func appendTo(t *testing.T, srv *emailtest.Servers, folder string) error {
+	t.Helper()
+	conn, err := tls.Dial("tcp", srv.Config.IMAPAddr, &tls.Config{RootCAs: srv.Config.RootCAs})
+	if err != nil {
+		t.Fatalf("imap connect: %v", err)
+	}
+	cl := imapclient.New(conn, nil)
+	t.Cleanup(func() { _ = cl.Close() })
+	if err := cl.Login(srv.Config.Login, srv.Config.AppPassword).Wait(); err != nil {
+		t.Fatalf("imap login: %v", err)
+	}
+	msg := []byte("From: outreach@example.com\r\nTo: lead@example.com\r\nSubject: Hi\r\n\r\nHello.\r\n")
+	cmd := cl.Append(folder, int64(len(msg)), nil)
+	if _, err := cmd.Write(msg); err != nil {
+		t.Fatalf("imap append write: %v", err)
+	}
+	if err := cmd.Close(); err != nil {
+		t.Fatalf("imap append close: %v", err)
+	}
+	_, err = cmd.Wait()
+	return err
+}
+
+func TestTheFakeRefusesAnAppendOutsideSent(t *testing.T) {
+	srv := emailtest.NewServers(t)
+
+	for _, folder := range []string{"INBOX", "[Gmail]/Spam"} {
+		if err := appendTo(t, srv, folder); err == nil {
+			t.Errorf("APPEND to %s succeeded, want a refusal", folder)
+		}
+	}
+	if err := appendTo(t, srv, "[Gmail]/Sent Mail"); err != nil {
+		t.Errorf("APPEND to the sent folder: %v, want it accepted", err)
+	}
+	if got := srv.SentFolder(srv.Config.Address); len(got) != 1 {
+		t.Errorf("Sent folder holds %d messages, want only the one appended there", len(got))
+	}
+}
+
+func TestRefuseAppendAppliesToTheNextAppendOnly(t *testing.T) {
+	srv := emailtest.NewServers(t)
+	srv.RefuseAppend()
+
+	first, second := appendTo(t, srv, "[Gmail]/Sent Mail"), appendTo(t, srv, "[Gmail]/Sent Mail")
+
+	if first == nil || second != nil {
+		t.Errorf("appends returned %v, then %v; want a refusal, then success", first, second)
 	}
 }
