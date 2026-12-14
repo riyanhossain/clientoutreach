@@ -197,7 +197,7 @@ Copilot's quota is still used up, so R10 does not use `copilot-auto`. No R10 tas
 
 | Profile | Agent | Model | Tasks |
 |---|---|---|---|
-| `claude-high` | `claude` | Opus 5.5 @ high | CO-203, CO-204, CO-205, CO-206, CO-207, CO-208, CO-209, CO-210, CO-211 |
+| `claude-high` | `claude` | Opus 5.5 @ high | CO-203, CO-204, CO-205, CO-206, CO-207, CO-208, CO-209, CO-210, CO-211, CO-212 |
 
 The three D3 tasks that change what leaves or what is kept for good: CO-204 writes permanent entries to the shared do-not-contact list, CO-205 changes the headers and subject of a follow-up, and CO-206 adds the email channel's one write to a mailbox. A task that fails the gate twice escalates to `claude-xhigh` by the ladder below.
 

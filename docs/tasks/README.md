@@ -327,7 +327,8 @@ Five failure modes the PRD implies but does not spell out. Each is pinned by a t
 | CO-206 | A copy of each sent email in the Sent folder | R10 | 62 | D3 | 207 |
 | CO-209 | A note on a lead | R10 | 62 | D2 | 203 |
 | CO-210 | The Leads list downloads as a CSV file | R10 | 62 | D2 | 203 |
-| CO-211 | R10 end to end | R10 | 63 | D3 | 203–210 |
+| CO-211 | R10 end to end | R10 | 63 | D3 | 203–210, 212 |
+| CO-212 | The owner reads alerts in the web app | R10 | 63 | D2 | 206, 207 |
 | CO-026 | Integration pass and go-live runbook | R1 | 8 | D3 | 010, 014, 015, 018, 020, 021, 022, 023, 024, 025 |
 
 A task's wave is one more than the highest wave among its dependencies. Tasks in the same wave can run in parallel.
