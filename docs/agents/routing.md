@@ -191,6 +191,16 @@ Why each D4 task is D4:
 - **CO-198** is the only route by which a lead the agent was unsure of becomes draftable.
 - **CO-199** queries search engines for the owner, inside limits that must not be loosened.
 
+## R10: Claude only, all on claude-high (owner, 2026-12-15)
+
+Copilot's quota is still used up, so R10 does not use `copilot-auto`. No R10 task is D4, so every task runs on `claude-high`.
+
+| Profile | Agent | Model | Tasks |
+|---|---|---|---|
+| `claude-high` | `claude` | Opus 5.5 @ high | CO-203, CO-204, CO-205, CO-206, CO-207, CO-208, CO-209, CO-210, CO-211 |
+
+The three D3 tasks that change what leaves or what is kept for good: CO-204 writes permanent entries to the shared do-not-contact list, CO-205 changes the headers and subject of a follow-up, and CO-206 adds the email channel's one write to a mailbox. A task that fails the gate twice escalates to `claude-xhigh` by the ladder below.
+
 ## Merge policy
 
 Every task PR, whatever its difficulty, goes through the same gate, and the PM merges it.

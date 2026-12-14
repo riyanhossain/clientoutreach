@@ -71,6 +71,11 @@ const MILESTONES = {
     description:
       'What must hold before the first real email: a person presses send, 20 a day is the ceiling, every lead is verified, every stop is honoured, and a restart or a bad message stalls nothing. Planned in architecture-r9.md and the R9 task files (CO-182 to CO-199).',
   },
+  R10: {
+    title: 'R10 — Ready for real replies',
+    description:
+      'What must hold once people answer: a stage change stops follow-ups, the owner can add to the do-not-contact list, follow-ups are threaded, sent mail is copied to Sent, mail that matches no lead raises an alert, and the owner gets replies by step, notes and a leads file. Planned in architecture-r10.md and the R10 task files (CO-203 to CO-211).',
+  },
 };
 
 const LABEL_COLORS = {
