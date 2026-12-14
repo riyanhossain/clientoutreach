@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/riyanhossain/clientoutreach/internal/channel/email/emailtest"
 )
@@ -44,8 +45,11 @@ func (r *r10) stageStep(t *testing.T) {
 		t.Fatalf("%s after the move to Won = %s, %+v; want won with steps 2 and 3 cancelled", moved.name,
 			p.Lead.Stage, p.Timeline)
 	}
-	// Past step 3's day 10.
-	r.settle(r.clock.Now().AddDate(0, 0, 12))
+	// A day at a time, past step 3's day 10: a follow-up left planned would
+	// be overdue at the next pass and go out then.
+	for range 12 {
+		r.pass(24 * time.Hour)
+	}
 	if n := r.sentTo(moved); n != 1 {
 		t.Fatalf("the mail server received %d messages for %s, want only email 1", n, moved.name)
 	}
