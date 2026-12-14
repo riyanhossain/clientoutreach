@@ -109,6 +109,7 @@ type campaignDetailJSON struct {
 	Variants     []campaignVariantJSON    `json:"variants"`
 	Trust        campaignTrustJSON        `json:"trust"`
 	Counts       campaignDetailCountsJSON `json:"counts"`
+	StepResults  []campaignStepResultJSON `json:"step_results"`
 	Warnings     []string                 `json:"warnings"`
 }
 type campaignListTotalsJSON struct {
@@ -249,6 +250,11 @@ func buildCampaignDetail(r *http.Request, svc app.Services, c campaign.Campaign,
 	if err := addCampaignDetailCounts(r.Context(), svc, c.ID, &out); err != nil {
 		return campaignDetailJSON{}, err
 	}
+	stepResults, err := campaignStepResults(r.Context(), svc, c.ID)
+	if err != nil {
+		return campaignDetailJSON{}, err
+	}
+	out.StepResults = stepResults
 	warnings, err := campaignWarnings(r.Context(), svc, c)
 	if err != nil {
 		return campaignDetailJSON{}, err
