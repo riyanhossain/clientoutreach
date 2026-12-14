@@ -7,6 +7,7 @@ import { Button } from "../../components/ui/button";
 import { relativeTime } from "../../lib/format";
 import { agentOf } from "../../nav";
 import { classTone, plural } from "../leads/format";
+import { Alerts } from "./Alerts";
 
 interface InboxPage {
   total: number;
@@ -60,6 +61,8 @@ export function Inbox() {
           )}
         </p>
       </div>
+
+      <Alerts agent={agent} />
 
       {data.total > 0 && (
         <div role="group" aria-label="Class" className="mb-4 flex flex-wrap gap-1.5">
