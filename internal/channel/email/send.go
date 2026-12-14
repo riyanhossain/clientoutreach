@@ -47,11 +47,16 @@ func (c *Channel) Send(ctx context.Context, o channel.Outbound) (string, error) 
 	if err != nil {
 		return "", fmt.Errorf("email send: %w: %w", err, channel.ErrNotSent)
 	}
-	id, msg := cur.compose(o, rcpt)
-	ctx, cancel := context.WithTimeout(ctx, ioTimeout)
+	at := cur.cfg.Clock.Now()
+	id, msg := cur.compose(o, rcpt, at)
+	sendCtx, cancel := context.WithTimeout(ctx, ioTimeout)
 	defer cancel()
-	if err := cur.submit(ctx, rcpt, msg); err != nil {
+	if err := cur.submit(sendCtx, rcpt, msg); err != nil {
 		return "", err
+	}
+	// Gmail saves its own sent mail; a copy there would be a duplicate.
+	if cur.way == "own_server" || cur.way == "other" {
+		cur.copyToSent(ctx, o.MailboxID, msg, at)
 	}
 	return id, nil
 }
@@ -74,10 +79,10 @@ func (c *Channel) validate(o channel.Outbound) (string, error) {
 	return to.Address, nil
 }
 
-// compose builds the plain-text message. Quoted-printable keeps every line
+// compose builds the plain-text message, dated at. Quoted-printable keeps every line
 // short and 7-bit, whatever the body holds; mail.Address quotes the sender's
 // name or encodes it per RFC 2047 for the same reason.
-func (c *Channel) compose(o channel.Outbound, rcpt string) (id string, msg []byte) {
+func (c *Channel) compose(o channel.Outbound, rcpt string, at time.Time) (id string, msg []byte) {
 	id = botIDPrefix + strings.ToLower(rand.Text()) + "@" + c.domain()
 	var b bytes.Buffer
 	header := func(k, v string) { fmt.Fprintf(&b, "%s: %s\r\n", k, v) }
@@ -88,7 +93,7 @@ func (c *Channel) compose(o channel.Outbound, rcpt string) (id string, msg []byt
 	header("From", (&mail.Address{Name: name, Address: c.cfg.Address}).String())
 	header("To", rcpt)
 	header("Subject", mime.QEncoding.Encode("utf-8", o.Subject))
-	header("Date", c.cfg.Clock.Now().Format(time.RFC1123Z))
+	header("Date", at.Format(time.RFC1123Z))
 	header("Message-ID", "<"+id+">")
 	if o.InReplyTo != "" {
 		header("In-Reply-To", "<"+bareID(o.InReplyTo)+">")
@@ -108,6 +113,9 @@ func (c *Channel) compose(o channel.Outbound, rcpt string) (id string, msg []byt
 	qp := quotedprintable.NewWriter(&b)
 	_, _ = io.WriteString(qp, o.Body) // writes to a bytes.Buffer cannot fail
 	_ = qp.Close()
+	// SMTP ends the data on a line break anyway; ending the message on one
+	// keeps the Sent copy the same bytes as what the server received.
+	b.WriteString("\r\n")
 	return id, b.Bytes()
 }
 

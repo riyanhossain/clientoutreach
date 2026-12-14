@@ -48,7 +48,7 @@ func (sess *imapSession) Fetch(w *imapserver.FetchWriter, numSet imap.NumSet, op
 	if !readsText(options) {
 		return sess.UserSession.Fetch(w, numSet, options)
 	}
-	if sess.selected == sentMailbox {
+	if sess.selected == sess.s.sentFolderName() {
 		return refused("emailtest: the bot may read only the headers of sent mail")
 	}
 	if uids, ok := numSet.(imap.UIDSet); ok {
@@ -83,9 +83,13 @@ func (sess *imapSession) List(w *imapserver.ListWriter, ref string, patterns []s
 	if sess.s.isSet(&sess.s.noJunkFolder) {
 		junk = nil
 	}
+	sent := []imap.MailboxAttr{imap.MailboxAttrSent}
+	if sess.s.isSet(&sess.s.sentUnmarked) {
+		sent = nil
+	}
 	boxes := []imap.ListData{
 		{Mailbox: "INBOX", Delim: '/'},
-		{Mailbox: sentMailbox, Delim: '/', Attrs: []imap.MailboxAttr{imap.MailboxAttrSent}},
+		{Mailbox: sess.s.sentFolderName(), Delim: '/', Attrs: sent},
 		{Mailbox: junkMailbox, Delim: '/', Attrs: junk},
 	}
 	for i := range boxes {

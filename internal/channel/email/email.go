@@ -59,11 +59,15 @@ type Config struct {
 	// OnUnreadable, when set, is told of each message a fetch skipped because
 	// it could not be parsed; mailboxID is 0 for version 1's mailbox.
 	OnUnreadable func(ctx context.Context, mailboxID int64)
+	// OnSentCopyFailed, when set, is told of each sent message that could
+	// not be saved to its pool mailbox's Sent folder (architecture-r10 §7).
+	OnSentCopyFailed func(ctx context.Context, mailboxID int64)
 }
 
 // Channel sends and reads email for the owner's mailboxes.
 type Channel struct {
 	cfg Config
+	way string // the pool mailbox's way; empty for version 1's mailbox
 }
 
 var (
@@ -240,7 +244,7 @@ func (c *Channel) mailbox(ctx context.Context, id int64) (*Channel, error) {
 		m.IMAPAddr == c.cfg.IMAPAddr && m.SMTPAddr == c.cfg.SMTPAddr {
 		cfg.AppPassword = c.cfg.AppPassword
 	}
-	return &Channel{cfg: cfg}, nil
+	return &Channel{cfg: cfg, way: m.Way}, nil
 }
 
 // password is the one kept for address: the secrets store's, else the

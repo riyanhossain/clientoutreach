@@ -56,6 +56,9 @@ type Servers struct {
 	deferRecipient  bool
 	refuseSender    bool
 	deferSender     bool
+	refuseAppend    bool
+	sentName        string // every login's sent folder
+	sentUnmarked    bool   // LIST marks no folder \Sent
 }
 
 // account is one login on the servers.
@@ -64,6 +67,7 @@ type account struct {
 	addresses  []string // what it may send as
 	user       *imapmemserver.User
 	unreadable []imap.UID // inbox messages DeliverUnreadable put there
+	sentFolder []SentMessage
 }
 
 // NewServers starts both servers, holding one mailbox, and stops them when
@@ -71,7 +75,7 @@ type account struct {
 func NewServers(t *testing.T) *Servers {
 	t.Helper()
 	tlsConfig, pool := newCertificate(t)
-	s := &Servers{t: t, tlsConfig: tlsConfig, accounts: map[string]*account{}}
+	s := &Servers{t: t, tlsConfig: tlsConfig, accounts: map[string]*account{}, sentName: sentMailbox}
 	s.Config = email.Config{
 		IMAPAddr:  s.startIMAP(),
 		SMTPAddr:  s.startSMTP(),
@@ -94,7 +98,7 @@ func (s *Servers) AddMailbox(address, login, password string) email.Config {
 	a, ok := s.accounts[login]
 	if !ok {
 		a = &account{password: password, user: imapmemserver.NewUser(login, password)}
-		for _, name := range []string{"INBOX", sentMailbox, junkMailbox} {
+		for _, name := range []string{"INBOX", s.sentName, junkMailbox} {
 			if err := a.user.Create(name, nil); err != nil {
 				s.t.Fatalf("emailtest: create mailbox %s: %v", name, err)
 			}
@@ -182,7 +186,7 @@ func (s *Servers) DeliverTo(address, raw string) {
 // had sent it.
 func (s *Servers) DeliverToSent(raw string) {
 	s.t.Helper()
-	s.appendTo(s.first, sentMailbox, raw)
+	s.appendTo(s.first, s.sentFolderName(), raw)
 }
 
 // DropAfterData makes the next send lose its connection after the message
