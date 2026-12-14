@@ -8,6 +8,7 @@ import { type CampaignForm, formOf, newCampaignForm, saveBody, type VariantRow }
 import { campaignIDParam, statusLabel } from "./campaign-utils";
 import { Countries, type Country, Phrases, WhereToHunt, WhoToContact } from "./CampaignFields";
 import { Angles, Steps } from "./CampaignSequence";
+import { type StepResult, StepResults } from "./StepResults";
 
 interface CampaignDetail {
   id: number;
@@ -24,6 +25,7 @@ interface CampaignDetail {
   variants: (VariantRow & { id?: number; counts?: { enrolled: number; sent: number; replied: number; positive: number } })[];
   trust: { level: string; streak: number; streak_left: number; sent_alone: number; waited_for_you: number; spot_checks: number; first_spot_check_id?: number; since?: string; send_without_review: boolean };
   counts: { enrolled: number; contacted: number; replied: number; waiting: number };
+  step_results: StepResult[];
   warnings: string[];
 }
 
@@ -104,6 +106,7 @@ function CampaignEditor({ agent, detail, countries, initial }: {
       {email && <WhereToHunt {...props} agent={agent} countries={countries} />}
       {email && <Countries {...props} agent={agent} countries={countries} />}
       {email && <Steps {...props} />}
+      {detail?.channel === "email" && <StepResults steps={detail.step_results} />}
       <Angles {...props} counts={Object.fromEntries((detail?.variants ?? []).map((v) => [v.name, v.counts ?? { enrolled: 0, sent: 0, replied: 0, positive: 0 }]))} />
     </div>
   );
