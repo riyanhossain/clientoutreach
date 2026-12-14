@@ -10,7 +10,7 @@ difficulty: D2
 profile: claude-high
 reviewers: []
 depends_on: [CO-203]
-owns: [internal/leads/note.go, internal/leads/note_test.go, internal/api/leads_notes.go, internal/api/leads_notes_test.go, internal/api/leads_timeline.go, internal/actionlog/types_test.go, web/src/routes/leads/Lead.tsx, web/src/routes/leads/LeadNote.tsx, web/src/routes/leads/LeadNote.test.tsx]
+owns: [internal/leads/note.go, internal/leads/note_test.go, internal/api/leads_notes.go, internal/api/leads_notes_test.go, internal/api/leads_timeline.go, internal/actionlog/types_test.go, web/src/routes/leads/Lead.tsx, web/src/routes/leads/LeadNote.tsx, web/src/routes/leads/LeadNote.test.tsx, web/src/routes/leads/LeadEvidence.tsx]
 ---
 
 ## Context
