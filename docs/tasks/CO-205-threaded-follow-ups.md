@@ -10,7 +10,7 @@ difficulty: D3
 profile: claude-high
 reviewers: []
 depends_on: [CO-202]
-owns: [internal/sequence/send.go, internal/sequence/thread.go, internal/sequence/*_test.go, internal/message/reply_subject.go, internal/message/reply_subject_test.go, internal/drafting/prompt.go, internal/drafting/*_test.go, internal/drafting/testdata/**, internal/api/approvals_item.go, internal/api/messages.go, internal/api/approvals_test.go, internal/api/approvals_thread_test.go, web/src/routes/approvals/Email.tsx, web/src/routes/approvals/items.ts, web/src/routes/approvals/items.test.ts]
+owns: [internal/sequence/send.go, internal/sequence/thread.go, internal/sequence/*_test.go, internal/message/reply_subject.go, internal/message/reply_subject_test.go, internal/drafting/prompt.go, internal/drafting/*_test.go, internal/drafting/testdata/**, internal/api/approvals_item.go, internal/api/messages.go, internal/api/approvals_test.go, internal/api/approvals_thread_test.go, web/src/routes/approvals/Email.tsx, web/src/routes/approvals/items.ts, web/src/routes/approvals/items.test.ts, internal/e2e/strategy_test.go]
 ---
 
 ## Context
