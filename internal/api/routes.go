@@ -125,4 +125,7 @@ func (s *server) routes(mux *http.ServeMux) {
 	mux.Handle("POST /api/agents/{id}/leads/{lid}/verdict", s.agent(s.decideLead))
 	// CO-204 the owner adds to the do-not-contact list
 	mux.HandleFunc("POST /api/suppressions", s.importSuppressions)
+	// CO-212 the owner reads alerts
+	mux.Handle("GET /api/agents/{id}/alerts", s.agent(s.listAlerts))
+	mux.Handle("POST /api/agents/{id}/alerts/{aid}/read", s.agent(s.readAlert))
 }
