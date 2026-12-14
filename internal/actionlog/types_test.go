@@ -134,3 +134,15 @@ func TestR9ActionTypesAreKnown(t *testing.T) {
 		t.Errorf("actions has %d rows, want %d", n, len(names))
 	}
 }
+
+// The R10 name, copied from architecture-r10 §10 as a literal for the same
+// reason.
+func TestEveryR10TypeHasAConstant(t *testing.T) {
+	l, db, _ := newLog(t)
+	if _, err := l.Record(t.Context(), actionlog.Entry{Type: "lead.noted"}); err != nil {
+		t.Errorf("Record(Type %q): %v", "lead.noted", err)
+	}
+	if n := countRows(t, db); n != 1 {
+		t.Errorf("actions has %d rows, want 1", n)
+	}
+}
