@@ -123,10 +123,10 @@ func (s *Service) channelOn(ctx context.Context, name string) (bool, error) {
 }
 
 // read reads mailbox m from a day before its cursor, or from a week ago the
-// first time, processes every new message that belongs to a lead, then
-// advances its cursor to the newest message read. A message whose
-// processing fails stops the read before the cursor moves, so the next read
-// sees it again.
+// first time, processes every new message that belongs to a lead, raises the
+// day's alert for the mail that belongs to none, then advances its cursor to
+// the newest message read. A message whose processing fails stops the read
+// before the alert and the cursor, so the next read sees it again.
 func (s *Service) read(ctx context.Context, m pool.Mailbox) error {
 	cursor := m.InboxCursorAt
 	since := cursor.Add(-overlap)
@@ -137,14 +137,23 @@ func (s *Service) read(ctx context.Context, m pool.Mailbox) error {
 	if err != nil {
 		return fmt.Errorf("reading the inbox: %w", err)
 	}
-	newest := cursor
+	newest, strangers := cursor, 0
 	for _, in := range got {
-		if err := s.process(ctx, in); err != nil {
+		stranger, err := s.process(ctx, in)
+		if err != nil {
 			return fmt.Errorf("processing message %s: %w", in.ExternalID, err)
+		}
+		// The overlap fetches the day before the cursor again; those
+		// messages were counted by the read that first saw them.
+		if stranger && in.ReceivedAt.After(cursor) {
+			strangers++
 		}
 		if in.ReceivedAt.After(newest) {
 			newest = in.ReceivedAt
 		}
+	}
+	if err := s.alertStrangers(ctx, m.Address, strangers); err != nil {
+		return err
 	}
 	if newest.After(cursor) {
 		if err := s.pool.SetInboxCursor(ctx, m.ID, newest); err != nil {
@@ -154,64 +163,82 @@ func (s *Service) read(ctx context.Context, m pool.Mailbox) error {
 	return nil
 }
 
-// process handles one fetched message. Storing the message is the last
+// alertStrangers raises one alert a day for mailbox address when n messages
+// in it belong to no lead. It counts them and repeats nothing from them.
+func (s *Service) alertStrangers(ctx context.Context, address string, n int) error {
+	if n == 0 {
+		return nil
+	}
+	count := strconv.Itoa(n) + " messages arrived that belong"
+	if n == 1 {
+		count = "1 message arrived that belongs"
+	}
+	return s.notify.AlertDaily(ctx, notify.KindNeedsReview, "Mail at "+address+" matched no lead",
+		count+" to no lead. Outreach did not keep them. Read them in your mail app.")
+}
+
+// process handles one fetched message and reports whether it is a stranger's:
+// a person's message that belongs to no lead. Storing the message is the last
 // step, and every step before it can be repeated, so a failure part way is
 // finished by the next refresh instead of being skipped as already seen.
-func (s *Service) process(ctx context.Context, in channel.Inbound) error {
+func (s *Service) process(ctx context.Context, in channel.Inbound) (stranger bool, err error) {
 	// Without a Message-ID a message cannot be told apart from itself on the
 	// next refresh, so it is left alone rather than handled on every poll.
 	if in.ExternalID == "" {
-		return nil
+		return false, nil
 	}
 	if _, seen, err := s.messages.FindByExternalID(ctx, in.ExternalID); err != nil || seen {
-		return err
+		return false, err
 	}
 	m, ok, err := s.match(ctx, in)
 	if err != nil {
-		return err
+		return false, err
 	}
 	if !ok {
 		return s.unmatched(ctx, in)
 	}
 	switch {
 	case in.FromOwner:
-		return s.ownerReply(ctx, s.fetcher.Name(), in, m.leadID)
+		return false, s.ownerReply(ctx, s.fetcher.Name(), in, m.leadID)
 	case in.Bounce:
-		return s.bounce(ctx, in, m)
+		return false, s.bounce(ctx, in, m)
 	case in.AutoReply && !isStop(in.Subject, in.Body):
-		return s.autoReply(ctx, in, m)
+		return false, s.autoReply(ctx, in, m)
 	}
 	// A stop, automatic or not, is a reply: storing it cancels the planned
 	// steps, and inbox.classify honours it in code, never asking the model.
-	return s.reply(ctx, s.fetcher.Name(), in, m.leadID)
+	return false, s.reply(ctx, s.fetcher.Name(), in, m.leadID)
 }
 
 // unmatched handles a message that belongs to no lead. An unsubscribe still
 // puts its sender's address on the do-not-contact list, and it and a delivery
 // report each raise an alert, kept to one while unread as every alert is.
-// Anything else is not ours and is left alone. Neither alert repeats an
-// address from the message, which may be a stranger's.
-func (s *Service) unmatched(ctx context.Context, in channel.Inbound) error {
+// Neither alert repeats an address from the message, which may be a
+// stranger's. Anything else is left alone, and unless it is an auto-reply or
+// the owner's own it is reported as a stranger's, for read to count.
+func (s *Service) unmatched(ctx context.Context, in channel.Inbound) (stranger bool, err error) {
 	switch {
 	case in.Bounce:
 		mb, err := s.pool.Get(ctx, in.MailboxID)
 		if err != nil {
-			return err
+			return false, err
 		}
-		return s.notify.Alert(ctx, notify.KindNeedsReview, "A delivery report matched no email the bot sent",
+		return false, s.notify.Alert(ctx, notify.KindNeedsReview, "A delivery report matched no email the bot sent",
 			"It reached the mailbox "+mb.Address+". Nothing was suppressed: open the report there to see "+
 				"which address failed.", 0)
 	// Without a valid sender there is no one to suppress, and Suppress would
 	// fail the read at this message every time.
-	case isUnsubscribe(in.Subject) && leads.NormalizeEmail(in.From) != "":
+	case isUnsubscribe(in.Subject) && leads.NormalizeEmail(in.From) == "":
+		return false, nil
+	case isUnsubscribe(in.Subject):
 		err := s.guard.Suppress(ctx, safety.Suppression{Kind: "email", Value: in.From, Reason: "stop"})
 		if err != nil {
-			return err
+			return false, err
 		}
-		return s.notify.Alert(ctx, notify.KindNeedsReview, "Someone who is no lead unsubscribed",
+		return false, s.notify.Alert(ctx, notify.KindNeedsReview, "Someone who is no lead unsubscribed",
 			"Their address is on the do-not-contact list for good, so nothing will reach it.", 0)
 	}
-	return nil
+	return !in.AutoReply && !in.FromOwner, nil
 }
 
 // ownerReply records a message the owner sent by hand on channel name in the

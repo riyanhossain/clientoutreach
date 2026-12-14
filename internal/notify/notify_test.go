@@ -172,3 +172,53 @@ func TestListReturnsAtMost200Newest(t *testing.T) {
 		t.Errorf("got %q first and %q last, want alert 200 and alert 1", got[0].Title, got[199].Title)
 	}
 }
+
+func mustAlertDaily(t *testing.T, n *notify.Notifier, title string) {
+	t.Helper()
+	if err := n.AlertDaily(t.Context(), notify.KindNeedsReview, title, "body"); err != nil {
+		t.Fatalf("AlertDaily(%q): %v", title, err)
+	}
+}
+
+func TestAlertDailyStoresOneAlertInADay(t *testing.T) {
+	n, clk, rec := newNotifier(t)
+
+	mustAlertDaily(t, n, "Mail at outreach@example.com matched no lead")
+	clk.Advance(time.Hour)
+	mustAlertDaily(t, n, "Mail at outreach@example.com matched no lead")
+	stored := mustList(t, n, false)
+	if len(stored) != 1 {
+		t.Fatalf("an hour later, got %d alerts, want 1", len(stored))
+	}
+	if stored[0].LeadID != 0 || stored[0].Kind != notify.KindNeedsReview {
+		t.Errorf("stored alert = %+v, want a needs_review alert with no lead", stored[0])
+	}
+
+	if err := n.MarkRead(t.Context(), stored[0].ID); err != nil {
+		t.Fatalf("MarkRead: %v", err)
+	}
+	mustAlertDaily(t, n, "Mail at outreach@example.com matched no lead")
+	if got := len(mustList(t, n, false)); got != 1 {
+		t.Errorf("after the first was read, got %d alerts, want 1", got)
+	}
+
+	clk.Advance(24 * time.Hour)
+	mustAlertDaily(t, n, "Mail at outreach@example.com matched no lead")
+	if got := len(mustList(t, n, false)); got != 2 {
+		t.Errorf("25 hours after the first, got %d alerts, want 2", got)
+	}
+	if len(rec.calls) != 2 {
+		t.Errorf("%d desktop notifications, want one for each stored alert (2)", len(rec.calls))
+	}
+}
+
+func TestAlertDailyTellsTitlesApart(t *testing.T) {
+	n, _, _ := newNotifier(t)
+
+	mustAlertDaily(t, n, "Mail at outreach@example.com matched no lead")
+	mustAlertDaily(t, n, "Mail at sales@example.com matched no lead")
+
+	if got := len(mustList(t, n, false)); got != 2 {
+		t.Errorf("got %d alerts, want one for each mailbox (2)", got)
+	}
+}
