@@ -282,6 +282,10 @@ function StageForm({ data, agent }: { data: LeadDetail; agent: string }) {
           Move
         </Button>
       </form>
+      <p className="mt-2 text-small text-muted">
+        Moving a lead to Replied or later, or to Lost or Disqualified, cancels its planned follow-ups. It does not add
+        the lead to the do-not-contact list.
+      </p>
     </Panel>
   );
 }
