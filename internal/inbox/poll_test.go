@@ -1,6 +1,7 @@
 package inbox_test
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -129,6 +130,9 @@ func TestUnmatchedMailIsIgnored(t *testing.T) {
 	}
 	if status, _ := e.enrollment(t, s.enrollment); status != "active" {
 		t.Errorf("enrolment = %s, want active", status)
+	}
+	if got := e.unmatchedAlerts(t); len(got) != 1 || !strings.HasPrefix(got[0].body, "2 messages arrived") {
+		t.Errorf("alerts = %+v, want one counting the 2 messages", got)
 	}
 }
 

@@ -86,6 +86,26 @@ WHERE NOT EXISTS (
     SELECT 1 FROM alerts WHERE kind = ? AND title = ? AND lead_id IS ? AND read_at IS NULL
 )`, store.Ms(n.clk.Now()), string(k), title, body, nullableLead(leadID),
 		string(k), title, nullableLead(leadID))
+	return n.shown(ctx, k, title, body, res, err)
+}
+
+// AlertDaily is Alert for an alert with no lead, except that it also does
+// nothing when an alert with the same kind and title was stored in the last
+// 24 hours, read or not: reading it must not raise it again the same day.
+func (n *Notifier) AlertDaily(ctx context.Context, k Kind, title, body string) error {
+	now := n.clk.Now()
+	res, err := n.db.ExecContext(ctx, `
+INSERT INTO alerts (at, kind, title, body, lead_id)
+SELECT ?, ?, ?, ?, NULL
+WHERE NOT EXISTS (
+    SELECT 1 FROM alerts WHERE kind = ? AND title = ? AND lead_id IS NULL AND (read_at IS NULL OR at > ?)
+)`, store.Ms(now), string(k), title, body, string(k), title, store.Ms(now.Add(-24*time.Hour)))
+	return n.shown(ctx, k, title, body, res, err)
+}
+
+// shown finishes an alert's insert: when it stored a row, it shows the
+// desktop notification. A desktop failure is logged, not returned.
+func (n *Notifier) shown(ctx context.Context, k Kind, title, body string, res sql.Result, err error) error {
 	if err != nil {
 		return fmt.Errorf("storing alert: %w", err)
 	}
