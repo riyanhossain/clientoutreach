@@ -137,6 +137,9 @@ func describeAction(e actionlog.Entry, goal string) (title, note, kind string) {
 		if sigKind != "" && sigKind != "intent_post" {
 			kind = markReply
 		}
+	case actionlog.LeadNoted:
+		title, kind = "You noted", markYou
+		note, _ = e.Detail["text"].(string)
 	case actionlog.ApprovalApproved, actionlog.ApprovalEdited, actionlog.ApprovalRejected, actionlog.ApprovalSnoozed:
 		title, kind = "You "+strings.TrimPrefix(e.Type, "approval."), markYou
 	case actionlog.ReplyClassified:

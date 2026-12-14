@@ -96,6 +96,11 @@ const (
 	LeadVerified = "lead.verified"
 )
 
+// R10 action types, from architecture-r10 §10. A lead.noted row's Detail
+// carries text, the owner's own words about the lead: like a stage change's
+// cause, it is the one Detail that holds free text.
+const LeadNoted = "lead.noted"
+
 // Results an action can have.
 const (
 	ResultSuccess Result = "success"
@@ -121,7 +126,8 @@ func knownType(t string) bool {
 		SignalRecorded,
 		ExperimentStarted, ExperimentEnded, ReviewWritten,
 		SuggestionMade, SuggestionApplied, SuggestionDismissed, SuggestionStale,
-		AlertEmailed, LeadVerified:
+		AlertEmailed, LeadVerified,
+		LeadNoted:
 		return true
 	}
 	return false

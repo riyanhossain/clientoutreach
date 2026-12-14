@@ -36,7 +36,7 @@ export function Timeline({ entries }: { entries: LeadDetail["timeline"] }) {
             <MarkIcon kind={e.mark} />
           </span>
           <span>
-            <b className="font-medium">{e.title}</b> {e.note && <span className="text-muted">{e.note}</span>}{" "}
+            <b className="font-medium">{e.title}</b> {e.note && <span className="whitespace-pre-line text-muted">{e.note}</span>}{" "}
             {e.result && <span className="text-small text-muted">{e.result}</span>}
             {e.body && (
               <details className="mt-1">

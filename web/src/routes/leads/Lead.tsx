@@ -14,6 +14,7 @@ import { classTone, replyStart, shortDate, stageTone, stripSteps } from "./forma
 import type { LeadDetail } from "./types";
 import { StopContact, WriteMyOwn } from "./LeadActions";
 import { Evidence, MarkIcon, Timeline } from "./LeadEvidence";
+import { LeadNote } from "./LeadNote";
 import { Verification, type VerdictFields } from "./LeadVerdict";
 import { selectClass } from "./Leads";
 
@@ -237,6 +238,7 @@ function Rail({ data, agent }: { data: LeadDetail & VerdictFields; agent: string
         {!data.contact.contactable && <p className="mt-2 text-muted">{data.contact.sentence}</p>}
       </Panel>
       <StageForm data={data} agent={agent} />
+      <LeadNote leadID={l.id} agent={agent} />
     </aside>
   );
 }
