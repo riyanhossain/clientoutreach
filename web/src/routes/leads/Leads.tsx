@@ -56,10 +56,11 @@ export function Leads() {
   const agent = agentOf(useLocation().pathname) ?? "";
   const [params, setParams] = useSearchParams();
   const base = `/api/agents/${agent}/leads`;
+  // a bare "?" fails api's same-path check, so no filters means no query string
+  const withFilters = (path: string) => (params.size ? `${path}?${params}` : path);
   const { data } = useQuery({
     queryKey: ["leads", agent, params.toString()],
-    // a bare "?" fails api's same-path check, so no filters means no query string
-    queryFn: () => api<LeadsPage>(params.size ? `${base}?${params}` : base),
+    queryFn: () => api<LeadsPage>(withFilters(base)),
     enabled: agent !== "",
   });
   const page = data?.page ?? 1;
@@ -120,6 +121,9 @@ export function Leads() {
           options={(data?.countries ?? []).map((c) => ({ value: c, label: c }))}
         />
         <Button type="submit">Filter</Button>
+        <Button asChild>
+          <a href={withFilters(`${base}.csv`)} download="leads.csv">Download</a>
+        </Button>
         <span className="ml-auto text-small text-muted tabular-nums">
           {data && pageRange(page, data.per_page, data.leads.length, data.total)}
         </span>

@@ -29,6 +29,7 @@ func (s *server) routes(mux *http.ServeMux) {
 	// CO-158 Inbox, Leads and a lead
 	mux.Handle("GET /api/agents/{id}/inbox", s.agent(s.inbox))
 	mux.Handle("GET /api/agents/{id}/leads", s.agent(s.listLeads))
+	mux.Handle("GET /api/agents/{id}/leads.csv", s.agent(s.leadsCSV))
 	mux.Handle("POST /api/agents/{id}/leads", s.agent(s.addLead))
 	mux.Handle("POST /api/agents/{id}/leads/import", s.agent(s.importLeads))
 	mux.Handle("GET /api/agents/{id}/leads/{lid}", s.agent(s.lead))
