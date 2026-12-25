@@ -1,14 +1,15 @@
+import { Activity, Globe, Megaphone } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link } from "react-router";
 import { Empty } from "../../components/Empty";
 import { Meter } from "../../components/Meter";
 import { Panel } from "../../components/Panel";
 import { Pill } from "../../components/Pill";
+import { Rows } from "../../components/Rows";
 import { Button } from "../../components/ui/button";
 import { count } from "../../lib/format";
 import { scopePath } from "../../nav";
 import { plural } from "./headline";
-import { Rows } from "./parts";
 import type { BrowserChannel, ChannelsView, SocialNetworkRow, UnresolvedRow } from "./types";
 
 const th = "py-2 pr-3 text-left text-small font-medium text-muted";
@@ -76,7 +77,7 @@ export function BrowserCard({ bc, agent, onTurnOn }: { bc: BrowserChannel; agent
     </span>
   );
   return (
-    <Panel title={title} meta={bc.can_turn_on && <Button size="sm" onClick={onTurnOn}>Turn on</Button>}>
+    <Panel title={title} icon={Globe} meta={bc.can_turn_on && <Button size="sm" onClick={onTurnOn}>Turn on</Button>}>
       <p className="mb-4 text-muted">{bc.summary}</p>
       <Rows
         items={[
@@ -133,12 +134,12 @@ export function SocialCard({ agent, networks, onResume }: { agent: string; netwo
   );
   if (!networks.length)
     return (
-      <Panel title="Social publishing" meta={choose}>
+      <Panel title="Social publishing" icon={Megaphone} meta={choose}>
         <Empty>No social networks chosen yet. Choose networks on Connections to publish weekly posts.</Empty>
       </Panel>
     );
   return (
-    <Panel title="Social publishing" meta={choose}>
+    <Panel title="Social publishing" icon={Megaphone} meta={choose}>
       <table className="w-full">
         <thead>
           <tr>
@@ -199,7 +200,7 @@ export function ProblemDays({ v }: { v: ChannelsView }) {
     </tr>
   );
   return (
-    <Panel title="Bounces and stop requests, last 14 days" meta="The only early warnings a mailbox gives">
+    <Panel title="Bounces and stop requests, last 14 days" icon={Activity} meta="The only early warnings a mailbox gives">
       <div className="overflow-x-auto">
         <table className="w-full tabular-nums">
           <thead>
