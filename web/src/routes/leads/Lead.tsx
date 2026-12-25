@@ -1,15 +1,19 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { CalendarRange, Contact, Gauge, ListFilter, PenLine } from "lucide-react";
 import { useState, type ReactNode } from "react";
-import { Link, useLocation, useParams } from "react-router";
+import { useLocation, useParams } from "react-router";
 import { api, ApiError } from "../../api/client";
 import { Empty } from "../../components/Empty";
+import { PageHeader } from "../../components/PageHeader";
 import { Panel } from "../../components/Panel";
 import { Pill } from "../../components/Pill";
+import { Rows } from "../../components/Rows";
 import { SequenceStrip } from "../../components/SequenceStrip";
+import { Tabs } from "../../components/Tabs";
 import { Button } from "../../components/ui/button";
 import { Input } from "../../components/ui/input";
-import { relativeTime } from "../../lib/format";
 import { agentOf } from "../../nav";
+import { DraftedAnswer } from "./DraftedAnswer";
 import { classTone, replyStart, shortDate, stageTone, stripSteps } from "./format";
 import type { LeadDetail } from "./types";
 import { StopContact, WriteMyOwn } from "./LeadActions";
@@ -20,7 +24,7 @@ import { selectClass } from "./Leads";
 
 const tabs = ["Conversation", "Everything that happened", "Evidence"] as const;
 
-/** Lead is one lead (design/web/lead.html): the conversation first, the sequence, why it qualified and the contact beside it. */
+/** Lead is one lead, in the panels of design/web-r11/leads.html: the conversation first, the sequence, why it qualified and the contact beside it. */
 export function Lead() {
   // from the raw path, and a lead ID only when it is a number: useParams decodes %2F, which would let a link
   // put ../ into the API path
@@ -39,51 +43,42 @@ export function Lead() {
   const l = data.lead;
   const lastReply = data.conversation.findLast((m) => m.direction === "in" && m.class);
   const counts = {
+    Conversation: data.conversation.length,
     "Everything that happened": data.timeline.length,
     Evidence: data.quotes.length + data.signals.length,
   };
 
   return (
     <>
-      <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
-          <div className="text-small text-muted">
-            <Link to=".." relative="path" className="hover:underline">
-              Leads
-            </Link>{" "}
-            /
-          </div>
-          <h1 className="text-title font-semibold">{l.name}</h1>
-          {l.place && <p className="mt-1 text-muted">{l.place}</p>}
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Pill tone={stageTone(l.stage)} dot>
-            {l.stage_label}
-          </Pill>
-          {lastReply && <Pill tone={classTone(lastReply.class)}>{lastReply.class_label}</Pill>}
-          {l.stage !== "do_not_contact" && <StopContact data={data} agent={agent} />}
-          {data.answer && (
-            <Button asChild>
-              <a href="#answer">See the drafted answer</a>
-            </Button>
-          )}
-        </div>
-      </div>
+      <PageHeader
+        title={l.name}
+        pills={
+          <>
+            <Pill tone={stageTone(l.stage)} dot>
+              {l.stage_label}
+            </Pill>
+            {lastReply && <Pill tone={classTone(lastReply.class)}>{lastReply.class_label}</Pill>}
+          </>
+        }
+        sub={l.place}
+        actions={
+          <>
+            {l.stage !== "do_not_contact" && <StopContact data={data} agent={agent} />}
+            {data.answer && (
+              <Button asChild>
+                <a href="#answer">See the drafted answer</a>
+              </Button>
+            )}
+          </>
+        }
+      />
 
-      <nav aria-label="Lead" role="tablist" className="mb-5 flex flex-wrap gap-x-4 border-b">
-        {tabs.map((t) => (
-          <button
-            key={t}
-            role="tab"
-            aria-selected={tab === t}
-            onClick={() => setTab(t)}
-            className="-mb-px border-b-2 border-transparent pb-2 whitespace-nowrap text-muted aria-selected:border-ink aria-selected:text-ink"
-          >
-            {t}
-            {t !== "Conversation" && <span className="ml-1 text-muted tabular-nums">{counts[t]}</span>}
-          </button>
-        ))}
-      </nav>
+      <Tabs
+        label="Lead"
+        items={tabs.map((t) => ({ id: t, label: t, count: counts[t] }))}
+        current={tab}
+        onSelect={(id) => setTab(id as (typeof tabs)[number])}
+      />
 
       <div className="grid grid-cols-[minmax(0,1fr)] gap-5 frame:grid-cols-[minmax(0,1fr)_340px]">
         <div className="grid min-w-0 content-start gap-3">
@@ -104,6 +99,7 @@ function Conversation({ data, agent }: { data: LeadDetail; agent: string }) {
   if (data.conversation.length === 0 && !a) return <Empty>Nothing sent or received yet.</Empty>;
   const writeButton = start && (
     <Button variant="ghost" onClick={() => setWriting(true)}>
+      <PenLine aria-hidden="true" />
       Write my own
     </Button>
   );
@@ -139,52 +135,27 @@ function Conversation({ data, agent }: { data: LeadDetail; agent: string }) {
   );
 }
 
-/** DraftedAnswer is the answer waiting in Approvals, approved here through the Approvals route. */
-function DraftedAnswer({
-  answer: a,
-  agent,
-  writeButton,
-}: {
-  answer: NonNullable<LeadDetail["answer"]>;
-  agent: string;
-  writeButton: ReactNode;
-}) {
-  const queryClient = useQueryClient();
-  const approve = useMutation({
-    // through the Approvals route (CO-157): approving still passes the safety guard there
-    mutationFn: (item: number) => api(`/api/agents/${agent}/approvals/${item}/approve`, { method: "POST" }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["lead", agent] }),
-  });
-  return (
-    <article id="answer" className="rounded-card border border-chart-1 p-4">
-      <header className="mb-2 flex flex-wrap justify-between gap-x-3 text-small">
-        <b className="font-medium">Your answer, drafted</b>
-        <span className="text-muted">Waiting for you since {relativeTime(a.since, new Date())}</span>
-      </header>
-      {a.subject && <p className="mb-1 font-medium">{a.subject}</p>}
-      <p className="whitespace-pre-line">{a.body}</p>
-      {approve.isError && <p className="mt-2 text-small text-negative">{approve.error.message}</p>}
-      <div className="mt-3 flex flex-wrap justify-end gap-2">
-        {writeButton}
-        <Button variant="ghost" asChild>
-          <Link to={`/agents/${agent}/approvals?item=${a.item_id}`}>Edit or reject in Approvals</Link>
-        </Button>
-        <Button variant="primary" disabled={approve.isPending} onClick={() => approve.mutate(a.item_id)}>
-          Approve and send
-        </Button>
-      </div>
-    </article>
-  );
-}
-
 function Rail({ data, agent }: { data: LeadDetail & VerdictFields; agent: string }) {
   const l = data.lead;
   const need = data.quotes.find((q) => q.bears_on === "need") ?? data.quotes[0];
+  // one row per label: a lead can have several emails, and Rows keys its rows by label
+  const contacts = new Map<string, ReactNode[]>();
+  data.contacts.forEach((c, i) =>
+    contacts.set(c.label, [
+      ...(contacts.get(c.label) ?? []),
+      <span key={i} className="block">
+        {c.value}
+        {c.note && <span className="block text-small font-normal text-muted">{c.note}</span>}
+      </span>,
+    ]),
+  );
+  const contactRows: [string, ReactNode][] = [...contacts, ["Found by", l.source]];
+  if (l.segment) contactRows.push(["Segment", l.segment]);
   return (
     <aside className="grid content-start gap-4">
       <Verification leadID={l.id} verdict={data.verification} agent={agent} />
       {data.strip && (
-        <Panel title="Sequence">
+        <Panel title="Sequence" icon={CalendarRange}>
           <SequenceStrip days={data.strip.days} today={data.strip.today ?? undefined} steps={stripSteps(data.strip)} />
           <div className="mt-2 flex flex-wrap gap-3 text-small text-muted">
             {(["sent", "planned", "reply", "cancelled"] as const).map((k) => (
@@ -196,7 +167,7 @@ function Rail({ data, agent }: { data: LeadDetail & VerdictFields; agent: string
           </div>
         </Panel>
       )}
-      <Panel title="Why it qualified">
+      <Panel title="Why it qualified" icon={Gauge}>
         {l.score != null ? (
           <>
             <p>
@@ -215,26 +186,8 @@ function Rail({ data, agent }: { data: LeadDetail & VerdictFields; agent: string
           </blockquote>
         )}
       </Panel>
-      <Panel title="Contact">
-        <dl className="grid grid-cols-[96px_minmax(0,1fr)] gap-x-3 gap-y-2">
-          {data.contacts.map((c, i) => (
-            <div key={i} className="contents">
-              <dt className="text-muted">{c.label}</dt>
-              <dd className="break-words">
-                {c.value}
-                {c.note && <span className="block text-small text-muted">{c.note}</span>}
-              </dd>
-            </div>
-          ))}
-          <dt className="text-muted">Found by</dt>
-          <dd>{l.source}</dd>
-          {l.segment && (
-            <>
-              <dt className="text-muted">Segment</dt>
-              <dd>{l.segment}</dd>
-            </>
-          )}
-        </dl>
+      <Panel title="Contact" icon={Contact}>
+        <Rows items={contactRows} stacked />
         {!data.contact.contactable && <p className="mt-2 text-muted">{data.contact.sentence}</p>}
       </Panel>
       <StageForm data={data} agent={agent} />
@@ -252,7 +205,7 @@ function StageForm({ data, agent }: { data: LeadDetail; agent: string }) {
   });
   const err = move.error instanceof ApiError ? move.error.fields.to : undefined;
   return (
-    <Panel title="Stage">
+    <Panel title="Stage" icon={ListFilter}>
       <form
         className="grid gap-2"
         onSubmit={(e) => {

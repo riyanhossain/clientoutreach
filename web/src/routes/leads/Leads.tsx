@@ -1,15 +1,18 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { BadgeCheck, Download, Funnel, Plus, Reply, Search, Send, Upload, Users } from "lucide-react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
 import { api, ApiError } from "../../api/client";
 import { Empty } from "../../components/Empty";
 import { Field } from "../../components/Field";
+import { Kpis } from "../../components/Kpis";
+import { PageHeader } from "../../components/PageHeader";
 import { Panel } from "../../components/Panel";
 import { Pill } from "../../components/Pill";
 import { Button } from "../../components/ui/button";
-import { Label } from "../../components/ui/label";
 import { count, relativeTime } from "../../lib/format";
 import { agentOf } from "../../nav";
 import { contactNote, pageRange, plural, stageTone } from "./format";
+import { ImportLeads } from "./ImportLeads";
 
 interface LeadsPage {
   summary: {
@@ -39,18 +42,10 @@ interface LeadsPage {
   }[];
 }
 
-interface ImportAnswer {
-  created: number;
-  merged: number;
-  skipped: number;
-  errors: { line: number; message: string }[];
-  problem?: string;
-}
-
 export const selectClass = "h-8 rounded-control border border-control bg-surface px-2 text-ink";
 const filters = ["q", "stage", "segment", "country"] as const;
 
-/** Leads lists one agent's leads, 50 a page, with search, filters, adding one by hand and a CSV import. */
+/** Leads lists one agent's leads, 50 a page, with search, filters, adding one by hand and a CSV import (design/web-r11/leads.html). */
 export function Leads() {
   // from the raw path: useParams decodes %2F, which would let a link put ../ into the API path
   const agent = agentOf(useLocation().pathname) ?? "";
@@ -72,82 +67,124 @@ export function Leads() {
   };
 
   if (!agent) return null;
+  const stage = "Now at this stage";
   return (
     <>
-      <div className="mb-5">
-        <h1 className="text-title font-semibold">Leads</h1>
-        {data && (
-          <p className="mt-1 text-muted tabular-nums">
-            <b className="font-medium text-ink">{plural(data.summary.total, "lead", "leads")}.</b>{" "}
-            {count(data.summary.qualified)} qualified, {count(data.summary.contacted)} contacted,{" "}
-            {count(data.summary.replied)} replied.
-          </p>
-        )}
-      </div>
+      <PageHeader
+        title="Leads"
+        sub={
+          data && (
+            <span className="tabular-nums">
+              <b>{plural(data.summary.total, "lead", "leads")}.</b> {count(data.summary.qualified)} qualified,{" "}
+              {count(data.summary.contacted)} contacted, {count(data.summary.replied)} replied.
+            </span>
+          )
+        }
+        actions={
+          <>
+            <Button asChild>
+              <a href={withFilters(`${base}.csv`)} download="leads.csv">
+                <Download aria-hidden="true" />
+                Download
+              </a>
+            </Button>
+            <Button asChild>
+              <a href="#import">
+                <Upload aria-hidden="true" />
+                Import a CSV file
+              </a>
+            </Button>
+          </>
+        }
+      />
 
-      <form
-        key={params.toString()}
-        role="search"
-        className="mb-4 flex flex-wrap items-center gap-2"
-        onSubmit={(e) => {
-          e.preventDefault();
-          const f = new FormData(e.currentTarget);
-          const next = new URLSearchParams();
-          for (const k of filters) if (f.get(k)) next.set(k, String(f.get(k)));
-          setParams(next);
-        }}
-      >
-        <input
-          type="search"
-          name="q"
-          defaultValue={params.get("q") ?? ""}
-          placeholder="Search name or website"
-          aria-label="Search name or website"
-          className={`${selectClass} w-full frame:w-60`}
-        />
-        <Filter name="stage" label="Stage" any="Any stage" value={params.get("stage")} options={data?.stages ?? []} />
-        <Filter
-          name="segment"
-          label="Segment"
-          any="Any segment"
-          value={params.get("segment")}
-          options={(data?.segments ?? []).map((s) => ({ value: s, label: s }))}
-        />
-        <Filter
-          name="country"
-          label="Country"
-          any="Any country"
-          value={params.get("country")}
-          options={(data?.countries ?? []).map((c) => ({ value: c, label: c }))}
-        />
-        <Button type="submit">Filter</Button>
-        <Button asChild>
-          <a href={withFilters(`${base}.csv`)} download="leads.csv">Download</a>
-        </Button>
-        <span className="ml-auto text-small text-muted tabular-nums">
-          {data && pageRange(page, data.per_page, data.leads.length, data.total)}
-        </span>
-      </form>
+      {data && (
+        <div className="mb-5 frame:mb-6">
+          <Kpis
+            label="Summary"
+            items={[
+              { label: "Leads", value: count(data.summary.total), note: "At every stage", icon: Users },
+              { label: "Qualified", value: count(data.summary.qualified), note: stage, icon: BadgeCheck },
+              { label: "Contacted", value: count(data.summary.contacted), note: stage, icon: Send },
+              { label: "Replied", value: count(data.summary.replied), note: stage, icon: Reply },
+            ]}
+          />
+        </div>
+      )}
 
-      {data && <LeadsTable leads={data.leads} />}
-      <div className="mt-3 flex items-center gap-2">
-        <span className="text-small text-muted">Newest first, 50 per page</span>
-        <span className="flex-1" />
-        {page > 1 && (
-          <Button size="sm" onClick={() => goTo(page - 1)}>
-            Previous 50
+      <Panel className="p-0">
+        <form
+          key={params.toString()}
+          role="search"
+          className="flex flex-wrap items-center gap-2 px-5 py-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const f = new FormData(e.currentTarget);
+            const next = new URLSearchParams();
+            for (const k of filters) if (f.get(k)) next.set(k, String(f.get(k)));
+            setParams(next);
+          }}
+        >
+          <span className="relative w-full frame:w-60">
+            <Search
+              aria-hidden="true"
+              className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-faint"
+            />
+            <input
+              type="search"
+              name="q"
+              defaultValue={params.get("q") ?? ""}
+              placeholder="Search name or website"
+              aria-label="Search name or website"
+              className={`${selectClass} w-full pl-8`}
+            />
+          </span>
+          <Filter name="stage" label="Stage" any="Any stage" value={params.get("stage")} options={data?.stages ?? []} />
+          <Filter
+            name="segment"
+            label="Segment"
+            any="Any segment"
+            value={params.get("segment")}
+            options={(data?.segments ?? []).map((s) => ({ value: s, label: s }))}
+          />
+          <Filter
+            name="country"
+            label="Country"
+            any="Any country"
+            value={params.get("country")}
+            options={(data?.countries ?? []).map((c) => ({ value: c, label: c }))}
+          />
+          <Button type="submit">
+            <Funnel aria-hidden="true" />
+            Filter
           </Button>
-        )}
-        {data && page * data.per_page < data.total && (
-          <Button size="sm" onClick={() => goTo(page + 1)}>
-            Next 50
-          </Button>
-        )}
-      </div>
+          <span className="ml-auto text-small text-muted tabular-nums">
+            {data && pageRange(page, data.per_page, data.leads.length, data.total)}
+          </span>
+        </form>
+
+        {data && <LeadsTable leads={data.leads} />}
+        <div className="flex items-center gap-2 border-t border-rule px-5 py-3">
+          <span className="text-small text-muted">Newest first, 50 per page</span>
+          <span className="flex-1" />
+          {page > 1 && (
+            <Button size="sm" onClick={() => goTo(page - 1)}>
+              Previous 50
+            </Button>
+          )}
+          {data && page * data.per_page < data.total && (
+            <Button size="sm" onClick={() => goTo(page + 1)}>
+              Next 50
+            </Button>
+          )}
+        </div>
+      </Panel>
 
       <div className="mt-6 grid gap-4 frame:grid-cols-2">
         <AddLead base={base} />
-        <ImportLeads base={base} />
+        <div id="import" className="grid">
+          <ImportLeads base={base} />
+        </div>
       </div>
     </>
   );
@@ -155,9 +192,11 @@ export function Leads() {
 
 function LeadsTable({ leads }: { leads: LeadsPage["leads"] }) {
   return leads.length === 0 ? (
-    <Empty>No leads match.</Empty>
+    <div className="px-5 pb-4">
+      <Empty>No leads match.</Empty>
+    </div>
   ) : (
-    <div className="overflow-x-auto rounded-card border">
+    <div className="overflow-x-auto border-t border-rule">
       <table className="w-full text-left">
         <thead className="text-small text-muted">
           <tr className="border-b">
@@ -214,8 +253,16 @@ function Filter({
   value: string | null;
   options: { value: string; label: string }[];
 }) {
+  // keyed on the options: a select's defaultValue counts only on its first render, and before GET .../leads answers
+  // there is no option to match, so the browser would settle on "Any…"
   return (
-    <select name={name} aria-label={label} defaultValue={value ?? ""} className={selectClass}>
+    <select
+      key={options.map((o) => o.value).join("\n")}
+      name={name}
+      aria-label={label}
+      defaultValue={value ?? ""}
+      className={selectClass}
+    >
       <option value="">{any}</option>
       {options.map((o) => (
         <option key={o.value} value={o.value}>
@@ -236,7 +283,7 @@ function AddLead({ base }: { base: string }) {
   const fields = add.error instanceof ApiError ? add.error.fields : {};
 
   return (
-    <Panel title="Add a lead">
+    <Panel title="Add a lead" icon={Plus}>
       <form
         className="grid gap-3"
         onSubmit={(e) => {
@@ -263,81 +310,6 @@ function AddLead({ base }: { base: string }) {
           </Button>
         </div>
       </form>
-    </Panel>
-  );
-}
-
-function ImportLeads({ base }: { base: string }) {
-  const queryClient = useQueryClient();
-  const upload = useMutation({
-    // the file goes as the body itself, so the server reads it as one CSV
-    mutationFn: (file: File) =>
-      api<ImportAnswer>(`${base}/import`, {
-        method: "POST",
-        body: file,
-        headers: { "Content-Type": "text/csv" },
-      }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["leads"] }),
-  });
-  const res = upload.data;
-  const fileError = upload.error instanceof ApiError ? upload.error.fields.file : undefined;
-
-  return (
-    <Panel title="Import a CSV file">
-      <form
-        className="grid gap-3"
-        onSubmit={(e) => {
-          e.preventDefault();
-          const file = new FormData(e.currentTarget).get("file");
-          if (file instanceof File) upload.mutate(file);
-        }}
-      >
-        <p className="text-small text-muted">
-          The first row names the columns: name (required), website, email, country, city and segment. Each row needs an
-          email or a website. Up to 5 MB.
-        </p>
-        <div className="grid gap-2">
-          <Label htmlFor="file">File</Label>
-          <input id="file" name="file" type="file" accept=".csv,text/csv" required className="text-small" />
-          {fileError && <p className="text-small text-negative">{fileError}</p>}
-        </div>
-        <div className="flex justify-end">
-          <Button type="submit" disabled={upload.isPending}>
-            Import
-          </Button>
-        </div>
-      </form>
-      {res && (
-        <div className="mt-4 grid gap-2 border-t pt-4" role="status">
-          {res.problem ? (
-            <p className="text-negative">
-              <b className="font-medium">The file was not imported.</b> {res.problem}
-            </p>
-          ) : (
-            <p className="tabular-nums">
-              <b className="font-medium">
-                {count(res.created)} created, {count(res.merged)} merged, {count(res.skipped)} skipped.
-              </b>{" "}
-              <span className="text-muted">Merged rows matched a lead you already had.</span>
-            </p>
-          )}
-          {res.errors.length > 0 && (
-            <table className="w-full text-left text-small">
-              <caption className="text-left text-muted">
-                Rows skipped, or imported without an address. Line 1 is the header.
-              </caption>
-              <tbody>
-                {res.errors.map((e) => (
-                  <tr key={e.line} className="border-b last:border-0">
-                    <td className="w-20 py-1.5 tabular-nums">Line {e.line}</td>
-                    <td className="py-1.5">{e.message}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-        </div>
-      )}
     </Panel>
   );
 }

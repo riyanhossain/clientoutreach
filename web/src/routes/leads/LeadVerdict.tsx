@@ -1,4 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { ShieldCheck } from "lucide-react";
 import { api } from "../../api/client";
 import { Panel } from "../../components/Panel";
 import { Pill } from "../../components/Pill";
@@ -33,7 +34,7 @@ export function Verification({ leadID, verdict: v, agent }: { leadID: number; ve
   });
   if (!v) {
     return (
-      <Panel title="Verification">
+      <Panel title="Verification" icon={ShieldCheck}>
         <p className="text-muted">Not checked yet.</p>
       </Panel>
     );
@@ -42,6 +43,7 @@ export function Verification({ leadID, verdict: v, agent }: { leadID: number; ve
   return (
     <Panel
       title="Verification"
+      icon={ShieldCheck}
       meta={`${v.decided_by === "owner" ? "Your decision" : "Checked"}, ${shortDate(v.checked_at)}`}
     >
       <Pill tone={pill.tone} dot>
