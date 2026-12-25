@@ -1,10 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
-import { Link, useParams, useSearchParams } from "react-router";
+import { ArrowLeft } from "lucide-react";
+import { Link, useLocation, useSearchParams } from "react-router";
 import { api } from "../../api/client";
 import { Empty } from "../../components/Empty";
+import { PageHeader } from "../../components/PageHeader";
 import { Pill } from "../../components/Pill";
 import { Button } from "../../components/ui/button";
-import { scopePath } from "../../nav";
+import { agentOf, scopePath } from "../../nav";
 import { type Kind, type Queue, summary } from "./items";
 import { Detail } from "./Detail";
 
@@ -22,14 +24,18 @@ const filters: { kind: "all" | Kind; label: string }[] = [
  * shows the queue, or the chosen item with a way back.
  */
 export function Approvals() {
-  const { agent = "" } = useParams();
+  const agent = agentOf(useLocation().pathname);
   const [params] = useSearchParams();
   const kind = params.get("kind") ?? "all";
-  const chosen = Number(params.get("item")) || null;
+  // The item goes into an API path, so only a whole number is taken.
+  const item = params.get("item") ?? "";
+  const chosen = /^[1-9]\d*$/.test(item) ? Number(item) : null;
   const queue = useQuery({
     queryKey: ["approvals", agent, kind],
     queryFn: () => api<Queue>(`/api/agents/${agent}/approvals?kind=${kind}`),
+    enabled: agent !== null,
   });
+  if (!agent) return null;
   const q = queue.data;
   const rows = q?.groups.flatMap((g) => g.items) ?? [];
   const selected = chosen ?? rows[0]?.id ?? null;
@@ -46,17 +52,17 @@ export function Approvals() {
 
   return (
     <>
-      <div className="mb-5 flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 className="text-title font-semibold">Approvals</h1>
-          <p className="mt-1 text-muted tabular-nums">{q ? summary(q) : queue.isError ? "" : "Loading the queue…"}</p>
-        </div>
-        <span className="hidden text-small text-faint frame:block">
-          {social
-            ? "Every comment, connection request and message waits for you one at a time, beside the signal that allows it."
-            : "Emails wait for you here unless you let trusted campaigns send without your review in Settings. Replies always wait for you."}
-        </span>
-      </div>
+      <PageHeader
+        title="Approvals"
+        sub={<span className="tabular-nums">{q ? summary(q) : queue.isError ? "" : "Loading the queue…"}</span>}
+        actions={
+          <p className="hidden max-w-[360px] text-right text-small text-faint frame:block">
+            {social
+              ? "Every comment, connection request and message waits for you one at a time, beside the signal that allows it."
+              : "Emails wait for you here unless you let trusted campaigns send without your review in Settings. Replies always wait for you."}
+          </p>
+        }
+      />
       {queue.isError && <p role="alert">The queue could not be read. {queue.error.message}</p>}
       {q?.waiting_posts && (
         <section className="mb-4 flex flex-wrap items-center justify-between gap-4 rounded-card border px-4 py-3">
@@ -72,38 +78,36 @@ export function Approvals() {
         </section>
       )}
       {q && (
-        <div className="grid grid-cols-[minmax(0,1fr)] rounded-card frame:grid-cols-[280px_minmax(0,1fr)] frame:border min-[1025px]:grid-cols-[340px_minmax(0,1fr)]">
+        <div className="grid grid-cols-[minmax(0,1fr)] rounded-card border frame:grid-cols-[280px_minmax(0,1fr)] min-[1025px]:grid-cols-[340px_minmax(0,1fr)]">
           <div className={`${chosen ? "hidden" : "flex"} min-w-0 flex-col frame:flex frame:border-r`}>
-            <div className="border-b p-3">
-              <div role="group" aria-label="Show" className="flex w-full rounded-card bg-raised p-0.5">
-                {filters
-                  .filter((f) => f.kind !== "social" || q.counts.social > 0 || social)
-                  .map((f) => (
-                    <Link
-                      key={f.kind}
-                      to={link({ kind: f.kind === "all" ? null : f.kind, item: null })}
-                      aria-pressed={kind === f.kind}
-                      className="flex h-7 flex-1 items-center justify-center gap-1 rounded-control px-1.5 whitespace-nowrap text-muted aria-pressed:bg-surface aria-pressed:text-ink"
-                    >
-                      {f.label} <span className="tabular-nums">{q.counts[f.kind]}</span>
-                    </Link>
-                  ))}
-              </div>
+            <div role="group" aria-label="Show" className="flex flex-wrap gap-1.5 border-b border-rule px-4 py-3">
+              {filters
+                .filter((f) => f.kind !== "social" || q.counts.social > 0 || social)
+                .map((f) => (
+                  <Link
+                    key={f.kind}
+                    to={link({ kind: f.kind === "all" ? null : f.kind, item: null })}
+                    aria-pressed={kind === f.kind}
+                    className="inline-flex h-7 items-center gap-1.5 rounded-full border px-2.5 whitespace-nowrap text-muted hover:text-ink aria-pressed:border-transparent aria-pressed:bg-active aria-pressed:font-medium aria-pressed:text-ink"
+                  >
+                    {f.label} <span className="tabular-nums">{q.counts[f.kind]}</span>
+                  </Link>
+                ))}
             </div>
             <nav aria-label="Waiting for a decision">
               {q.groups.map((g) => (
                 <div key={g.kind}>
-                  <div className="px-4 pt-3 pb-1.5 text-small text-muted">{g.title}</div>
+                  <div className="px-4 pt-2.5 pb-1.5 text-label font-medium text-faint">{g.title}</div>
                   {g.items.map((row) => (
                     <Link
                       key={row.id}
                       to={link({ item: String(row.id) })}
                       aria-current={row.id === selected ? "true" : undefined}
-                      className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-2 gap-y-0.5 border-b border-rule px-4 py-3 hover:bg-raised aria-[current]:bg-active"
+                      className="relative grid grid-cols-[minmax(0,1fr)_auto] gap-x-2 gap-y-0.5 border-t border-rule px-4 py-3 hover:bg-raised aria-[current]:bg-active aria-[current]:before:absolute aria-[current]:before:inset-y-0 aria-[current]:before:left-0 aria-[current]:before:w-0.5 aria-[current]:before:bg-accent"
                     >
                       <span className="truncate font-medium">{row.name}</span>
                       <span className="text-small text-muted tabular-nums">{row.when}</span>
-                      <span className="col-span-full flex items-center gap-1.5 text-muted">
+                      <span className="col-span-full flex min-w-0 items-center gap-1.5 text-muted">
                         {row.urgent && <Pill tone="warning">Urgent</Pill>}
                         <span className="truncate">{row.line}</span>
                       </span>
@@ -118,18 +122,19 @@ export function Approvals() {
               )}
             </nav>
           </div>
-          <div className={`${chosen ? "block" : "hidden"} min-w-0 frame:block`}>
+          <div className={`${chosen ? "block" : "hidden"} min-w-0 p-4 frame:block frame:px-6 frame:pt-5 frame:pb-6`}>
             {chosen && (
-              <Link to={link({ item: null })} className="mb-3 inline-block text-muted underline frame:hidden">
-                Back to the queue
-              </Link>
+              <Button asChild variant="ghost" size="sm" className="mb-2 frame:hidden">
+                <Link to={link({ item: null })}>
+                  <ArrowLeft aria-hidden="true" />
+                  Back to the queue
+                </Link>
+              </Button>
             )}
             {selected ? (
               <Detail key={selected} agent={agent} id={selected} next={link({ item: null })} />
             ) : (
-              <div className="p-6">
-                <Empty>Nothing to decide. New drafts appear here before anything is sent.</Empty>
-              </div>
+              <Empty>Nothing to decide. New drafts appear here before anything is sent.</Empty>
             )}
           </div>
         </div>

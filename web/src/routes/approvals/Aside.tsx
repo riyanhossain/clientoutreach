@@ -56,7 +56,7 @@ export function Aside({ agent, v }: { agent: string; v: Item }) {
           {v.scored ? (
             <>
               <p className="flex items-baseline gap-1.5">
-                <b className="text-kpi font-normal tabular-nums">{v.score}</b>
+                <b className="text-kpi font-medium tabular-nums">{v.score}</b>
                 <span className="text-muted">out of 100</span>
               </p>
               {v.score_reason && <p className="mt-1.5">{v.score_reason}</p>}
@@ -103,7 +103,7 @@ export function Aside({ agent, v }: { agent: string; v: Item }) {
 }
 
 // marked highlights the evidence email 1 is built on, bleeding into the gutter so its text stays aligned.
-const marked = "-mx-3 rounded-md bg-accent-tint px-3";
+const marked = "-mx-3 rounded-control bg-accent-tint px-3";
 
 function BuiltOn() {
   return <span className="block text-small font-medium text-accent">Email 1 is built on this</span>;
