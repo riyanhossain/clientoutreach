@@ -1,0 +1,136 @@
+/* The R11 look, "Warm sheet" (design/web-r11/, architecture-r11.md). Every colour, size and radius a component
+   uses comes from here. A warm off-white ground holds one white sheet; one burnt orange marks the primary button,
+   navigation state, badges and step numbers. The dark set is its own warm near-black, chosen by the system. */
+:root {
+  --ground: #f6f4f0;
+  --surface: #ffffff;
+  --raised: #f5f4f1;
+  --active: #eeece8;
+  --border: #e7e4de;
+  --rule: #efede9;
+  --control: #d6d2ca;
+  --text: #1c1b19;
+  --muted: #66625b;
+  --faint: #6e6a63;
+  /* the orange as text and lines: tab underline, step numbers, links; 4.6:1 on its tint */
+  --accent: #b84a17;
+  --accent-tint: #fbeee6;
+  /* the one primary button, and count badges: the orange as a fill, 4.65:1 with white */
+  --primary: #c4501c;
+  --primary-ink: #ffffff;
+  --positive: #2f7a4f;
+  --negative: #c0322b;
+  --warning: #8a5a00;
+  --chart-1: #c4501c;
+  --chart-muted: #e3ddd4;
+  --chart-grey: #a39d93;
+  --grid: #efede9;
+  --pill-neutral-bg: #efede9; --pill-neutral-ink: #45423d;
+  --pill-positive-bg: #e4f1e7; --pill-positive-ink: #1f5c37;
+  --pill-negative-bg: #fbe7e4; --pill-negative-ink: #8c241d;
+  --pill-warning-bg: #fbf0dc; --pill-warning-ink: #7a4a05;
+  --avatar-bg: #efede9; --avatar-ink: #45423d;
+  /* the mark is the orange in both schemes */
+  --mark: #c4501c;
+  /* behind the phone's navigation drawer */
+  --scrim: rgb(28 27 25 / 0.32);
+
+  /* The face is one variable: the owner will revisit it (architecture-web §2, decision 3). */
+  --font: "IBM Plex Sans", system-ui, sans-serif;
+  --mono: ui-monospace, monospace;
+
+  --sidebar-width: 232px;
+  --sidebar-collapsed-width: 64px;
+  --topbar-height: 48px;
+  /* the ground around the sheet, from the frame width up; none on a phone */
+  --sheet-inset: 12px;
+  color-scheme: light dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ground: #0f0e0d;
+    --surface: #1a1917;
+    --raised: #23221f;
+    --active: #2a2926;
+    --border: #2f2d2a;
+    --rule: #262522;
+    --control: #45423d;
+    --text: #f3f1ed;
+    --muted: #aaa59c;
+    --faint: #8f8a82;
+    /* lifted so the orange holds 7:1 on the #1a1917 sheet and 6:1 on its tint */
+    --accent: #ef8a57;
+    --accent-tint: #33231a;
+    --primary: #c4501c;
+    --primary-ink: #ffffff;
+    --positive: #5cc488;
+    --negative: #ec6b5f;
+    --warning: #e8b25a;
+    --chart-1: #ef8a57;
+    --chart-muted: #3a3834;
+    --chart-grey: #6f6a62;
+    --grid: #2a2926;
+    --pill-neutral-bg: #2a2926; --pill-neutral-ink: #e9e6e0;
+    --pill-positive-bg: #17291e; --pill-positive-ink: #6fcf97;
+    --pill-negative-bg: #321a17; --pill-negative-ink: #f08a80;
+    --pill-warning-bg: #2e2412; --pill-warning-ink: #e8b25a;
+    --avatar-bg: #2a2926; --avatar-ink: #e9e6e0;
+    --scrim: rgb(0 0 0 / 0.6);
+  }
+}
+
+/* Tailwind's own palette is switched off, so only these colours exist as utilities. */
+@theme inline {
+  --color-*: initial;
+  --color-ground: var(--ground);
+  --color-surface: var(--surface);
+  --color-raised: var(--raised);
+  --color-active: var(--active);
+  --color-border: var(--border);
+  --color-rule: var(--rule);
+  --color-control: var(--control);
+  --color-ink: var(--text);
+  --color-muted: var(--muted);
+  --color-faint: var(--faint);
+  --color-accent: var(--accent);
+  --color-accent-tint: var(--accent-tint);
+  --color-primary: var(--primary);
+  --color-primary-ink: var(--primary-ink);
+  --color-positive: var(--positive);
+  --color-negative: var(--negative);
+  --color-warning: var(--warning);
+  --color-chart-1: var(--chart-1);
+  --color-chart-muted: var(--chart-muted);
+  --color-chart-grey: var(--chart-grey);
+  --color-pill-neutral: var(--pill-neutral-bg);
+  --color-pill-neutral-ink: var(--pill-neutral-ink);
+  --color-pill-positive: var(--pill-positive-bg);
+  --color-pill-positive-ink: var(--pill-positive-ink);
+  --color-pill-negative: var(--pill-negative-bg);
+  --color-pill-negative-ink: var(--pill-negative-ink);
+  --color-pill-warning: var(--pill-warning-bg);
+  --color-pill-warning-ink: var(--pill-warning-ink);
+  --color-avatar: var(--avatar-bg);
+  --color-avatar-ink: var(--avatar-ink);
+  --color-scrim: var(--scrim);
+
+  --font-sans: var(--font);
+  --font-mono: var(--mono);
+
+  --text-title: 22px; --text-title--line-height: 28px;
+  --text-section: 16px; --text-section--line-height: 22px;
+  --text-kpi: 28px; --text-kpi--line-height: 32px;
+  --text-lead: 32px; --text-lead--line-height: 36px;
+  --text-body: 14px; --text-body--line-height: 20px;
+  --text-small: 12px; --text-small--line-height: 16px;
+  /* the sidebar's group labels and count badges */
+  --text-label: 11px; --text-label--line-height: 16px;
+
+  /* Above 860 px the sheet holds the sidebar; below it the sidebar is a drawer behind the menu button. */
+  --breakpoint-frame: 861px;
+
+  --radius-sheet: 14px;
+  --radius-card: 12px;
+  --radius-control: 8px;
+}

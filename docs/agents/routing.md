@@ -201,6 +201,16 @@ Copilot's quota is still used up, so R10 does not use `copilot-auto`. No R10 tas
 
 The three D3 tasks that change what leaves or what is kept for good: CO-204 writes permanent entries to the shared do-not-contact list, CO-205 changes the headers and subject of a follow-up, and CO-206 adds the email channel's one write to a mailbox. A task that fails the gate twice escalates to `claude-xhigh` by the ladder below.
 
+## R11: Claude only, all on claude-high (owner, 2026-12-25)
+
+Copilot's quota is still used up, so R11 does not use `copilot-auto`. R11 changes only the web app's look; no task is D4, so every task runs on `claude-high`.
+
+| Profile | Agent | Model | Tasks |
+|---|---|---|---|
+| `claude-high` | `claude` | Opus 5.5 @ high | CO-213, CO-214, CO-215, CO-216, CO-217, CO-218, CO-219, CO-220, CO-221 |
+
+The three D3 tasks carry the most weight: CO-213 builds the shell and components every screen uses, CO-220 puts the drafted answer and its approval in a new place, and CO-215 splits the campaign form across tabs without losing a field. A task that fails the gate twice escalates to `claude-xhigh` by the ladder below.
+
 ## Merge policy
 
 Every task PR, whatever its difficulty, goes through the same gate, and the PM merges it.

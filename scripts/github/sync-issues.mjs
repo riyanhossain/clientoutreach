@@ -76,6 +76,11 @@ const MILESTONES = {
     description:
       'What must hold once people answer: a stage change stops follow-ups, the owner can add to the do-not-contact list, follow-ups are threaded, sent mail is copied to Sent, mail that matches no lead raises an alert, and the owner gets replies by step, notes and a leads file. Planned in architecture-r10.md and the R10 task files (CO-203 to CO-211).',
   },
+  R11: {
+    title: 'R11 — A new look',
+    description:
+      'The web app restyled: a warm ground and one white sheet, a grouped sidebar with badges, metric cards, panels with key-value rows, one orange accent, the sequence as a numbered timeline and a three-pane inbox. No API change. Planned in architecture-r11.md, the mockups in design/web-r11/ and the R11 task files (CO-213 to CO-221).',
+  },
 };
 
 const LABEL_COLORS = {
