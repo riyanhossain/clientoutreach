@@ -1,4 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { NotebookPen } from "lucide-react";
 import { useState } from "react";
 import { api, ApiError } from "../../api/client";
 import { Panel } from "../../components/Panel";
@@ -23,7 +24,7 @@ export function LeadNote({ leadID, agent }: { leadID: number; agent: string }) {
   });
   const err = save.error instanceof ApiError ? save.error.fields.text : undefined;
   return (
-    <Panel title="Note">
+    <Panel title="Note" icon={NotebookPen}>
       <form
         className="grid gap-2"
         onSubmit={(e) => {
