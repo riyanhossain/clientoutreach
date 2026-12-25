@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Bell } from "lucide-react";
 import { Link } from "react-router";
 import { api } from "../../api/client";
 import { Panel } from "../../components/Panel";
@@ -35,25 +36,23 @@ export function Alerts({ agent }: { agent: string }) {
   const now = new Date();
 
   return (
-    <Panel title="Alerts" className="mb-5">
-      <ul className="divide-y">
+    <Panel title="Alerts" icon={Bell} meta={`${unread.length} unread`} className="mb-4">
+      <ul className="divide-y divide-rule">
         {unread.map((a) => (
-          <li key={a.id} className="grid gap-1 py-3 first:pt-0 last:pb-0">
-            <div className="flex flex-wrap items-center justify-between gap-2">
+          <li key={a.id} className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0">
+            <div className="min-w-0 flex-1 basis-70">
               <h3 className="font-medium">{a.title}</h3>
-              <span className="text-small text-muted tabular-nums">{relativeTime(a.at, now)}</span>
-            </div>
-            {a.body && <p className="whitespace-pre-line">{a.body}</p>}
-            <div className="mt-1 flex flex-wrap items-center gap-3">
-              <Button size="sm" disabled={markRead.isPending} onClick={() => markRead.mutate(a.id)}>
-                Mark read
-              </Button>
+              {a.body && <p className="whitespace-pre-line text-muted">{a.body}</p>}
               {a.leadId > 0 && (
-                <Link to={`/agents/${agent}/leads/${a.leadId}`} className="text-small underline">
+                <Link to={`/agents/${agent}/leads/${a.leadId}`} className="text-small text-accent">
                   Open the lead
                 </Link>
               )}
             </div>
+            <span className="text-small text-muted tabular-nums">{relativeTime(a.at, now)}</span>
+            <Button size="sm" disabled={markRead.isPending} onClick={() => markRead.mutate(a.id)}>
+              Mark read
+            </Button>
           </li>
         ))}
       </ul>
