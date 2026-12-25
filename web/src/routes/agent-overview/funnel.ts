@@ -39,3 +39,9 @@ export const barWidth = (n: number, found: number) => (found > 0 ? Math.min(100,
 /** channelName is how the owner names a channel. */
 export const channelName = (channel: string) =>
   channel === "email" ? "Email" : channel === "linkedin" ? "LinkedIn" : channel;
+
+/** firstContacts is the email channel's first contacts today and the cap they count towards, or null without an email channel. */
+export function firstContacts(channels: AgentOverviewData["channels"]): { today: number; cap: number } | null {
+  const email = channels.find((c) => c.channel === "email");
+  return email ? { today: email.first_today, cap: email.first_cap } : null;
+}

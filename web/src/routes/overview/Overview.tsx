@@ -1,10 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Pause, Play, Plus } from "lucide-react";
+import { BarChart3, Bot, Inbox, Pause, Play, Plus, Reply, Send, Server, Wallet } from "lucide-react";
 import { Link, Navigate } from "react-router";
 import { api } from "../../api/client";
 import { BarsChart } from "../../components/BarsChart";
 import { Empty } from "../../components/Empty";
 import { Kpis } from "../../components/Kpis";
+import { PageHeader } from "../../components/PageHeader";
 import { Panel } from "../../components/Panel";
 import { Button } from "../../components/ui/button";
 import { count, money } from "../../lib/format";
@@ -36,61 +37,66 @@ export function Overview() {
 
   return (
     <>
-      <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="text-title font-semibold">Overview</h1>
-          <p className="mt-1 text-muted">{finding(data.needs_total, data.agents)}</p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="hidden text-small text-faint tabular-nums sm:inline">Updated {clock(data.updated_at)}</span>
-          {anySending && (
-            <Button disabled={all.isPending} onClick={() => all.mutate("/api/pause-all")}>
-              <Pause />
-              Pause all sending
-            </Button>
-          )}
-          {anyPaused && (
-            <Button disabled={all.isPending} onClick={() => all.mutate("/api/resume-all")}>
-              <Play />
-              Resume all
-            </Button>
-          )}
-          {data.needs_total > 0 && (
-            <Button asChild variant="primary">
-              <Link to="/needs">Review {count(data.needs_total)} items</Link>
-            </Button>
-          )}
-        </div>
-      </div>
+      <PageHeader
+        title="Overview"
+        sub={finding(data.needs_total, data.agents)}
+        actions={
+          <>
+            <span className="hidden text-small text-faint tabular-nums sm:inline">Updated {clock(data.updated_at)}</span>
+            {anySending && (
+              <Button disabled={all.isPending} onClick={() => all.mutate("/api/pause-all")}>
+                <Pause />
+                Pause all sending
+              </Button>
+            )}
+            {anyPaused && (
+              <Button disabled={all.isPending} onClick={() => all.mutate("/api/resume-all")}>
+                <Play />
+                Resume all
+              </Button>
+            )}
+            {data.needs_total > 0 && (
+              <Button asChild variant="primary">
+                <Link to="/needs">Review {count(data.needs_total)} items</Link>
+              </Button>
+            )}
+          </>
+        }
+      />
       {all.isError && <p role="alert" className="mb-4 text-negative">That did not work for every agent. The service's log says why.</p>}
 
-      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
-        <div className="grid min-w-0 content-start gap-6">
-          <Kpis
-            label="Today"
-            items={[
-              {
-                label: "Waiting on you",
-                value: count(t.needs_you),
-                note: waiting === 1 ? "across 1 agent" : `across ${waiting} agents`,
-              },
-              {
-                label: "Emails sent today",
-                value: count(t.emails_sent),
-                of: count(t.email_cap),
-                note: `${count(Math.max(0, t.email_cap - t.emails_sent))} left under today's caps`,
-              },
-              { label: "Replies today", value: count(t.replies), note: `${count(t.positive)} positive` },
-              {
-                label: "Model spend today",
-                value: money(dollars(t.spend_micros)),
-                of: money(dollars(t.budget_micros)),
-                note: "all daily budgets together",
-              },
-            ]}
-          />
+      <div className="mb-4">
+        <Kpis
+          label="Today"
+          items={[
+            {
+              label: "Waiting on you",
+              value: count(t.needs_you),
+              icon: Inbox,
+              note: waiting === 1 ? "across 1 agent" : `across ${waiting} agents`,
+            },
+            {
+              label: "Emails sent today",
+              value: count(t.emails_sent),
+              of: count(t.email_cap),
+              icon: Send,
+              note: `${count(Math.max(0, t.email_cap - t.emails_sent))} left under today's caps`,
+            },
+            { label: "Replies today", value: count(t.replies), icon: Reply, note: `${count(t.positive)} positive` },
+            {
+              label: "Model spend today",
+              value: money(dollars(t.spend_micros)),
+              of: money(dollars(t.budget_micros)),
+              icon: Wallet,
+              note: "all daily budgets together",
+            },
+          ]}
+        />
+      </div>
+      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">
+        <div className="grid min-w-0 content-start gap-4">
           <AgentsPanel agents={data.agents} />
-          <Panel title="Emails sent per day" meta="All agents · last 14 days">
+          <Panel title="Emails sent per day" icon={BarChart3} meta="All agents · last 14 days">
             <BarsChart
               labels={dayLabels(data.sent_per_day.map((d) => d.day))}
               values={data.sent_per_day.map((d) => d.emails)}
@@ -101,27 +107,24 @@ export function Overview() {
           </Panel>
         </div>
 
-        <aside className="grid content-start gap-6">
-          <section aria-labelledby="needs-h">
-            <h2 id="needs-h" className="mb-2 text-section font-semibold">
-              Needs you <span className="text-small font-normal text-faint">Most urgent first</span>
-            </h2>
+        <aside className="grid min-w-0 content-start gap-4">
+          <Panel title="Needs you" icon={Inbox} meta="Most urgent first">
             {!data.needs?.length ? (
               <Empty>Nothing needs you right now.</Empty>
             ) : (
               <>
-                <div className="rounded-card border px-4">
+                <ul>
                   {data.needs.map((n, i) => (
                     <NeedRow key={i} need={n} compact />
                   ))}
-                </div>
-                <Button asChild className="mt-2 w-full">
+                </ul>
+                <Button asChild className="mt-3.5 w-full">
                   <Link to="/needs">View all {count(data.needs_total)}</Link>
                 </Button>
               </>
             )}
-          </section>
-          <Panel title="This server" meta="Last 5 minutes">
+          </Panel>
+          <Panel title="This server" icon={Server} meta="Last 5 minutes">
             {data.service ? (
               <dl className="grid grid-cols-[1fr_auto] gap-x-3 gap-y-2 tabular-nums">
                 <dt>Memory</dt>
@@ -143,6 +146,7 @@ function AgentsPanel({ agents }: { agents: AgentRow[] }) {
   return (
     <Panel
       title="Agents"
+      icon={Bot}
       meta={agents.length === 1 ? "1 agent" : `${agents.length} agents`}
       className="px-0 pb-0 [&>header]:px-5"
     >
