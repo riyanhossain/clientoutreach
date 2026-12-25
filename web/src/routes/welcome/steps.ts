@@ -67,6 +67,9 @@ export function stepParam(raw: string | undefined): number {
 /** doneCount is how many steps are done. */
 export const doneCount = (steps: WelcomeStep[]) => steps.filter((s) => s.done).length;
 
+/** stepMark is how the list shows a step: its check once the server marks it done, and current while it is the step shown. */
+export const stepMark = (s: WelcomeStep) => ({ check: s.done, current: s.now ? ("step" as const) : undefined });
+
 /** modelsFor gives every task of each job the model typed for that job, in the settings' llm_models shape. */
 export function modelsFor(jobs: ModelJob[], models: string[]): Record<string, string> {
   const out: Record<string, string> = {};

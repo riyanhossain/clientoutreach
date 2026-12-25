@@ -11,7 +11,7 @@ const messages: Record<string, string> = {
   throttled: "Too many tries from here. Wait 15 minutes, then try again.",
 };
 
-/** SignIn is the one owner account's sign-in (design/web/signin.html; POST /api/auth/sign-in). */
+/** SignIn is the one owner account's sign-in (design/web-r11/signin.html; POST /api/auth/sign-in). */
 export function SignIn() {
   const navigate = useNavigate();
   const signIn = useMutation({

@@ -1,22 +1,21 @@
 import type { ReactNode } from "react";
 import { Link } from "react-router";
+import { Panel } from "../../components/Panel";
 import { Button } from "../../components/ui/button";
 import { stepPath, type WelcomeView } from "./steps";
 
 // The pieces every step's panel shares.
 
-/** Card is one step's panel: its title, what it is for, and its form. */
+/** Card is one step's Panel: its title, what it is for, and its form. */
 export function Card({ title, desc, children }: { title: string; desc: ReactNode; children: ReactNode }) {
   return (
-    <section aria-labelledby="step-h" className="grid min-w-0 gap-5 rounded-card border bg-surface p-5">
+    <Panel className="grid gap-5">
       <header>
-        <h2 id="step-h" className="text-section font-semibold">
-          {title}
-        </h2>
+        <h2 className="text-section font-semibold">{title}</h2>
         <p className="mt-1 max-w-[72ch] text-muted">{desc}</p>
       </header>
       {children}
-    </section>
+    </Panel>
   );
 }
 
