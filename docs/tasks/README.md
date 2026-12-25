@@ -82,6 +82,20 @@ From task CO-203 on, the plan implements [architecture-r10.md](../architecture-r
 - **Routing:** every task runs on `claude-high`; none is D4 ([routing.md](../agents/routing.md)).
 - **Never the owner's details,** as in R9.
 
+## R11: A new look
+
+From task CO-213 on, the plan implements [architecture-r11.md](../architecture-r11.md), which wins over architecture-web.md §10 and coding-standards.md §10 where they differ. Every R10 rule above still holds. R11 restyles the web app from the mockups in `design/web-r11/` (owner decision 2026-12-25) and changes nothing else. What R11 changes in the constraints:
+
+- **No API change.** No R11 task touches `internal/`. A screen may read a second existing route, never a new one, and shows only fields the API already gives.
+- **The design's rules** (coding-standards §10) change as architecture-r11 §9 says: one accent-coloured primary button per screen; the accent also on navigation state, count badges and step numbers; small icons in tinted squares on metric cards. The rest stand.
+- **The server decides,** as before: a figure is coloured by the server's tone or a fixed meaning, never by a threshold the browser computes. Text from a lead, a site or a model is text; the agent ID comes from `agentOf`; secrets stay write-only.
+- **No other product's name, logo, copy or colour** in code, mockups or screenshots.
+- **Ownership:** tasks in one wave share no file but the shared registries. CO-213 is alone in wave 64 and adds `group` to the existing `nav.ts` entries, the one edit that is not an append. CO-220 (the inbox) is in wave 66 because it uses `DraftedAnswer`, which CO-217 moves out of `Lead.tsx`. CO-221 is alone in wave 67 and may touch any screen.
+- **Shared registry files** are `web/src/routes.tsx` and `web/src/nav.ts`, append-only.
+- **Screens are proved by screenshots** at 1440 px light and dark and at 390 px in every PR; logic that is easy to get wrong has a named Vitest test.
+- **Routing:** every task runs on `claude-high` ([routing.md](../agents/routing.md)).
+- **Never the owner's details,** as in R9.
+
 ## Global constraints
 
 Every task's requirements include these.
@@ -329,6 +343,15 @@ Five failure modes the PRD implies but does not spell out. Each is pinned by a t
 | CO-210 | The Leads list downloads as a CSV file | R10 | 62 | D2 | 203 |
 | CO-211 | R10 end to end | R10 | 63 | D3 | 203–210, 212 |
 | CO-212 | The owner reads alerts in the web app | R10 | 63 | D2 | 206, 207 |
+| CO-213 | The new look's foundation: tokens, the shell and the shared components | R11 | 64 | D3 | 212 |
+| CO-214 | The overviews and Needs you in the new look | R11 | 65 | D2 | 213 |
+| CO-215 | Campaigns in the new look: tabs and the sequence timeline | R11 | 65 | D3 | 213 |
+| CO-216 | Channels and Connections in the new look: email and mailbox health | R11 | 65 | D2 | 213 |
+| CO-217 | Leads and a lead in the new look, and the filters that forget | R11 | 65 | D2 | 213 |
+| CO-218 | Approvals in the new look | R11 | 65 | D2 | 213 |
+| CO-219 | Sign-in, setup and first run in the new look | R11 | 65 | D2 | 213 |
+| CO-220 | The inbox in three panes | R11 | 66 | D3 | 217 |
+| CO-221 | Every screen in the new look: the screenshot pass | R11 | 67 | D3 | 214–220 |
 | CO-026 | Integration pass and go-live runbook | R1 | 8 | D3 | 010, 014, 015, 018, 020, 021, 022, 023, 024, 025 |
 
 A task's wave is one more than the highest wave among its dependencies. Tasks in the same wave can run in parallel.

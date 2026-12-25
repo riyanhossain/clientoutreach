@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sign in · Outreach</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="r11.css">
+</head>
+<body>
+<main class="auth">
+  <form class="auth-card" action="overview.html">
+    <div class="brand"><svg viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="6" fill="var(--mark)"/><path d="M4.5 12h15" stroke="#fff" stroke-opacity=".45" stroke-width="1.5"/><circle cx="7" cy="12" r="2.2" fill="#fff"/><circle cx="12" cy="12" r="2.2" fill="#fff"/><rect x="15.4" y="9.9" width="4.2" height="4.2" rx=".6" transform="rotate(45 17.5 12)" fill="#fff"/></svg><span>Outreach</span></div>
+    <div><h1>Sign in to your agents</h1><p class="muted" style="margin-top:4px">One owner account. You stay signed in on this device for 30 days.</p></div>
+    <div class="field"><label for="email">Email</label><input class="input lg" id="email" type="email" autocomplete="username" value="sam@example.com"></div>
+    <div class="field"><label for="pw">Password</label><input class="input lg" id="pw" type="password" autocomplete="current-password" value="correct-horse-battery"></div>
+    <button class="btn primary lg block" type="submit">Sign in</button>
+    <p class="hint">Forgot it? On the server, run <code>outreach reset-password</code>. There is no reset email, so nobody else can take over your agents from a mailbox.</p>
+  </form>
+</main>
+</body>
+</html>
