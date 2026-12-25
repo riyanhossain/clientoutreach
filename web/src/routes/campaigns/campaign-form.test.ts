@@ -3,12 +3,17 @@ import {
   addArea,
   addStep,
   type CampaignForm,
+  campaignTabs,
   canAddStep,
   formOf,
   newCampaignForm,
   removeAt,
   saveBody,
   setAt,
+  shownErrors,
+  stepWhen,
+  tabFromAddress,
+  tabOf,
   textRows,
 } from "./campaign-form";
 
@@ -106,5 +111,60 @@ describe("campaign defaults", () => {
       countries: [{ code: "US" }], steps: [{ offset_days: 0, brief: "Open" }], variants: [{ name: "default", brief: "", active: true }],
     });
     expect(f).toMatchObject({ areas: [austin], categories: ["amenity=dentist"], countries: ["US"], steps: [{ day: "0", brief: "Open" }] });
+  });
+});
+
+describe("step timing", () => {
+  const steps = [{ day: "0", brief: "" }, { day: "4", brief: "" }, { day: "10", brief: "" }];
+
+  it("each step after the first says how many days after the one before it it goes", () => {
+    expect(stepWhen(steps, 1)).toBe("4 days after email 1");
+    expect(stepWhen(steps, 2)).toBe("6 days after email 2");
+    expect(stepWhen([{ day: "0", brief: "" }, { day: "1", brief: "" }], 1)).toBe("1 day after email 1");
+  });
+
+  it("a first step on day 0 goes at the next free time", () => {
+    expect(stepWhen(steps, 0)).toBe("Goes at the next free time");
+    expect(stepWhen([{ day: " 0 ", brief: "" }], 0)).toBe("Goes at the next free time");
+    expect(stepWhen([{ day: "3", brief: "" }], 0)).toBe("");
+  });
+
+  it("a step whose day is not a whole number says nothing about when it goes", () => {
+    const odd = [{ day: "0", brief: "" }, { day: "soon", brief: "" }, { day: "9", brief: "" }];
+    expect(stepWhen(odd, 1)).toBe("");
+    expect(stepWhen(odd, 2)).toBe("");
+    expect(stepWhen([{ day: "", brief: "" }], 0)).toBe("");
+    expect(stepWhen([{ day: "0", brief: "" }, { day: "2.5", brief: "" }], 1)).toBe("");
+  });
+});
+
+describe("campaign tabs", () => {
+  it("a field error marks the tab that holds its field", () => {
+    const email = campaignTabs(true).map((t) => t.id);
+    const linkedin = campaignTabs(false).map((t) => t.id);
+    for (const field of shownErrors) {
+      const tab = tabOf(field);
+      expect(tab, field).toBeDefined();
+      expect([...email, ...linkedin], field).toContain(tab);
+    }
+    expect(tabOf("steps")).toBe("sequence");
+    expect(tabOf("variants")).toBe("angles");
+    expect(tabOf("phrases")).toBe("phrases");
+    expect(tabOf("countries")).toBe("who");
+    expect(tabOf("form")).toBeUndefined();
+  });
+
+  it("a tab in the address that is not in the list opens the first tab", () => {
+    const email = campaignTabs(true);
+    expect(tabFromAddress(email, "angles")).toBe("angles");
+    expect(tabFromAddress(email, "phrases")).toBe("sequence");
+    expect(tabFromAddress(email, "../x")).toBe("sequence");
+    expect(tabFromAddress(email, null)).toBe("sequence");
+    expect(tabFromAddress(campaignTabs(false), "sequence")).toBe("who");
+  });
+
+  it("lists the tabs each channel shows", () => {
+    expect(campaignTabs(true).map((t) => t.label)).toEqual(["Sequence", "Angles", "Who and where", "Trust"]);
+    expect(campaignTabs(false).map((t) => t.label)).toEqual(["Who to contact", "Phrases", "Angles"]);
   });
 });

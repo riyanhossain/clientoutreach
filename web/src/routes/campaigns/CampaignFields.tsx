@@ -1,12 +1,14 @@
 import { useMutation } from "@tanstack/react-query";
-import { X } from "lucide-react";
+import { Globe, type LucideIcon, MapPin, Search, Users, X } from "lucide-react";
 import { type ComponentProps, type ReactNode, useState } from "react";
 import { Link } from "react-router";
 import { api, ApiError } from "../../api/client";
 import { Field } from "../../components/Field";
+import { Panel } from "../../components/Panel";
 import { Button } from "../../components/ui/button";
 import { Input } from "../../components/ui/input";
 import { Label } from "../../components/ui/label";
+import { Pill } from "../../components/Pill";
 import { addArea, type Area, type CampaignForm, categoryExamples, removeAt, segments, setAt, textRows } from "./campaign-form";
 
 export interface Country {
@@ -23,12 +25,13 @@ export interface SectionProps {
 
 export const selectClass = "h-10 w-full rounded-control border border-control bg-surface px-3 text-ink";
 
-export function Section({ title, desc, children }: { title: string; desc: ReactNode; children: ReactNode }) {
+/** Section is one group of the campaign's fields: a panel with its title, what it does, then the fields. */
+export function Section({ title, icon, desc, children }: { title: string; icon: LucideIcon; desc: ReactNode; children: ReactNode }) {
   return (
-    <section className="grid gap-4 border-b border-border py-5 frame:grid-cols-[280px_1fr]">
-      <div><h2 className="text-section font-medium">{title}</h2><p className="mt-1 text-small text-muted">{desc}</p></div>
-      <div className="grid min-w-0 gap-4 rounded-card border bg-surface p-5">{children}</div>
-    </section>
+    <Panel title={title} icon={icon}>
+      <p className="-mt-1.5 mb-4 text-small text-muted">{desc}</p>
+      <div className="grid min-w-0 gap-4">{children}</div>
+    </Panel>
   );
 }
 
@@ -55,6 +58,7 @@ export function WhoToContact({ form, set, errors }: SectionProps) {
   return (
     <Section
       title="Who to contact"
+      icon={Users}
       desc={form.channel === "linkedin"
         ? "People posting publicly on LinkedIn about what you help with. Every comment, connection request and message waits for you on Approvals."
         : "Small businesses whose website has a problem the bot can point to. Only leads scoring at or above the minimum are enrolled."}
@@ -86,10 +90,10 @@ function TextRows({ label, values, max, min, onChange, ...input }: {
 
 export function Phrases({ form, set, errors, saved }: SectionProps & { saved: string[] }) {
   return (
-    <Section title="Search phrases on LinkedIn" desc="Once a day, the bot searches public LinkedIn posts for each phrase (1 to 10 phrases, up to 100 characters each) and records matching posts as signals.">
+    <Section title="Search phrases on LinkedIn" icon={Search} desc="Once a day, the bot searches public LinkedIn posts for each phrase (1 to 10 phrases, up to 100 characters each) and records matching posts as signals.">
       {saved.length > 0 && (
         <div className="grid gap-2"><span className="text-small text-muted">Saved phrases</span>
-          <div className="flex flex-wrap gap-2">{saved.map((p) => <span key={p} className="rounded-[4px] bg-pill-neutral px-2 py-1 text-small text-pill-neutral-ink">{p}</span>)}</div>
+          <div className="flex flex-wrap gap-2">{saved.map((p) => <Pill key={p}>{p}</Pill>)}</div>
         </div>
       )}
       <div className="grid gap-2">
@@ -104,13 +108,13 @@ export function Phrases({ form, set, errors, saved }: SectionProps & { saved: st
 
 export function WhereToHunt({ form, set, errors, agent, countries }: SectionProps & { agent: string; countries: Country[] }) {
   return (
-    <Section title="Where to hunt" desc="The bot looks in open map data for businesses in these places and categories that list a website. It hunts once a day.">
+    <Section title="Where to hunt" icon={MapPin} desc="The bot looks in open map data for businesses in these places and categories that list a website. It hunts once a day.">
       <div className="grid gap-2">
         <span className="text-small text-muted">Places</span>
         <div className="flex flex-wrap gap-2">
           {form.areas.length === 0 && <span className="text-muted">None yet</span>}
           {form.areas.map((a, i) => (
-            <span key={a.osm_area_id} className="inline-flex items-center gap-1 rounded-[4px] bg-pill-neutral py-1 pr-1 pl-2 text-small text-pill-neutral-ink">
+            <span key={a.osm_area_id} className="inline-flex items-center gap-1 rounded-md bg-pill-neutral py-1 pr-1 pl-2 text-small text-pill-neutral-ink">
               {a.name}, {a.country}
               <Button variant="ghost" size="icon" className="size-5" aria-label={`Remove ${a.name}`} onClick={() => set({ areas: removeAt(form.areas, i) })}><X /></Button>
             </span>
@@ -169,8 +173,8 @@ export function Countries({ form, set, errors, agent, countries }: SectionProps 
   const toggle = (code: string, on: boolean) =>
     set({ countries: on ? [...form.countries, code] : form.countries.filter((c) => c !== code) });
   return (
-    <Section title="Countries" desc={<>Email goes only where the country's rule allows it. Change a country's rule in <Link className="underline" to={`/agents/${agent}/settings/countries`}>Settings</Link>.</>}>
-      <div className="-mx-5 -my-2 max-h-96 overflow-y-auto">
+    <Section title="Countries" icon={Globe} desc={<>Email goes only where the country's rule allows it. Change a country's rule in <Link className="underline" to={`/agents/${agent}/settings/countries`}>Settings</Link>.</>}>
+      <div className="-mx-5 max-h-96 overflow-y-auto border-t border-rule">
         {countries.map((c) => (
           <label key={c.code} className="flex min-h-11 items-center gap-3 border-b border-rule px-5 last:border-b-0">
             <input type="checkbox" checked={form.countries.includes(c.code)} onChange={(e) => toggle(c.code, e.currentTarget.checked)} />

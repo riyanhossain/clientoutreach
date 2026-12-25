@@ -1,7 +1,12 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { Coins, ThumbsUp, UserPlus, Users } from "lucide-react";
 import { Link, useLocation } from "react-router";
 import { api } from "../../api/client";
+import { Kpis } from "../../components/Kpis";
+import { PageHeader } from "../../components/PageHeader";
+import { Panel } from "../../components/Panel";
+import { Pill } from "../../components/Pill";
 import { Button } from "../../components/ui/button";
 import { agentOf } from "../../nav";
 import { formatMoney, positiveNote, statusLabel, type CampaignRate } from "./campaign-utils";
@@ -55,22 +60,20 @@ export function Campaigns() {
 
   return (
     <div className="space-y-4">
-      <div className="flex items-end justify-between gap-4">
-        <div>
-          <h1 className="text-title font-medium">Campaigns</h1>
-          <p className="mt-1 text-muted">
-            {value.campaigns.length} {value.campaigns.length === 1 ? "campaign" : "campaigns"} compared, last {days === 0 ? "all time" : `${days} days`}.
-          </p>
-        </div>
-        <div className="flex gap-2">
-          <Button asChild>
-            <Link to={`/agents/${agent}/campaigns/new?channel=linkedin`}>New LinkedIn campaign</Link>
-          </Button>
-          <Button asChild variant="primary">
-            <Link to={`/agents/${agent}/campaigns/new`}>New campaign</Link>
-          </Button>
-        </div>
-      </div>
+      <PageHeader
+        title="Campaigns"
+        sub={<span className="tabular-nums">{value.campaigns.length} {value.campaigns.length === 1 ? "campaign" : "campaigns"} compared, last {days === 0 ? "all time" : `${days} days`}.</span>}
+        actions={
+          <>
+            <Button asChild size="lg">
+              <Link to={`/agents/${agent}/campaigns/new?channel=linkedin`}>New LinkedIn campaign</Link>
+            </Button>
+            <Button asChild size="lg" variant="primary">
+              <Link to={`/agents/${agent}/campaigns/new`}>New campaign</Link>
+            </Button>
+          </>
+        }
+      />
 
       <div className="flex items-center justify-between">
         <div className="inline-flex rounded-control bg-raised p-0.5">
@@ -89,24 +92,23 @@ export function Campaigns() {
         <span className="text-small text-faint tabular-nums">Leads enrolled in the window</span>
       </div>
 
-      <div className="grid grid-cols-2 gap-3 frame:grid-cols-4">
-        <Kpi label={`Counted leads, ${days === 0 ? "all time" : `${days} days`}`} value={value.totals.counted} detail={`${value.totals.waiting} still waiting`} />
-        <Kpi label="Enrolled in window" value={value.totals.enrolled} detail={`${value.totals.contacted} contacted`} />
-        <Kpi label="Positive replies" value={value.totals.positive} detail="counted leads" />
-        <Kpi label="Model cost" value={formatMoney(value.totals.cost_micros)} detail="in this window" />
-      </div>
+      <Kpis
+        label="Campaign totals"
+        items={[
+          { label: `Counted leads, ${days === 0 ? "all time" : `${days} days`}`, value: value.totals.counted, note: `${value.totals.waiting} still waiting`, icon: Users },
+          { label: "Enrolled in window", value: value.totals.enrolled, note: `${value.totals.contacted} contacted`, icon: UserPlus },
+          { label: "Positive replies", value: value.totals.positive, note: "counted leads", icon: ThumbsUp, tone: "positive" },
+          { label: "Model cost", value: formatMoney(value.totals.cost_micros), note: "in this window", icon: Coins },
+        ]}
+      />
 
-      <section className="overflow-hidden rounded-card border bg-surface">
-        <div className="flex items-baseline justify-between px-5 pt-4">
-          <h2 className="text-section font-medium">Side-by-side comparison</h2>
-          <span className="text-small text-muted">None is named the winner</span>
-        </div>
+      <Panel title="Side-by-side comparison" meta="None is named the winner">
         {value.campaigns.length === 0 ? (
-          <div className="m-5 rounded-control border border-dashed border-control p-3 text-muted">
+          <div className="rounded-control border border-dashed border-control p-3 text-muted">
             No campaigns yet. Start one to tell the agent where to hunt and what to say.
           </div>
         ) : (
-          <div className="mt-3 overflow-x-auto">
+          <div className="relative -mx-5 overflow-x-auto">
             <table className="w-full border-collapse tabular-nums">
               <thead className="text-left text-small text-faint">
                 <tr>
@@ -123,7 +125,7 @@ export function Campaigns() {
                       <span className="mt-0.5 block text-small font-normal text-muted">{campaign.countries.join(", ") || "No countries"}</span>
                     </td>
                     <td className="px-4 py-3">{campaign.channel === "email" ? "Email" : "LinkedIn"}</td>
-                    <td className="px-4 py-3"><StatusPill status={campaign.status} /></td>
+                    <td className="px-4 py-3"><Pill tone={campaign.status === "active" ? "positive" : "neutral"}>{statusLabel(campaign.status)}</Pill></td>
                     <td className="px-4 py-3 text-right">{campaign.enrolled}</td>
                     <td className="px-4 py-3 text-right">{campaign.contacted}<span className="block text-small text-muted">{campaign.waiting} waiting</span></td>
                     <td className="px-4 py-3 text-right">{campaign.counted}</td>
@@ -141,28 +143,13 @@ export function Campaigns() {
             </table>
           </div>
         )}
-        <div className="m-5 flex flex-col gap-1 text-small">
+        <div className="mt-4 flex flex-col gap-1 text-small">
           <span><b className="font-medium">What "counted" means:</b> a contacted lead is counted once its first message was sent at least {value.settle_days} days ago.</span>
           <span className="text-muted">Below {value.show_rate_from} counted leads, only counts and "too few to say" are shown.</span>
         </div>
-      </section>
+      </Panel>
     </div>
   );
-}
-
-function Kpi({ label, value, detail }: { label: string; value: number | string; detail: string }) {
-  return (
-    <div className="rounded-card border p-4">
-      <div className="text-small text-muted">{label}</div>
-      <div className="mt-1 text-kpi font-medium tabular-nums">{value}</div>
-      <div className="mt-1 text-small text-muted">{detail}</div>
-    </div>
-  );
-}
-
-function StatusPill({ status }: { status: string }) {
-  const label = statusLabel(status);
-  return <span className={status === "active" ? "rounded-[4px] bg-pill-positive px-2 py-1 text-small text-pill-positive-ink" : "rounded-[4px] bg-pill-neutral px-2 py-1 text-small text-pill-neutral-ink"}>{label}</span>;
 }
 
 function RateCell({ rate, bar = false }: { rate: CampaignRate; bar?: boolean }) {

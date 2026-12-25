@@ -157,3 +157,41 @@ export function saveBody(f: CampaignForm, stored: StoredSource | undefined) {
   };
   return { body, errors };
 }
+
+const dayNumber = /^\d+$/;
+
+/** stepWhen says when step i goes, from the days entered; nothing while a day it needs is not a whole number. */
+export function stepWhen(steps: StepRow[], i: number): string {
+  const day = steps[i].day.trim();
+  if (!dayNumber.test(day)) return "";
+  if (i === 0) return Number(day) === 0 ? "Goes at the next free time" : "";
+  const before = steps[i - 1].day.trim();
+  if (!dayNumber.test(before)) return "";
+  const gap = Number(day) - Number(before);
+  return `${gap} ${gap === 1 ? "day" : "days"} after email ${i}`;
+}
+
+export type CampaignTab = "sequence" | "angles" | "who" | "trust" | "phrases";
+
+/** campaignTabs are the campaign page's tabs: an email campaign's, or a LinkedIn one's. */
+export function campaignTabs(email: boolean): { id: CampaignTab; label: string }[] {
+  return email
+    ? [{ id: "sequence", label: "Sequence" }, { id: "angles", label: "Angles" }, { id: "who", label: "Who and where" }, { id: "trust", label: "Trust" }]
+    : [{ id: "who", label: "Who to contact" }, { id: "phrases", label: "Phrases" }, { id: "angles", label: "Angles" }];
+}
+
+/** shownErrors are the fields a tab shows its own message beneath. */
+export const shownErrors = ["name", "segment", "channel", "status", "daily_cap", "min_score", "phrases", "categories", "countries", "steps", "variants"];
+
+/** tabOf is the tab holding a field the server names, or undefined for a field no tab shows. */
+export function tabOf(field: string): CampaignTab | undefined {
+  if (field === "steps") return "sequence";
+  if (field === "variants") return "angles";
+  if (field === "phrases") return "phrases";
+  return shownErrors.includes(field) ? "who" : undefined;
+}
+
+/** tabFromAddress is the ?tab= value when it names one of tabs, otherwise the first tab. */
+export function tabFromAddress(tabs: { id: CampaignTab }[], param: string | null): CampaignTab {
+  return tabs.find((t) => t.id === param)?.id ?? tabs[0].id;
+}
