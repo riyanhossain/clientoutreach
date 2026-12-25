@@ -87,7 +87,7 @@ export function Angles({ form, set, errors, counts }: SectionProps & { counts: R
                     <Input aria-label="Angle brief" placeholder="What the opening leads with" value={v.brief} onChange={(e) => edit({ brief: e.currentTarget.value })} />
                   </td>
                   {[c?.enrolled, c?.sent, c?.replied, c?.positive].map((n, j) => <td key={j} className="px-4 py-5 text-right">{n ?? ""}</td>)}
-                  <td className="px-4 py-5 text-right"><input type="checkbox" aria-label="In use" checked={v.active} onChange={(e) => edit({ active: e.currentTarget.checked })} /></td>
+                  <td className="px-4 py-5 text-right"><input type="checkbox" className="accent-(--primary)" aria-label="In use" checked={v.active} onChange={(e) => edit({ active: e.currentTarget.checked })} /></td>
                 </tr>
               );
             })}

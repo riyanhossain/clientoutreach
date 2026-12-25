@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 import { api, ApiError } from "../../api/client";
+import { PageHeader } from "../../components/PageHeader";
 import { Kpis } from "../../components/Kpis";
 import { Panel } from "../../components/Panel";
 import { Button } from "../../components/ui/button";
@@ -36,23 +37,17 @@ export function Browser() {
 
   return (
     <>
-      <nav aria-label="Breadcrumb" className="mb-2 text-small text-muted">
-        <Link to="/browsers" className="hover:underline">
-          Browsers
-        </Link>{" "}
-        / {e.name}
-      </nav>
-      <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="text-title font-semibold">{e.name}</h1>
-          <p className="mt-1 text-muted">{envFinding(e)}</p>
-        </div>
-        {e.running && (
-          <Button asChild variant="primary">
-            <Link to={`/browsers/${e.slot}/view`}>Open browser view</Link>
-          </Button>
-        )}
-      </div>
+      <PageHeader
+        title={e.name}
+        sub={envFinding(e)}
+        actions={
+          e.running && (
+            <Button asChild variant="primary">
+              <Link to={`/browsers/${e.slot}/view`}>Open browser view</Link>
+            </Button>
+          )
+        }
+      />
       {notice && (
         <p role="status" className="mb-4 rounded-control border px-3 py-2">
           {notice}

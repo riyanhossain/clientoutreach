@@ -25,7 +25,12 @@ export function DraftedAnswer({
   const approve = useMutation({
     // through the Approvals route (CO-157): approving still passes the safety guard there
     mutationFn: (item: number) => api(`/api/agents/${agent}/approvals/${item}/approve`, { method: "POST" }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["lead", agent] }),
+    // the inbox list shows "Answer drafted" from its own query
+    onSuccess: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["lead", agent] }),
+        queryClient.invalidateQueries({ queryKey: ["inbox", agent] }),
+      ]),
   });
   return (
     <article id="answer" className="overflow-hidden rounded-card border bg-surface">

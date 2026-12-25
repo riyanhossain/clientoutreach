@@ -4,6 +4,7 @@ import { type ReactNode, useState } from "react";
 import { Link } from "react-router";
 import { api, ApiError } from "../../api/client";
 import { Panel } from "../../components/Panel";
+import { Rows } from "../../components/Rows";
 import { Button } from "../../components/ui/button";
 import type { CampaignDetail } from "./Campaign";
 
@@ -26,12 +27,18 @@ export function Trust({ agent, detail }: { agent: string; detail: CampaignDetail
         <p className="mt-3">Trusted, but every email still waits for you. You can change that in <Link className="underline" to={`/agents/${agent}/settings`}>Settings</Link>.</p>
       )}
       {trusted ? (
-        <dl className="mt-4 grid grid-cols-[180px_1fr] gap-2 text-small">
-          <dt className="text-muted">Sent on their own</dt><dd className="tabular-nums">{t.sent_alone} sequences</dd>
-          <dt className="text-muted">Waited for you</dt><dd className="tabular-nums">{t.waited_for_you}</dd>
-          <dt className="text-muted">Spot checks</dt>
-          <dd className="tabular-nums">{t.spot_checks > 0 ? <>{t.spot_checks} to look at <Link className="underline" to={`/agents/${agent}/approvals?item=${t.first_spot_check_id}`}>Open</Link></> : "None to look at. One in ten is shown after it was sent."}</dd>
-        </dl>
+        <div className="mt-4">
+          <Rows
+            items={[
+              ["Sent on their own", `${t.sent_alone} sequences`],
+              ["Waited for you", t.waited_for_you],
+              [
+                "Spot checks",
+                t.spot_checks > 0 ? <>{t.spot_checks} to look at <Link className="underline" to={`/agents/${agent}/approvals?item=${t.first_spot_check_id}`}>Open</Link></> : "None to look at. One in ten is shown after it was sent.",
+              ],
+            ]}
+          />
+        </div>
       ) : (
         <div className="mt-4">
           <div className="flex justify-between text-small"><span>Approved in a row without an edit</span><b className="font-medium tabular-nums">{t.streak} of 20</b></div>

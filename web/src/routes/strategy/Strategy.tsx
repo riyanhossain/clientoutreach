@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { Link, useLocation } from "react-router";
 import { api, ApiError } from "../../api/client";
+import { PageHeader } from "../../components/PageHeader";
 import { Panel } from "../../components/Panel";
 import { Pill } from "../../components/Pill";
 import { Button } from "../../components/ui/button";
@@ -43,27 +44,27 @@ export function Strategy() {
   const link = (to: string) => scopePath(agent, to);
 
   const header = (
-    <div className="mb-5 flex flex-wrap items-start justify-between gap-4">
-      <div>
-        <h1 className="text-title font-semibold">Strategy</h1>
-        <p className="mt-1 max-w-[80ch] text-muted tabular-nums">
-          {p ? (
-            <>
-              <b className="font-medium text-ink">{p.lead}</b> {p.rest}
-            </>
-          ) : page.isError ? (
-            ""
-          ) : (
-            "Loading the strategy…"
-          )}
-        </p>
-      </div>
-      {p && (
-        <Button asChild>
-          <Link to={link("brief")}>{p.has_brief ? "Read the brief" : "Write the brief"}</Link>
-        </Button>
-      )}
-    </div>
+    <PageHeader
+      title="Strategy"
+      sub={
+        p ? (
+          <span className="tabular-nums">
+            <b>{p.lead}</b> {p.rest}
+          </span>
+        ) : page.isError ? (
+          ""
+        ) : (
+          "Loading the strategy…"
+        )
+      }
+      actions={
+        p && (
+          <Button asChild>
+            <Link to={link("brief")}>{p.has_brief ? "Read the brief" : "Write the brief"}</Link>
+          </Button>
+        )
+      }
+    />
   );
   if (!p) {
     return (
@@ -178,7 +179,7 @@ export function Strategy() {
           </section>
         )}
         {cards.length > 0 && (
-          <section className="min-w-0 overflow-hidden rounded-card border bg-surface">
+          <Panel className="overflow-hidden p-0">
             <header className="flex flex-wrap items-start justify-between gap-3 p-5 pb-3.5">
               <div>
                 <h2 className="text-section font-semibold">Email strategy, section by section</h2>
@@ -195,7 +196,7 @@ export function Strategy() {
             </div>
             <SectionRows versions={cards} webSearch={p.web_search} />
             <Decide agent={agent} v={cards[0]} note={note} />
-          </section>
+          </Panel>
         )}
         {p.has_brief && !c && cards.length === 0 && (
           <Panel title="No strategy yet">
@@ -268,7 +269,7 @@ export function Strategy() {
 
 function History({ agent, rows }: { agent: string; rows: Row[] }) {
   return (
-    <section className="min-w-0 rounded-card border bg-surface">
+    <Panel className="p-0">
       <header className="flex flex-wrap items-center justify-between gap-3 px-5 pt-5 pb-3">
         <h2 className="text-section font-semibold">Version history</h2>
         <span className="text-small text-faint">Newest first, superseded and discarded versions kept</span>
@@ -325,6 +326,6 @@ function History({ agent, rows }: { agent: string; rows: Row[] }) {
           </tbody>
         </table>
       </div>
-    </section>
+    </Panel>
   );
 }

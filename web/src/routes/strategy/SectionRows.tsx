@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { Link } from "react-router";
 import { api } from "../../api/client";
 import { Pill } from "../../components/Pill";
+import { Rows } from "../../components/Rows";
 import { SequenceStrip } from "../../components/SequenceStrip";
 import { Button } from "../../components/ui/button";
 import { scopePath } from "../../nav";
@@ -90,16 +91,7 @@ function Where({ s, webSearch }: { s: Section; webSearch: boolean }) {
       ),
     ],
   ];
-  return (
-    <dl className="grid gap-x-4 gap-y-2 min-[521px]:grid-cols-[150px_minmax(0,1fr)]">
-      {rows.map(([k, v]) => (
-        <div key={k} className="contents">
-          <dt className="text-muted">{k}</dt>
-          <dd className="min-w-0">{v}</dd>
-        </div>
-      ))}
-    </dl>
-  );
+  return <Rows items={rows} stacked />;
 }
 
 /**

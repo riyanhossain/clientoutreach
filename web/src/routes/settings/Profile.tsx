@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocation } from "react-router";
 import type { FormEvent } from "react";
 import { api, ApiError } from "../../api/client";
+import { PageHeader } from "../../components/PageHeader";
 import { Field } from "../../components/Field";
 import { Panel } from "../../components/Panel";
 import { Button } from "../../components/ui/button";
@@ -93,11 +94,16 @@ export function Profile() {
   ].filter(Boolean) as string[];
 
   return (
-    <div className="grid gap-5">
-      <header>
-        <h1 className="text-title font-semibold">Your profile</h1>
-        <p className="mt-1 text-muted"><strong className="font-medium text-ink">The agent may only state facts from this page</strong> and what it saw on a lead's own site. Anything else, it asks you.</p>
-      </header>
+    <div className="space-y-5">
+      <PageHeader
+        title="Your profile"
+        sub={
+          <>
+            <b>The agent may only state facts from this page</b> and what it saw on a lead's own site. Anything else, it
+            asks you.
+          </>
+        }
+      />
       <SettingsTabs id={id} current="profile" />
       <ProfileError error={save.error} />
       {missing.length ? (

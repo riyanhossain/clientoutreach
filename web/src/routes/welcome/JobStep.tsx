@@ -11,7 +11,7 @@ import { Card, StepLinks } from "./parts";
 import { stepPath, type Start, type WelcomeView } from "./steps";
 
 const radioCard =
-  "flex cursor-pointer flex-col gap-1 rounded-card border border-control p-3 has-checked:border-ink has-focus-visible:outline-2 has-focus-visible:outline-accent";
+  "flex cursor-pointer flex-col gap-1 rounded-card border border-control p-3 has-checked:border-accent has-focus-visible:outline-2 has-focus-visible:outline-accent";
 
 /** JobStep is step 2: a starting point, then the job in the owner's words. Saving it creates the agent. */
 export function JobStep({ v }: { v: WelcomeView }) {

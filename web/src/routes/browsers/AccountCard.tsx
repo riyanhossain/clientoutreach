@@ -4,6 +4,7 @@ import { api } from "../../api/client";
 import { Meter } from "../../components/Meter";
 import { Panel } from "../../components/Panel";
 import { Pill } from "../../components/Pill";
+import { Rows } from "../../components/Rows";
 import { Button } from "../../components/ui/button";
 import {
   accountState,
@@ -114,21 +115,25 @@ export function AccountCard({
         </p>
       )}
 
-      <dl className="grid gap-x-6 gap-y-2 tabular-nums sm:grid-cols-[auto_minmax(0,1fr)]">
-        <dt className="text-muted">State</dt>
-        <dd>
-          {a.state === "live" ? `Live since ${when(a.live_at, now)}` : state.label}
-          {a.state === "stopped" && a.stopped_at && ` · stopped ${when(a.stopped_at, now)}`}
-        </dd>
-        <dt className="text-muted">Sign-in checked</dt>
-        <dd>{when(a.signed_in_at, now)}</dd>
-        <dt className="text-muted">Terms accepted</dt>
-        <dd>{when(a.terms_accepted_at, now)}</dd>
-        <dt className="text-muted">Turn right now</dt>
-        <dd>
-          {turn.label} <span className="text-muted">· {turn.note}</span>
-        </dd>
-      </dl>
+      <Rows
+        items={[
+          [
+            "State",
+            <>
+              {a.state === "live" ? `Live since ${when(a.live_at, now)}` : state.label}
+              {a.state === "stopped" && a.stopped_at && ` · stopped ${when(a.stopped_at, now)}`}
+            </>,
+          ],
+          ["Sign-in checked", when(a.signed_in_at, now)],
+          ["Terms accepted", when(a.terms_accepted_at, now)],
+          [
+            "Turn right now",
+            <>
+              {turn.label} <span className="font-normal text-muted">· {turn.note}</span>
+            </>,
+          ],
+        ]}
+      />
 
       {a.state === "live" && (
         <div className="mt-5 grid gap-4">

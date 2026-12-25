@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../../api/client";
+import { PageHeader } from "../../components/PageHeader";
 import { Empty } from "../../components/Empty";
 import { Panel } from "../../components/Panel";
 import { Pill } from "../../components/Pill";
@@ -85,12 +86,11 @@ export function Resources() {
   });
 
   return (
-    <div className="grid gap-5">
-      <header className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 className="text-title font-semibold">Resources</h1>
-          <p className="mt-1 text-muted">CPU and memory are sampled every 15 seconds and kept for 7 days. Model totals reset daily; jobs are counted across each agent’s lifetime.</p>
-        </div>
+    <div className="space-y-5">
+      <PageHeader
+        title="Resources"
+        sub="CPU and memory are sampled every 15 seconds and kept for 7 days. Model totals reset daily; jobs are counted across each agent’s lifetime."
+        actions={
         <div className="flex gap-1 rounded-control bg-raised p-1" aria-label="Resource history">
           {(["24h", "7d"] as const).map((value) => (
             <Button
@@ -104,7 +104,8 @@ export function Resources() {
             </Button>
           ))}
         </div>
-      </header>
+        }
+      />
 
       {query.isLoading && <p className="text-muted" role="status">Loading resource samples…</p>}
       {query.isError && <p className="text-negative" role="alert">Resources could not be loaded. Try again.</p>}

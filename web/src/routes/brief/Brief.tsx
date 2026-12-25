@@ -2,6 +2,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { Link, useLocation } from "react-router";
 import { api } from "../../api/client";
+import { Rows } from "../../components/Rows";
+import { PageHeader } from "../../components/PageHeader";
 import { Pill } from "../../components/Pill";
 import { Button } from "../../components/ui/button";
 import { agentOf, scopePath } from "../../nav";
@@ -53,19 +55,21 @@ export function Brief() {
 
   return (
     <>
-      <div className="mb-2 flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 className="text-title font-semibold">Brief</h1>
-          <p className="mt-1 max-w-[80ch] text-muted">
-            <b className="font-medium text-ink">What this agent offers, to whom, and what it must never say.</b> The agent
-            plans its strategy from this page and your profile, and drafts may state only facts written here, on your
-            profile, or quoted from a lead's own site.
-          </p>
-        </div>
-        <Button asChild>
-          <Link to={scopePath(agent, "strategy")}>Open strategy</Link>
-        </Button>
-      </div>
+      <PageHeader
+        title="Brief"
+        sub={
+          <>
+            <b>What this agent offers, to whom, and what it must never say.</b> The agent plans its strategy from this
+            page and your profile, and drafts may state only facts written here, on your profile, or quoted from a lead's
+            own site.
+          </>
+        }
+        actions={
+          <Button asChild>
+            <Link to={scopePath(agent, "strategy")}>Open strategy</Link>
+          </Button>
+        }
+      />
       {q.isError && <p role="alert">The brief could not be read. {q.error.message}</p>}
       {!b && !q.isError && <p className="text-muted">Loading the brief…</p>}
       {b && (
@@ -118,14 +122,7 @@ export function Brief() {
             title="Who the agent speaks as"
             desc="Your name, business, postal address, booking link, services, past work and prices live on your profile under Settings. Every outbound email ends with that identity and the opt-out line."
           >
-            <dl className="grid gap-x-4 gap-y-2 min-[521px]:grid-cols-[150px_minmax(0,1fr)]">
-              {facts.map(([k, v, none]) => (
-                <div key={k} className="contents">
-                  <dt className="text-muted">{k}</dt>
-                  <dd className={`min-w-0 break-words tabular-nums ${v ? "" : "text-muted"}`}>{v || none}</dd>
-                </div>
-              ))}
-            </dl>
+            <Rows items={facts.map(([k, v, none]) => [k, v || <span className="font-normal text-muted">{none}</span>])} />
             <div className="flex justify-end">
               <Button asChild>
                 <Link to={scopePath(agent, "settings/profile")}>Edit your profile</Link>

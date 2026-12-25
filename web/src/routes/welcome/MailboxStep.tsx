@@ -51,7 +51,7 @@ export function MailboxStep({ v, agent }: { v: WelcomeView; agent: WelcomeAgent 
               </div>
             ) : (
               <label key={w.way}
-                className="flex cursor-pointer flex-col gap-1 rounded-card border border-control p-3 has-checked:border-ink has-focus-visible:outline-2 has-focus-visible:outline-accent">
+                className="flex cursor-pointer flex-col gap-1 rounded-card border border-control p-3 has-checked:border-accent has-focus-visible:outline-2 has-focus-visible:outline-accent">
                 <input type="radio" name="way" className="sr-only" checked={way === w.way} onChange={() => setWay(w.way)} />
                 <b className="font-medium">{w.title}</b>
                 <span className="text-small text-muted">{w.note}</span>

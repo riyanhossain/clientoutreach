@@ -177,7 +177,7 @@ export function Countries({ form, set, errors, agent, countries }: SectionProps 
       <div className="-mx-5 max-h-96 overflow-y-auto border-t border-rule">
         {countries.map((c) => (
           <label key={c.code} className="flex min-h-11 items-center gap-3 border-b border-rule px-5 last:border-b-0">
-            <input type="checkbox" checked={form.countries.includes(c.code)} onChange={(e) => toggle(c.code, e.currentTarget.checked)} />
+            <input type="checkbox" className="accent-(--primary)" checked={form.countries.includes(c.code)} onChange={(e) => toggle(c.code, e.currentTarget.checked)} />
             <span className={c.email_mode === "off" ? "text-muted" : ""}>{c.name}</span>
             <span className="ml-auto text-small text-muted">{emailModeLabel(c.email_mode)}</span>
           </label>

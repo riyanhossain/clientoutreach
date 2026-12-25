@@ -2,8 +2,10 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, useLocation } from "react-router";
 import { api } from "../../api/client";
 import { Empty } from "../../components/Empty";
+import { PageHeader } from "../../components/PageHeader";
 import { Panel } from "../../components/Panel";
 import { Pill } from "../../components/Pill";
+import { Button } from "../../components/ui/button";
 import { agentOf } from "../../nav";
 import { waitingCount } from "./experiment-utils";
 
@@ -66,19 +68,21 @@ export function Experiments() {
 
   return (
     <div className="space-y-4">
-      <header className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="text-title font-medium">Experiments</h1>
-          <p className="mt-1 text-muted">
+      <PageHeader
+        title="Experiments"
+        sub={
+          <>
             <b className="font-medium tabular-nums">{countLabel(data.running.length, "running experiment")} and {data.ended.length} ended.</b>{" "}
             New leads are split between active angles and compared after each has {data.min_counted} counted contacts and
             together they have {data.min_positive} positive replies.
-          </p>
-        </div>
-        <Link className="rounded-control border px-3 py-2 text-small hover:bg-raised" to={`/agents/${agent}/campaigns`}>
-          Open campaigns
-        </Link>
-      </header>
+          </>
+        }
+        actions={
+          <Button asChild>
+            <Link to={`/agents/${agent}/campaigns`}>Open campaigns</Link>
+          </Button>
+        }
+      />
 
       <div className="flex flex-wrap items-center justify-between gap-2 text-small text-muted">
         <span>An experiment never changes who is contacted, how fast, or whether drafts wait for you.</span>

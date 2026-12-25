@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ExternalLink } from "lucide-react";
 import { useState } from "react";
 import { api } from "../../api/client";
+import { PageHeader } from "../../components/PageHeader";
 import { Panel } from "../../components/Panel";
 import { Pill } from "../../components/Pill";
 import { Button } from "../../components/ui/button";
@@ -139,36 +140,36 @@ export function Publishing() {
   if (isLoading) return <p className="text-muted" role="status">Loading publishing settings…</p>;
 
   return (
-    <div className="grid gap-5">
-      <header className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 className="text-title font-semibold">Publishing</h1>
-          <p className="mt-1 text-muted">
-            {isError ? "Publishing status could not be loaded." : data?.installed
-              ? data.on ? "Publishing services are running." : "Publishing is off and using no service resources."
-              : "Social publishing is not installed in this setup."}
-          </p>
-        </div>
-        {data?.installed && (
-          <div className="flex flex-wrap gap-2">
+    <div className="space-y-5">
+      <PageHeader
+        title="Publishing"
+        sub={isError ? "Publishing status could not be loaded." : data?.installed
+          ? data.on ? "Publishing services are running." : "Publishing is off and using no service resources."
+          : "Social publishing is not installed in this setup."}
+        actions={data?.installed && (
+          <>
             {data.on ? (
               <>
                 <Button disabled={stateChange.isPending} onClick={() => stateChange.mutate("off")}>Turn off</Button>
-                <a href="/api/publishing/open" className="inline-flex h-8 items-center gap-2 rounded-control bg-primary px-3 text-small font-medium text-primary-ink hover:opacity-90">
-                  Open the publisher <ExternalLink className="size-3.5" />
-                </a>
+                <Button asChild variant="primary">
+                  <a href="/api/publishing/open">
+                    Open the publisher <ExternalLink />
+                  </a>
+                </Button>
               </>
             ) : (
               <>
                 <Button variant="primary" disabled={stateChange.isPending} onClick={() => stateChange.mutate("on")}>Turn on</Button>
-                <a href="/api/publishing/open" className="inline-flex h-8 items-center gap-2 rounded-control border border-control px-3 text-small font-medium hover:bg-raised">
-                  Open the publisher <ExternalLink className="size-3.5" />
-                </a>
+                <Button asChild>
+                  <a href="/api/publishing/open">
+                    Open the publisher <ExternalLink />
+                  </a>
+                </Button>
               </>
             )}
-          </div>
+          </>
         )}
-      </header>
+      />
 
       {isError && <p className="text-negative" role="alert">Publishing status could not be loaded. Try again.</p>}
       {stateChange.isError && <p className="text-negative" role="alert">The publishing services could not be changed. Check the service log.</p>}

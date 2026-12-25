@@ -14,6 +14,7 @@ function open() {
   const fetch = vi.fn(async () => new Response("{}", { status: 200, headers: { "Content-Type": "application/json" } }));
   vi.stubGlobal("fetch", fetch);
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const invalidate = vi.spyOn(client, "invalidateQueries");
   render(
     <QueryClientProvider client={client}>
       <MemoryRouter>
@@ -21,7 +22,7 @@ function open() {
       </MemoryRouter>
     </QueryClientProvider>,
   );
-  return { fetch, user: userEvent.setup() };
+  return { fetch, invalidate, user: userEvent.setup() };
 }
 
 test("approving the drafted answer posts to its item's approvals route", async () => {
@@ -42,4 +43,13 @@ test("the drafted answer links its item in Approvals", () => {
     "href",
     `/agents/${agentID}/approvals?item=41`,
   );
+});
+
+test("approving the drafted answer refreshes the lead and the inbox list", async () => {
+  const { invalidate, user } = open();
+
+  await user.click(screen.getByRole("button", { name: "Approve and send" }));
+
+  await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: ["inbox", agentID] }));
+  expect(invalidate).toHaveBeenCalledWith({ queryKey: ["lead", agentID] });
 });

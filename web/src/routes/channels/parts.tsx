@@ -1,3 +1,4 @@
+import { KeyRound, Plug } from "lucide-react";
 import { useLocation } from "react-router";
 import { api } from "../../api/client";
 import { Tabs } from "../../components/Tabs";
@@ -41,8 +42,8 @@ export function ScreenTabs({ agent, current }: { agent: string; current: "channe
       label="Channels and connections"
       current={current}
       items={[
-        { id: "channels", label: "Channels", to: scopePath(agent, "channels") },
-        { id: "connections", label: "Connections", to: scopePath(agent, "connections") },
+        { id: "channels", label: "Channels", to: scopePath(agent, "channels"), icon: Plug },
+        { id: "connections", label: "Connections", to: scopePath(agent, "connections"), icon: KeyRound },
       ]}
     />
   );
