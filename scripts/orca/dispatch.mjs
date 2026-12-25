@@ -846,6 +846,8 @@ const DOCS_GATE_PATHS = [
   /^scripts\/lib\/tasks(\.test)?\.mjs$/,
   /^scripts\/github\//,
   /^\.claude\/skills\//,
+  // Design mockups are documents: static pages and screenshots, no product code.
+  /^design\//,
 ];
 // No review agents for any PR, task or docs (Riyan, 2026-11-06): CI, scope and mergeability are the gate.
 
