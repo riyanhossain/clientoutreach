@@ -1,16 +1,24 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router";
+import { FlaskConical, type LucideIcon, Mail, MapPin, Search, ShieldCheck, Users } from "lucide-react";
+import { useLocation, useNavigate, useParams, useSearchParams } from "react-router";
 import { api, ApiError } from "../../api/client";
+import { PageHeader } from "../../components/PageHeader";
+import { Pill } from "../../components/Pill";
+import { Tabs } from "../../components/Tabs";
 import { Button } from "../../components/ui/button";
 import { agentOf } from "../../nav";
-import { type CampaignForm, formOf, newCampaignForm, saveBody, type VariantRow } from "./campaign-form";
+import {
+  type CampaignForm, type CampaignTab, campaignTabs, formOf, newCampaignForm, saveBody, tabFromAddress, tabOf, type VariantRow,
+} from "./campaign-form";
 import { campaignIDParam, statusLabel } from "./campaign-utils";
 import { Countries, type Country, Phrases, WhereToHunt, WhoToContact } from "./CampaignFields";
 import { Angles, Steps } from "./CampaignSequence";
+import { Trust, TrustPanel } from "./CampaignTrust";
 import { type StepResult, StepResults } from "./StepResults";
 
-interface CampaignDetail {
+/** CampaignDetail is a campaign as GET /api/agents/{id}/campaigns/{cid} answers it. */
+export interface CampaignDetail {
   id: number;
   name: string;
   segment: string;
@@ -61,14 +69,14 @@ export function Campaign() {
   );
 }
 
-// shownErrors are the fields a section shows its own message beneath.
-const shownErrors = ["name", "segment", "channel", "status", "daily_cap", "min_score", "phrases", "categories", "countries", "steps", "variants"];
+const tabIcons: Record<CampaignTab, LucideIcon> = { sequence: Mail, angles: FlaskConical, who: MapPin, trust: ShieldCheck, phrases: Search };
 
 function CampaignEditor({ agent, detail, countries, initial }: {
   agent: string; detail?: CampaignDetail; countries: Country[]; initial: CampaignForm;
 }) {
   const [form, setForm] = useState(initial);
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [search, setSearch] = useSearchParams();
   const set = (patch: Partial<CampaignForm>) => setForm((f) => ({ ...f, ...patch }));
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -89,109 +97,80 @@ function CampaignEditor({ agent, detail, countries, initial }: {
     setErrors(out.errors);
     if (Object.keys(out.errors).length === 0) save.mutate(out.body);
   };
-  const other = Object.entries(errors).filter(([field]) => !shownErrors.includes(field)).map(([, message]) => message);
-  const props = { form, set, errors };
   const email = form.channel !== "linkedin";
+  const tabs = campaignTabs(email);
+  const tab = tabFromAddress(tabs, search.get("tab"));
+  // An error whose field no tab here shows goes in the line at the top, so none is lost.
+  const marked = new Set(Object.keys(errors).map(tabOf).filter((t) => tabs.some((x) => x.id === t)));
+  const other = Object.entries(errors).filter(([field]) => !marked.has(tabOf(field))).map(([, message]) => message);
+  const markedNames = tabs.filter((t) => marked.has(t.id)).map((t) => t.label);
+  const counts: Partial<Record<CampaignTab, number>> = {
+    sequence: form.steps.length, angles: form.variants.length,
+    who: email ? form.countries.length : undefined, phrases: form.phrases.filter((p) => p.trim() !== "").length,
+  };
+  const props = { form, set, errors };
   return (
     <div>
-      <Header agent={agent} detail={detail} form={form} saving={save.isPending} onSave={submit} />
+      <Header detail={detail} form={form} saving={save.isPending} onSave={submit} />
       {Object.keys(errors).length > 0 && (
-        <p role="alert" className="mt-3 text-small text-negative">The campaign was not saved. {other.length > 0 ? other.join(" ") : "Fix the fields marked below."}</p>
+        <p role="alert" className="-mt-2 mb-4 text-small text-negative">
+          The campaign was not saved. {other.join(" ")}{other.length > 0 && markedNames.length > 0 ? " " : ""}
+          {markedNames.length > 0 && `Fix the fields marked in ${joinAnd(markedNames)}.`}
+        </p>
       )}
       {detail && detail.warnings.length > 0 && <Warnings warnings={detail.warnings} />}
-      <div className="mt-4 border-t border-border" />
-      {detail && detail.channel === "email" && <Trust agent={agent} detail={detail} />}
-      <WhoToContact {...props} />
-      {!email && <Phrases {...props} saved={detail?.source === "posts" ? initial.phrases : []} />}
-      {email && <WhereToHunt {...props} agent={agent} countries={countries} />}
-      {email && <Countries {...props} agent={agent} countries={countries} />}
-      {email && <Steps {...props} />}
-      {detail?.channel === "email" && <StepResults steps={detail.step_results} />}
-      <Angles {...props} counts={Object.fromEntries((detail?.variants ?? []).map((v) => [v.name, v.counts ?? { enrolled: 0, sent: 0, replied: 0, positive: 0 }]))} />
+      <Tabs label="Campaign" current={tab}
+        items={tabs.map((t) => ({ ...t, icon: t.id === "who" && !email ? Users : tabIcons[t.id], count: counts[t.id], error: marked.has(t.id) }))}
+        onSelect={(id) => setSearch((p) => { p.set("tab", id); return p; }, { replace: true })} />
+      <div className="grid gap-4">
+        {tab === "sequence" && <Steps {...props} />}
+        {tab === "sequence" && detail?.channel === "email" && <StepResults steps={detail.step_results} />}
+        {tab === "angles" && <Angles {...props} counts={Object.fromEntries((detail?.variants ?? []).map((v) => [v.name, v.counts ?? { enrolled: 0, sent: 0, replied: 0, positive: 0 }]))} />}
+        {tab === "who" && <WhoToContact {...props} />}
+        {tab === "who" && email && <WhereToHunt {...props} agent={agent} countries={countries} />}
+        {tab === "who" && email && <Countries {...props} agent={agent} countries={countries} />}
+        {tab === "phrases" && <Phrases {...props} saved={detail?.source === "posts" ? initial.phrases : []} />}
+        {tab === "trust" && (detail?.channel === "email" ? <Trust agent={agent} detail={detail} /> : <TrustPanel />)}
+      </div>
     </div>
   );
 }
 
-function Header({ agent, detail, form, saving, onSave }: {
-  agent: string; detail?: CampaignDetail; form: CampaignForm; saving: boolean; onSave: () => void;
+function joinAnd(names: string[]): string {
+  return names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+}
+
+function Header({ detail, form, saving, onSave }: {
+  detail?: CampaignDetail; form: CampaignForm; saving: boolean; onSave: () => void;
 }) {
-  const title = detail ? detail.name : "New campaign";
   const phrases = form.phrases.filter((p) => p.trim() !== "").length;
+  const trusted = detail?.trust.level === "trusted";
   return (
-    <>
-      <p className="text-small text-muted"><Link to={`/agents/${agent}/campaigns`}>Campaigns</Link> / {title}</p>
-      <div className="mt-4 flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="text-title font-medium">{title}</h1>
-          <p className="mt-1 text-muted">
-            {!detail && <><b className="font-medium text-ink">Not saved yet.</b> A draft campaign runs nothing until you make it active.</>}
-            {detail && <b className="font-medium text-ink">{statusLabel(detail.status)}{detail.trust.level === "trusted" ? " and trusted" : ""}. </b>}
-            {detail?.channel === "linkedin" && `${phrases} ${phrases === 1 ? "search phrase" : "search phrases"} on LinkedIn.`}
-            {detail && detail.channel !== "linkedin" && `${detail.counts.enrolled} enrolled, ${detail.counts.contacted} contacted, ${detail.counts.replied} replied, ${detail.counts.waiting} waiting for approval.`}
-          </p>
-        </div>
-        <Button variant="primary" size="lg" disabled={saving} onClick={onSave}>{detail ? "Save changes" : "Create campaign"}</Button>
-      </div>
-    </>
+    <PageHeader
+      title={detail ? detail.name : "New campaign"}
+      pills={detail && (
+        <>
+          <Pill tone={detail.status === "active" ? "positive" : "neutral"}>{statusLabel(detail.status)}</Pill>
+          <Pill tone={trusted ? "positive" : "neutral"}>{trusted ? "Trusted" : "Review all"}</Pill>
+        </>
+      )}
+      sub={
+        <span className="tabular-nums">
+          {!detail && <><b>Not saved yet.</b> A draft campaign runs nothing until you make it active.</>}
+          {detail?.channel === "linkedin" && `${phrases} ${phrases === 1 ? "search phrase" : "search phrases"} on LinkedIn.`}
+          {detail && detail.channel !== "linkedin" && `${detail.counts.enrolled} enrolled, ${detail.counts.contacted} contacted, ${detail.counts.replied} replied, ${detail.counts.waiting} waiting for approval.`}
+        </span>
+      }
+      actions={<Button variant="primary" size="lg" disabled={saving} onClick={onSave}>{detail ? "Save changes" : "Create campaign"}</Button>}
+    />
   );
 }
 
 function Warnings({ warnings }: { warnings: string[] }) {
   return (
-    <div role="status" className="mt-4 rounded-card border bg-surface p-4">
+    <div role="status" className="mb-5 rounded-card border bg-surface p-4">
       <b className="font-medium">The campaign is active, but it will not send until these are fixed:</b>
       <ul className="mt-2 list-disc pl-5 text-muted">{warnings.map((w) => <li key={w}>{w}</li>)}</ul>
     </div>
-  );
-}
-
-function Trust({ agent, detail }: { agent: string; detail: CampaignDetail }) {
-  const queryClient = useQueryClient();
-  const [error, setError] = useState("");
-  const trust = useMutation({
-    mutationFn: () => api<CampaignDetail>(`/api/agents/${agent}/campaigns/${detail.id}`, { method: "PATCH", body: JSON.stringify({ trust: "review_all" }) }),
-    onError: (err) => setError(err instanceof ApiError ? err.fields.trust ?? err.message : "Could not change trust."),
-    onSuccess: (saved) => {
-      setError("");
-      queryClient.setQueryData(["campaign", agent, String(detail.id)], saved);
-    },
-  });
-  const t = detail.trust;
-  const trusted = t.level === "trusted";
-  return (
-    <section className="grid gap-4 border-b border-border py-5 frame:grid-cols-[280px_1fr]">
-      <div><h2 className="text-section font-medium">Trust</h2><p className="mt-1 text-small text-muted">Every campaign starts at review all. After 20 approved sequences in a row, it becomes trusted.</p></div>
-      <div className="rounded-card border bg-surface p-5">
-        <div className="flex items-center gap-2">
-          <b className="font-medium">Trust</b>
-          <span className={trusted ? "rounded-[4px] bg-pill-positive px-2 py-1 text-small text-pill-positive-ink" : "rounded-[4px] bg-pill-neutral px-2 py-1 text-small text-pill-neutral-ink"}>{trusted ? "Trusted" : "Review all"}</span>
-          {t.since && <span className="ml-auto text-small text-muted">since {t.since}</span>}
-        </div>
-        {trusted && !t.send_without_review && (
-          <p className="mt-3">Trusted, but every email still waits for you. You can change that in <Link className="underline" to={`/agents/${agent}/settings`}>Settings</Link>.</p>
-        )}
-        {trusted ? (
-          <dl className="mt-4 grid grid-cols-[180px_1fr] gap-2 text-small">
-            <dt className="text-muted">Sent on their own</dt><dd className="tabular-nums">{t.sent_alone} sequences</dd>
-            <dt className="text-muted">Waited for you</dt><dd className="tabular-nums">{t.waited_for_you}</dd>
-            <dt className="text-muted">Spot checks</dt>
-            <dd className="tabular-nums">{t.spot_checks > 0 ? <>{t.spot_checks} to look at <Link className="underline" to={`/agents/${agent}/approvals?item=${t.first_spot_check_id}`}>Open</Link></> : "None to look at. One in ten is shown after it was sent."}</dd>
-          </dl>
-        ) : (
-          <div className="mt-4">
-            <div className="flex justify-between text-small"><span>Approved in a row without an edit</span><b className="font-medium tabular-nums">{t.streak} of 20</b></div>
-            <div className="mt-2 h-2 overflow-hidden rounded-full bg-raised"><i className="block h-full bg-accent" style={{ width: `${Math.min(100, t.streak * 5)}%` }} /></div>
-            <p className="mt-2 text-small text-muted">{t.streak_left > 0 ? `${t.streak_left} more` : "This campaign is ready"} and this campaign becomes trusted. An edit or rejection starts the count again.</p>
-          </div>
-        )}
-        {trusted && (
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-rule pt-4">
-            <span className="text-small text-muted">It goes back to review all on its own when you edit or reject a spot check, when a mailbox pauses for stop requests, or when you change the sequence or the angles.</span>
-            <Button onClick={() => trust.mutate()} disabled={trust.isPending}>Back to review all</Button>
-          </div>
-        )}
-        {error && <p className="mt-2 text-small text-negative">{error}</p>}
-      </div>
-    </section>
   );
 }
