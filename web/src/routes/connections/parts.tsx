@@ -26,19 +26,6 @@ export function usePost<T extends TestResult = TestResult>(agent: string) {
 /** failure is what to show when a post did not reach a test at all. */
 export const failure: TestResult = { ok: false, lines: ["That did not go through. Reload the page and try again."] };
 
-/** Section is one area of the screen: its title and what it is for beside its panel. */
-export function Section({ title, desc, children }: { title: string; desc: ReactNode; children: ReactNode }) {
-  return (
-    <section aria-label={title} className="grid gap-4 border-t py-6 first:border-t-0 first:pt-0 xl:grid-cols-[300px_minmax(0,1fr)] xl:gap-8">
-      <div className="grid content-start gap-2">
-        <h2 className="text-section font-semibold">{title}</h2>
-        <div className="grid gap-2 text-muted">{desc}</div>
-      </div>
-      <div className="min-w-0">{children}</div>
-    </section>
-  );
-}
-
 /**
  * SecretField is a write-only secret: once one is kept it shows only that
  * it is ("Key saved · added 11:38") and a Replace button. Left empty, the

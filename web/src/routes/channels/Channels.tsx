@@ -1,14 +1,21 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { CircleAlert, CircleCheck, Clock, Gauge, Hand, Mail, MailX, RefreshCw, Send, ShieldCheck, TrendingUp } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
+import { type ReactNode, useState } from "react";
 import { api } from "../../api/client";
+import { Kpis } from "../../components/Kpis";
+import { PageHeader } from "../../components/PageHeader";
 import { Panel } from "../../components/Panel";
 import { Pill } from "../../components/Pill";
+import { Rows } from "../../components/Rows";
 import { Button } from "../../components/ui/button";
 import { count } from "../../lib/format";
 import { BrowserCard, ProblemDays, SocialCard, Unresolved } from "./ChannelCards";
 import { canTurnOnEmail, emailHeadline, emailPill } from "./headline";
-import { NoAgent, PageHead, post, Result, Rows, useAgent } from "./parts";
+import { NoAgent, post, Result, ScreenTabs, useAgent } from "./parts";
 import type { ChannelsView, TestResult } from "./types";
+
+type Row = [string, ReactNode, LucideIcon];
 
 /**
  * Channels is one agent's channels (GET /api/agents/{id}/channels): email,
@@ -46,12 +53,22 @@ function ChannelsScreen({ agent }: { agent: string }) {
 
   return (
     <>
-      <PageHead
-        agent={agent}
+      <PageHeader
         title="Channels"
+        pills={
+          <>
+            <Pill tone={tone}>{pill}</Pill>
+            {v.email.ramp && (
+              <Pill>
+                <TrendingUp aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
+                Ramping up
+              </Pill>
+            )}
+          </>
+        }
         sub={
           <>
-            <b className="font-medium text-ink">{h.lead}</b> {h.rest}
+            <b>{h.lead}</b> {h.rest}
           </>
         }
         actions={
@@ -63,45 +80,74 @@ function ChannelsScreen({ agent }: { agent: string }) {
               </Button>
             )}
             <Button onClick={() => run("/channels/email/test")} disabled={act.isPending}>
+              <RefreshCw aria-hidden="true" strokeWidth={1.75} />
               Test connection
             </Button>
           </>
         }
       />
+      <ScreenTabs agent={agent} current="channels" />
       <div className="grid gap-4">
         <Result result={last?.result} />
         {act.isError && <Result result={{ ok: false, lines: ["That did not go through. Reload the page and try again."] }} />}
         <Unresolved rows={v.unresolved} onAnswer={run} />
+        <Kpis
+          label="Email today"
+          items={[
+            {
+              label: "First contacts today",
+              value: count(v.email.first_sent),
+              of: count(v.email.first_cap),
+              meter: { value: v.email.first_sent, max: v.email.first_cap },
+              note: v.email.ramp,
+              icon: Send,
+            },
+            {
+              label: "Bounces, 14 days",
+              value: count(v.bounce_total),
+              note: "With stop requests, the only early warnings a mailbox gives",
+              icon: MailX,
+            },
+            {
+              label: "Stop requests, 14 days",
+              value: count(v.stop_total),
+              note: "Each one is on the do-not-contact list for good",
+              icon: Hand,
+            },
+            { label: "Last send", value: v.email.last_success, icon: Clock },
+          ]}
+        />
         <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">
           <div className="grid min-w-0 gap-4">
+            <ProblemDays v={v} />
             {v.browser_channels.map((bc) => (
               <BrowserCard key={bc.network} bc={bc} agent={agent} onTurnOn={() => run(`/channels/${bc.network}/resume`)} />
             ))}
             {v.show_social && <SocialCard agent={agent} networks={v.networks} onResume={(n) => run(`/channels/${n}/resume`)} />}
-            <ProblemDays v={v} />
           </div>
           <div className="grid min-w-0 gap-4">
-            <Panel title="Email">
+            <Panel title="Email" icon={Mail}>
               <Rows
                 items={[
-                  ["Status", <Pill tone={tone}>{pill}</Pill>],
-                  ...(v.email.reason ? [["Why", v.email.reason] as [string, string]] : []),
-                  ["Last send", v.email.last_success],
+                  ["Status", <Pill tone={tone}>{pill}</Pill>, CircleCheck],
+                  ...(v.email.reason ? [["Why", v.email.reason, CircleAlert] as Row] : []),
+                  ["Last send", v.email.last_success, Clock],
                   [
                     "Today's cap",
                     <>
-                      {count(v.email.first_cap)} <span className="text-muted">{v.email.ramp}</span>
+                      {count(v.email.first_cap)} <span className="text-small font-normal text-muted">{v.email.ramp}</span>
                     </>,
+                    Gauge,
                   ],
                   ...v.email.today.map(
-                    (t) => [t.label, `${count(t.sent)} of ${count(t.cap)}`] as [string, string],
+                    (t) => [t.label, `${count(t.sent)} of ${count(t.cap)}`, Mail] as Row,
                   ),
                 ]}
               />
               <p className="mt-4 text-small text-muted">Passwords are kept in this agent's own store and are never shown.</p>
             </Panel>
             {v.browser_channels.length > 0 && (
-              <Panel title="Browser channel rules" meta="Always on">
+              <Panel title="Browser channel rules" icon={ShieldCheck} meta="Always on">
                 <ul className="grid gap-3">
                   {[
                     ["Every action waits for you", "Comments, connection requests and messages are approved one at a time on Approvals"],
