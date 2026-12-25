@@ -13,8 +13,8 @@ const y = 16;
 
 /**
  * SequenceStrip is the product's own element: one line of days with a mark
- * per step. Sent is a filled dot, planned a hollow one, a reply a diamond in
- * the brand hue, cancelled a cross, and today a thin line in the brand hue.
+ * per step. Sent is a filled dot, planned a hollow one, a reply an orange
+ * diamond, cancelled a cross, and today a thin orange line.
  */
 export function SequenceStrip({ days, steps, today }: { days: number; steps: Step[]; today?: number }) {
   const x = (d: number) => pad + (d / days) * (width - 2 * pad);

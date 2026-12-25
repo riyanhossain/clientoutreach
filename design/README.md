@@ -1,6 +1,8 @@
 # Dashboard design
 
-The approved design is the R8 web app's, in [`design/web/`](web/README.md): open `design/web/index.html` to reach every screen. The app's tokens in `web/src/styles/tokens.css` take their values from `design/web/outreach.css`.
+The approved design is R11's "Warm sheet", in [`design/web-r11/`](web-r11/README.md) (owner decision 2026-12-25, [architecture-r11.md](../docs/architecture-r11.md)): open `design/web-r11/index.html` to reach every screen. The app's `web/src/styles/tokens.css` is a copy of `design/web-r11/tokens.css`.
+
+R8's "Framed sheet" in [`design/web/`](web/README.md) is history: it stays in git and no longer decides how a screen looks.
 
 The old dashboard's mockups (`design/out/`, built by `build.mjs` from `styles.css`) were removed with the old screens in CO-170. They are in git history before that change.
 

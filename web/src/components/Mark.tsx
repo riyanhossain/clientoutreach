@@ -1,4 +1,4 @@
-/** Mark is the product mark: a sequence strip in small, two sends and a reply (design/web/data.js MARK). */
+/** Mark is the product mark: a sequence strip in small, two sends and a reply, on the orange. */
 export function Mark({ className = "size-[22px]" }: { className?: string }) {
   return (
     <svg viewBox="0 0 24 24" aria-hidden="true" className={className}>

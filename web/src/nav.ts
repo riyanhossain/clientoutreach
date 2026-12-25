@@ -1,10 +1,14 @@
 import { Activity, BarChart3, Bot, Compass, Cpu, FileText, FlaskConical, Globe, House, Inbox, Lightbulb, ListChecks, Megaphone, MessageSquare, Plug, Radio, Settings, ShieldCheck, UserRound, Users, type LucideIcon } from "lucide-react";
 
-/** A NavEntry is one sidebar link; to is relative to its scope's root ("" is the scope's overview). */
+/**
+ * A NavEntry is one sidebar link; to is relative to its scope's root ("" is
+ * the scope's overview). group is the label the sidebar shows above it.
+ */
 export interface NavEntry {
   to: string;
   label: string;
   icon: LucideIcon;
+  group?: string;
 }
 
 /**
@@ -16,28 +20,28 @@ export const nav: { all: NavEntry[]; agent: NavEntry[] } = {
   all: [
     { to: "", label: "Overview", icon: House },
     { to: "needs", label: "Needs you", icon: Inbox },
-    { to: "agents", label: "Agents", icon: Bot },
-    { to: "browsers", label: "Browsers", icon: Globe },
-    { to: "publishing", label: "Publishing", icon: Radio },
-    { to: "resources", label: "Resources", icon: Cpu },
-    { to: "account", label: "Account", icon: UserRound },
+    { to: "agents", label: "Agents", icon: Bot, group: "Install" },
+    { to: "browsers", label: "Browsers", icon: Globe, group: "Install" },
+    { to: "publishing", label: "Publishing", icon: Radio, group: "Install" },
+    { to: "resources", label: "Resources", icon: Cpu, group: "Install" },
+    { to: "account", label: "Account", icon: UserRound, group: "Install" },
   ],
   agent: [
     { to: "", label: "Overview", icon: House },
-    { to: "approvals", label: "Approvals", icon: ListChecks },
-    { to: "inbox", label: "Inbox", icon: Inbox },
-    { to: "leads", label: "Leads", icon: Users },
-    { to: "campaigns", label: "Campaigns", icon: Megaphone },
-    { to: "posts", label: "Posts", icon: MessageSquare },
-    { to: "channels", label: "Channels", icon: Plug },
-    { to: "brief", label: "Brief", icon: FileText },
-    { to: "strategy", label: "Strategy", icon: Compass },
-    { to: "experiments", label: "Experiments", icon: FlaskConical },
-    { to: "quality", label: "Quality", icon: ShieldCheck },
-    { to: "suggestions", label: "Suggestions", icon: Lightbulb },
-    { to: "costs", label: "Costs", icon: BarChart3 },
-    { to: "system", label: "System", icon: Activity },
-    { to: "settings", label: "Settings", icon: Settings },
+    { to: "approvals", label: "Approvals", icon: ListChecks, group: "Outreach" },
+    { to: "inbox", label: "Inbox", icon: Inbox, group: "Outreach" },
+    { to: "leads", label: "Leads", icon: Users, group: "Outreach" },
+    { to: "campaigns", label: "Campaigns", icon: Megaphone, group: "Outreach" },
+    { to: "posts", label: "Posts", icon: MessageSquare, group: "Outreach" },
+    { to: "channels", label: "Channels", icon: Plug, group: "Setup" },
+    { to: "brief", label: "Brief", icon: FileText, group: "Setup" },
+    { to: "strategy", label: "Strategy", icon: Compass, group: "Setup" },
+    { to: "experiments", label: "Experiments", icon: FlaskConical, group: "Improve" },
+    { to: "quality", label: "Quality", icon: ShieldCheck, group: "Improve" },
+    { to: "suggestions", label: "Suggestions", icon: Lightbulb, group: "Improve" },
+    { to: "costs", label: "Costs", icon: BarChart3, group: "Agent" },
+    { to: "system", label: "System", icon: Activity, group: "Agent" },
+    { to: "settings", label: "Settings", icon: Settings, group: "Agent" },
   ],
 };
 
