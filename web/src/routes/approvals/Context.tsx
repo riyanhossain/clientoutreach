@@ -1,3 +1,4 @@
+import { ChevronDown } from "lucide-react";
 import { useState } from "react";
 import { Pill } from "../../components/Pill";
 import { Button } from "../../components/ui/button";
@@ -69,7 +70,10 @@ export function SnoozeMenu({ onSnooze }: { onSnooze: (length: string) => void })
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button>Snooze</Button>
+        <Button>
+          Snooze
+          <ChevronDown aria-hidden="true" />
+        </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         {[

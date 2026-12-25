@@ -35,7 +35,7 @@ export function Email({
 
   return (
     <div className="rounded-card border">
-      <dl className="grid grid-cols-[64px_minmax(0,1fr)] gap-x-3 gap-y-1.5 border-b border-rule px-4 py-3.5">
+      <dl className="grid grid-cols-[64px_minmax(0,1fr)] gap-x-3 gap-y-1.5 border-b border-rule px-4 py-3">
         {social ? (
           <>
             <dt className="text-muted">Draft</dt>
@@ -112,7 +112,7 @@ export function Email({
           </div>
         )}
       </div>
-      <div className="flex flex-wrap justify-between gap-3 border-t border-rule px-4 py-3 text-small text-muted">
+      <div className="flex flex-wrap justify-between gap-3 border-t border-rule px-4 py-2.5 text-small text-muted">
         <span className="tabular-nums">
           {m.words} {m.words === 1 ? "word" : "words"}
           {saved && <span role="status">. Saved.{m.problems.length === 0 && " No problems found."}</span>}

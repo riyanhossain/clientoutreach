@@ -2,7 +2,9 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link } from "react-router";
 import { api, ApiError } from "../../api/client";
+import { Pencil } from "lucide-react";
 import { Pill } from "../../components/Pill";
+import { Tabs } from "../../components/Tabs";
 import { Button } from "../../components/ui/button";
 import { approveLabel, type Item, sequenceLine, tabDate } from "./items";
 import { Aside } from "./Aside";
@@ -42,11 +44,11 @@ export function Detail({ agent, id, next }: { agent: string; id: number; next: s
   });
   const err = decide.error instanceof ApiError ? decide.error : null;
 
-  if (item.isError) return <p role="alert" className="p-6">This item could not be read. {item.error.message}</p>;
-  if (!v || !m) return <p className="p-6 text-muted">Loading…</p>;
+  if (item.isError) return <p role="alert">This item could not be read. {item.error.message}</p>;
+  if (!v || !m) return <p className="text-muted">Loading…</p>;
   if (decide.data || err?.code === "already_decided") {
     return (
-      <div className="grid justify-items-start gap-3 p-6">
+      <div className="grid justify-items-start gap-3">
         <p role="status">{decide.data?.text ?? err?.message}</p>
         <Button asChild size="sm">
           <Link to={next}>Next item</Link>
@@ -59,8 +61,8 @@ export function Detail({ agent, id, next }: { agent: string; id: number; next: s
     .filter(Boolean)
     .join(" · ");
   return (
-    <article aria-labelledby="item-h" className="min-w-0 px-0 py-0 frame:px-6 frame:pt-5 frame:pb-6">
-      <div className="mb-5 flex flex-wrap items-start justify-between gap-4 border-b pb-4">
+    <article aria-labelledby="item-h" className="min-w-0">
+      <div className="mb-4 grid gap-3 border-b border-rule pb-4">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <h2 id="item-h" className="text-[18px] leading-6 font-semibold">
@@ -72,27 +74,24 @@ export function Detail({ agent, id, next }: { agent: string; id: number; next: s
           <p className="mt-0.5 text-muted">{sub}</p>
         </div>
         {v.pending && (
-          <div className="grid justify-items-start gap-2 frame:justify-items-end">
-            <div className="flex flex-wrap gap-2">
-              <Button variant="ghost" className="text-negative" onClick={() => setRejecting(!rejecting)}>
-                Reject
-              </Button>
-              {v.kind !== "spot" && <SnoozeMenu onSnooze={(length) => decide.mutate({ action: "snooze", for: length })} />}
-              <Button disabled={m.read_only || m.locked} onClick={() => setEditing(!editing)}>
-                Edit
-              </Button>
-              <Button
-                variant="primary"
-                disabled={v.blocked || decide.isPending}
-                title={v.blocked ? "Fix the problems first" : undefined}
-                onClick={() => decide.mutate({ action: "approve" })}
-              >
-                {approveLabel(v)}
-              </Button>
-            </div>
-            {v.kind === "sequence" && (
-              <p className="max-w-[440px] text-small text-muted frame:text-right">{sequenceLine(v)}</p>
-            )}
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="ghost" className="text-negative" onClick={() => setRejecting(!rejecting)}>
+              Reject
+            </Button>
+            {v.kind !== "spot" && <SnoozeMenu onSnooze={(length) => decide.mutate({ action: "snooze", for: length })} />}
+            <Button disabled={m.read_only || m.locked} onClick={() => setEditing(!editing)}>
+              <Pencil aria-hidden="true" />
+              Edit
+            </Button>
+            <Button
+              variant="primary"
+              disabled={v.blocked || decide.isPending}
+              title={v.blocked ? "Fix the problems first" : undefined}
+              onClick={() => decide.mutate({ action: "approve" })}
+            >
+              {approveLabel(v)}
+            </Button>
+            {v.kind === "sequence" && <p className="basis-full text-small text-muted">{sequenceLine(v)}</p>}
           </div>
         )}
       </div>
@@ -103,39 +102,33 @@ export function Detail({ agent, id, next }: { agent: string; id: number; next: s
       )}
       {rejecting && <RejectRow picks={v.reject_picks} onReject={(pick, note) => decide.mutate({ action: "reject", pick, note })} />}
 
-      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-6 min-[1181px]:grid-cols-[minmax(0,1fr)_300px]">
+      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-6 min-[1280px]:grid-cols-[minmax(0,1fr)_288px]">
         <div className="grid min-w-0 gap-4">
           <Context v={v} />
-          {v.messages.length > 1 && (
-            <div role="tablist" aria-label="Emails in this sequence" className="flex gap-5 overflow-x-auto border-b">
-              {v.messages.map((msg, i) => (
-                <button
-                  key={msg.id}
-                  aria-selected={i === tab}
-                  role="tab"
-                  onClick={() => {
-                    setTab(i);
-                    setEditing(false);
-                  }}
-                  className="relative py-2 whitespace-nowrap text-muted aria-selected:font-medium aria-selected:text-ink aria-selected:after:absolute aria-selected:after:inset-x-[-4px] aria-selected:after:bottom-[-1px] aria-selected:after:h-0.5 aria-selected:after:bg-ink"
-                >
-                  Email {i + 1}
-                  <span className="ml-1 font-normal text-muted tabular-nums">{tabDate(msg)}</span>
-                </button>
-              ))}
-            </div>
-          )}
-          <Email
-            key={`${m.id}-${editing}`}
-            m={m}
-            to={v.to}
-            editing={editing}
-            saving={edit.isPending}
-            saved={saved === m.id}
-            error={edit.error?.message}
-            onSave={(b) => edit.mutate(b)}
-            onCancel={() => setEditing(false)}
-          />
+          <div className="min-w-0">
+            {v.messages.length > 1 && (
+              <Tabs
+                label="Emails in this sequence"
+                items={v.messages.map((msg, i) => ({ id: String(i), label: `Email ${i + 1}`, count: tabDate(msg) || undefined }))}
+                current={String(tab)}
+                onSelect={(id) => {
+                  setTab(Number(id));
+                  setEditing(false);
+                }}
+              />
+            )}
+            <Email
+              key={`${m.id}-${editing}`}
+              m={m}
+              to={v.to}
+              editing={editing}
+              saving={edit.isPending}
+              saved={saved === m.id}
+              error={edit.error?.message}
+              onSave={(b) => edit.mutate(b)}
+              onCancel={() => setEditing(false)}
+            />
+          </div>
         </div>
         <Aside agent={agent} v={v} />
       </div>
