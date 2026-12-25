@@ -1,38 +1,26 @@
 import { useQuery } from "@tanstack/react-query";
-import { Link, useLocation, useSearchParams } from "react-router";
+import { useState } from "react";
+import { useLocation, useSearchParams } from "react-router";
 import { api } from "../../api/client";
-import { Empty } from "../../components/Empty";
-import { Pill } from "../../components/Pill";
-import { Button } from "../../components/ui/button";
-import { relativeTime } from "../../lib/format";
+import { PageHeader } from "../../components/PageHeader";
 import { agentOf } from "../../nav";
-import { classTone, plural } from "../leads/format";
+import { plural } from "../leads/format";
+import type { LeadDetail } from "../leads/types";
 import { Alerts } from "./Alerts";
+import { LeadPane } from "./LeadPane";
+import { Replies } from "./Replies";
+import { Thread } from "./Thread";
+import { chosenReply, type InboxPage } from "./reply";
 
-interface InboxPage {
-  total: number;
-  waiting: number;
-  classes: { class: string; label: string; count: number }[];
-  replies: {
-    id: number;
-    lead_id: number;
-    lead: string;
-    class: string;
-    class_label: string;
-    summary: string;
-    at: string;
-    body: string;
-    item_id: number;
-    answered: boolean;
-    pinned: boolean;
-  }[];
-}
-
-/** Inbox is one agent's replies, newest first, with the ones waiting for an answer pinned on top. */
+/**
+ * Inbox is the alerts above three panes (design/web-r11/inbox.html): the replies, the chosen reply's thread and
+ * its lead. Narrower, the lead pane opens from the thread; on a phone one pane shows at a time.
+ */
 export function Inbox() {
   // from the raw path: useParams decodes %2F, which would let a link put ../ into the API path
   const agent = agentOf(useLocation().pathname) ?? "";
   const [params, setParams] = useSearchParams();
+  const [leadOpen, setLeadOpen] = useState(false);
   const current = params.get("class") ?? "";
   const { data } = useQuery({
     queryKey: ["inbox", agent, current],
@@ -40,88 +28,80 @@ export function Inbox() {
       api<InboxPage>(`/api/agents/${agent}/inbox${current ? `?class=${encodeURIComponent(current)}` : ""}`),
     enabled: agent !== "",
   });
+  const chosen = data && chosenReply(params, data.replies);
+  // a lead ID reaches the API path only as a whole number
+  const leadID = chosen && Number.isSafeInteger(chosen.lead_id) && chosen.lead_id > 0 ? chosen.lead_id : 0;
+  const lead = useQuery({
+    // the lead page's key, so the actions it shares with the thread refresh both
+    queryKey: ["lead", agent, String(leadID)],
+    queryFn: () => api<LeadDetail>(`/api/agents/${agent}/leads/${leadID}`),
+    enabled: agent !== "" && leadID > 0,
+  });
   if (!data) return null;
-  const tabs = [{ class: "", label: "All", count: data.total }, ...data.classes];
-  const now = new Date();
+
+  // on a phone, no ?reply= shows the list, and a chosen reply shows its thread
+  const phoneThread = params.has("reply");
+  const choose = (id: number) => {
+    const next = new URLSearchParams(params);
+    next.set("reply", String(id));
+    return `?${next}`;
+  };
 
   return (
     <>
-      <div className="mb-5">
-        <h1 className="text-title font-semibold">Inbox</h1>
-        <p className="mt-1 text-muted tabular-nums">
-          {data.total ? (
-            <>
-              <b className="font-medium text-ink">{plural(data.total, "reply", "replies")}.</b> {data.waiting}{" "}
-              {data.waiting === 1 ? "is" : "are"} waiting for your answer.
-            </>
-          ) : (
-            <>
-              <b className="font-medium text-ink">No replies yet.</b> Replies to the agent's emails appear here.
-            </>
-          )}
-        </p>
-      </div>
+      <PageHeader
+        title="Inbox"
+        sub={
+          <span className="tabular-nums">
+            {data.total ? (
+              <>
+                <b>{plural(data.total, "reply", "replies")}.</b> {data.waiting} {data.waiting === 1 ? "is" : "are"}{" "}
+                waiting for your answer.
+              </>
+            ) : (
+              <>
+                <b>No replies yet.</b> Replies to the agent's emails appear here.
+              </>
+            )}
+          </span>
+        }
+      />
 
       <Alerts agent={agent} />
 
       {data.total > 0 && (
-        <div role="group" aria-label="Class" className="mb-4 flex flex-wrap gap-1.5">
-          {tabs.map((t) => (
-            <Button
-              key={t.class}
-              size="sm"
-              variant={t.class === current ? "outline" : "ghost"}
-              aria-pressed={t.class === current}
-              onClick={() => setParams(t.class ? { class: t.class } : {})}
-            >
-              {t.label} <span className="tabular-nums">{t.count}</span>
-            </Button>
-          ))}
-        </div>
-      )}
-
-      {data.replies.length === 0 ? (
-        data.total > 0 && <Empty>No replies of this class.</Empty>
-      ) : (
-        <div className="divide-y rounded-card border">
-          {data.replies.map((r) => (
-            <article key={r.id} className="grid gap-2 p-4">
-              <header className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="flex flex-wrap items-center gap-2 font-medium">
-                  <Link to={`../leads/${r.lead_id}`} relative="path" className="hover:underline">
-                    {r.lead}
-                  </Link>
-                  <Pill tone={classTone(r.class)}>{r.class_label}</Pill>
-                  {r.pinned && <Pill tone="warning">Waiting for you</Pill>}
-                </h2>
-                <span className="text-small text-muted tabular-nums">{relativeTime(r.at, now)}</span>
-              </header>
-              {r.summary && <p>{r.summary}</p>}
-              {r.item_id > 0 ? (
-                <div>
-                  <Button size="sm" asChild>
-                    <Link to={`../leads/${r.lead_id}#answer`} relative="path">
-                      See the drafted answer
-                    </Link>
-                  </Button>
-                </div>
-              ) : (
-                r.answered && (
-                  <p className="text-small text-muted">
-                    An answer was drafted and decided. It is on the{" "}
-                    <Link to={`../leads/${r.lead_id}`} relative="path" className="underline">
-                      lead's page
-                    </Link>
-                    .
-                  </p>
-                )
-              )}
-              <details>
-                <summary className="cursor-pointer text-small text-muted">Show the reply</summary>
-                <p className="mt-2 whitespace-pre-line">{r.body}</p>
-              </details>
-            </article>
-          ))}
+        <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-3 frame:grid-cols-[300px_minmax(0,1fr)] xl:grid-cols-[300px_minmax(0,1fr)_280px]">
+          <Replies
+            data={data}
+            current={current}
+            chosen={chosen}
+            onClass={(cls) => setParams(cls ? { class: cls } : {})}
+            onChoose={choose}
+            onPick={() => setLeadOpen(false)}
+            className={phoneThread ? "max-frame:hidden" : undefined}
+          />
+          {chosen && (
+            <Thread
+              key={chosen.id}
+              reply={chosen}
+              data={lead.data}
+              agent={agent}
+              onBack={() => {
+                setLeadOpen(false);
+                setParams(current ? { class: current } : {});
+              }}
+              onLead={() => setLeadOpen(true)}
+              className={`${phoneThread ? "" : "max-frame:hidden"} ${leadOpen ? "max-xl:hidden" : ""}`}
+            />
+          )}
+          {lead.data && (
+            <LeadPane
+              data={lead.data}
+              agent={agent}
+              onBack={() => setLeadOpen(false)}
+              className={`${leadOpen ? "" : "max-xl:hidden"} ${leadOpen && !phoneThread ? "max-frame:hidden" : ""}`}
+            />
+          )}
         </div>
       )}
     </>
