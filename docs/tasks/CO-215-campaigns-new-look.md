@@ -10,7 +10,7 @@ difficulty: D3
 profile: claude-high
 reviewers: []
 depends_on: [CO-213]
-owns: [web/src/routes/campaigns/**]
+owns: [web/src/routes/campaigns/**, web/src/components/Tabs.tsx]
 ---
 
 ## Context
