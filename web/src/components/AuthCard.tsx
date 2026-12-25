@@ -1,7 +1,7 @@
 import type { FormEvent, ReactNode } from "react";
 import { Brand } from "./Mark";
 
-/** AuthCard is the one card on the frame that the screens before sign-in use (design/web/signin.html). */
+/** AuthCard is the one card on the frame that the screens before sign-in use (design/web-r11/signin.html). */
 export function AuthCard({
   title,
   sub,
@@ -14,13 +14,16 @@ export function AuthCard({
   children: ReactNode;
 }) {
   return (
-    <main className="grid min-h-svh place-items-center p-6">
+    <main className="flex min-h-svh items-center justify-center p-6">
       <form
         noValidate
         onSubmit={onSubmit}
         className="grid w-[400px] max-w-full gap-5 rounded-sheet border bg-surface p-8"
       >
-        <Brand />
+        {/* the wordmark without the sidebar's bar height, as the design's .auth-card .brand */}
+        <div className="[&>div]:h-auto">
+          <Brand />
+        </div>
         <div>
           <h1 className="text-title font-semibold">{title}</h1>
           <p className="mt-1 text-muted">{sub}</p>
