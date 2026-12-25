@@ -79,7 +79,7 @@ export function AddNetwork({ slot, networks }: { slot: number; networks: { name:
               checked={accepted}
               onChange={(e) => setAccepted(e.target.checked)}
               aria-describedby={err?.fields.accept_terms ? "accept-error" : undefined}
-              className="mt-1"
+              className="mt-1 accent-(--primary)"
             />
             <span>
               I accept this risk: {label}'s terms forbid automated use, and this account may be restricted, suspended or closed.

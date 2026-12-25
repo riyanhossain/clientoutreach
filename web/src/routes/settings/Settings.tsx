@@ -1,9 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useLocation } from "react-router";
+import { useLocation } from "react-router";
 import { useState, type FormEvent } from "react";
 import { api, ApiError } from "../../api/client";
+import { PageHeader } from "../../components/PageHeader";
 import { Field } from "../../components/Field";
 import { Panel } from "../../components/Panel";
+import { Tabs } from "../../components/Tabs";
 import { Button } from "../../components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } from "../../components/ui/dialog";
 import { agentOf } from "../../nav";
@@ -45,15 +47,17 @@ export function Settings() {
   };
 
   return (
-    <div className="grid gap-5">
-      <header>
-        <h1 className="text-title font-semibold">Sending</h1>
-        <p className="mt-1 text-muted">
-          Sends between {String(data.working_hours.start_hour).padStart(2, "0")}:00 and{" "}
-          {String(data.working_hours.end_hour).padStart(2, "0")}:00.{" "}
-          {data.send_without_review ? "Replies and untrusted sequences wait for you." : "Every email waits for you in Approvals."}
-        </p>
-      </header>
+    <div className="space-y-5">
+      <PageHeader
+        title="Sending"
+        sub={
+          <>
+            Sends between {String(data.working_hours.start_hour).padStart(2, "0")}:00 and{" "}
+            {String(data.working_hours.end_hour).padStart(2, "0")}:00.{" "}
+            {data.send_without_review ? "Replies and untrusted sequences wait for you." : "Every email waits for you in Approvals."}
+          </>
+        }
+      />
       <SettingsTabs id={id} current="settings" />
       <FormError error={save.error} />
       <section className="grid gap-3 frame:grid-cols-[minmax(220px,340px)_minmax(0,1fr)] frame:gap-8">
@@ -86,7 +90,7 @@ export function Settings() {
               <div className="flex flex-wrap gap-2">
                 {weekdays.map((day) => (
                   <label key={day.value} className="flex min-h-9 items-center gap-2 rounded-control border px-3">
-                    <input type="checkbox" name="weekday" value={day.value} defaultChecked={data.working_hours.weekdays.includes(day.value)} />
+                    <input type="checkbox" className="accent-(--primary)" name="weekday" value={day.value} defaultChecked={data.working_hours.weekdays.includes(day.value)} />
                     {day.label}
                   </label>
                 ))}
@@ -200,7 +204,7 @@ function Review({ data, saving, onSave }: { data: SettingsData; saving: boolean;
             checked={data.send_without_review}
             disabled={saving}
             onChange={() => (data.send_without_review ? onSave(false) : setAsking(true))}
-            className="relative mt-0.5 h-5 w-8 shrink-0 cursor-pointer appearance-none rounded-full bg-control transition-colors after:absolute after:top-0.5 after:left-0.5 after:size-4 after:rounded-full after:bg-surface after:transition-transform after:content-[''] checked:bg-ink checked:after:translate-x-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-default disabled:opacity-60"
+            className="relative mt-0.5 h-5 w-8 shrink-0 cursor-pointer appearance-none rounded-full bg-control transition-colors after:absolute after:top-0.5 after:left-0.5 after:size-4 after:rounded-full after:bg-surface after:transition-transform after:content-[''] checked:bg-primary checked:after:translate-x-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-default disabled:opacity-60"
           />
           <div>
             <label htmlFor="send_without_review" className="font-medium">Send without my review</label>
@@ -236,23 +240,17 @@ function Review({ data, saving, onSave }: { data: SettingsData; saving: boolean;
 
 export function SettingsTabs({ id, current }: { id: string; current: "settings" | "profile" | "countries" }) {
   const tabs = [
-    { key: "settings", label: "Sending", path: "" },
-    { key: "connections", label: "Connections", path: "/connections" },
-    { key: "profile", label: "Your profile", path: "/profile" },
-    { key: "countries", label: "Countries", path: "/countries" },
+    { id: "settings", label: "Sending", path: "/settings" },
+    // Connections has its own address, beside Channels
+    { id: "connections", label: "Connections", path: "/connections" },
+    { id: "profile", label: "Your profile", path: "/settings/profile" },
+    { id: "countries", label: "Countries", path: "/settings/countries" },
   ];
   return (
-    <nav aria-label="Settings areas" className="flex gap-5 overflow-x-auto border-b border-border">
-      {tabs.map((tab) => (
-        <Link
-          key={tab.key}
-          to={`/agents/${encodeURIComponent(id)}/settings${tab.path}`}
-          aria-current={current === tab.key ? "page" : undefined}
-          className="shrink-0 border-b-2 border-transparent pb-2 text-muted aria-[current=page]:border-ink aria-[current=page]:text-ink"
-        >
-          {tab.label}
-        </Link>
-      ))}
-    </nav>
+    <Tabs
+      label="Settings areas"
+      current={current}
+      items={tabs.map((t) => ({ ...t, to: `/agents/${encodeURIComponent(id)}${t.path}` }))}
+    />
   );
 }

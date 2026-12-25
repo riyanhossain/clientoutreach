@@ -3,6 +3,8 @@ import type RFB from "@novnc/novnc";
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "react-router";
 import { api } from "../../api/client";
+import { Panel } from "../../components/Panel";
+import { PageHeader } from "../../components/PageHeader";
 import { Pill } from "../../components/Pill";
 import { Button } from "../../components/ui/button";
 import { joinNames, slotOf, type EnvironmentData } from "./environments";
@@ -32,32 +34,22 @@ export function BrowserView() {
 
   return (
     <>
-      <nav aria-label="Breadcrumb" className="mb-2 text-small text-muted">
-        <Link to="/browsers" className="hover:underline">
-          Browsers
-        </Link>{" "}
-        /{" "}
-        <Link to={`/browsers/${e.slot}`} className="hover:underline">
-          {e.name}
-        </Link>{" "}
-        / {title}
-      </nav>
-      <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="text-title font-semibold">
-            {title} · {e.name}
-          </h1>
-          <p className="mt-1 text-muted">
-            <b className="font-medium text-ink">Agents wait while this view is open, and your password goes only to the site.</b>{" "}
-            Outreach passes this browser screen straight through and never sees, logs or stores what you type.
-          </p>
-        </div>
-        <Button asChild variant="primary">
-          <Link to={`/browsers/${e.slot}`}>Done</Link>
-        </Button>
-      </div>
+      <PageHeader
+        title={`${title} · ${e.name}`}
+        sub={
+          <>
+            <b>Agents wait while this view is open, and your password goes only to the site.</b> Outreach passes this
+            browser screen straight through and never sees, logs or stores what you type.
+          </>
+        }
+        actions={
+          <Button asChild variant="primary">
+            <Link to={`/browsers/${e.slot}`}>Done</Link>
+          </Button>
+        }
+      />
 
-      <section className="min-w-0 rounded-card border bg-surface">
+      <Panel className="p-0">
         {e.running ? (
           <>
             <div className="flex flex-wrap items-center justify-between gap-2 p-4">
@@ -86,7 +78,7 @@ export function BrowserView() {
         ) : (
           <p className="p-5 text-muted">This browser is stopped.</p>
         )}
-      </section>
+      </Panel>
     </>
   );
 }

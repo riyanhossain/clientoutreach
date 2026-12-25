@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { api, ApiError } from "../../api/client";
+import { PageHeader } from "../../components/PageHeader";
 import { Empty } from "../../components/Empty";
 import { Field } from "../../components/Field";
 import { Kpis } from "../../components/Kpis";
@@ -38,10 +39,7 @@ export function Browsers() {
 
   return (
     <>
-      <div className="mb-6">
-        <h1 className="text-title font-semibold">Browsers</h1>
-        <p className="mt-1 text-muted">{listFinding(envs, data.max)}</p>
-      </div>
+      <PageHeader title="Browsers" sub={listFinding(envs, data.max)} />
 
       <div className="grid gap-6">
         <Kpis

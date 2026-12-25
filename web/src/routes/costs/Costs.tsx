@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useLocation } from "react-router";
 import { api } from "../../api/client";
+import { PageHeader } from "../../components/PageHeader";
 import { Empty } from "../../components/Empty";
 import { Kpis } from "../../components/Kpis";
 import { Panel } from "../../components/Panel";
@@ -117,15 +118,17 @@ export function Costs() {
   const percent = data.budget_micros > 0 ? `${data.today_percent}% of the daily budget` : "No daily budget set";
 
   return (
-    <div className="grid gap-5">
-      <header>
-        <h1 className="text-title font-semibold">Costs</h1>
-        <p className="mt-1 text-muted">
-          <strong className="font-medium text-ink">{money(data.today_micros / 1_000_000)} spent today</strong> of a{" "}
-          {money(data.budget_micros / 1_000_000)} daily budget. Drafting stops for the day when the budget is reached.
-        </p>
-        {data.cost_unknown_calls > 0 && <p className="mt-1 text-warning">{costUnknownNote(data.cost_unknown_calls)}</p>}
-      </header>
+    <div className="space-y-5">
+      <PageHeader
+        title="Costs"
+        sub={
+          <>
+            <b>{money(data.today_micros / 1_000_000)} spent today</b> of a {money(data.budget_micros / 1_000_000)} daily
+            budget. Drafting stops for the day when the budget is reached.
+            {data.cost_unknown_calls > 0 && <span className="mt-1 block text-warning">{costUnknownNote(data.cost_unknown_calls)}</span>}
+          </>
+        }
+      />
       <Kpis
         label="Model costs"
         items={[

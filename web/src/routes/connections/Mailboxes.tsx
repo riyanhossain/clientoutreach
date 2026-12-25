@@ -198,7 +198,7 @@ export function AddMailbox({ agent, v }: { agent: string; v: ConnectionsView }) 
           {ways.map((w) => (
             <label
               key={w.way}
-              className="flex cursor-pointer flex-col gap-1.5 rounded-card border border-control p-3 has-checked:border-ink has-focus-visible:outline-2 has-focus-visible:outline-accent"
+              className="flex cursor-pointer flex-col gap-1.5 rounded-card border border-control p-3 has-checked:border-accent has-focus-visible:outline-2 has-focus-visible:outline-accent"
             >
               <input type="radio" name="way" value={w.way} checked={way === w.way} onChange={() => setWay(w.way)} className="sr-only" />
               <b className="font-medium">{w.name}</b>

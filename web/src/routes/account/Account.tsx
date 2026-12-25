@@ -1,6 +1,7 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { api, ApiError } from "../../api/client";
+import { PageHeader } from "../../components/PageHeader";
 import { Panel } from "../../components/Panel";
 import { Button } from "../../components/ui/button";
 import { AddToDoNotContact } from "./DoNotContact";
@@ -32,11 +33,8 @@ export function Account() {
   const fields = changePassword.error instanceof ApiError ? changePassword.error.fields : {};
 
   return (
-    <div className="grid max-w-3xl gap-5">
-      <header>
-        <h1 className="text-title font-semibold">Account</h1>
-        <p className="mt-1 text-muted">Manage the owner account for this Outreach installation.</p>
-      </header>
+    <div className="max-w-3xl space-y-5">
+      <PageHeader title="Account" sub="Manage the owner account for this Outreach installation." />
       {isError && <p className="text-negative" role="alert">Account details could not be loaded.</p>}
       <Panel title="Email address">
         <p className="break-all font-medium">{me?.email ?? "Loading…"}</p>

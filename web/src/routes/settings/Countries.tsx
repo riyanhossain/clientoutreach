@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocation } from "react-router";
 import { api, ApiError } from "../../api/client";
+import { PageHeader } from "../../components/PageHeader";
 import { Empty } from "../../components/Empty";
 import { Panel } from "../../components/Panel";
 import { Button } from "../../components/ui/button";
@@ -119,14 +120,16 @@ export function Countries() {
         : null;
 
   return (
-    <div className="grid gap-5">
-      <header>
-        <h1 className="text-title font-semibold">Countries</h1>
-        <p className="mt-1 text-muted">
-          <strong className="font-medium text-ink">Cold email is on in {data.on} of {data.total} countries.</strong>{" "}
-          The other {data.total - data.on} stay off until their rule has been checked against an official source.
-        </p>
-      </header>
+    <div className="space-y-5">
+      <PageHeader
+        title="Countries"
+        sub={
+          <>
+            <b>Cold email is on in {data.on} of {data.total} countries.</b> The other {data.total - data.on} stay off
+            until their rule has been checked against an official source.
+          </>
+        }
+      />
       <SettingsTabs id={id} current="countries" />
       {groups.length ? (
         groups.map((tier) => (

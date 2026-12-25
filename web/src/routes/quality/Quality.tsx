@@ -3,7 +3,10 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, useLocation } from "react-router";
 import { api } from "../../api/client";
 import { Empty } from "../../components/Empty";
+import { Kpis } from "../../components/Kpis";
+import { PageHeader } from "../../components/PageHeader";
 import { Panel } from "../../components/Panel";
+import { Button } from "../../components/ui/button";
 import { agentOf } from "../../nav";
 import { qualityRateWords, qualityTotals, type QualityCounts, type QualityRate } from "./quality-utils";
 
@@ -65,10 +68,10 @@ export function Quality() {
 
   return (
     <div className="space-y-4">
-      <header className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="text-title font-medium">Draft quality</h1>
-          <p className="mt-1 text-muted">
+      <PageHeader
+        title="Draft quality"
+        sub={
+          <>
             {totals.decided === 0 ? `No drafts decided by you${days ? ` in the last ${days} days` : " yet"}.` : (
               <>
                 <b className="font-medium tabular-nums">{countLabel(totals.decided, "draft")} decided by you{days ? ` in the last ${days} days` : ""}:</b>{" "}
@@ -77,12 +80,14 @@ export function Quality() {
             )}
             {totals.trusted > 0 && <> {number(totals.trusted)} trusted sequences went out on their own and are counted apart.</>}
             {totals.decided === 0 && totals.trusted === 0 && <> Approve, edit or reject drafts to measure each prompt here.</>}
-          </p>
-        </div>
-        <Link className="rounded-control border px-3 py-2 text-small hover:bg-raised" to={`/agents/${agent}/approvals`}>
-          Open approvals
-        </Link>
-      </header>
+          </>
+        }
+        actions={
+          <Button asChild>
+            <Link to={`/agents/${agent}/approvals`}>Open approvals</Link>
+          </Button>
+        }
+      />
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="inline-flex rounded-control bg-raised p-0.5" aria-label="Decision range">
@@ -91,7 +96,7 @@ export function Quality() {
               key={option}
               type="button"
               aria-pressed={days === option}
-              className="h-8 rounded-control px-3 text-small text-muted aria-pressed:bg-surface aria-pressed:text-ink"
+              className="h-8 rounded-control px-3 text-small text-muted aria-pressed:bg-surface aria-pressed:text-ink aria-pressed:ring-1 aria-pressed:ring-border"
               onClick={() => setDays(option)}
             >
               {option === 0 ? "All" : `${option} days`}
@@ -101,16 +106,23 @@ export function Quality() {
         <span className="text-small text-faint">Decisions made in the window · Updated {dateTimeLabel(data.updated_at)}</span>
       </div>
 
-      <div className="grid grid-cols-2 gap-3 frame:grid-cols-4">
-        <Kpi
-          label="Approved as written"
-          value={totals.decided >= data.show_rate_from ? `${unchangedPct} per 100` : number(totals.unchanged)}
-          detail={qualityRateWords(data.totals.unchanged_rate, data.show_rate_from)}
-        />
-        <Kpi label="Sent while trusted" value={number(totals.trusted)} detail="Counted apart from your decisions" />
-        <Kpi label="Fact checks passed" value={data.checks.fact_checked >= data.show_rate_from ? `${checksPct} per 100` : number(data.checks.fact_passed)} detail={qualityRateWords(data.checks.rate, data.show_rate_from)} />
-        <Kpi label="Stopped for missing facts" value={number(data.checks.missing_facts)} detail="Held for you instead of guessing" />
-      </div>
+      <Kpis
+        label="Draft quality"
+        items={[
+          {
+            label: "Approved as written",
+            value: totals.decided >= data.show_rate_from ? `${unchangedPct} per 100` : number(totals.unchanged),
+            note: qualityRateWords(data.totals.unchanged_rate, data.show_rate_from),
+          },
+          { label: "Sent while trusted", value: number(totals.trusted), note: "Counted apart from your decisions" },
+          {
+            label: "Fact checks passed",
+            value: data.checks.fact_checked >= data.show_rate_from ? `${checksPct} per 100` : number(data.checks.fact_passed),
+            note: qualityRateWords(data.checks.rate, data.show_rate_from),
+          },
+          { label: "Stopped for missing facts", value: number(data.checks.missing_facts), note: "Held for you instead of guessing" },
+        ]}
+      />
 
       <Panel title="By kind of draft and prompt version" meta="Trusted sends stay separate so they do not inflate approval rates">
         {data.rows.length === 0 ? <Empty>No owner decisions in this window.</Empty> : (
@@ -195,9 +207,6 @@ export function Quality() {
   );
 }
 
-function Kpi({ label, value, detail }: { label: string; value: string; detail: string }) {
-  return <div className="rounded-card border p-4"><div className="text-small text-muted">{label}</div><div className="mt-1 text-kpi font-medium tabular-nums">{value}</div><div className="mt-1 text-small text-muted">{detail}</div></div>;
-}
 
 function RateCell({ rate, count, min }: { rate: QualityRate; count: number; min: number }) {
   return <td className="px-4 py-3">{qualityRateWords(rate, min)}{rate.of >= min && <span className="block text-muted">{number(count)} of {number(rate.of)}</span>}</td>;

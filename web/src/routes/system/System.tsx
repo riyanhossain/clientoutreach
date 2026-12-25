@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useLocation } from "react-router";
 import { api } from "../../api/client";
+import { PageHeader } from "../../components/PageHeader";
 import { Empty } from "../../components/Empty";
 import { Kpis } from "../../components/Kpis";
 import { Panel } from "../../components/Panel";
@@ -29,18 +30,16 @@ export function System() {
   if (error || !data) return <p role="alert" className="text-negative">System status could not be loaded.</p>;
 
   return (
-    <div className="grid gap-5">
-      <header>
-        <h1 className="text-title font-semibold">System</h1>
-        <p className="mt-1 text-muted">
-          <strong className="font-medium text-ink">
-            {data.running_since ? `Running since ${data.running_since}.` : "No running time recorded yet."}
-          </strong>{" "}
-          {data.oldest_queued
-            ? `A job has been waiting ${data.oldest_queued} to run.`
-            : "Every job that was due has run."}
-        </p>
-      </header>
+    <div className="space-y-5">
+      <PageHeader
+        title="System"
+        sub={
+          <>
+            <b>{data.running_since ? `Running since ${data.running_since}.` : "No running time recorded yet."}</b>{" "}
+            {data.oldest_queued ? `A job has been waiting ${data.oldest_queued} to run.` : "Every job that was due has run."}
+          </>
+        }
+      />
       <Kpis
         label="Job status"
         items={data.counts.map((count) => ({

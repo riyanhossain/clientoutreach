@@ -71,3 +71,23 @@ test("the strip reads as one sentence to a screen reader", () => {
     "Email 1 sent 1 Dec; They replied 5 Dec; Email 2 cancelled by the reply; Email 3 planned 15 Dec",
   );
 });
+
+test("a tag too close to the one before it drops to a second line instead of overlapping", () => {
+  const close = [
+    { day: 0, kind: "sent", label: "Email 1 sent 1 Dec", tag: "1 Dec" },
+    { day: 1, kind: "reply", label: "Reply, 2 Dec", tag: "2 Dec" },
+    { day: 14, kind: "planned", label: "Email 3 planned 15 Dec", tag: "15 Dec" },
+  ] as const;
+  const { container } = render(<SequenceStrip days={14} steps={[...close]} />);
+  const ys = [...container.querySelectorAll("text")].map((t) => Number(t.getAttribute("y")));
+  expect(ys[1]).toBeGreaterThan(ys[0]);
+  expect(ys[2]).toBe(ys[0]);
+  expect(container.querySelector("svg")).toHaveAttribute("viewBox", "0 0 300 56");
+});
+
+test("tags far apart share one line and the strip keeps its height", () => {
+  const { container } = render(<SequenceStrip days={14} steps={[...steps]} />);
+  const ys = new Set([...container.querySelectorAll("text")].map((t) => t.getAttribute("y")));
+  expect(ys.size).toBe(1);
+  expect(container.querySelector("svg")).toHaveAttribute("viewBox", "0 0 300 44");
+});

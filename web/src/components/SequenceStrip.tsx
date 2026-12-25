@@ -10,6 +10,9 @@ export interface Step {
 const width = 300;
 const pad = 8;
 const y = 16;
+// shortcut: a tag's width is guessed from its length at 11px; measuring would need the DOM
+const charWidth = 6.5;
+const tagGap = 6;
 
 /**
  * SequenceStrip is the product's own element: one line of days with a mark
@@ -18,9 +21,20 @@ const y = 16;
  */
 export function SequenceStrip({ days, steps, today }: { days: number; steps: Step[]; today?: number }) {
   const x = (d: number) => pad + (d / days) * (width - 2 * pad);
+  const anchor = (d: number) => (d === 0 ? "start" : d === days ? "end" : "middle");
+  // A tag that would run into the one before it on the first line drops to a second line.
+  let end = -Infinity;
+  const rows = steps.map((s) => {
+    if (!s.tag) return 0;
+    const w = s.tag.length * charWidth;
+    const left = { start: x(s.day), middle: x(s.day) - w / 2, end: x(s.day) - w }[anchor(s.day)];
+    if (left < end + tagGap) return 1;
+    end = left + w;
+    return 0;
+  });
   return (
     <svg
-      viewBox={`0 0 ${width} 44`}
+      viewBox={`0 0 ${width} ${rows.includes(1) ? 56 : 44}`}
       role="img"
       aria-label={steps.map((s) => s.label).join("; ")}
       className="h-auto w-full overflow-visible"
@@ -38,8 +52,8 @@ export function SequenceStrip({ days, steps, today }: { days: number; steps: Ste
             <text
               key={i}
               x={x(s.day)}
-              y={y + 24}
-              textAnchor={s.day === 0 ? "start" : s.day === days ? "end" : "middle"}
+              y={y + 24 + rows[i] * 12}
+              textAnchor={anchor(s.day)}
               fontSize={11}
               fill="var(--muted)"
             >

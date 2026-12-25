@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { useLocation, useSearchParams } from "react-router";
 import { api, ApiError } from "../../api/client";
 import { Empty } from "../../components/Empty";
+import { PageHeader } from "../../components/PageHeader";
 import { Panel } from "../../components/Panel";
 import { Button } from "../../components/ui/button";
 import { agentOf } from "../../nav";
@@ -98,23 +99,18 @@ export function Posts() {
   }
 
   return (
-    <div className="grid gap-5">
-      <header className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 className="text-title font-semibold">Posts</h1>
-          <p className="mt-1 text-muted">
-            {sections.waiting.length > 0
-              ? `${sections.waiting.length} ${sections.waiting.length === 1 ? "post" : "posts"} for the week of ${formatWeekLabel(week)} ${sections.waiting.length === 1 ? "is" : "are"} waiting for you. ${readyCount} ready to approve; ${blockedCount} need an edit or rejection first.`
-              : "No posts are waiting for you. Weekly batches appear here before anything goes out."}
-          </p>
-        </div>
-        <a
-          href={`/agents/${id}/connections`}
-          className="inline-flex h-8 items-center rounded-control border border-control px-3 text-small font-medium text-ink hover:bg-raised"
-        >
-          Publishing settings
-        </a>
-      </header>
+    <div className="space-y-5">
+      <PageHeader
+        title="Posts"
+        sub={sections.waiting.length > 0
+          ? `${sections.waiting.length} ${sections.waiting.length === 1 ? "post" : "posts"} for the week of ${formatWeekLabel(week)} ${sections.waiting.length === 1 ? "is" : "are"} waiting for you. ${readyCount} ready to approve; ${blockedCount} need an edit or rejection first.`
+          : "No posts are waiting for you. Weekly batches appear here before anything goes out."}
+        actions={
+          <Button asChild>
+            <a href={`/agents/${id}/connections`}>Publishing settings</a>
+          </Button>
+        }
+      />
 
       <div className="flex flex-wrap items-center justify-between gap-3 border-b pb-3">
         <div className="flex items-center gap-1">

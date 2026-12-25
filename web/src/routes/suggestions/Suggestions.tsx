@@ -1,7 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { Link, useLocation } from "react-router";
 import { api, ApiError } from "../../api/client";
+import { PageHeader } from "../../components/PageHeader";
+import { Rows } from "../../components/Rows";
 import { Button } from "../../components/ui/button";
 import { Empty } from "../../components/Empty";
 import { Panel } from "../../components/Panel";
@@ -36,18 +38,20 @@ export function Suggestions() {
 
   return (
     <div className="space-y-4">
-      <header className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="text-title font-medium">Suggestions</h1>
-          <p className="mt-1 text-muted">
-            <b className="font-medium tabular-nums">{countLabel(data.open_count, "open suggestion")}{data.review ? ` from the weekly review of ${weekLabel(data.review.week_at)}` : " waiting for your decision"}.</b>{" "}
+      <PageHeader
+        title="Suggestions"
+        sub={
+          <>
+            <b className="tabular-nums">{countLabel(data.open_count, "open suggestion")}{data.review ? ` from the weekly review of ${weekLabel(data.review.week_at)}` : " waiting for your decision"}.</b>{" "}
             Every suggestion shows its evidence, and nothing changes until you press Apply.
-          </p>
-        </div>
-        <Link className="rounded-control border px-3 py-2 text-small hover:bg-raised" to={`/agents/${agent}/campaigns`}>
-          Open campaigns
-        </Link>
-      </header>
+          </>
+        }
+        actions={
+          <Button asChild>
+            <Link to={`/agents/${agent}/campaigns`}>Open campaigns</Link>
+          </Button>
+        }
+      />
 
       <p className="text-small text-muted">
         Daily caps, country rules, do-not-contact lists and safety limits are never changed by a suggestion. Applying a change can only return a campaign to review all.
@@ -211,22 +215,9 @@ function SuggestionCard({ suggestion, agent, primary, pending, settleDays, onAct
       )}
       <section className="mt-4 rounded-control border bg-raised p-3">
         <h3 className="mb-2 text-small font-medium">Evidence behind this suggestion</h3>
-        <dl className="grid gap-2 text-small frame:grid-cols-[140px_1fr]">
-          <dt className="text-muted">Window</dt><dd>{suggestion.kind === "rewrite_step"
-            ? `Sequences decided from ${dateLabel(suggestion.evidence.from)} to ${dateLabel(suggestion.evidence.to)}`
-            : `Leads enrolled ${dateLabel(suggestion.evidence.from)} to ${dateLabel(suggestion.evidence.to)} (contacts settled after ${settleDays} days)`}</dd>
-          {suggestion.evidence.arms.map((arm) => (
-            <div key={arm.name} className="contents">
-              <dt className="text-muted">{arm.name}</dt>
-              <dd>{arm.positive_rate.words} positive replies ({arm.positive} of {arm.counted}) · all replies {arm.reply_rate.words} · stop requests {arm.stop_rate.words}</dd>
-            </div>
-          ))}
-          {suggestion.evidence.verdict.words && <><dt className="text-muted">Verdict</dt><dd><Verdict state={suggestion.evidence.verdict.state} /> <span className="text-muted">{suggestion.evidence.verdict.words}</span></dd></>}
-          {edit && <><dt className="text-muted">How often you edited it</dt><dd>Edited in {edit.edited} of {edit.decided} sequences decided by you</dd></>}
-          {suggestion.kind === "rewrite_step" && <><dt className="text-muted">Written from</dt><dd className="text-muted">Your brief, your profile, the current sequence briefs, and your recent edits of Step {suggestion.step_no}</dd></>}
-          {suggestion.evidence.reasons.length > 0 && <><dt className="text-muted">Commonest rejections</dt><dd>{suggestion.evidence.reasons.map((reason) => <span key={reason.text} className="mr-2 inline-flex rounded-full bg-pill-neutral px-2 py-1">{reason.text} · {reason.count}</span>)}</dd></>}
-          {suggestion.kind === "try_variant" && <><dt className="text-muted">What happens next</dt><dd>Saves the campaign with two active angles; the next hourly check starts an experiment.</dd></>}
-        </dl>
+        <div className="text-small">
+          <Rows stacked items={evidenceRows(suggestion, settleDays, edit)} />
+        </div>
       </section>
       <div className="mt-4 flex flex-wrap items-center gap-2">
         <span className="mr-auto min-w-48 flex-1 text-small text-muted">
@@ -237,6 +228,23 @@ function SuggestionCard({ suggestion, agent, primary, pending, settleDays, onAct
       </div>
     </Panel>
   );
+}
+
+// evidenceRows is the evidence behind a suggestion, one row per fact it has.
+function evidenceRows(suggestion: Suggestion, settleDays: number, edit?: { edited: number; decided: number }) {
+  const e = suggestion.evidence;
+  const rows: [string, ReactNode][] = [
+    ["Window", suggestion.kind === "rewrite_step"
+      ? `Sequences decided from ${dateLabel(e.from)} to ${dateLabel(e.to)}`
+      : `Leads enrolled ${dateLabel(e.from)} to ${dateLabel(e.to)} (contacts settled after ${settleDays} days)`],
+    ...e.arms.map((arm): [string, ReactNode] => [arm.name, `${arm.positive_rate.words} positive replies (${arm.positive} of ${arm.counted}) · all replies ${arm.reply_rate.words} · stop requests ${arm.stop_rate.words}`]),
+  ];
+  if (e.verdict.words) rows.push(["Verdict", <><Verdict state={e.verdict.state} /> <span className="font-normal text-muted">{e.verdict.words}</span></>]);
+  if (edit) rows.push(["How often you edited it", `Edited in ${edit.edited} of ${edit.decided} sequences decided by you`]);
+  if (suggestion.kind === "rewrite_step") rows.push(["Written from", `Your brief, your profile, the current sequence briefs, and your recent edits of Step ${suggestion.step_no}`]);
+  if (e.reasons.length > 0) rows.push(["Commonest rejections", e.reasons.map((reason) => <span key={reason.text} className="mr-2 inline-flex rounded-md bg-pill-neutral px-2 py-1">{reason.text} · {reason.count}</span>)]);
+  if (suggestion.kind === "try_variant") rows.push(["What happens next", "Saves the campaign with two active angles; the next hourly check starts an experiment."]);
+  return rows;
 }
 
 function AngleBox({ label, angle }: { label: string; angle?: { name: string; brief: string } }) {

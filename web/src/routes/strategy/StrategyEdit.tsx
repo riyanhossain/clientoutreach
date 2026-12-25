@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 import { api, ApiError } from "../../api/client";
+import { PageHeader } from "../../components/PageHeader";
 import { Field } from "../../components/Field";
 import { Button } from "../../components/ui/button";
 import { agentOf, scopePath } from "../../nav";
@@ -79,31 +80,27 @@ function Editor({ agent, v }: { agent: string; v: VersionPage }) {
 
   return (
     <form onSubmit={submit} noValidate>
-      <p className="mb-2 text-small text-muted">
-        <Link className="underline" to={back}>
-          Strategy
-        </Link>{" "}
-        / Edit version {v.version}
-      </p>
-      <div className="mb-2 flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 className="text-title font-semibold tabular-nums">Edit version {v.version}</h1>
-          <p className="mt-1 max-w-[80ch] text-muted">
-            <b className="font-medium text-ink">Saving creates a new proposed version</b>
+      <PageHeader
+        title={<span className="tabular-nums">Edit version {v.version}</span>}
+        sub={
+          <>
+            <b>Saving creates a new proposed version</b>
             {v.approved_version
               ? ` and leaves version ${v.approved_version} running until you approve the new one.`
               : " that waits for your approval before anything runs."}
-          </p>
-        </div>
-        <div className="flex gap-2">
-          <Button asChild>
-            <Link to={back}>Cancel</Link>
-          </Button>
-          <Button type="submit" variant="primary" disabled={save.isPending}>
-            Save as proposed version
-          </Button>
-        </div>
-      </div>
+          </>
+        }
+        actions={
+          <>
+            <Button asChild>
+              <Link to={back}>Cancel</Link>
+            </Button>
+            <Button type="submit" variant="primary" disabled={save.isPending}>
+              Save as proposed version
+            </Button>
+          </>
+        }
+      />
       {problems > 0 && (
         <p role="alert" className="mt-4 rounded-card bg-pill-negative px-4 py-3 text-pill-negative-ink tabular-nums">
           <b className="font-medium">
@@ -161,7 +158,7 @@ function Editor({ agent, v }: { agent: string; v: VersionPage }) {
             {evidenceKinds.map((k) => (
               <label
                 key={k.value}
-                className="grid cursor-pointer gap-1 rounded-control border border-control p-3 has-checked:border-ink has-focus-visible:outline-2 has-focus-visible:outline-accent"
+                className="grid cursor-pointer gap-1 rounded-control border border-control p-3 has-checked:border-accent has-focus-visible:outline-2 has-focus-visible:outline-accent"
               >
                 <input
                   type="radio"

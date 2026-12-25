@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { Panel } from "../../components/Panel";
 import { Label } from "../../components/ui/label";
 
 /** Block is one titled part of a form screen: what it is on the left, its controls in a card on the right. */
@@ -9,7 +10,7 @@ export function Block({ title, desc, children }: { title: string; desc: ReactNod
         <h2 className="text-section font-semibold">{title}</h2>
         <div className="mt-1 grid gap-2 text-muted">{desc}</div>
       </div>
-      <div className="grid min-w-0 content-start gap-4 rounded-card border bg-surface p-5">{children}</div>
+      <Panel className="grid content-start gap-4">{children}</Panel>
     </section>
   );
 }

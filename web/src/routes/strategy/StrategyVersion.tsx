@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useLocation, useNavigate } from "react-router";
 import { api } from "../../api/client";
+import { PageHeader } from "../../components/PageHeader";
 import { Panel } from "../../components/Panel";
 import { Pill } from "../../components/Pill";
 import { Button } from "../../components/ui/button";
@@ -32,24 +33,20 @@ export function StrategyVersion() {
   }
   return (
     <>
-      <p className="mb-2 text-small text-muted">
-        <Link className="underline" to={back}>
-          Strategy
-        </Link>{" "}
-        / Version {v.version}
-      </p>
-      <div className="mb-5 flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 className="text-title font-semibold tabular-nums">Version {v.version}</h1>
-          <p className="mt-1 flex flex-wrap items-center gap-2 text-muted tabular-nums">
-            <Pill tone={tones[v.status]}>{v.status_label}</Pill>
+      <PageHeader
+        title={<span className="tabular-nums">Version {v.version}</span>}
+        pills={<Pill tone={tones[v.status]}>{v.status_label}</Pill>}
+        sub={
+          <span className="tabular-nums">
             {v.origin}. {v.summary}
-          </p>
-        </div>
-        <Button asChild>
-          <Link to={back}>Back to strategy</Link>
-        </Button>
-      </div>
+          </span>
+        }
+        actions={
+          <Button asChild>
+            <Link to={back}>Back to strategy</Link>
+          </Button>
+        }
+      />
       <div className="grid gap-4">
         {v.missing.length > 0 && (
           <section className="grid gap-2 rounded-card border bg-raised px-4 py-3">
@@ -67,7 +64,7 @@ export function StrategyVersion() {
           </Panel>
         )}
         {v.section && (
-          <section className="min-w-0 overflow-hidden rounded-card border bg-surface">
+          <Panel className="overflow-hidden p-0">
             <header className="flex flex-wrap items-start justify-between gap-3 p-5 pb-3.5">
               <div>
                 <h2 className="text-section font-semibold">Email strategy</h2>
@@ -82,7 +79,7 @@ export function StrategyVersion() {
               note={v.status === "proposed" ? "Waiting for your decision." : "Editing creates a new proposed version."}
               onDone={() => navigate(back)}
             />
-          </section>
+          </Panel>
         )}
       </div>
     </>
